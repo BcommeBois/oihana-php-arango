@@ -62,6 +62,17 @@ trait ArangoTrait
     public ?string $collection ;
 
     /**
+     * The full count of the last query this model ran — the rows it would have
+     * returned without its `LIMIT` —, or null before its first query.
+     *
+     * The connection keeps only the cursor of the last query run by **any** model :
+     * a query an `alter()` runs while a list is read takes that slot. The model
+     * records its own count instead, so {@see foundRows()} answers for its own read.
+     * @var int|null
+     */
+    protected ?int $fullCount = null ;
+
+    /**
      * The declared indexes of the collection (the `AQL::INDEXES` list of
      * {@see IndexOptions} or raw definitions). Retained at initialization —
      * whether the lazy provisioning ran or not — so the declaration can be
@@ -188,11 +199,17 @@ trait ArangoTrait
 
     /**
      * For a SELECT with a LIMIT clause, returns the number of rows that would be returned were there no LIMIT clause.
+     *
+     * The count belongs to the last read of **this** model, not to the last query of
+     * the shared connection : the queries the `alter()` of a list runs through other
+     * models — enriching each document with a `get()` — do not change it. Before the
+     * model's first query, the connection's last cursor answers, as it always did.
+     *
      * @return int
      */
     public function foundRows():int
     {
-        return $this->arangodb->getFoundRows() ;
+        return $this->fullCount ?? $this->arangodb->getFoundRows() ;
     }
 
     /**
@@ -398,8 +415,22 @@ trait ArangoTrait
     :array
     {
         $this->prepareAndExecute( $query , $bindVars , $options ) ;
+
+        $fullCount = $this->fullCount ;
+
         $docs = $this->arangodb->getDocuments($raw ? null : ( $schema ?? $this->schema ) , $this->hydration );
-        return $raw ? $docs : $this->alter( $docs , context: $context ) ;
+
+        if ( $raw )
+        {
+            return $docs ;
+        }
+
+        $docs = $this->alter( $docs , context: $context ) ;
+
+        // An alter may read this same model again : the count stays the list's.
+        $this->fullCount = $fullCount ;
+
+        return $docs ;
     }
 
     /**
@@ -691,6 +722,9 @@ trait ArangoTrait
      * runs at the single execution chokepoint, it protects every query method
      * (`get()`, `list()`, `count()`, `exist()`, edges…) uniformly.
      *
+     * Once the query has run, its full count is recorded on the model : it is what
+     * {@see foundRows()} answers, whatever other models run afterwards.
+     *
      * @param string     $query         The AQL query string to execute.
      * @param array      $bindVars      Optional bind variables for the query.
      * @param array      $options       Optional execution options.
@@ -749,6 +783,8 @@ trait ArangoTrait
             CursorField::BIND_VARS => $bindVars ,
             ...$options
         ])->execute() ;
+
+        $this->fullCount = $this->arangodb->getFoundRows() ;
 
         return $this ;
     }
@@ -840,6 +876,8 @@ trait ArangoTrait
     {
         $this->prepareAndExecute( $query , $bindVars , $options ) ;
 
+        $fullCount = $this->fullCount ;
+
         $generator = $this->arangodb->streamDocuments( $raw ? null : ( $schema ?? $this->schema ) , $this->hydration ) ;
 
         if ( !$raw )
@@ -854,6 +892,11 @@ trait ArangoTrait
             // En mode raw, on passe directement les documents
             yield from $generator ;
         }
+
+        // A read of this same model inside the loop does not leave its count : the
+        // total of the stream is readable after the loop. A loop left before its end
+        // never reaches this line.
+        $this->fullCount = $fullCount ;
     }
 
     /**

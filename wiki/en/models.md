@@ -103,7 +103,7 @@ The three notations, the permission gate and distance sorting `?near=` are detai
 | `delete( $init )` | `null\|array\|object` | Document removal (cascade on *edges* if declared). |
 | `truncate()` | `void` | Empties the collection. |
 | `stream( $init )` | `Generator` | Lazy iteration (useful for large volumes). |
-| `foundRows()` | `int` | *Full count* after a paginated `list`. |
+| `foundRows()` | `int` | *Full count* after a paginated `list`: the total of the last read **of this model**. The queries its alterations (`Alter::MAP`, `Alter::GET`…) run through other models do not change it. |
 
 Each method accepts an `$init` array with `Arango::*` keys (different from the definition's `AQL::*`) that overrides behavior per call: `Arango::ID`, `Arango::LIMIT`, `Arango::OFFSET`, `Arango::SKIN`, `Arango::SORT`, `Arango::FILTER`, etc.
 

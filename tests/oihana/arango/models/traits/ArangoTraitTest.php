@@ -2,6 +2,8 @@
 
 namespace tests\oihana\arango\models\traits;
 
+use Closure;
+
 use DI\Container;
 
 use Generator;
@@ -151,6 +153,113 @@ class ArangoTraitTest extends TestCase
         $this->assertSame( 42 , $host->foundRows() ) ;
         $this->assertSame( [ 'stats' => 1 ] , $host->getExtra() ) ;
         $this->assertSame( $db , $host->getDatabase() ) ;
+    }
+
+    // ---------------------------------------------------------------- the full count belongs to the model
+
+    /**
+     * Builds a mock ArangoDB that behaves like the shared connection : it keeps the
+     * full count of the LAST query prepared, whichever model ran it.
+     *
+     * @param array<string,int> $counts The full count each query text reports.
+     * @param array             $stub   The canned values of the fetch methods.
+     */
+    private function makeSharedConnection( array $counts , array $stub = [] ) :ArangoDB
+    {
+        $db = $this->getMockBuilder( ArangoDB::class )
+            ->disableOriginalConstructor()
+            ->onlyMethods( array_unique( [ 'prepare' , 'execute' , 'getFoundRows' , 'getFirstResult' , ...array_keys( $stub ) ] ) )
+            ->getMock() ;
+
+        $last = 0 ;
+
+        $db->method( 'prepare' )->willReturnCallback( function( array $data ) use ( $db , $counts , &$last ) :ArangoDB
+        {
+            $last = $counts[ $data[ CursorField::QUERY ] ] ?? 0 ;
+            return $db ;
+        }) ;
+
+        $db->method( 'execute'      )->willReturnSelf() ;
+        $db->method( 'getFoundRows' )->willReturnCallback( function() use ( &$last ) :int { return $last ; } ) ;
+
+        foreach ( $stub as $name => $value )
+        {
+            $db->method( $name )->willReturn( $value ) ;
+        }
+
+        return $db ;
+    }
+
+    /**
+     * A host whose `Alter::MAP` on `a` runs `$read` once per document.
+     */
+    private function hostReadingOnAlter( ArangoDB $db , Closure $read ) :ArangoTraitHost
+    {
+        $host            = new ArangoTraitHost( $db ) ;
+        $host->container = new Container() ;
+        $host->alters    = [ 'a' => [ Alter::MAP , function( $document , $container , $key , $value ) use ( $read )
+        {
+            $read() ;
+            return $value ;
+        } ] ] ;
+
+        return $host ;
+    }
+
+    public function testAListKeepsItsCountWhenAnAlterQueriesAnotherModel() :void
+    {
+        $db    = $this->makeSharedConnection( [ 'LIST' => 5 , 'GET' => 0 ] , [ 'getDocuments' => [ [ 'a' => 1 ] , [ 'a' => 2 ] ] ] ) ;
+        $other = new ArangoTraitHost( $db ) ;
+        $host  = $this->hostReadingOnAlter( $db , fn() => $other->getFirstResult( 'GET' ) ) ;
+
+        $host->getDocuments( 'LIST' ) ;
+
+        $this->assertSame( 0 , $db->getFoundRows() , 'the connection now tells the last get()' ) ;
+        $this->assertSame( 5 , $host->foundRows()  , 'the model still tells its list' ) ;
+        $this->assertSame( 0 , $other->foundRows() ) ;
+    }
+
+    public function testAListKeepsItsCountWhenAnAlterReadsTheSameModel() :void
+    {
+        $db   = $this->makeSharedConnection( [ 'LIST' => 5 , 'GET' => 0 ] , [ 'getDocuments' => [ [ 'a' => 1 ] ] ] ) ;
+        $host = null ;
+        $host = $this->hostReadingOnAlter( $db , function() use ( &$host ) { $host->getFirstResult( 'GET' ) ; } ) ;
+
+        $host->getDocuments( 'LIST' ) ;
+
+        $this->assertSame( 5 , $host->foundRows() ) ;
+    }
+
+    public function testTheNextQueryOfTheModelTellsItsOwnCount() :void
+    {
+        $db   = $this->makeSharedConnection( [ 'LIST' => 5 , 'OTHER' => 7 ] , [ 'getDocuments' => [] ] ) ;
+        $host = new ArangoTraitHost( $db ) ;
+
+        $host->getDocuments( 'LIST' ) ;
+        $host->getDocuments( 'OTHER' ) ;
+
+        $this->assertSame( 7 , $host->foundRows() ) ;
+    }
+
+    public function testAStreamKeepsItsCountAcrossReadsInsideItsLoop() :void
+    {
+        $rows = static function() :Generator
+        {
+            yield [ 'b' => 1 ] ;
+            yield [ 'b' => 2 ] ;
+        } ;
+
+        $db    = $this->makeSharedConnection( [ 'STREAM' => 5 , 'GET' => 0 ] , [ 'streamDocuments' => $rows() ] ) ;
+        $host  = new ArangoTraitHost( $db ) ;
+        $other = new ArangoTraitHost( $db ) ;
+
+        foreach ( $host->streamDocuments( 'STREAM' ) as $row )
+        {
+            $other->getFirstResult( 'GET' ) ;
+            $host->getFirstResult( 'GET' ) ;
+        }
+
+        $this->assertSame( 5 , $host->foundRows() ) ;
     }
 
     // ---------------------------------------------------------------- query seams

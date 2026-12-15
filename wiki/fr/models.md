@@ -103,7 +103,7 @@ Détail des trois notations, du contrôle d'autorisation et du tri par distance 
 | `delete( $init )` | `null\|array\|object` | Suppression d'un document (cascade *edges* si déclarés). |
 | `truncate()` | `void` | Vide la collection. |
 | `stream( $init )` | `Generator` | Itération paresseuse (utile pour gros volumes). |
-| `foundRows()` | `int` | *Full count* après une `list` paginée. |
+| `foundRows()` | `int` | *Full count* après une `list` paginée : le total de la dernière lecture **de ce modèle**. Les requêtes que lancent ses transformations (`Alter::MAP`, `Alter::GET`…) par d'autres modèles ne le changent pas. |
 
 Chaque méthode accepte un tableau `$init` aux clés `Arango::*` (différentes des `AQL::*` de la définition) qui surcharge le comportement par appel : `Arango::ID`, `Arango::LIMIT`, `Arango::OFFSET`, `Arango::SKIN`, `Arango::SORT`, `Arango::FILTER`, etc.
 

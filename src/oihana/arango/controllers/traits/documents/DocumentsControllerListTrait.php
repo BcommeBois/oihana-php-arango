@@ -122,9 +122,9 @@ trait DocumentsControllerListTrait
             {
                 $documents = $this->model->list( $modelInit ) ;
 
-                // The full count belongs to the cursor of the LAST query the shared
-                // connection ran: it is read here, before the hook, so a hook that
-                // queries the model cannot overwrite it. The unpaginated total stays
+                // The full count belongs to the LAST query the model ran: it is read
+                // here, before the hook, so a hook that queries the same model again
+                // cannot overwrite it. The unpaginated total stays
                 // after the hook, which may still remove documents from the page.
                 $foundRows = $limit > 0 && $isDocuments ? $this->model->foundRows() : null ;
 
