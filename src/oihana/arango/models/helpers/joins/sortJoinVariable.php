@@ -5,6 +5,8 @@ namespace oihana\arango\models\helpers\joins;
 use oihana\arango\db\enums\AQL;
 use org\schema\constants\Schema;
 
+use oihana\exceptions\ValidationException;
+
 use function oihana\arango\models\helpers\sortRelationVariable;
 
 /**
@@ -22,11 +24,13 @@ use function oihana\arango\models\helpers\sortRelationVariable;
  * - If $definition is null (or `AQL::SORT` is not set in the array): sorts by the
  *   $defaultProperty (e.g. '_key') on the join document in DESC order.
  *
- * @param array|string|null $definition       The sort configuration. Typically the `$definition` array from buildJoinVariable.
+ * @param array<mixed>|string|null $definition       The sort configuration. Typically the `$definition` array from buildJoinVariable.
  * @param string            $docRef           The internal AQL join-document variable reference (default: 'doc_join').
  * @param string            $defaultProperty  The fallback property to sort by (default: '_key').
  *
  * @return string The generated AQL 'SORT' clause.
+ *
+ * @throws ValidationException If the sort definition cannot be read — `Scope::EDGE` among them : a join has no edge.
  *
  * @example
  * ```php

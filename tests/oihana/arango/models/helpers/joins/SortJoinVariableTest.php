@@ -5,6 +5,9 @@ namespace tests\oihana\arango\models\helpers\joins;
 use oihana\arango\db\enums\AQL;
 use oihana\enums\Order;
 
+use oihana\arango\enums\Scope;
+use oihana\exceptions\ValidationException;
+
 use PHPUnit\Framework\TestCase;
 
 use function oihana\arango\models\helpers\joins\sortJoinVariable;
@@ -46,5 +49,17 @@ final class SortJoinVariableTest extends TestCase
     {
         $this->assertSame( 'SORT j.name ASC'    , sortJoinVariable( 'name' , 'j' ) ) ;
         $this->assertSame( 'SORT j.created DESC' , sortJoinVariable( null , 'j' , 'created' ) ) ;
+    }
+
+    public function testSeveralPropertiesOnTheJoinedDocument() :void
+    {
+        $this->assertSame( 'SORT doc_join.rank ASC, doc_join.name ASC' , sortJoinVariable( [ AQL::SORT => [ 'rank' , 'name' => Scope::VERTEX ] ] ) ) ;
+    }
+
+    public function testAJoinHasNoEdgeToSortOn() :void
+    {
+        $this->expectException( ValidationException::class ) ;
+
+        sortJoinVariable( [ AQL::SORT => [ 'rank' => Scope::EDGE ] ] ) ;
     }
 }

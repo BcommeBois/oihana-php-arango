@@ -9,14 +9,15 @@ Cette page décrit la projection des **relations** : suivre une arête (edge), r
 1. [Projection composée — `AQL::FIELDS` + `AQL::EDGES` sur la définition d'edge](#projection-composée--aqlfields--aqledges-sur-la-définition-dedge)
 2. [Traversée hiérarchique — `AQL::MAX_DEPTH` / `AQL::MIN_DEPTH`](#traversée-hiérarchique--aqlmax_depth--aqlmin_depth)
 3. [Projeter les propriétés de l'edge — `Field::SCOPE`](#projeter-les-propriétés-de-ledge--fieldscope)
-4. [Envelopper la référence sous une clé — `Filter::WRAP`](#envelopper-la-référence-sous-une-clé--filterwrap)
-5. [Projeter un *join* — `Filter::JOIN` / `Filter::JOINS`](#projeter-un-join--filterjoin--filterjoins)
-6. [Jointure polymorphe — collection cible selon un champ discriminant](#jointure-polymorphe--collection-cible-selon-un-champ-discriminant)
-7. [Edge polymorphe — arête cible selon un champ discriminant](#edge-polymorphe--arête-cible-selon-un-champ-discriminant)
-8. [Restreindre les sommets projetés — `AQL::WHERE` / `AQL::PRUNE`](#restreindre-les-sommets-projetés--aqlwhere)
-9. [Le compteur dit toujours la même chose que la liste — `Filter::EDGES_COUNT`](#le-compteur-dit-toujours-la-même-chose-que-la-liste--filteredges_count)
-10. [Ancrer une relation ailleurs — `Arango::SOURCE`](#ancrer-une-relation-ailleurs--arangosource)
-11. [Couper un cycle INBOUND avec `AQL::SKIN`](#couper-un-cycle-inbound-avec-aqlskin)
+4. [Trier une relation — `AQL::SORT`](#trier-une-relation--aqlsort)
+5. [Envelopper la référence sous une clé — `Filter::WRAP`](#envelopper-la-référence-sous-une-clé--filterwrap)
+6. [Projeter un *join* — `Filter::JOIN` / `Filter::JOINS`](#projeter-un-join--filterjoin--filterjoins)
+7. [Jointure polymorphe — collection cible selon un champ discriminant](#jointure-polymorphe--collection-cible-selon-un-champ-discriminant)
+8. [Edge polymorphe — arête cible selon un champ discriminant](#edge-polymorphe--arête-cible-selon-un-champ-discriminant)
+9. [Restreindre les sommets projetés — `AQL::WHERE` / `AQL::PRUNE`](#restreindre-les-sommets-projetés--aqlwhere)
+10. [Le compteur dit toujours la même chose que la liste — `Filter::EDGES_COUNT`](#le-compteur-dit-toujours-la-même-chose-que-la-liste--filteredges_count)
+11. [Ancrer une relation ailleurs — `Arango::SOURCE`](#ancrer-une-relation-ailleurs--arangosource)
+12. [Couper un cycle INBOUND avec `AQL::SKIN`](#couper-un-cycle-inbound-avec-aqlskin)
 
 ## Projection composée — `AQL::FIELDS` + `AQL::EDGES` sur la définition d'edge
 
@@ -316,6 +317,46 @@ Règles et points importants :
 - **Ordre.** La projection conserve l'ordre de déclaration des champs dans `AQL::FIELDS` — vecteur et edge peuvent être entrelacés librement.
 - **Garde-fou — hors traversal.** `Field::SCOPE => edge` n'a de sens qu'à l'intérieur d'une sous-requête d'edge. Posé à la racine, sur un *join* ou dans un sous-document imbriqué (où l'edge n'existe plus), il **lève une exception** (`UnsupportedOperationException`) plutôt que de retomber silencieusement sur le vecteur.
 - **Garde-fou — filtres structurels.** `Field::SCOPE => edge` sur un filtre structurel (`Filter::EDGE`, `Filter::EDGES`, `Filter::JOIN`, `Filter::JOINS`, `Filter::EDGES_COUNT`, …) n'aurait aucun effet (ces filtres sont pilotés par une variable précalculée, pas par le document de référence) : il **lève une exception** au lieu d'être ignoré.
+
+## Trier une relation — `AQL::SORT`
+
+`AQL::SORT` sur la définition d'une relation range ses éléments. Sans lui, une arête se trie sur sa date de création, de la plus récente à la plus ancienne (`SORT e.created DESC`). Avec lui, il nomme les propriétés du tri, sur le **vecteur cible** par défaut, ou sur l'**edge** quand la propriété le demande :
+
+```php
+use oihana\arango\db\enums\AQL ;
+use oihana\arango\enums\Scope ;
+
+AQL::EDGES =>
+[
+    'gallery' =>
+    [
+        AQL::MODEL => 'album_has_picture' ,
+        AQL::SORT  => [ 'rank' => Scope::EDGE , 'created' => Scope::EDGE , 'name' ] ,
+    ] ,
+]
+```
+
+```aql
+SORT e.rank ASC, e.created ASC, v.name ASC
+```
+
+| `AQL::SORT` | Exemple | Tri |
+| :-- | :-- | :-- |
+| une chaîne | `'name'` | `v.name` |
+| une liste | `[ 'rank' , 'name' ]` | `v.rank`, puis `v.name` |
+| une table `propriété => Scope` | `[ 'rank' => Scope::EDGE ]` | `e.rank` |
+| un mélange | `[ 'rank' => Scope::EDGE , 'name' ]` | `e.rank`, puis `v.name` |
+
+Règles :
+
+- **Clé texte ou clé entière.** Une entrée à clé texte est une propriété et sa portée ; une entrée à clé entière (ce que PHP donne à `'name'` seul) est une propriété du vecteur. Le tri suit l'ordre d'écriture.
+- **Portée.** `Scope::VERTEX` (défaut) ou `Scope::EDGE` — les mêmes valeurs que `Field::SCOPE`, donc `AQL::EDGE` vaut `Scope::EDGE`.
+- **Un seul ordre.** `AQL::ORDER` (`Order::ASC` par défaut, ou `Order::DESC`) vaut pour toutes les propriétés.
+- **Départager.** Deux éléments égaux sur toutes les propriétés n'ont pas d'ordre sûr : ils peuvent s'échanger d'un appel à l'autre. Pour un ordre total, finir la liste par une propriété unique, `'_key' => Scope::EDGE` par exemple.
+- **`null` d'abord.** ArangoDB range `null` avant toute valeur : un edge sans `rank` sort en tête en `ASC`.
+- **Traversée à plusieurs niveaux** (`AQL::MAX_DEPTH`). L'edge trié est le dernier du chemin, celui qui mène au vecteur.
+- **Jointure.** Un *join* se trie de la même façon, sur le document joint ; il n'a pas d'edge.
+- **Garde-fou.** Un tri illisible lève une `ValidationException` au lieu de trier sur autre chose : une liste vide, un nom qui n'est pas un nom d'attribut sûr (`a.b`, pas `a-b`), une portée inconnue, `Scope::EDGE` sur un *join*.
 
 ## Envelopper la référence sous une clé — `Filter::WRAP`
 

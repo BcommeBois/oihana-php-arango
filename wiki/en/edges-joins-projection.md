@@ -9,14 +9,15 @@ This page describes the projection of the **relations**: following an edge, reso
 1. [Composed projection — `AQL::FIELDS` + `AQL::EDGES` on the edge definition](#composed-projection--aqlfields--aqledges-on-the-edge-definition)
 2. [Hierarchical traversal — `AQL::MAX_DEPTH` / `AQL::MIN_DEPTH`](#hierarchical-traversal--aqlmax_depth--aqlmin_depth)
 3. [Projecting edge properties — `Field::SCOPE`](#projecting-edge-properties--fieldscope)
-4. [Wrapping the reference under a key — `Filter::WRAP`](#wrapping-the-reference-under-a-key--filterwrap)
-5. [Projecting a *join* — `Filter::JOIN` / `Filter::JOINS`](#projecting-a-join--filterjoin--filterjoins)
-6. [Polymorphic join — target collection from a discriminator field](#polymorphic-join--target-collection-from-a-discriminator-field)
-7. [Polymorphic edge — target edge from a discriminator field](#polymorphic-edge--target-edge-from-a-discriminator-field)
-8. [Restricting the projected vertices — `AQL::WHERE` / `AQL::PRUNE`](#restricting-the-projected-vertices--aqlwhere)
-9. [The count always says what the list shows — `Filter::EDGES_COUNT`](#the-count-always-says-what-the-list-shows--filteredges_count)
-10. [Anchoring a relation elsewhere — `Arango::SOURCE`](#anchoring-a-relation-elsewhere--arangosource)
-11. [Breaking an INBOUND cycle with `AQL::SKIN`](#breaking-an-inbound-cycle-with-aqlskin)
+4. [Sorting a relation — `AQL::SORT`](#sorting-a-relation--aqlsort)
+5. [Wrapping the reference under a key — `Filter::WRAP`](#wrapping-the-reference-under-a-key--filterwrap)
+6. [Projecting a *join* — `Filter::JOIN` / `Filter::JOINS`](#projecting-a-join--filterjoin--filterjoins)
+7. [Polymorphic join — target collection from a discriminator field](#polymorphic-join--target-collection-from-a-discriminator-field)
+8. [Polymorphic edge — target edge from a discriminator field](#polymorphic-edge--target-edge-from-a-discriminator-field)
+9. [Restricting the projected vertices — `AQL::WHERE` / `AQL::PRUNE`](#restricting-the-projected-vertices--aqlwhere)
+10. [The count always says what the list shows — `Filter::EDGES_COUNT`](#the-count-always-says-what-the-list-shows--filteredges_count)
+11. [Anchoring a relation elsewhere — `Arango::SOURCE`](#anchoring-a-relation-elsewhere--arangosource)
+12. [Breaking an INBOUND cycle with `AQL::SKIN`](#breaking-an-inbound-cycle-with-aqlskin)
 
 ## Composed projection — `AQL::FIELDS` + `AQL::EDGES` on the edge definition
 
@@ -316,6 +317,46 @@ Rules and key points:
 - **Order.** The projection preserves the declaration order of the fields in `AQL::FIELDS` — vertex and edge fields can be freely interleaved.
 - **Guardrail — outside a traversal.** `Field::SCOPE => edge` only makes sense inside an edge sub-query. Placed at the root, on a *join*, or in a nested sub-document (where the edge no longer exists), it **throws** (`UnsupportedOperationException`) rather than silently falling back to the vertex.
 - **Guardrail — structural filters.** `Field::SCOPE => edge` on a structural filter (`Filter::EDGE`, `Filter::EDGES`, `Filter::JOIN`, `Filter::JOINS`, `Filter::EDGES_COUNT`, …) would have no effect (those filters are driven by a precomputed variable, not by the document reference): it **throws** instead of being silently ignored.
+
+## Sorting a relation — `AQL::SORT`
+
+`AQL::SORT` on a relation definition orders its items. Without it, an edge relation is sorted on the edge's creation date, newest first (`SORT e.created DESC`). With it, it names the sort properties, on the **target vertex** by default, or on the **edge** when the property asks for it:
+
+```php
+use oihana\arango\db\enums\AQL ;
+use oihana\arango\enums\Scope ;
+
+AQL::EDGES =>
+[
+    'gallery' =>
+    [
+        AQL::MODEL => 'album_has_picture' ,
+        AQL::SORT  => [ 'rank' => Scope::EDGE , 'created' => Scope::EDGE , 'name' ] ,
+    ] ,
+]
+```
+
+```aql
+SORT e.rank ASC, e.created ASC, v.name ASC
+```
+
+| `AQL::SORT` | Example | Sort |
+| :-- | :-- | :-- |
+| a string | `'name'` | `v.name` |
+| a list | `[ 'rank' , 'name' ]` | `v.rank`, then `v.name` |
+| a `property => Scope` table | `[ 'rank' => Scope::EDGE ]` | `e.rank` |
+| a mix | `[ 'rank' => Scope::EDGE , 'name' ]` | `e.rank`, then `v.name` |
+
+Rules:
+
+- **String key or integer key.** An entry with a string key is a property and its scope; an entry with an integer key (what PHP gives a lone `'name'`) is a property of the vertex. The sort follows the order written.
+- **Scope.** `Scope::VERTEX` (default) or `Scope::EDGE` — the same values as `Field::SCOPE`, so `AQL::EDGE` equals `Scope::EDGE`.
+- **One order.** `AQL::ORDER` (`Order::ASC` by default, or `Order::DESC`) applies to every property.
+- **Breaking ties.** Two items equal on every property have no guaranteed order: they may swap from one call to the next. For a total order, end the list with a unique property, `'_key' => Scope::EDGE` for instance.
+- **`null` first.** ArangoDB orders `null` before any value: an edge without `rank` comes first in `ASC`.
+- **Multi-level traversal** (`AQL::MAX_DEPTH`). The edge sorted on is the last one of the path, the one leading to the vertex.
+- **Join.** A *join* is sorted the same way, on the joined document; it has no edge.
+- **Safeguard.** An unreadable sort throws a `ValidationException` instead of sorting on something else: an empty list, a name that is not a safe attribute name (`a.b`, not `a-b`), an unknown scope, `Scope::EDGE` on a *join*.
 
 ## Wrapping the reference under a key — `Filter::WRAP`
 

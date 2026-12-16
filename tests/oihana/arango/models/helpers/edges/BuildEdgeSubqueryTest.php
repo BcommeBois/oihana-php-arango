@@ -6,6 +6,7 @@ use UnexpectedValueException;
 
 use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
+use oihana\arango\enums\Scope;
 use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
 
@@ -43,6 +44,29 @@ final class BuildEdgeSubqueryTest extends TestCase
         (
             '(FOR vertex, edge IN OUTBOUND doc user_has_roles ' .
             'OPTIONS {"order":"bfs","uniqueVertices":"global"} SORT edge.created DESC RETURN vertex.name)' ,
+            $result
+        ) ;
+    }
+
+    public function testSortsOnAPropertyOfTheEdgeThenOfTheVertex() :void
+    {
+        $result = $this->normalize
+        (
+            buildEdgeSubquery
+            (
+                'friends' ,
+                [
+                    AQL::MODEL       => new MockEdges( 'user_has_friends' ) ,
+                    Arango::PROPERTY => 'name' ,
+                    AQL::SORT        => [ 'rank' => Scope::EDGE , 'name' ] ,
+                ]
+            )
+        ) ;
+
+        $this->assertSame
+        (
+            '(FOR vertex, edge IN OUTBOUND doc user_has_friends ' .
+            'OPTIONS {"order":"bfs","uniqueVertices":"global"} SORT edge.rank ASC, vertex.name ASC RETURN vertex.name)' ,
             $result
         ) ;
     }

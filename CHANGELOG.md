@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A relation can be sorted on a property of its edge, and on several properties.** An explicit `AQL::SORT` on a relation definition always sorted on the target vertex (`SORT v.<property>`) : the edge could only be sorted on its creation date, through the fallback — a gallery could not be ordered by the rank its edge carries. `AQL::SORT` now also takes a list of properties, sorted in the order written, or a table `property => Scope` : `[ 'rank' => Scope::EDGE , 'name' ]` sorts as `SORT e.rank ASC, v.name ASC`. An entry with an integer key is a property of the vertex ; `Scope` holds the values of `Field::SCOPE`, so `AQL::EDGE` equals `Scope::EDGE`. One `AQL::ORDER` applies to every property. A join takes the list too, on the joined document. A sort that cannot be read throws a `ValidationException` instead of sorting on something else : an empty list, a name that is not a safe attribute name, an unknown scope, `Scope::EDGE` on a join. A string `AQL::SORT`, and a relation without one, write the AQL they always wrote, character for character. `sortRelationVariable()` takes the edge reference as a fifth argument. Documented in `wiki/{fr,en}/edges-joins-projection.md`.
+
 ## [1.11.0] - 2026-12-16
 
 > A sort can send the documents without a value last, a list join keeps what it cannot resolve, a filter through a
