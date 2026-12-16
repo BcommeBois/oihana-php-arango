@@ -507,9 +507,13 @@ Les buckets sont renvoyés sous la clé `facets` de l'enveloppe de succès stand
 AQL généré (une sous-requête `LET` par dimension, cf. [`aqlCollect`](../aql/aql-operations.md#aqlcollect)) :
 ```aql
 LET category = (FOR doc IN @@articles FILTER <mêmes filtres> COLLECT value = doc.category WITH COUNT INTO count SORT count DESC RETURN { value, count })
-LET keywords = (FOR doc IN @@articles FILTER <mêmes filtres> FOR item IN doc.keywords COLLECT value = item WITH COUNT INTO count SORT count DESC RETURN { value, count })
+LET keywords = (FOR doc IN @@articles FILTER <mêmes filtres> FOR item IN (IS_ARRAY(doc.keywords) ? doc.keywords : []) COLLECT value = item WITH COUNT INTO count SORT count DESC RETURN { value, count })
 RETURN { category, keywords }
 ```
+
+Chaque boucle d'une facette « liste » (et chaque saut `[*]` ci-dessous) parcourt `IS_ARRAY(x) ? x : []` : un
+document où la liste manque, vaut `null` ou n'est pas une liste ne compte rien. Une boucle nue sur une telle valeur
+est une erreur AQL (1563) qui ferait échouer toute la requête des facettes.
 
 ### Compter un sous-champ d'un tableau d'objets (`[*]`)
 
@@ -544,7 +548,7 @@ toujours du filtre de la liste) :
 
 ```aql
 LET currency = (FOR doc IN @@products FILTER doc.category == @0
-                FOR item IN doc.offers
+                FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : [])
                 COLLECT value = item.priceCurrency WITH COUNT INTO count
                 SORT count DESC RETURN { value, count })
 ```
@@ -561,8 +565,8 @@ Les tableaux imbriqués se déplient d'un cran par marqueur — ex. `offers[*].p
 
 ```aql
 LET currency = (FOR doc IN @@products FILTER <mêmes filtres>
-                FOR item  IN doc.offers
-                FOR item2 IN item.prices
+                FOR item  IN (IS_ARRAY(doc.offers) ? doc.offers : [])
+                FOR item2 IN (IS_ARRAY(item.prices) ? item.prices : [])
                 COLLECT value = item2.currency WITH COUNT INTO count
                 SORT count DESC RETURN { value, count })
 ```
@@ -746,7 +750,7 @@ projection `{ value, count }` restent identiques :
 
 ```aql
 LET seller = (FOR doc IN @@products FILTER <mêmes filtres>
-              FOR item IN doc.offers
+              FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : [])
               COLLECT value = item.sellerId AGGREGATE count = COUNT_DISTINCT( doc._key )
               SORT count DESC RETURN { value, count })
 ```

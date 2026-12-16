@@ -40,6 +40,7 @@ use function oihana\arango\db\operations\aqlLimit;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operations\aqlSort;
 use function oihana\arango\db\helpers\aqlDocument;
+use function oihana\arango\db\helpers\aqlSafeArray;
 use function oihana\arango\models\helpers\facets\resolveFacetJoin;
 use function oihana\arango\models\helpers\isAttributeAuthorized;
 use function oihana\arango\models\helpers\isAuthorized;
@@ -354,7 +355,9 @@ trait FacetCountsQueryTrait
             ([
                 $for ,
                 $filter ,
-                aqlFor( [ AQL::DOC_REF => self::FACET_COUNT_ITEM , AQL::IN => key( $property , $docRef ) ] ) ,
+                // A document where the list is missing, null or not an array counts nothing :
+                // a bare FOR over it is an AQL error (1563) that fails the whole query.
+                aqlFor( [ AQL::DOC_REF => self::FACET_COUNT_ITEM , AQL::IN => aqlSafeArray( key( $property , $docRef ) ) ] ) ,
                 ...$this->facetCountCollect( self::FACET_COUNT_ITEM , $sort , $distinctKey , $limit ) ,
             ]) ,
 

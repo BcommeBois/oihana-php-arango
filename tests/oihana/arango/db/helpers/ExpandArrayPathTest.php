@@ -34,7 +34,7 @@ final class ExpandArrayPathTest extends TestCase
     {
         [ $fors , $value ] = expandArrayPath( 'offers[*].price' , AQL::DOC ) ;
 
-        $this->assertSame( [ 'FOR item IN doc.offers' ] , $fors  ) ;
+        $this->assertSame( [ 'FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : [])' ] , $fors  ) ;
         $this->assertSame( 'item.price'                 , $value ) ;
     }
 
@@ -52,8 +52,8 @@ final class ExpandArrayPathTest extends TestCase
         $this->assertSame
         (
             [
-                'FOR item IN doc.offers'  ,
-                'FOR item2 IN item.tiers' ,
+                'FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : [])'  ,
+                'FOR item2 IN (IS_ARRAY(item.tiers) ? item.tiers : [])' ,
             ] ,
             $fors
         ) ;
@@ -75,8 +75,8 @@ final class ExpandArrayPathTest extends TestCase
         $this->assertSame
         (
             [
-                'FOR item IN doc.a'      ,
-                'FOR item2 IN item.b.c'  ,
+                'FOR item IN (IS_ARRAY(doc.a) ? doc.a : [])'      ,
+                'FOR item2 IN (IS_ARRAY(item.b.c) ? item.b.c : [])'  ,
             ] ,
             $fors
         ) ;
@@ -94,7 +94,7 @@ final class ExpandArrayPathTest extends TestCase
     {
         [ $fors , $value ] = expandArrayPath( 'tags[*]' , AQL::DOC ) ;
 
-        $this->assertSame( [ 'FOR item IN doc.tags' ] , $fors  ) ;
+        $this->assertSame( [ 'FOR item IN (IS_ARRAY(doc.tags) ? doc.tags : [])' ] , $fors  ) ;
         $this->assertSame( 'item'                     , $value ) ;
     }
 
@@ -121,8 +121,8 @@ final class ExpandArrayPathTest extends TestCase
         $this->assertSame
         (
             [
-                'FOR node IN doc.a'   ,
-                'FOR node2 IN node.b' ,
+                'FOR node IN (IS_ARRAY(doc.a) ? doc.a : [])'   ,
+                'FOR node2 IN (IS_ARRAY(node.b) ? node.b : [])' ,
             ] ,
             $fors
         ) ;
@@ -140,7 +140,7 @@ final class ExpandArrayPathTest extends TestCase
     {
         [ $fors , $value ] = expandArrayPath( 'offers[*].price' , 'vertex' ) ;
 
-        $this->assertSame( [ 'FOR item IN vertex.offers' ] , $fors  ) ;
+        $this->assertSame( [ 'FOR item IN (IS_ARRAY(vertex.offers) ? vertex.offers : [])' ] , $fors  ) ;
         $this->assertSame( 'item.price'                    , $value ) ;
     }
 

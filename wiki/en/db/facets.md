@@ -552,9 +552,13 @@ next to `total`, **without changing** the document list:
 Generated AQL (one `LET` sub-query per dimension, see [`aqlCollect`](../aql/aql-operations.md#aqlcollect)):
 ```aql
 LET category = (FOR doc IN @@articles FILTER <same filters> COLLECT value = doc.category WITH COUNT INTO count SORT count DESC RETURN { value, count })
-LET keywords = (FOR doc IN @@articles FILTER <same filters> FOR item IN doc.keywords COLLECT value = item WITH COUNT INTO count SORT count DESC RETURN { value, count })
+LET keywords = (FOR doc IN @@articles FILTER <same filters> FOR item IN (IS_ARRAY(doc.keywords) ? doc.keywords : []) COLLECT value = item WITH COUNT INTO count SORT count DESC RETURN { value, count })
 RETURN { category, keywords }
 ```
+
+Every loop of a list facet (and every `[*]` hop below) walks `IS_ARRAY(x) ? x : []` : a document where the list is
+missing, `null` or not an array counts nothing. A bare loop over such a value is an AQL error (1563) that would fail
+the whole facet query.
 
 ### Counting an object-array sub-field (`[*]`)
 
@@ -589,7 +593,7 @@ inherits the list filter):
 
 ```aql
 LET currency = (FOR doc IN @@products FILTER doc.category == @0
-                FOR item IN doc.offers
+                FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : [])
                 COLLECT value = item.priceCurrency WITH COUNT INTO count
                 SORT count DESC RETURN { value, count })
 ```
@@ -606,8 +610,8 @@ Nested arrays unwind one hop per marker — e.g. `offers[*].prices[*].currency`:
 
 ```aql
 LET currency = (FOR doc IN @@products FILTER <same filters>
-                FOR item  IN doc.offers
-                FOR item2 IN item.prices
+                FOR item  IN (IS_ARRAY(doc.offers) ? doc.offers : [])
+                FOR item2 IN (IS_ARRAY(item.prices) ? item.prices : [])
                 COLLECT value = item2.currency WITH COUNT INTO count
                 SORT count DESC RETURN { value, count })
 ```
@@ -790,7 +794,7 @@ Only the **aggregation** changes: the `WITH COUNT INTO count` becomes an
 
 ```aql
 LET seller = (FOR doc IN @@products FILTER <same filters>
-              FOR item IN doc.offers
+              FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : [])
               COLLECT value = item.sellerId AGGREGATE count = COUNT_DISTINCT( doc._key )
               SORT count DESC RETURN { value, count })
 ```

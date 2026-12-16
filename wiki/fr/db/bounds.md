@@ -122,7 +122,7 @@ Une **mesure imbriquée** `[*]` doit déplier son tableau, donc elle ne peut pas
 
 ```aql
 LET __bounds = FIRST(( FOR doc IN @@products FILTER <mêmes filtres> COLLECT AGGREGATE … RETURN { … } ))
-LET price    = FIRST(( FOR doc IN @@products FILTER <mêmes filtres> FOR item IN doc.offers COLLECT AGGREGATE lo = MIN(item.price), hi = MAX(item.price), cnt = SUM(item.price != null ? 1 : 0) RETURN { min: lo, max: hi, count: cnt } ))
+LET price    = FIRST(( FOR doc IN @@products FILTER <mêmes filtres> FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : []) COLLECT AGGREGATE lo = MIN(item.price), hi = MAX(item.price), cnt = SUM(item.price != null ? 1 : 0) RETURN { min: lo, max: hi, count: cnt } ))
 RETURN MERGE( __bounds, { price: price } )
 ```
 

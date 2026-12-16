@@ -92,7 +92,7 @@ class BoundsQueryTraitTest extends TestCase
         $query = $stub->buildBoundsQuery( [ Arango::BOUNDS => 'price' ] , $binds ) ;
 
         $this->assertStringContainsString( 'LET price = FIRST((FOR doc IN' , $query ) ;
-        $this->assertStringContainsString( 'FOR item IN doc.offers' , $query ) ;
+        $this->assertStringContainsString( 'FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : [])' , $query ) ;
         $this->assertStringContainsString( 'COLLECT AGGREGATE lo = MIN(item.price), hi = MAX(item.price)' , $query ) ;
         $this->assertStringContainsString( 'cnt = SUM(item.price != null ? 1 : 0)' , $query ) ;
         $this->assertStringContainsString( 'RETURN {min: lo, max: hi, count: cnt}' , $query ) ;
@@ -105,8 +105,8 @@ class BoundsQueryTraitTest extends TestCase
         $binds = [] ;
         $query = $stub->buildBoundsQuery( [ Arango::BOUNDS => 'deep' ] , $binds ) ;
 
-        $this->assertStringContainsString( 'FOR item IN doc.offers' , $query ) ;
-        $this->assertStringContainsString( 'FOR item2 IN item.tiers' , $query ) ;
+        $this->assertStringContainsString( 'FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : [])' , $query ) ;
+        $this->assertStringContainsString( 'FOR item2 IN (IS_ARRAY(item.tiers) ? item.tiers : [])' , $query ) ;
         $this->assertStringContainsString( 'MIN(item2.amount)' , $query ) ;
     }
 

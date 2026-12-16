@@ -141,7 +141,7 @@ class FacetCountsQueryTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LET keywords = (FOR doc IN @@collection FOR item IN doc.keywords COLLECT value = item WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {keywords}' ,
+            'LET keywords = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.keywords) ? doc.keywords : []) COLLECT value = item WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {keywords}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'keywords' ] , $binds ) ,
         ) ;
     }
@@ -152,7 +152,7 @@ class FacetCountsQueryTraitTest extends TestCase
         $this->assertSame
         (
             'LET category = (FOR doc IN @@collection COLLECT value = doc.category WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) '
-            . 'LET keywords = (FOR doc IN @@collection FOR item IN doc.keywords COLLECT value = item WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) '
+            . 'LET keywords = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.keywords) ? doc.keywords : []) COLLECT value = item WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) '
             . 'RETURN {category, keywords}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'category,ranking,keywords' ] , $binds ) ,
         ) ;
@@ -176,7 +176,7 @@ class FacetCountsQueryTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LET currency = (FOR doc IN @@collection FOR item IN doc.offers COLLECT value = item.priceCurrency WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {currency}' ,
+            'LET currency = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : []) COLLECT value = item.priceCurrency WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {currency}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'currency' ] , $binds ) ,
         ) ;
         $this->assertSame( [ '@collection' => 'articles' ] , $binds ) ;
@@ -188,7 +188,7 @@ class FacetCountsQueryTraitTest extends TestCase
         // Declared FIELD, but the `[*]` marker forces the unwind (D1).
         $this->assertSame
         (
-            'LET currencyField = (FOR doc IN @@collection FOR item IN doc.offers COLLECT value = item.priceCurrency WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {currencyField}' ,
+            'LET currencyField = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : []) COLLECT value = item.priceCurrency WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {currencyField}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'currencyField' ] , $binds ) ,
         ) ;
     }
@@ -199,7 +199,7 @@ class FacetCountsQueryTraitTest extends TestCase
         // `tags[*]` (no sub-field) projects the element itself (D4).
         $this->assertSame
         (
-            'LET tags = (FOR doc IN @@collection FOR item IN doc.tags COLLECT value = item WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {tags}' ,
+            'LET tags = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.tags) ? doc.tags : []) COLLECT value = item WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {tags}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'tags' ] , $binds ) ,
         ) ;
     }
@@ -212,7 +212,7 @@ class FacetCountsQueryTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LET currency = (FOR doc IN @@collection FILTER doc.active==1 FOR item IN doc.offers COLLECT value = item.priceCurrency WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {currency}' ,
+            'LET currency = (FOR doc IN @@collection FILTER doc.active==1 FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : []) COLLECT value = item.priceCurrency WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {currency}' ,
             $stub->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'currency' ] , $binds ) ,
         ) ;
     }
@@ -223,7 +223,7 @@ class FacetCountsQueryTraitTest extends TestCase
         // `a[*].b[*].c` is a two-hop expansion → one FOR per hop, counted per leaf.
         $this->assertSame
         (
-            'LET deep = (FOR doc IN @@collection FOR item IN doc.a FOR item2 IN item.b COLLECT value = item2.c WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {deep}' ,
+            'LET deep = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.a) ? doc.a : []) FOR item2 IN (IS_ARRAY(item.b) ? item.b : []) COLLECT value = item2.c WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {deep}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'deep' ] , $binds ) ,
         ) ;
     }
@@ -234,7 +234,7 @@ class FacetCountsQueryTraitTest extends TestCase
         // `a[*].b.c[*].d` → the path between two hops descends within the element.
         $this->assertSame
         (
-            'LET deepMid = (FOR doc IN @@collection FOR item IN doc.a FOR item2 IN item.b.c COLLECT value = item2.d WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {deepMid}' ,
+            'LET deepMid = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.a) ? doc.a : []) FOR item2 IN (IS_ARRAY(item.b.c) ? item.b.c : []) COLLECT value = item2.d WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {deepMid}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'deepMid' ] , $binds ) ,
         ) ;
     }
@@ -255,7 +255,7 @@ class FacetCountsQueryTraitTest extends TestCase
         // the same priceCurrency across several offers is counted once.
         $this->assertSame
         (
-            'LET currencyDistinct = (FOR doc IN @@collection FOR item IN doc.offers COLLECT value = item.priceCurrency AGGREGATE count = COUNT_DISTINCT(doc._key) SORT count DESC, value ASC RETURN {value, count}) RETURN {currencyDistinct}' ,
+            'LET currencyDistinct = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : []) COLLECT value = item.priceCurrency AGGREGATE count = COUNT_DISTINCT(doc._key) SORT count DESC, value ASC RETURN {value, count}) RETURN {currencyDistinct}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'currencyDistinct' ] , $binds ) ,
         ) ;
         $this->assertSame( [ '@collection' => 'articles' ] , $binds ) ;
@@ -268,7 +268,7 @@ class FacetCountsQueryTraitTest extends TestCase
         // flag applies there as well.
         $this->assertSame
         (
-            'LET keywordsDistinct = (FOR doc IN @@collection FOR item IN doc.keywordsDistinct COLLECT value = item AGGREGATE count = COUNT_DISTINCT(doc._key) SORT count DESC, value ASC RETURN {value, count}) RETURN {keywordsDistinct}' ,
+            'LET keywordsDistinct = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.keywordsDistinct) ? doc.keywordsDistinct : []) COLLECT value = item AGGREGATE count = COUNT_DISTINCT(doc._key) SORT count DESC, value ASC RETURN {value, count}) RETURN {keywordsDistinct}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'keywordsDistinct' ] , $binds ) ,
         ) ;
     }
@@ -280,7 +280,7 @@ class FacetCountsQueryTraitTest extends TestCase
         // document key (doc._key), never the intermediate item references.
         $this->assertSame
         (
-            'LET deepDistinct = (FOR doc IN @@collection FOR item IN doc.a FOR item2 IN item.b COLLECT value = item2.c AGGREGATE count = COUNT_DISTINCT(doc._key) SORT count DESC, value ASC RETURN {value, count}) RETURN {deepDistinct}' ,
+            'LET deepDistinct = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.a) ? doc.a : []) FOR item2 IN (IS_ARRAY(item.b) ? item.b : []) COLLECT value = item2.c AGGREGATE count = COUNT_DISTINCT(doc._key) SORT count DESC, value ASC RETURN {value, count}) RETURN {deepDistinct}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'deepDistinct' ] , $binds ) ,
         ) ;
     }
@@ -306,7 +306,7 @@ class FacetCountsQueryTraitTest extends TestCase
         // The distinct sub-query shares the same conjunctive filter as the list.
         $this->assertSame
         (
-            'LET currencyDistinct = (FOR doc IN @@collection FILTER doc.active==1 FOR item IN doc.offers COLLECT value = item.priceCurrency AGGREGATE count = COUNT_DISTINCT(doc._key) SORT count DESC, value ASC RETURN {value, count}) RETURN {currencyDistinct}' ,
+            'LET currencyDistinct = (FOR doc IN @@collection FILTER doc.active==1 FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : []) COLLECT value = item.priceCurrency AGGREGATE count = COUNT_DISTINCT(doc._key) SORT count DESC, value ASC RETURN {value, count}) RETURN {currencyDistinct}' ,
             $stub->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'currencyDistinct' ] , $binds ) ,
         ) ;
     }
@@ -482,8 +482,8 @@ class FacetCountsQueryTraitTest extends TestCase
         // traversal and the key-join all honour the same declaration.
         foreach (
         [
-            'keywordsTop' => 'LET keywordsTop = (FOR doc IN @@collection FOR item IN doc.keywordsTop COLLECT value = item WITH COUNT INTO count SORT count DESC, value ASC LIMIT 5 RETURN {value, count}) RETURN {keywordsTop}' ,
-            'currencyTop' => 'LET currencyTop = (FOR doc IN @@collection FOR item IN doc.offers COLLECT value = item.priceCurrency WITH COUNT INTO count SORT count DESC, value ASC LIMIT 3 RETURN {value, count}) RETURN {currencyTop}' ,
+            'keywordsTop' => 'LET keywordsTop = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.keywordsTop) ? doc.keywordsTop : []) COLLECT value = item WITH COUNT INTO count SORT count DESC, value ASC LIMIT 5 RETURN {value, count}) RETURN {keywordsTop}' ,
+            'currencyTop' => 'LET currencyTop = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : []) COLLECT value = item.priceCurrency WITH COUNT INTO count SORT count DESC, value ASC LIMIT 3 RETURN {value, count}) RETURN {currencyTop}' ,
             'locationTop' => 'LET locationTop = (FOR doc IN @@collection FOR doc_locationTop IN INBOUND doc organizations_places COLLECT value = doc_locationTop.name WITH COUNT INTO count SORT count DESC, value ASC LIMIT 2 RETURN {value, count}) RETURN {locationTop}' ,
             'authorTop'   => 'LET authorTop = (FOR doc IN @@collection FOR doc_authorTop IN authors FILTER doc_authorTop._key == doc.authorId COLLECT value = doc_authorTop.name WITH COUNT INTO count SORT count DESC, value ASC LIMIT 4 RETURN {value, count}) RETURN {authorTop}' ,
         ] as $dimension => $expected )
@@ -500,7 +500,7 @@ class FacetCountsQueryTraitTest extends TestCase
         // LIMIT still keeps the biggest of those per-document buckets.
         $this->assertSame
         (
-            'LET sellerTop = (FOR doc IN @@collection FOR item IN doc.offers COLLECT value = item.sellerId AGGREGATE count = COUNT_DISTINCT(doc._key) SORT count DESC, value ASC LIMIT 7 RETURN {value, count}) RETURN {sellerTop}' ,
+            'LET sellerTop = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : []) COLLECT value = item.sellerId AGGREGATE count = COUNT_DISTINCT(doc._key) SORT count DESC, value ASC LIMIT 7 RETURN {value, count}) RETURN {sellerTop}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'sellerTop' ] , $binds ) ,
         ) ;
     }

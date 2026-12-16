@@ -22,8 +22,8 @@ use function oihana\core\strings\key;
  * to *unwind* it — an array element cannot be aggregated in place, it must be
  * iterated. `'offers[*].tiers[*].amount'` becomes:
  * ```aql
- * FOR item  IN doc.offers
- * FOR item2 IN item.tiers
+ * FOR item  IN (IS_ARRAY(doc.offers) ? doc.offers : [])
+ * FOR item2 IN (IS_ARRAY(item.tiers) ? item.tiers : [])
  *   … item2.amount
  * ```
  * The path is split on the marker, every segment but the last opening one hop
@@ -31,6 +31,12 @@ use function oihana\core\strings\key;
  * projected leaf — empty for a bare `tags[*]`, which projects the element
  * itself. Each item reference is `<itemRef>`, then `<itemRef>2`, `<itemRef>3` …
  * (there is no `<itemRef>1`).
+ *
+ * Every hop walks its container through {@see aqlSafeArray()} : a document where
+ * the container is missing, `null` or not an array contributes no element. A bare
+ * `FOR … IN` over a value that is not an array is an AQL error (1563,
+ * « collection or array expected as operand to FOR loop »), and one such document
+ * would fail the whole aggregation.
  *
  * Every segment is validated by {@see assertAttributeName()} — the whole path
  * never is, since it carries the markers — so a malformed path fails loud
@@ -59,13 +65,13 @@ use function oihana\core\strings\key;
  * use function oihana\arango\db\helpers\expandArrayPath;
  *
  * expandArrayPath( 'offers[*].price' , 'doc' ) ;
- * // [ [ 'FOR item IN doc.offers' ] , 'item.price' ]
+ * // [ [ 'FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : [])' ] , 'item.price' ]
  *
  * expandArrayPath( 'a[*].b.c[*].d' , 'doc' ) ;
- * // [ [ 'FOR item IN doc.a' , 'FOR item2 IN item.b.c' ] , 'item2.d' ]
+ * // [ [ 'FOR item IN (IS_ARRAY(doc.a) ? doc.a : [])' , 'FOR item2 IN (IS_ARRAY(item.b.c) ? item.b.c : [])' ] , 'item2.d' ]
  *
  * expandArrayPath( 'tags[*]' , 'doc' ) ;
- * // [ [ 'FOR item IN doc.tags' ] , 'item' ]
+ * // [ [ 'FOR item IN (IS_ARRAY(doc.tags) ? doc.tags : [])' ] , 'item' ]
  * ```
  *
  * @package oihana\arango\db\helpers
@@ -89,7 +95,7 @@ function expandArrayPath( string $property , string $docRef , string $itemRef = 
         assertAttributeName( $container ) ; // defensive: config-trusted, but cheap to guard.
 
         $hop       = $itemRef . ( $i === 0 ? Char::EMPTY : ( $i + 1 ) ) ;
-        $fors[]    = aqlFor( [ AQL::DOC_REF => $hop , AQL::IN => key( $container , $reference ) ] ) ;
+        $fors[]    = aqlFor( [ AQL::DOC_REF => $hop , AQL::IN => aqlSafeArray( key( $container , $reference ) ) ] ) ;
         $reference = $hop ;
     }
 

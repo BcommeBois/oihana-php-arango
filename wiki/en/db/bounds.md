@@ -122,7 +122,7 @@ A **nested measure** `[*]` must unwind its array, so it cannot share the root `F
 
 ```aql
 LET __bounds = FIRST(( FOR doc IN @@products FILTER <same filters> COLLECT AGGREGATE … RETURN { … } ))
-LET price    = FIRST(( FOR doc IN @@products FILTER <same filters> FOR item IN doc.offers COLLECT AGGREGATE lo = MIN(item.price), hi = MAX(item.price), cnt = SUM(item.price != null ? 1 : 0) RETURN { min: lo, max: hi, count: cnt } ))
+LET price    = FIRST(( FOR doc IN @@products FILTER <same filters> FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : []) COLLECT AGGREGATE lo = MIN(item.price), hi = MAX(item.price), cnt = SUM(item.price != null ? 1 : 0) RETURN { min: lo, max: hi, count: cnt } ))
 RETURN MERGE( __bounds, { price: price } )
 ```
 

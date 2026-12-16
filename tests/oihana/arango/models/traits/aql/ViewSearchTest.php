@@ -1331,7 +1331,7 @@ class ViewSearchTest extends TestCase
         ] , $this->binds ) ;
 
         $this->assertSame( 2 , substr_count( $query , 'FOR doc IN @@view SEARCH ' ) , 'Every dimension iterates the View.' ) ;
-        $this->assertStringContainsString( 'FOR item IN doc.tags' , $query , 'The IN facet still unwinds after the SEARCH.' ) ;
+        $this->assertStringContainsString( 'FOR item IN (IS_ARRAY(doc.tags) ? doc.tags : [])' , $query , 'The IN facet still unwinds after the SEARCH.' ) ;
         $this->assertSame( [ 'search_0' , '@view' ] , array_keys( $this->binds ) , 'One shared search bind and one View bind.' ) ;
     }
 
