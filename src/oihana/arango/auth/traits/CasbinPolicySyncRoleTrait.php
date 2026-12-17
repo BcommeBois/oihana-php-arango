@@ -54,8 +54,10 @@ trait CasbinPolicySyncRoleTrait
      * Registers cleanup of Casbin policies / groupings when a role vertex is deleted.
      *
      * The cascade edge purge wired on the Roles model (`role_has_permissions`,
-     * `user_has_roles` via `RolesController::CASCADE_EDGES`) removes the edges
-     * with a raw AQL query, which bypasses per-edge `afterDelete` signals.
+     * `user_has_roles`, declared under `AQL::EDGES` in the model definition,
+     * whose `OnDeleteVertex` listener answers the vertex's `afterDelete`
+     * signal) removes the edges with a raw AQL query, which bypasses per-edge
+     * `afterDelete` signals.
      * As a consequence the normal edge-level Casbin sync is never triggered
      * for those cascaded deletes and policies/groupings would leak.
      *

@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `buildEdgeCountVariable()` derives its loop variables from `AQL::UNIQUE` only when it is a non-empty string, and from `vertex` otherwise — a non-string value was concatenated as is. The AQL of a valid declaration does not change.
 - `CasbinPolicySyncServiceTrait::resolveServiceSubject()` builds the subject of a service from `CasbinSubject::SERVICE_PREFIX` (`oihana/php-auth`) instead of writing `service:` : whoever builds or recognises the subject of a service reads the same constant. No subject changes.
 
+### Fixed
+
+- **Docblocks that named a removed mechanism.** `CasbinPolicySyncUserTrait::registerUserDelete()` and
+  `CasbinPolicySyncRoleTrait::registerRoleDelete()` said the edge purge of the vertex was wired by `CASCADE_EDGES` on
+  the controller, a mechanism the application no longer has. They now name what wires it : the edges declared under
+  `AQL::EDGES` in the model definition, whose `OnDeleteVertex` listener answers the `afterDelete` signal of the vertex.
+
 ## [1.11.0] - 2026-12-16
 
 > A sort can send the documents without a value last, a list join keeps what it cannot resolve, a filter through a

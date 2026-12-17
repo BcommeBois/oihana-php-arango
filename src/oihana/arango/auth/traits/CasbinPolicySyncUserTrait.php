@@ -54,8 +54,9 @@ trait CasbinPolicySyncUserTrait
      *
      * Symmetric to {@see CasbinPolicySyncRoleTrait::registerRoleDelete} but for
      * users. The cascade edge purge wired on the Users model
-     * (`user_has_roles`, `user_has_permissions` via
-     * `UsersController::CASCADE_EDGES`) removes the edges with a raw AQL
+     * (`user_has_roles`, `user_has_permissions`, declared under `AQL::EDGES`
+     * in the model definition, whose `OnDeleteVertex` listener answers the
+     * vertex's `afterDelete` signal) removes the edges with a raw AQL
      * query, which bypasses per-edge `afterDelete` signals — so the
      * edge-level Casbin sync never fires and any
      * `g, <userIdentifier>, <roleIdentifier>, ...` grouping or
