@@ -2703,7 +2703,7 @@ class HasHierarchicalFilterTest extends TestCase
 
     /**
      * The filter walks the edges the projection walks : `AQL::EDGE_WHERE` is read on the
-     * edge, after the vertex scope, before the leaf.
+     * edge, after the vertex scope, before the leaf — each vertex visited once by path.
      *
      * @throws Throwable
      */
@@ -2713,6 +2713,7 @@ class HasHierarchicalFilterTest extends TestCase
 
         $this->assertMatchesRegularExpression( "/FOR (v_\\w+), \\1_e IN OUTBOUND/" , $result ) ;
         $this->assertMatchesRegularExpression( "/FILTER (v_\\w+)\\.active == true && \\1_e\\.role == 'staff' && \\1\\.name == @/" , $result ) ;
+        $this->assertStringContainsString( 'OPTIONS {"order":"bfs","uniqueVertices":"path"}' , $result ) ;
     }
 
     /**
@@ -2737,6 +2738,7 @@ class HasHierarchicalFilterTest extends TestCase
         $result = $this->companiesThrough( [] )->prepareFilter( [ 'key' => 'employee[*].name' , 'val' => 'Bob' ] , $this->binds ) ;
 
         $this->assertStringNotContainsString( '_e IN' , $result ) ;
+        $this->assertStringContainsString( 'OPTIONS {"order":"bfs","uniqueVertices":"global"}' , $result ) ;
     }
 
     /**

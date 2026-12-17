@@ -915,12 +915,26 @@ LET gallery = ( FOR vertex, edge IN OUTBOUND doc shop_has_picture OPTIONS {…} 
 | Bind (`aqlBindRef()`) | Referenced by its name, never inlined; a bind not supplied makes the query **fail** |
 | Malformed descriptor, unsafe attribute name | Exception at build time, as for `AQL::WHERE` |
 | Ranged relation (`AQL::MAX_DEPTH`) | The condition reads the **last** edge walked and filters the **output**; it does not stop the walk, and `AQL::PRUNE` does not read it |
+| A vertex joined by two edges of different kinds | Each relation yields it: with the key, the walk visits a vertex **once by path** (`uniqueVertices: path`), not once for the whole walk |
+| Two identical edges that pass the condition | The vertex is yielded **twice** — the host refuses the duplicate when writing |
+
+### One vertex, two edges
+
+Without the key, a relation walks with `uniqueVertices: global`: each vertex is visited **once**, through the first edge met. The condition on the edge is read **after** the walk: when picture `p1` is the cover **and** in the gallery, the gallery may see only the cover's edge, reject it, and lose `p1`.
+
+A relation that declares `AQL::EDGE_WHERE` therefore walks with `uniqueVertices: path`: each edge that passes the condition gives its row.
+
+| Shop | Edges | `uniqueVertices: global` | `uniqueVertices: path` |
+|---|---|---|---|
+| `s3` | `p1` cover, `p1` gallery, `p2` gallery | gallery `[ p2 ]` (measured) | gallery `[ p1 , p2 ]` |
+
+Without the key, the options do not change.
 
 ### The four readers read it the same way
 
 The projection (`Filter::EDGE` / `EDGES`), the count (`Filter::EDGES_COUNT`), the grouping (`AQL::EDGE` of a `GROUP BY`) and the filter on the relation (`?filter={"key":"gallery[*].name",…}`) read the key through **the same door**, `resolveEdgeWhere()`. The count therefore announces the rows the list yields, and a filter on the gallery does not retain a shop for its cover.
 
-> Verified **against a real server** (`EdgeWhereIntegrationTest`): the cover, the gallery in the order of its edges, its count, and the filter on the relation, read on one edge collection.
+> Verified **against a real server** (`EdgeWhereIntegrationTest`): the cover, the gallery in the order of its edges, its count, and the filter on the relation, read on one edge collection — and a picture that is the cover and in the gallery, yielded by both.
 
 ## The count always says what the list shows — `Filter::EDGES_COUNT`
 
@@ -1016,7 +1030,7 @@ So the divergence cannot come back, both builders read the definition through th
 | `resolveEdgeDepthRange()` | The `MIN_DEPTH` / `MAX_DEPTH` pair, **and its refusal rule** (`MIN_DEPTH` alone is forbidden) |
 | `resolveEdgeVertexScope()` | `AQL::WHERE` and `AQL::PRUNE`, compiled against the vertex variable it is handed |
 | `resolveEdgeWhere()` | `AQL::EDGE_WHERE`, compiled against the edge variable it is handed — the edge is named only when the key is declared |
-| `edgeTraversalOptions()` | The traversal options |
+| `edgeTraversalOptions()` | The traversal options — `uniqueVertices: path` when the relation declares `AQL::EDGE_WHERE`, `global` otherwise |
 
 Not cosmetic: the refusal rule, for instance, now holds on both sides — the count and the list can no longer disagree about what counts as a valid declaration.
 

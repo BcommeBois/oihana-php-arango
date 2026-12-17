@@ -54,6 +54,11 @@ final class BuildEdgeGroupExpressionTest extends TestCase
     private const string OPTIONS = 'OPTIONS {"order":"bfs","uniqueVertices":"global"}' ;
 
     /**
+     * The traversal options of a relation that keeps the edges of one kind (`AQL::EDGE_WHERE`).
+     */
+    private const string PATH_OPTIONS = 'OPTIONS {"order":"bfs","uniqueVertices":"path"}' ;
+
+    /**
      * The ordinary shape: an `OUTBOUND` traversal from `doc`, projecting the
      * named field of the related vertex, wrapped in `FIRST()`.
      *
@@ -469,7 +474,7 @@ final class BuildEdgeGroupExpressionTest extends TestCase
     {
         $this->assertSame
         (
-            'FIRST(FOR cover_v, cover_e IN OUTBOUND doc shop_has_picture ' . self::OPTIONS . " FILTER cover_e.slot == 'cover' RETURN cover_v.name)" ,
+            'FIRST(FOR cover_v, cover_e IN OUTBOUND doc shop_has_picture ' . self::PATH_OPTIONS . " FILTER cover_e.slot == 'cover' RETURN cover_v.name)" ,
             buildEdgeGroupExpression( 'cover' , [ AQL::MODEL => new MockEdges( 'shop_has_picture' ) , AQL::EDGE_WHERE => [ 'slot' , 'eq' , 'cover' ] ] , 'name' ) ,
         ) ;
     }

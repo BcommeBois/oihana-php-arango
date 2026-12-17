@@ -179,6 +179,11 @@ function buildEdgeSubquery
     // FILTER and the PRUNE are emitted together rather than one replacing the other.
     [ $whereCondition , $prune ] = resolveEdgeVertexScope( $definition , $vertexRef ) ;
 
+    // AQL::EDGE_WHERE — which edges the relation walks through — comes after the
+    // vertex scope, in the same FILTER, read through the helper the count reads too ;
+    // it also sets how the traversal visits the vertices (edgeTraversalOptions()).
+    $edgeCondition = resolveEdgeWhere( $definition , $edgeRef ) ;
+
     $for = aqlTraversal
     ([
         AQL::VERTEX_REF      => $vertexRef   ,
@@ -190,7 +195,7 @@ function buildEdgeSubquery
         AQL::MIN_DEPTH       => $minDepth ,
         AQL::MAX_DEPTH       => $maxDepth ,
         AQL::PRUNE           => $prune ,
-        AQL::OPTIONS         => edgeTraversalOptions() ,
+        AQL::OPTIONS         => edgeTraversalOptions( $edgeCondition !== null ) ,
     ]) ;
 
     // The AQL::WHERE predicate is APPENDED to the injected ones, so a polymorphic
@@ -200,10 +205,6 @@ function buildEdgeSubquery
     {
         $extraConditions = [ ...$extraConditions , $whereCondition ] ;
     }
-
-    // AQL::EDGE_WHERE — which edges the relation walks through — comes after the
-    // vertex scope, in the same FILTER, read through the helper the count reads too.
-    $edgeCondition = resolveEdgeWhere( $definition , $edgeRef ) ;
 
     if ( $edgeCondition !== null )
     {

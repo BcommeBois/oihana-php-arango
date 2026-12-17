@@ -797,7 +797,8 @@ rien, sans erreur.
   valeur liée à elle (`@maxDepth_123456`).
 - ⚠️ **Le parcours prend les options de la projection** (`order: bfs`, `uniqueVertices: global`) : un sommet atteint
   par deux arêtes n'est compté qu'une fois, comme la projection ne le montre qu'une fois — ce qui compte sous
-  `quant: atleast`.
+  `quant: atleast`. Une relation qui garde les arêtes d'une sorte (`AQL::EDGE_WHERE`) parcourt avec
+  `uniqueVertices: path`, comme sa projection : une arête d'une autre sorte vers le même sommet ne la cache pas.
 - **Hors du filtre** : une jointure polymorphe (`Arango::MAP`) ne se traverse pas par un filtre.
 
 ### Cardinalité & notation `[*]`

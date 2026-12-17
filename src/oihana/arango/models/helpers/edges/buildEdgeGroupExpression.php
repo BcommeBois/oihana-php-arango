@@ -107,7 +107,7 @@ function buildEdgeGroupExpression
             AQL::MIN_DEPTH       => $minDepth ,
             AQL::MAX_DEPTH       => $maxDepth ,
             AQL::PRUNE           => $prune ,
-            AQL::OPTIONS         => edgeTraversalOptions() ,
+            AQL::OPTIONS         => edgeTraversalOptions( $edgeCondition !== null ) ,
         ]) ,
         aqlFilter( [ $condition , $edgeCondition ] ) ,
         aqlReturn( key( compile( $path , '.' ) , $vertex ) ) ,

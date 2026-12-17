@@ -74,6 +74,18 @@ final class EdgeWhereOnTheEdgeTest extends TestCase
     }
 
     /**
+     * A relation that keeps its edges visits a vertex once by path, its count too : a picture that is the cover and in
+     * the gallery is not lost by the gallery.
+     */
+    public function testEachRelationVisitsAVertexOnceByPath() :void
+    {
+        $aql = $this->render( $this->model( galleryFilter: Filter::EDGES_COUNT ) ) ;
+
+        $this->assertSame( 2 , substr_count( $aql , '"uniqueVertices":"path"' ) ) ;
+        $this->assertStringNotContainsString( '"uniqueVertices":"global"' , $aql ) ;
+    }
+
+    /**
      * The condition on the edge follows the one on the vertex, in the same `FILTER`.
      */
     public function testTheEdgeConditionFollowsTheVertexOne() :void
@@ -94,13 +106,14 @@ final class EdgeWhereOnTheEdgeTest extends TestCase
     }
 
     /**
-     * Without the key, the relation is the historical one : no `FILTER`.
+     * Without the key, the relation is the historical one : no `FILTER`, each vertex visited once.
      */
     public function testWithoutTheKeyTheRelationHasNoFilter() :void
     {
         $aql = $this->render( $this->model( cover: [ AQL::EDGE_WHERE => null ] , gallery: [ AQL::EDGE_WHERE => null ] ) ) ;
 
         $this->assertStringNotContainsString( 'FILTER' , $aql ) ;
+        $this->assertStringNotContainsString( '"uniqueVertices":"path"' , $aql ) ;
     }
 
     /**

@@ -43,7 +43,8 @@ final class EdgeWhereIntegrationTest extends IntegrationTestCase
     private const string SHOPS    = 'shops' ;
 
     /**
-     * Seeds s1 : cover p1, gallery p3 then p2 ; s2 : gallery p1.
+     * Seeds s1 : cover p1, gallery p3 then p2 ; s2 : gallery p1 ; s3 : cover p1, gallery p1 then p2 — one picture
+     * joined by two edges of different slots.
      *
      * @throws ArangoException
      */
@@ -53,7 +54,7 @@ final class EdgeWhereIntegrationTest extends IntegrationTestCase
         $db->collection( self::PICTURES )->create() ;
         $db->edgeCollection( self::EDGES )->create() ;
 
-        foreach ( [ 's1' , 's2' ] as $key )
+        foreach ( [ 's1' , 's2' , 's3' ] as $key )
         {
             $db->collection( self::SHOPS )->insert( [ '_key' => $key ] ) ;
         }
@@ -70,6 +71,9 @@ final class EdgeWhereIntegrationTest extends IntegrationTestCase
                 [ 's1' , 'p2' , 'gallery' , 1 ] ,
                 [ 's1' , 'p3' , 'gallery' , 0 ] ,
                 [ 's2' , 'p1' , 'gallery' , 0 ] ,
+                [ 's3' , 'p1' , 'cover'   , 0 ] ,
+                [ 's3' , 'p1' , 'gallery' , 0 ] ,
+                [ 's3' , 'p2' , 'gallery' , 1 ] ,
             ]
             as [ $shop , $picture , $slot , $position ]
         )
@@ -80,7 +84,8 @@ final class EdgeWhereIntegrationTest extends IntegrationTestCase
 
     /**
      * Each relation holds the pictures of its slot — the gallery in the order of its edges —,
-     * and the count agrees with the list.
+     * and the count agrees with the list. A picture that is the cover and in the gallery is in
+     * both : walked once by path, the edge of the gallery is not hidden behind the cover's.
      *
      * @throws Throwable
      */
@@ -95,6 +100,7 @@ final class EdgeWhereIntegrationTest extends IntegrationTestCase
             [
                 's1' => [ 'cover' => 'p1' , 'gallery' => [ 'p3' , 'p2' ] , 'galleryCount' => 2 ] ,
                 's2' => [ 'cover' => null , 'gallery' => [ 'p1' ]        , 'galleryCount' => 1 ] ,
+                's3' => [ 'cover' => 'p1' , 'gallery' => [ 'p1' , 'p2' ] , 'galleryCount' => 2 ] ,
             ] ,
             $rows
         ) ;
@@ -102,15 +108,15 @@ final class EdgeWhereIntegrationTest extends IntegrationTestCase
 
     /**
      * The filter on the gallery reads the gallery's edges only : p1 is the cover of s1, not one
-     * of its gallery — only s2 is retained.
+     * of its gallery — s2 is retained, and s3, where p1 is both.
      *
      * @throws Throwable
      */
     public function testTheFilterReadsTheEdgesOfTheRelation() :void
     {
-        $this->assertSame( [ 's2' ] , $this->retained( [ 'key' => 'gallery[*].name' , 'val' => 'Front'  ] ) ) ;
+        $this->assertSame( [ 's2' , 's3' ] , $this->retained( [ 'key' => 'gallery[*].name' , 'val' => 'Front'  ] ) ) ;
         $this->assertSame( [ 's1' ] , $this->retained( [ 'key' => 'gallery[*].name' , 'val' => 'Window' ] ) ) ;
-        $this->assertSame( [ 's1' ] , $this->retained( [ 'key' => 'cover[*].name'   , 'val' => 'Front'  ] ) ) ;
+        $this->assertSame( [ 's1' , 's3' ] , $this->retained( [ 'key' => 'cover[*].name'   , 'val' => 'Front'  ] ) ) ;
     }
 
     // ---- helpers -----------------------------------------------------------

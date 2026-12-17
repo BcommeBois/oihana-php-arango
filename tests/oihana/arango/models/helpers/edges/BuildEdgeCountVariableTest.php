@@ -48,6 +48,11 @@ final class BuildEdgeCountVariableTest extends TestCase
     private const string OPTIONS = 'OPTIONS {"order":"bfs","uniqueVertices":"global"}' ;
 
     /**
+     * The traversal options of a relation that keeps the edges of one kind (`AQL::EDGE_WHERE`).
+     */
+    private const string PATH_OPTIONS = 'OPTIONS {"order":"bfs","uniqueVertices":"path"}' ;
+
+    /**
      * @return void
      * @throws BindException
      * @throws ConstantException
@@ -247,7 +252,7 @@ final class BuildEdgeCountVariableTest extends TestCase
         $this->assertSame
         (
             'LET galleryCount = (LENGTH(FOR galleryCount_v, galleryCount_e IN OUTBOUND doc shop_has_picture ' .
-            self::OPTIONS . ' ' . "FILTER galleryCount_e.slot == 'gallery' RETURN galleryCount_v))" ,
+            self::PATH_OPTIONS . ' ' . "FILTER galleryCount_e.slot == 'gallery' RETURN galleryCount_v))" ,
             buildEdgeCountVariable
             (
                 'galleryCount' ,
@@ -274,7 +279,7 @@ final class BuildEdgeCountVariableTest extends TestCase
         $this->assertSame
         (
             'LET galleryCount = (LENGTH(FOR galleryCount_v, galleryCount_e IN OUTBOUND doc shop_has_picture ' .
-            self::OPTIONS . ' ' . "FILTER galleryCount_v.visible == true && galleryCount_e.slot == 'gallery' RETURN galleryCount_v))" ,
+            self::PATH_OPTIONS . ' ' . "FILTER galleryCount_v.visible == true && galleryCount_e.slot == 'gallery' RETURN galleryCount_v))" ,
             buildEdgeCountVariable
             (
                 'galleryCount' ,

@@ -26,6 +26,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A vertex joined by two edges of different kinds is no longer lost by the relation that keeps one of them.** Every
+  reader of a relation walks with `uniqueVertices: global` : a vertex is visited once, through the first edge met, and
+  `AQL::EDGE_WHERE` was read on that edge after the walk. A picture that is the cover and in the gallery of one shop
+  could be yielded by the cover only — measured : the gallery returned `[ p2 ]` instead of `[ p1 , p2 ]`.
+  `edgeTraversalOptions()` takes a flag : a relation that declares `AQL::EDGE_WHERE` walks with
+  `uniqueVertices: path`, in its projection, its count, its grouping and the filter on it, so each edge that passes
+  the condition gives its row — and two identical edges that both pass it give the vertex twice. Without the key the
+  options, and the AQL, do not change. Documented in `wiki/{fr,en}/edges-joins-projection.md` and
+  `wiki/{fr,en}/db/filter.md`.
 - **Docblocks that named a removed mechanism.** `CasbinPolicySyncUserTrait::registerUserDelete()` and
   `CasbinPolicySyncRoleTrait::registerRoleDelete()` said the edge purge of the vertex was wired by `CASCADE_EDGES` on
   the controller, a mechanism the application no longer has. They now name what wires it : the edges declared under

@@ -26,17 +26,30 @@ use oihana\arango\db\enums\options\TraversalUniqueVertices;
  * Both builders now read the options here, so a count can no longer over-count rows
  * the list de-duplicated.
  *
+ * A relation that keeps the edges of one kind (`AQL::EDGE_WHERE`) is walked with
+ * `uniqueVertices: path` instead. Its condition is read on the edge **after** the
+ * traversal : visited once globally, a vertex joined by two edges of different kinds
+ * comes through the first one only, and is lost when that one is not of the kind kept.
+ * With `path`, each edge that passes the condition gives its row — and two identical
+ * edges that both pass it give the vertex twice.
+ *
+ * | Declaration | `global` | `path` |
+ * |---|---|---|
+ * | `c` joined by `cover` and `photos`, `EDGE_WHERE photos` | `[]` or `[ c ]`, by the order of the walk | `[ c ]` |
+ *
+ * @param bool $edgeWhere Whether the relation declares `AQL::EDGE_WHERE`.
+ *
  * @return array The `AQL::OPTIONS` payload of an edge traversal.
  *
  * @package oihana\arango\models\helpers\edges
  * @since   1.0.0
  * @author  Marc Alcaraz
  */
-function edgeTraversalOptions() :array
+function edgeTraversalOptions( bool $edgeWhere = false ) :array
 {
     return
     [
         TraversalOption::ORDER           => TraversalOrder::BFS ,
-        TraversalOption::UNIQUE_VERTICES => TraversalUniqueVertices::GLOBAL ,
+        TraversalOption::UNIQUE_VERTICES => $edgeWhere ? TraversalUniqueVertices::PATH : TraversalUniqueVertices::GLOBAL ,
     ] ;
 }

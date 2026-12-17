@@ -915,12 +915,26 @@ LET gallery = ( FOR vertex, edge IN OUTBOUND doc shop_has_picture OPTIONS {…} 
 | Bind (`aqlBindRef()`) | Référencé par son nom, jamais recopié ; un bind non fourni fait **échouer** la requête |
 | Descripteur malformé, nom d'attribut dangereux | Exception à la construction, comme pour `AQL::WHERE` |
 | Relation à profondeur (`AQL::MAX_DEPTH`) | La condition porte sur la **dernière** arête parcourue et filtre la **sortie** ; elle n'arrête pas la marche, et `AQL::PRUNE` ne la lit pas |
+| Un sommet joint par deux arêtes de sortes différentes | Chaque relation le rend : avec la clé, le parcours visite un sommet **une fois par chemin** (`uniqueVertices: path`), et non une fois pour toute la marche |
+| Deux arêtes identiques qui passent la condition | Le sommet est rendu **deux fois** — c'est à l'hôte de refuser le doublon à l'écriture |
+
+### Un sommet, deux arêtes
+
+Sans la clé, une relation parcourt avec `uniqueVertices: global` : chaque sommet n'est visité qu'**une fois**, par la première arête rencontrée. La condition sur l'arête se lit **après** le parcours : si la photo `p1` est la couverture **et** dans la galerie, la galerie peut ne voir que l'arête de la couverture, la rejeter, et perdre `p1`.
+
+Une relation qui déclare `AQL::EDGE_WHERE` parcourt donc avec `uniqueVertices: path` : chaque arête qui passe la condition donne sa ligne.
+
+| Boutique | Arêtes | `uniqueVertices: global` | `uniqueVertices: path` |
+|---|---|---|---|
+| `s3` | `p1` couverture, `p1` galerie, `p2` galerie | galerie `[ p2 ]` (mesuré) | galerie `[ p1 , p2 ]` |
+
+Sans la clé, les options ne changent pas.
 
 ### Les quatre lecteurs la lisent de la même façon
 
 La projection (`Filter::EDGE` / `EDGES`), le compteur (`Filter::EDGES_COUNT`), le regroupement (`AQL::EDGE` d'un `GROUP BY`) et le filtre sur la relation (`?filter={"key":"gallery[*].name",…}`) lisent la clé par **la même porte**, `resolveEdgeWhere()`. Le compteur annonce donc les lignes que la liste rend, et un filtre sur la galerie ne retient pas une boutique pour sa couverture.
 
-> Vérifié **sur une vraie base** (`EdgeWhereIntegrationTest`) : la couverture, la galerie dans l'ordre de ses arêtes, son compte, et le filtre sur la relation, lus sur une même collection d'arêtes.
+> Vérifié **sur une vraie base** (`EdgeWhereIntegrationTest`) : la couverture, la galerie dans l'ordre de ses arêtes, son compte, et le filtre sur la relation, lus sur une même collection d'arêtes — et une photo à la fois couverture et dans la galerie, rendue par les deux.
 
 ## Le compteur dit toujours la même chose que la liste — `Filter::EDGES_COUNT`
 
@@ -1016,7 +1030,7 @@ Pour que la divergence ne puisse pas revenir, les deux constructeurs lisent la d
 | `resolveEdgeDepthRange()` | La plage `MIN_DEPTH` / `MAX_DEPTH`, **et sa règle de refus** (`MIN_DEPTH` seul est interdit) |
 | `resolveEdgeVertexScope()` | `AQL::WHERE` et `AQL::PRUNE`, compilés contre la variable de sommet qu'on lui passe |
 | `resolveEdgeWhere()` | `AQL::EDGE_WHERE`, compilé contre la variable d'arête qu'on lui passe — l'arête n'est nommée que si la clé est déclarée |
-| `edgeTraversalOptions()` | Les options de parcours |
+| `edgeTraversalOptions()` | Les options de parcours — `uniqueVertices: path` quand la relation déclare `AQL::EDGE_WHERE`, `global` sinon |
 
 Ce n'est pas de la cosmétique : la règle de refus, par exemple, vaut maintenant des deux côtés — le compteur et la liste ne peuvent plus être en désaccord sur ce qui constitue une déclaration valide.
 

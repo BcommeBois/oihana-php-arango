@@ -796,7 +796,9 @@ nothing, without an error.
 - **Two ranged edges in one filter** keep their own depths: the second depth draws a bind name of its own
   (`@maxDepth_123456`).
 - ⚠️ **The walk takes the projection's options** (`order: bfs`, `uniqueVertices: global`): a vertex reached by two
-  edges is counted once, as the projection shows it once — which matters under `quant: atleast`.
+  edges is counted once, as the projection shows it once — which matters under `quant: atleast`. A relation that keeps
+  the edges of one kind (`AQL::EDGE_WHERE`) walks with `uniqueVertices: path`, as its projection does: an edge of
+  another kind to the same vertex does not hide it.
 - **Out of the filter**: a polymorphic join (`Arango::MAP`) is not traversed by a filter.
 
 ### Cardinality & the `[*]` notation
