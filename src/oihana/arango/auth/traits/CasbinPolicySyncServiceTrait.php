@@ -5,6 +5,7 @@ namespace oihana\arango\auth\traits;
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\Documents;
+use oihana\auth\enums\CasbinSubject;
 use oihana\controllers\enums\Skin;
 use oihana\exceptions\BindException;
 use oihana\exceptions\ValidationException;
@@ -339,11 +340,12 @@ trait CasbinPolicySyncServiceTrait
      *
      * @param string $serviceKey The service ArangoDB `_key`.
      *
-     * @return string Casbin-safe subject : `service:{_key}` (passed
-     *                through `safeSubject` for the digit-only quirk).
+     * @return string Casbin-safe subject : `service:{_key}`, the prefix of
+     *                {@see CasbinSubject::SERVICE_PREFIX} (passed through
+     *                `casbinSafeSubject()` for the digit-only quirk).
      */
     protected function resolveServiceSubject( string $serviceKey ) :string
     {
-        return casbinSafeSubject( 'service:' . $serviceKey ) ;
+        return casbinSafeSubject( CasbinSubject::SERVICE_PREFIX . $serviceKey ) ;
     }
 }
