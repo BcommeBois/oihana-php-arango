@@ -452,4 +452,25 @@ final class BuildEdgeGroupExpressionTest extends TestCase
 
         buildEdgeGroupExpression( 'author' , [ AQL::MODEL => new MockEdges( '' ) ] , 'name' ) ;
     }
+
+    /**
+     * A dimension read through `AQL::EDGE_WHERE` keeps the edges of its kind : the edge is
+     * named, and the condition read on it.
+     *
+     * @throws BindException
+     * @throws ConstantException
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    public function testEdgeWhereKeepsTheEdgesOfTheDimension() :void
+    {
+        $this->assertSame
+        (
+            'FIRST(FOR cover_v, cover_e IN OUTBOUND doc shop_has_picture ' . self::OPTIONS . " FILTER cover_e.slot == 'cover' RETURN cover_v.name)" ,
+            buildEdgeGroupExpression( 'cover' , [ AQL::MODEL => new MockEdges( 'shop_has_picture' ) , AQL::EDGE_WHERE => [ 'slot' , 'eq' , 'cover' ] ] , 'name' ) ,
+        ) ;
+    }
 }

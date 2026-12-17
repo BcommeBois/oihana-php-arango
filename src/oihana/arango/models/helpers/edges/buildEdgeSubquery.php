@@ -71,6 +71,10 @@ use function oihana\core\strings\randomKey;
  * it, and is orthogonal to `AQL::REQUIRES` / `Field::REQUIRES`, which decide
  * whether the relation is projected at all.
  *
+ * A definition may also declare `AQL::EDGE_WHERE` — the same grammar, compiled against
+ * the **traversed edge** ({@see resolveEdgeWhere()}) — to keep the edges of one kind when
+ * an edge collection serves several relations ; it follows `AQL::WHERE` in the `FILTER`.
+ *
  * `AQL::WHERE` filters the traversal's OUTPUT; on a ranged relation
  * (`AQL::MAX_DEPTH`) the walk still descends through a masked vertex, so its
  * descendants keep being projected. `AQL::PRUNE` stops the walk itself — `true`
@@ -83,7 +87,7 @@ use function oihana\core\strings\randomKey;
  * @param array                  $definition      Configuration array for the traversal — same keys as
  *                                                {@see buildEdgeVariable()} (`AQL::MODEL`, `AQL::DIRECTION`,
  *                                                `AQL::EDGES`, `AQL::JOINS`, `AQL::SKIN`, `AQL::MAX_DEPTH`,
- *                                                `AQL::WITH_PATH`, `AQL::WHERE`, `AQL::PRUNE`,
+ *                                                `AQL::WITH_PATH`, `AQL::WHERE`, `AQL::EDGE_WHERE`, `AQL::PRUNE`,
  *                                                `Arango::PROPERTY`, …).
  * @param string                 $startVertex     The AQL variable name of the starting vertex (default 'doc').
  * @param ContainerInterface|null $container      The DI container used to resolve models.
@@ -195,6 +199,15 @@ function buildEdgeSubquery
     if ( $whereCondition !== null )
     {
         $extraConditions = [ ...$extraConditions , $whereCondition ] ;
+    }
+
+    // AQL::EDGE_WHERE — which edges the relation walks through — comes after the
+    // vertex scope, in the same FILTER, read through the helper the count reads too.
+    $edgeCondition = resolveEdgeWhere( $definition , $edgeRef ) ;
+
+    if ( $edgeCondition !== null )
+    {
+        $extraConditions = [ ...$extraConditions , $edgeCondition ] ;
     }
 
     // The discriminator guard, the AQL::WHERE predicate (and any other injected

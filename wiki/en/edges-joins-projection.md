@@ -15,9 +15,10 @@ This page describes the projection of the **relations**: following an edge, reso
 7. [Polymorphic join — target collection from a discriminator field](#polymorphic-join--target-collection-from-a-discriminator-field)
 8. [Polymorphic edge — target edge from a discriminator field](#polymorphic-edge--target-edge-from-a-discriminator-field)
 9. [Restricting the projected vertices — `AQL::WHERE` / `AQL::PRUNE`](#restricting-the-projected-vertices--aqlwhere)
-10. [The count always says what the list shows — `Filter::EDGES_COUNT`](#the-count-always-says-what-the-list-shows--filteredges_count)
-11. [Anchoring a relation elsewhere — `Arango::SOURCE`](#anchoring-a-relation-elsewhere--arangosource)
-12. [Breaking an INBOUND cycle with `AQL::SKIN`](#breaking-an-inbound-cycle-with-aqlskin)
+10. [Choosing the edges of a relation — `AQL::EDGE_WHERE`](#choosing-the-edges-of-a-relation--aqledge_where)
+11. [The count always says what the list shows — `Filter::EDGES_COUNT`](#the-count-always-says-what-the-list-shows--filteredges_count)
+12. [Anchoring a relation elsewhere — `Arango::SOURCE`](#anchoring-a-relation-elsewhere--arangosource)
+13. [Breaking an INBOUND cycle with `AQL::SKIN`](#breaking-an-inbound-cycle-with-aqlskin)
 
 ## Composed projection — `AQL::FIELDS` + `AQL::EDGES` on the edge definition
 
@@ -878,6 +879,49 @@ Nothing to wire in the library. Two things to do in the consumer project:
 
 > **The orphan bind is pruned on its own.** A relation is projected conditionally: a skin can drop it, and the declared bind would then be referenced nowhere — ArangoDB would reject the whole query. The execution layer removes that surplus automatically, deriving the prunable bind list from the model's declarations, **relation registries included**. Details in [Conditional fields](db/conditional-fields.md#skinned-field-the-orphan-bind-is-pruned-automatically).
 
+## Choosing the edges of a relation — `AQL::EDGE_WHERE`
+
+`AQL::WHERE` says **which vertices** a relation yields. `AQL::EDGE_WHERE` says **which edges** it walks through: the same grammar, compiled against the **traversed edge** rather than the vertex. It is what you need when **one edge collection serves several relations**, each keeping the edges of its own kind — data the edge carries itself.
+
+**Example.** A shop has a cover picture and a gallery. Both go through the same `shop_has_picture` collection, whose every edge carries its slot (`slot`) and its rank (`position`):
+
+```php
+AQL::EDGES =>
+[
+    'cover' =>
+    [
+        AQL::MODEL      => 'shops:pictures' ,
+        AQL::EDGE_WHERE => [ 'slot' , 'eq' , 'cover' ] ,
+    ] ,
+    'gallery' =>
+    [
+        AQL::MODEL      => 'shops:pictures' ,
+        AQL::EDGE_WHERE => [ 'slot' , 'eq' , 'gallery' ] ,
+        AQL::SORT       => [ 'position' => Scope::EDGE ] ,
+    ] ,
+] ,
+```
+
+```aql
+LET gallery = ( FOR vertex, edge IN OUTBOUND doc shop_has_picture OPTIONS {…} FILTER edge.slot == 'gallery' SORT edge.position ASC RETURN … )
+```
+
+### What the key guarantees
+
+| Situation | Behaviour |
+|---|---|
+| Key absent | **Nothing changes** — the edge is not even named where it was not: byte-for-byte identical AQL |
+| With `AQL::WHERE` | One `FILTER`, the vertex first: `FILTER vertex.visible == true && edge.slot == 'gallery'` |
+| Bind (`aqlBindRef()`) | Referenced by its name, never inlined; a bind not supplied makes the query **fail** |
+| Malformed descriptor, unsafe attribute name | Exception at build time, as for `AQL::WHERE` |
+| Ranged relation (`AQL::MAX_DEPTH`) | The condition reads the **last** edge walked and filters the **output**; it does not stop the walk, and `AQL::PRUNE` does not read it |
+
+### The four readers read it the same way
+
+The projection (`Filter::EDGE` / `EDGES`), the count (`Filter::EDGES_COUNT`), the grouping (`AQL::EDGE` of a `GROUP BY`) and the filter on the relation (`?filter={"key":"gallery[*].name",…}`) read the key through **the same door**, `resolveEdgeWhere()`. The count therefore announces the rows the list yields, and a filter on the gallery does not retain a shop for its cover.
+
+> Verified **against a real server** (`EdgeWhereIntegrationTest`): the cover, the gallery in the order of its edges, its count, and the filter on the relation, read on one edge collection.
+
 ## The count always says what the list shows — `Filter::EDGES_COUNT`
 
 Beside a list of relations you often display a plain **number**: "this category has N sub-categories". That is a count (`Filter::EDGES_COUNT`), and its whole point is to know the size without loading the list.
@@ -971,6 +1015,7 @@ So the divergence cannot come back, both builders read the definition through th
 |---|---|
 | `resolveEdgeDepthRange()` | The `MIN_DEPTH` / `MAX_DEPTH` pair, **and its refusal rule** (`MIN_DEPTH` alone is forbidden) |
 | `resolveEdgeVertexScope()` | `AQL::WHERE` and `AQL::PRUNE`, compiled against the vertex variable it is handed |
+| `resolveEdgeWhere()` | `AQL::EDGE_WHERE`, compiled against the edge variable it is handed — the edge is named only when the key is declared |
 | `edgeTraversalOptions()` | The traversal options |
 
 Not cosmetic: the refusal rule, for instance, now holds on both sides — the count and the list can no longer disagree about what counts as a valid declaration.

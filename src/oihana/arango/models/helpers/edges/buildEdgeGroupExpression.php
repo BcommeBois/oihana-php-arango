@@ -89,9 +89,11 @@ function buildEdgeGroupExpression
     [ , $edgeCollection , $direction ] = resolveEdgeContext( $definition , $container ) ;
 
     $vertex = $key . '_v' ;
+    $edge   = $key . '_e' ;
 
     [ $minDepth , $maxDepth ] = resolveEdgeDepthRange ( $definition ) ;
     [ $condition , $prune ]   = resolveEdgeVertexScope( $definition , $vertex ) ;
+    $edgeCondition            = resolveEdgeWhere      ( $definition , $edge   ) ;
 
     return first( compile
     ([
@@ -101,12 +103,13 @@ function buildEdgeGroupExpression
             AQL::EDGE_COLLECTION => $edgeCollection ,
             AQL::START_VERTEX    => $startVertex ,
             AQL::VERTEX_REF      => $vertex ,
+            AQL::EDGE_REF        => $edgeCondition !== null ? $edge : null ,
             AQL::MIN_DEPTH       => $minDepth ,
             AQL::MAX_DEPTH       => $maxDepth ,
             AQL::PRUNE           => $prune ,
             AQL::OPTIONS         => edgeTraversalOptions() ,
         ]) ,
-        $condition !== null ? aqlFilter( $condition ) : null ,
+        aqlFilter( [ $condition , $edgeCondition ] ) ,
         aqlReturn( key( compile( $path , '.' ) , $vertex ) ) ,
     ]) ) ;
 }

@@ -68,6 +68,7 @@ class AQL
     public const string EDGE            = 'edge' ;
     public const string EDGE_COLLECTION = 'edgeCollection' ;
     public const string EDGE_REF        = 'edgeRef' ;
+    public const string EDGE_WHERE      = 'edgeWhere' ;
     public const string EDGES           = 'edges' ;
     public const string EXCLUDES        = 'excludes' ;
     public const string EXPRESSION      = 'expression' ;

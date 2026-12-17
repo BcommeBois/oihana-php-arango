@@ -83,16 +83,21 @@ function buildEdgeCountVariable
     // is already named 'vertex', which would trigger an "assigned multiple times" AQL
     // error. We derive a unique inner variable from $varName (itself a randomKey in
     // the live flow), keeping it deterministic so the $name of the LET never moves.
-    $innerVertex = ( $varName ?: AQL::VERTEX ) . '_v' ;
+    $innerRoot   = is_string( $varName ) && $varName !== '' ? $varName : AQL::VERTEX ;
+    $innerVertex = $innerRoot . '_v' ;
+    $innerEdge   = $innerRoot . '_e' ;
 
     // The count walks the SAME declaration as the list, so it reads it through the
-    // same three shared doors — the depth range, the row scope (AQL::WHERE and
-    // AQL::PRUNE) and the traversal options. Anything read here differently would
+    // same shared doors — the depth range, the row scope (AQL::WHERE and
+    // AQL::PRUNE), the edge scope (AQL::EDGE_WHERE) and the traversal options. Anything read here differently would
     // put a number next to rows that contradict it.
     [ $minDepth , $maxDepth ] = resolveEdgeDepthRange ( $definition ) ;
     [ $condition , $prune ]   = resolveEdgeVertexScope( $definition , $innerVertex ) ;
+    $edgeCondition            = resolveEdgeWhere      ( $definition , $innerEdge   ) ;
 
-    $filter = $condition !== null ? aqlFilter( $condition ) : null ;
+    // The edge is named only when a condition reads it : without AQL::EDGE_WHERE the
+    // traversal stays the historical one, byte for byte.
+    $filter = aqlFilter( [ $condition , $edgeCondition ] ) ;
 
     // LET $name = LENGTH( FOR <name>_v IN [min..max] OUTBOUND startVertex edgeCollection
     //                       [PRUNE ...] OPTIONS { ... } [FILTER ...] RETURN <name>_v )
@@ -104,6 +109,7 @@ function buildEdgeCountVariable
             AQL::EDGE_COLLECTION => $edgeCollection ,
             AQL::START_VERTEX    => $startVertex ,
             AQL::VERTEX_REF      => $innerVertex ,
+            AQL::EDGE_REF        => $edgeCondition !== null ? $innerEdge : null ,
             AQL::MIN_DEPTH       => $minDepth ,
             AQL::MAX_DEPTH       => $maxDepth ,
             AQL::PRUNE           => $prune ,

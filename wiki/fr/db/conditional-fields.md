@@ -576,6 +576,7 @@ Ne pas les confondre :
 | `Field::NULLABLE` | si la valeur fabriquée est émise (`IS_OBJECT` de la source sur un `Filter::DOCUMENT`, `!= null` sur un `Filter::BOOL` / `Filter::NUMBER`) | un `Filter::DOCUMENT`, un `Filter::BOOL`, un `Filter::NUMBER` | `doc` (le **parent**) |
 | `Field::WHERE` | *quels éléments* d'un tableau sont projetés (`FILTER`) | un `Filter::MAP` | l'élément (`item`) |
 | `AQL::WHERE` | *quels sommets* une relation projette (`FILTER`) | une **définition** d'edge | le sommet traversé (`vertex`) |
+| `AQL::EDGE_WHERE` | *par quelles arêtes* une relation passe (`FILTER`) | une **définition** d'edge | l'arête traversée (`edge`) |
 
 `Field::WHERE` réutilise **exactement** la grammaire de condition de `Field::WHEN` (feuilles,
 groupes `AND` / `OR` / `NOT`, `alt`) — compilée contre **l'élément du tableau** (`item`), pas

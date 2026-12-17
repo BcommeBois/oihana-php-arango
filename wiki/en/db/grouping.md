@@ -414,7 +414,7 @@ dimension is therefore a sub-query written inline in the `COLLECT`.
 
 - **`AQL::EDGE` names the field**, whose traversal is declared in `AQL::EDGES` —
   the same declaration the list projects, read through the same doors (depth
-  range, `AQL::WHERE` / `AQL::PRUNE`, traversal options).
+  range, `AQL::WHERE` / `AQL::PRUNE`, `AQL::EDGE_WHERE`, traversal options).
 - **`Field::PATH` names the field of the related document**, and may be nested.
 - **Permission** follows the relation: an explicit `Field::REQUIRES` on the
   dimension wins, otherwise the relation's subject is inherited. Grouping by a

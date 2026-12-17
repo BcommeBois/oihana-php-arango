@@ -417,7 +417,7 @@ sous-requête écrite directement dans le `COLLECT`.
 
 - **`AQL::EDGE` nomme le champ**, dont la traversée est déclarée dans
   `AQL::EDGES` — la même déclaration que la liste projette, lue par les mêmes
-  portes (plage de profondeur, `AQL::WHERE` / `AQL::PRUNE`, options de traversée).
+  portes (plage de profondeur, `AQL::WHERE` / `AQL::PRUNE`, `AQL::EDGE_WHERE`, options de traversée).
 - **`Field::PATH` nomme le champ du document lié**, et accepte un chemin imbriqué.
 - **La permission** suit la relation : un `Field::REQUIRES` explicite sur la
   dimension l'emporte, sinon le sujet de la relation est hérité. Grouper sur un

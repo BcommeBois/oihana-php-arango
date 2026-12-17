@@ -566,6 +566,7 @@ Don't confuse the two:
 | `Field::NULLABLE` | whether the fabricated value is emitted (`IS_OBJECT` of the source on a `Filter::DOCUMENT`, `!= null` on a `Filter::BOOL` / `Filter::NUMBER`) | a `Filter::DOCUMENT`, a `Filter::BOOL`, a `Filter::NUMBER` | `doc` (the **parent**) |
 | `Field::WHERE` | *which elements* of an array are projected (`FILTER`) | a `Filter::MAP` | the element (`item`) |
 | `AQL::WHERE` | *which vertices* a relation projects (`FILTER`) | an edge **definition** | the traversed vertex (`vertex`) |
+| `AQL::EDGE_WHERE` | *which edges* a relation walks through (`FILTER`) | an edge **definition** | the traversed edge (`edge`) |
 
 `Field::WHERE` reuses the **exact** condition grammar of `Field::WHEN` (leaves, `AND` / `OR`
 / `NOT` groups, `alt`) — compiled against **the array element** (`item`), not against `doc`.

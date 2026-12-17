@@ -15,9 +15,10 @@ Cette page décrit la projection des **relations** : suivre une arête (edge), r
 7. [Jointure polymorphe — collection cible selon un champ discriminant](#jointure-polymorphe--collection-cible-selon-un-champ-discriminant)
 8. [Edge polymorphe — arête cible selon un champ discriminant](#edge-polymorphe--arête-cible-selon-un-champ-discriminant)
 9. [Restreindre les sommets projetés — `AQL::WHERE` / `AQL::PRUNE`](#restreindre-les-sommets-projetés--aqlwhere)
-10. [Le compteur dit toujours la même chose que la liste — `Filter::EDGES_COUNT`](#le-compteur-dit-toujours-la-même-chose-que-la-liste--filteredges_count)
-11. [Ancrer une relation ailleurs — `Arango::SOURCE`](#ancrer-une-relation-ailleurs--arangosource)
-12. [Couper un cycle INBOUND avec `AQL::SKIN`](#couper-un-cycle-inbound-avec-aqlskin)
+10. [Choisir les arêtes d'une relation — `AQL::EDGE_WHERE`](#choisir-les-arêtes-dune-relation--aqledge_where)
+11. [Le compteur dit toujours la même chose que la liste — `Filter::EDGES_COUNT`](#le-compteur-dit-toujours-la-même-chose-que-la-liste--filteredges_count)
+12. [Ancrer une relation ailleurs — `Arango::SOURCE`](#ancrer-une-relation-ailleurs--arangosource)
+13. [Couper un cycle INBOUND avec `AQL::SKIN`](#couper-un-cycle-inbound-avec-aqlskin)
 
 ## Projection composée — `AQL::FIELDS` + `AQL::EDGES` sur la définition d'edge
 
@@ -878,6 +879,49 @@ Rien à câbler dans la lib. Deux choses à faire dans le projet consommateur :
 
 > **Le bind orphelin est élagué tout seul.** Une relation est projetée conditionnellement : un skin peut l'écarter, et le bind déclaré ne serait alors référencé nulle part — ArangoDB rejetterait la requête entière. La couche d'exécution retire ce surplus automatiquement, en dérivant la liste des binds élaguables des déclarations du modèle, **registres de relations compris**. Détail dans [Champs conditionnels](db/conditional-fields.md#champ-skinné--le-bind-orphelin-est-élagué-automatiquement).
 
+## Choisir les arêtes d'une relation — `AQL::EDGE_WHERE`
+
+`AQL::WHERE` dit **quels sommets** une relation rend. `AQL::EDGE_WHERE` dit **par quelles arêtes** elle passe : la même grammaire, compilée contre **l'arête traversée** plutôt que contre le sommet. C'est ce qu'il faut quand **une seule collection d'arêtes sert plusieurs relations**, chacune gardant les arêtes de sa sorte — une donnée que porte l'arête elle-même.
+
+**Exemple.** Une boutique a une photo de couverture et une galerie. Les deux passent par la même collection `shop_has_picture`, dont chaque arête porte son emplacement (`slot`) et son rang (`position`) :
+
+```php
+AQL::EDGES =>
+[
+    'cover' =>
+    [
+        AQL::MODEL      => 'shops:pictures' ,
+        AQL::EDGE_WHERE => [ 'slot' , 'eq' , 'cover' ] ,
+    ] ,
+    'gallery' =>
+    [
+        AQL::MODEL      => 'shops:pictures' ,
+        AQL::EDGE_WHERE => [ 'slot' , 'eq' , 'gallery' ] ,
+        AQL::SORT       => [ 'position' => Scope::EDGE ] ,
+    ] ,
+] ,
+```
+
+```aql
+LET gallery = ( FOR vertex, edge IN OUTBOUND doc shop_has_picture OPTIONS {…} FILTER edge.slot == 'gallery' SORT edge.position ASC RETURN … )
+```
+
+### Ce que la clé garantit
+
+| Situation | Comportement |
+|---|---|
+| Clé absente | **Rien ne change** — l'arête n'est même pas nommée là où elle ne l'était pas : AQL identique au bit près |
+| Avec `AQL::WHERE` | Un seul `FILTER`, le sommet d'abord : `FILTER vertex.visible == true && edge.slot == 'gallery'` |
+| Bind (`aqlBindRef()`) | Référencé par son nom, jamais recopié ; un bind non fourni fait **échouer** la requête |
+| Descripteur malformé, nom d'attribut dangereux | Exception à la construction, comme pour `AQL::WHERE` |
+| Relation à profondeur (`AQL::MAX_DEPTH`) | La condition porte sur la **dernière** arête parcourue et filtre la **sortie** ; elle n'arrête pas la marche, et `AQL::PRUNE` ne la lit pas |
+
+### Les quatre lecteurs la lisent de la même façon
+
+La projection (`Filter::EDGE` / `EDGES`), le compteur (`Filter::EDGES_COUNT`), le regroupement (`AQL::EDGE` d'un `GROUP BY`) et le filtre sur la relation (`?filter={"key":"gallery[*].name",…}`) lisent la clé par **la même porte**, `resolveEdgeWhere()`. Le compteur annonce donc les lignes que la liste rend, et un filtre sur la galerie ne retient pas une boutique pour sa couverture.
+
+> Vérifié **sur une vraie base** (`EdgeWhereIntegrationTest`) : la couverture, la galerie dans l'ordre de ses arêtes, son compte, et le filtre sur la relation, lus sur une même collection d'arêtes.
+
 ## Le compteur dit toujours la même chose que la liste — `Filter::EDGES_COUNT`
 
 À côté d'une liste de relations, on affiche souvent un simple **nombre** : « cette catégorie a N sous-catégories ». C'est un compteur (`Filter::EDGES_COUNT`), et son intérêt est de ne pas charger la liste pour connaître sa taille.
@@ -971,6 +1015,7 @@ Pour que la divergence ne puisse pas revenir, les deux constructeurs lisent la d
 |---|---|
 | `resolveEdgeDepthRange()` | La plage `MIN_DEPTH` / `MAX_DEPTH`, **et sa règle de refus** (`MIN_DEPTH` seul est interdit) |
 | `resolveEdgeVertexScope()` | `AQL::WHERE` et `AQL::PRUNE`, compilés contre la variable de sommet qu'on lui passe |
+| `resolveEdgeWhere()` | `AQL::EDGE_WHERE`, compilé contre la variable d'arête qu'on lui passe — l'arête n'est nommée que si la clé est déclarée |
 | `edgeTraversalOptions()` | Les options de parcours |
 
 Ce n'est pas de la cosmétique : la règle de refus, par exemple, vaut maintenant des deux côtés — le compteur et la liste ne peuvent plus être en désaccord sur ce qui constitue une déclaration valide.

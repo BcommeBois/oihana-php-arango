@@ -53,6 +53,7 @@ use function oihana\arango\models\helpers\edges\resolveEdgeDepthRange;
 use function oihana\arango\models\helpers\edges\resolveEdgeDirection;
 use function oihana\arango\models\helpers\edges\resolveEdgeTarget;
 use function oihana\arango\models\helpers\edges\resolveEdgeVertexScope;
+use function oihana\arango\models\helpers\edges\resolveEdgeWhere;
 use function oihana\arango\models\helpers\extractNestedRelations;
 use function oihana\arango\models\helpers\joins\joinKeyPaths;
 use function oihana\arango\models\helpers\joins\resolveJoinConditions;
@@ -806,10 +807,15 @@ trait HasHierarchicalFilter
         [ $minDepth , $maxDepth ] = resolveEdgeDepthRange ( $edgeConfig ) ;
         [ $where    , $prune    ] = resolveEdgeVertexScope( $edgeConfig , $vertexID ) ;
 
+        // AQL::EDGE_WHERE keeps the edges of the relation's own kind : the edge is
+        // named only when the condition reads it.
+        $edgeID    = $vertexID . '_e' ;
+        $edgeWhere = resolveEdgeWhere( $edgeConfig , $edgeID ) ;
+
         $source = $edgeConfig[ Arango::SOURCE ] ?? null ;
         $start  = $source !== null ? key( $source , $docRef ) : $docRef ;
 
-        $predicates = array_values( array_filter( [ $where , $innerCondition ] , fn( ?string $condition ) => $condition !== null ) ) ;
+        $predicates = array_values( array_filter( [ $where , $edgeWhere , $innerCondition ] , fn( ?string $condition ) => $condition !== null ) ) ;
 
         $filter = $predicates !== []    ? aqlFilter( $predicates )  : '' ;
         $limit  = $quantifier->useLimit ? aqlLimit ( limit : 1 )    : '' ;
@@ -822,6 +828,7 @@ trait HasHierarchicalFilter
                 (
                     [
                         AQL::VERTEX_REF      => $vertexID,
+                        AQL::EDGE_REF        => $edgeWhere !== null ? $edgeID : null ,
                         AQL::EDGE_COLLECTION => $edgeCollection,
                         AQL::DIRECTION       => $direction,
                         AQL::START_VERTEX    => $start ,

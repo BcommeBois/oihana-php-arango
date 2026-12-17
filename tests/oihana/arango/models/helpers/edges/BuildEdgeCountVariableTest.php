@@ -227,6 +227,66 @@ final class BuildEdgeCountVariableTest extends TestCase
         buildEdgeCountVariable( 'x' , [ AQL::MODEL => new MockEdges( 'e' ) , AQL::WHERE => [] ] ) ;
     }
 
+    // ------------------------------------------------------------------ AQL::EDGE_WHERE (the count keeps the edges the list keeps)
+
+    /**
+     * The count walks the edges the list walks : the edge is named, and the condition read on it.
+     *
+     * @return void
+     *
+     * @throws BindException
+     * @throws ConstantException
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    public function testEdgeWhereFiltersTheCountedEdges() :void
+    {
+        $this->assertSame
+        (
+            'LET galleryCount = (LENGTH(FOR galleryCount_v, galleryCount_e IN OUTBOUND doc shop_has_picture ' .
+            self::OPTIONS . ' ' . "FILTER galleryCount_e.slot == 'gallery' RETURN galleryCount_v))" ,
+            buildEdgeCountVariable
+            (
+                'galleryCount' ,
+                [ AQL::MODEL => new MockEdges( 'shop_has_picture' ) , AQL::EDGE_WHERE => [ 'slot' , 'eq' , 'gallery' ] ]
+            )
+        ) ;
+    }
+
+    /**
+     * With `AQL::WHERE` too, both conditions go in the same `FILTER`, the vertex first.
+     *
+     * @return void
+     *
+     * @throws BindException
+     * @throws ConstantException
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    public function testWhereAndEdgeWhereShareTheFilterOfTheCount() :void
+    {
+        $this->assertSame
+        (
+            'LET galleryCount = (LENGTH(FOR galleryCount_v, galleryCount_e IN OUTBOUND doc shop_has_picture ' .
+            self::OPTIONS . ' ' . "FILTER galleryCount_v.visible == true && galleryCount_e.slot == 'gallery' RETURN galleryCount_v))" ,
+            buildEdgeCountVariable
+            (
+                'galleryCount' ,
+                [
+                    AQL::MODEL      => new MockEdges( 'shop_has_picture' ) ,
+                    AQL::WHERE      => [ 'visible' , 'eq' , true ] ,
+                    AQL::EDGE_WHERE => [ 'slot' , 'eq' , 'gallery' ] ,
+                ]
+            )
+        ) ;
+    }
+
     // ------------------------------------------------------------------ the depth range (the count counted the wrong thing)
 
     /**

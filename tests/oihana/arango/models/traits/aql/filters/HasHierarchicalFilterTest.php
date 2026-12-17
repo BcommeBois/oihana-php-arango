@@ -2702,6 +2702,44 @@ class HasHierarchicalFilterTest extends TestCase
     }
 
     /**
+     * The filter walks the edges the projection walks : `AQL::EDGE_WHERE` is read on the
+     * edge, after the vertex scope, before the leaf.
+     *
+     * @throws Throwable
+     */
+    public function testTheEdgeWhereHoldsInsideTheFilter() :void
+    {
+        $result = $this->companiesThrough( [ AQL::WHERE => [ 'active' , 'eq' , true ] , AQL::EDGE_WHERE => [ 'role' , 'eq' , 'staff' ] ] )->prepareFilter( [ 'key' => 'employee[*].name' , 'val' => 'Bob' ] , $this->binds ) ;
+
+        $this->assertMatchesRegularExpression( "/FOR (v_\\w+), \\1_e IN OUTBOUND/" , $result ) ;
+        $this->assertMatchesRegularExpression( "/FILTER (v_\\w+)\\.active == true && \\1_e\\.role == 'staff' && \\1\\.name == @/" , $result ) ;
+    }
+
+    /**
+     * Under `all`, the edge condition stays POSITIVE too : only the leaf is negated.
+     *
+     * @throws Throwable
+     */
+    public function testTheEdgeWhereStaysPositiveUnderAll() :void
+    {
+        $result = $this->companiesThrough( [ AQL::EDGE_WHERE => [ 'role' , 'eq' , 'staff' ] ] )->prepareFilter( [ 'key' => 'employee[*].name' , 'val' => 'Bob' , 'quant' => 'all' ] , $this->binds ) ;
+
+        $this->assertStringContainsString( "_e.role == 'staff' && !(" , $result ) ;
+    }
+
+    /**
+     * Without the key, the edge of the filter is not named.
+     *
+     * @throws Throwable
+     */
+    public function testWithoutEdgeWhereTheFilterNamesNoEdge() :void
+    {
+        $result = $this->companiesThrough( [] )->prepareFilter( [ 'key' => 'employee[*].name' , 'val' => 'Bob' ] , $this->binds ) ;
+
+        $this->assertStringNotContainsString( '_e IN' , $result ) ;
+    }
+
+    /**
      * 🚨 R6 — the filter walks the depth the projection walks.
      *
      * @throws Throwable

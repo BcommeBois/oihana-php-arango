@@ -777,6 +777,7 @@ rien, sans erreur.
 | `Arango::SOURCE` | ancre la clé (join) ou le départ du parcours (edge) : `doc.selector.trackId` |
 | `Arango::CONDITIONS` (join) | rejoint la comparaison de la clé : un document masqué ne fait pas retenir son parent |
 | `AQL::WHERE` / `AQL::PRUNE` (edge) | la portée de la projection : un sommet hors portée ne fait pas retenir son parent, et le parcours s'arrête où celui de la projection s'arrête |
+| `AQL::EDGE_WHERE` (edge) | les arêtes de la projection : un lié rattaché par une arête d'une autre sorte ne fait pas retenir son parent |
 | `AQL::MIN_DEPTH` / `AQL::MAX_DEPTH` (edge) | le filtre descend aussi loin que la projection |
 
 ```jsonc

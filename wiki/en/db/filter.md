@@ -777,6 +777,7 @@ nothing, without an error.
 | `Arango::SOURCE` | anchors the key (join) or the start of the walk (edge): `doc.selector.trackId` |
 | `Arango::CONDITIONS` (join) | joins the key match: a masked document does not retain its parent |
 | `AQL::WHERE` / `AQL::PRUNE` (edge) | the projection's scope: a vertex out of the scope does not retain its parent, and the walk stops where the projection's stops |
+| `AQL::EDGE_WHERE` (edge) | the projection's edges: a related document attached by an edge of another kind does not retain its parent |
 | `AQL::MIN_DEPTH` / `AQL::MAX_DEPTH` (edge) | the filter goes as deep as the projection |
 
 ```jsonc
