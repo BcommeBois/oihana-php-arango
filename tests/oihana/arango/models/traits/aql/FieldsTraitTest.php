@@ -118,6 +118,7 @@ class FieldsTraitTest extends TestCase
                 Field::PROPERTY      => 'prop' ,
                 Field::REQUIRES      => 'r' ,
                 Field::SELF_REQUIRES => 's' ,
+                Field::SUFFIX        => '/end' ,
             ],
         ]) ;
 
@@ -133,6 +134,8 @@ class FieldsTraitTest extends TestCase
         // Field::SELF_REQUIRES must survive normalization, otherwise the T6 relation
         // re-gate (authorizeTargetFields) never sees it and the OR alternative is dead.
         $this->assertSame( 's'          , $x[ Field::SELF_REQUIRES ] ) ;
+        // Field::SUFFIX must survive too : a model's url field would lose its end.
+        $this->assertSame( '/end'       , $x[ Field::SUFFIX        ] ) ;
         $this->assertSame( 'x'          , $x[ Field::UNIQUE        ] ) ;
     }
 

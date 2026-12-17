@@ -396,6 +396,21 @@ aqlFields([ 'url' =>
 > map) throws an `UnsupportedOperationException` at build time; the discriminant attribute is
 > validated by `assertAttributeName` (injection guard).
 
+**An end after the key — `Field::SUFFIX`.** The address ends with the document key.
+`Field::SUFFIX` writes a fixed end after it — the address of a sub-resource of the
+document —, on the plain route as on the routed one:
+
+```php
+aqlFields([ 'contentUrl' => [ Field::FILTER => Filter::URL , Field::PATH => '/medias' , Field::SUFFIX => '/content' ] ], 'doc');
+// contentUrl:CONCAT('/medias','/',doc._key,'/content')
+```
+
+> The end starts with `/`, as the end of a path does: that is also what keeps it a quoted
+> string in the AQL (`files/raw` has the shape of a document handle and would be written
+> raw). An end that is not a string, or does not start with `/`, throws an
+> `UnsupportedOperationException` at build time. Empty or absent, nothing is written after
+> the key.
+
 **Abstaining — `Field::WHEN`.** AQL drops the null arguments of a `CONCAT()`, so a document
 with no key does not yield a `null` url — it yields a truncated address
 (`https://base.url/places/`). An opt-in condition guards the whole expression, on the plain

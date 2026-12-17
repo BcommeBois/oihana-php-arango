@@ -159,6 +159,15 @@ class Field
     public const string SKINS = 'skins' ;
 
     /**
+     * The end of a `Filter::URL` address, written after the document key — `'/content'` turns
+     * `/medias/42` into `/medias/42/content`. A string that starts with `/` ; empty or absent,
+     * nothing is written.
+     *
+     * @since 1.12.0
+     */
+    public const string SUFFIX = 'suffix' ;
+
+    /**
      * Generated unique `LET` key for an edge / join / unique-name field (assigned during normalization).
      */
     public const string UNIQUE = 'unique' ;

@@ -261,6 +261,7 @@ trait FieldsTrait
         Field::REQUIRES      ,
         Field::SELF_REQUIRES ,
         Field::SCOPE         ,
+        Field::SUFFIX        ,
         Field::WHEN          ,
         Field::WHERE         ,
     ] ;

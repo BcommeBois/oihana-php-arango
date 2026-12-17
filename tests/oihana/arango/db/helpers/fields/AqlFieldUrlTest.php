@@ -451,4 +451,99 @@ final class AqlFieldUrlTest extends TestCase
         $this->expectException(ValidationException::class);
         aqlFieldUrl('url', 'doc', [ Field::PATH => '/things' , Field::WHEN => [ 'foo; REMOVE doc IN col' ] ]);
     }
+
+    /**
+     * The suffix is written after the key, in the simple form.
+     *
+     * @throws UnsupportedOperationException
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws ValidationException
+     */
+    public function testSuffixFollowsTheKey()
+    {
+        $result = aqlFieldUrl('contentUrl', 'doc', [ Field::PATH => '/medias' , Field::SUFFIX => '/content' ]);
+        $this->assertSame("contentUrl:CONCAT('/medias','/',doc._key,'/content')", $result);
+    }
+
+    /**
+     * The suffix follows the key of the discriminant form too, and the base URL stays before the route only.
+     *
+     * @throws UnsupportedOperationException
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws ValidationException
+     */
+    public function testSuffixFollowsTheKeyOfTheDiscriminantForm()
+    {
+        $container = new Container();
+        $container->set('baseUrl', 'https://base.url');
+
+        $result = aqlFieldUrl('url', 'doc',
+        [
+            Field::PATH   => '/thing' ,
+            Field::PATHS  => [ 'Place' => '/places' ] ,
+            Field::SUFFIX => '/photo' ,
+        ], $container);
+
+        $this->assertSame("url:CONCAT(TRANSLATE(doc.additionalType,{Place:'https://base.url/places'},'https://base.url/thing'),'/',doc._key,'/photo')", $result);
+    }
+
+    /**
+     * The guard wraps the whole address, suffix included — the form of the content of a media.
+     *
+     * @throws UnsupportedOperationException
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws ValidationException
+     */
+    public function testSuffixComposesWithWhenAndElse()
+    {
+        $result = aqlFieldUrl('contentUrl', 'doc',
+        [
+            Field::PATH   => '/medias' ,
+            Field::SUFFIX => '/content' ,
+            Field::WHEN   => [ 'nature' , 'hosted' ] ,
+            Field::ELSE   => [ Field::PROPERTY => 'contentUrl' ] ,
+        ]);
+
+        $this->assertSame("contentUrl:doc.nature == 'hosted' ? CONCAT('/medias','/',doc._key,'/content') : doc.contentUrl", $result);
+    }
+
+    /**
+     * An empty suffix writes nothing : the address ends with the key.
+     *
+     * @throws UnsupportedOperationException
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws ValidationException
+     */
+    public function testEmptySuffixWritesNothing()
+    {
+        $result = aqlFieldUrl('url', 'doc', [ Field::PATH => '/things' , Field::SUFFIX => Char::EMPTY ]);
+        $this->assertSame("url:CONCAT('/things','/',doc._key)", $result);
+    }
+
+    /**
+     * A suffix that is not a string, or does not start with a slash, throws — `files/raw` would be written as AQL.
+     *
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws ValidationException
+     */
+    public function testSuffixThatIsNotAPathEndThrows()
+    {
+        foreach ( [ 'files/raw' , 42 ] as $suffix )
+        {
+            try
+            {
+                aqlFieldUrl('url', 'doc', [ Field::PATH => '/things' , Field::SUFFIX => $suffix ]);
+                $this->fail( 'The suffix ' . var_export( $suffix , true ) . ' was accepted.' ) ;
+            }
+            catch ( UnsupportedOperationException $exception )
+            {
+                $this->assertStringContainsString( 'Field::SUFFIX' , $exception->getMessage() ) ;
+            }
+        }
+    }
 }

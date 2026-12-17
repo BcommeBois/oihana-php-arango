@@ -77,6 +77,24 @@ use function oihana\files\path\joinPaths;
  * // url:CONCAT(TRANSLATE(doc.additionalType,{Place:'https://base.url/places',Person:'https://base.url/people'},'https://base.url/thing'),'/',doc._key)
  * ```
  *
+ * A suffix (`Field::SUFFIX`):
+ *
+ * The address ends with the document key. `Field::SUFFIX` writes a fixed end after it — the
+ * address of a sub-resource of the document, in both forms (one path, or `Field::PATHS`):
+ *
+ * ```php
+ * echo aqlFieldUrl(
+ *     key     : 'contentUrl',
+ *     options : [ Field::PATH => '/medias' , Field::SUFFIX => '/content' ]
+ * );
+ * // Returns:
+ * // contentUrl:CONCAT('/medias','/',doc._key,'/content')
+ * ```
+ *
+ * It starts with `/`, as the end of a path does — which also keeps it a quoted string in the
+ * AQL : `files/raw` has the shape of a document handle and would be written raw. Empty or
+ * absent, nothing is written after the key : the emitted AQL is unchanged.
+ *
  * Abstaining (`Field::WHEN`):
  *
  * AQL drops null arguments from a `CONCAT()`, so a document with no key does not yield a
@@ -108,8 +126,9 @@ use function oihana\files\path\joinPaths;
  *                                           pattern / fallback route), `Field::PATHS` (discriminant → route map),
  *                                           `Field::PROPERTY` (discriminant attribute, default
  *                                           `Schema::ADDITIONAL_TYPE`), `Field::NAME` (document key name to
- *                                           append, default `_key`) and `Field::WHEN` / `Field::ELSE` (the
- *                                           conditional guard, see above).
+ *                                           append, default `_key`), `Field::SUFFIX` (the end written after the
+ *                                           key) and `Field::WHEN` / `Field::ELSE` (the conditional guard, see
+ *                                           above).
  * @param ContainerInterface|null $container Optional DI container to fetch the base URL.
  * @param array                   $init      Optional initialization array. Use `Arango::ARGS` to provide
  *                                           an associative array of placeholder values.
@@ -123,7 +142,8 @@ use function oihana\files\path\joinPaths;
  * @throws NotFoundExceptionInterface    If the container does not contain the requested base URL.
  * @throws UnsupportedOperationException If the base URL retrieved from the container is not a string, or if
  *                                       `Field::PATHS` is malformed (empty / not an associative map) or used
- *                                       without an explicit `Field::PATH` fallback.
+ *                                       without an explicit `Field::PATH` fallback, or if `Field::SUFFIX` is not
+ *                                       a string that starts with `/`.
  *
  * @package oihana\arango\db\helpers\fields
  * @since 1.0.0
@@ -144,6 +164,12 @@ function aqlFieldUrl
     $paths    = $options[ Field::PATHS    ] ?? null ;
     $property = $options[ Field::PROPERTY ] ?? null ;
     $keyName  = $options[ Field::NAME     ] ?? null ;
+    $suffix   = $options[ Field::SUFFIX   ] ?? null ;
+
+    if ( $suffix !== null && ( !is_string( $suffix ) || ( $suffix !== Char::EMPTY && !str_starts_with( $suffix , Char::SLASH ) ) ) )
+    {
+        throw new UnsupportedOperationException( __FUNCTION__ . " failed, Field::SUFFIX must be a string that starts with '/'." ) ;
+    }
 
     $keyName ??= Schema::_KEY ;
     $urlKey  ??= Arango::BASE_URL ;
@@ -160,6 +186,9 @@ function aqlFieldUrl
     // The document key the url is built from (e.g. `doc._key`). It is also the source
     // handed to the guard below, hence the single computation.
     $source = key( $keyName , $doc ) ;
+
+    // What follows the route : the key, then the suffix when there is one.
+    $tail = $suffix === null || $suffix === Char::EMPTY ? [ Char::SLASH , $source ] : [ Char::SLASH , $source , $suffix ] ;
 
     // Resolve a single path pattern: replace `{param}` placeholders from the request
     // args, then prefix the base URL with slash normalization.
@@ -197,8 +226,7 @@ function aqlFieldUrl
         return keyValue( $key , guardProjection( concat
         ([
             translate( key( $attribute , $doc ) , aqlValue( $lookup ) , aqlValue( $resolve( $path ) ) ) ,
-            Char::SLASH ,
-            $source ,
+            ...$tail ,
         ]) , $options , $doc , $source ) ) ;
     }
 
@@ -206,7 +234,6 @@ function aqlFieldUrl
     return keyValue( $key , guardProjection( concat
     ([
         $resolve( $path ) ,
-        Char::SLASH ,
-        $source ,
+        ...$tail ,
     ]) , $options , $doc , $source ) ) ;
 }

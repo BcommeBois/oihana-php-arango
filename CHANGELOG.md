@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A `Filter::URL` field can end after the key** : `Field::SUFFIX` writes a fixed end after the document key —
+  `[ Field::FILTER => Filter::URL , Field::PATH => '/medias' , Field::SUFFIX => '/content' ]` builds
+  `CONCAT('/medias','/',doc._key,'/content')`, the address of a sub-resource of the document. It works with
+  `Field::PATHS`, and under `Field::WHEN` / `Field::ELSE`, which guard the whole address. The end starts with `/` —
+  which also keeps it a quoted string in the AQL — : any other value throws an `UnsupportedOperationException` ; empty
+  or absent, the emitted AQL is unchanged, character for character. A model keeps the option through the
+  normalization of its fields. Documented in `wiki/{fr,en}/db/helpers.md`.
 - **A relation can be sorted on a property of its edge, and on several properties.** An explicit `AQL::SORT` on a relation definition always sorted on the target vertex (`SORT v.<property>`) : the edge could only be sorted on its creation date, through the fallback — a gallery could not be ordered by the rank its edge carries. `AQL::SORT` now also takes a list of properties, sorted in the order written, or a table `property => Scope` : `[ 'rank' => Scope::EDGE , 'name' ]` sorts as `SORT e.rank ASC, v.name ASC`. An entry with an integer key is a property of the vertex ; `Scope` holds the values of `Field::SCOPE`, so `AQL::EDGE` equals `Scope::EDGE`. One `AQL::ORDER` applies to every property. A join takes the list too, on the joined document. A sort that cannot be read throws a `ValidationException` instead of sorting on something else : an empty list, a name that is not a safe attribute name, an unknown scope, `Scope::EDGE` on a join. A string `AQL::SORT`, and a relation without one, write the AQL they always wrote, character for character. `sortRelationVariable()` takes the edge reference as a fifth argument. Documented in `wiki/{fr,en}/edges-joins-projection.md`.
 
 ## [1.11.0] - 2026-12-16

@@ -397,6 +397,20 @@ aqlFields([ 'url' =>
 > lève une `UnsupportedOperationException` au build ; l'attribut discriminant est validé par
 > `assertAttributeName` (garde anti-injection).
 
+**Une fin après la clé — `Field::SUFFIX`.** L'adresse se termine par la clé du document.
+`Field::SUFFIX` écrit une fin fixe après elle — l'adresse d'une sous-ressource du document —,
+sur la route simple comme sur la route à discriminant :
+
+```php
+aqlFields([ 'contentUrl' => [ Field::FILTER => Filter::URL , Field::PATH => '/medias' , Field::SUFFIX => '/content' ] ], 'doc');
+// contentUrl:CONCAT('/medias','/',doc._key,'/content')
+```
+
+> La fin commence par `/`, comme une fin de chemin : c'est aussi ce qui la garde entre
+> guillemets dans l'AQL (`files/raw` a la forme d'un identifiant de document et serait écrit
+> tel quel). Une fin qui n'est pas une chaîne, ou qui ne commence pas par `/`, lève une
+> `UnsupportedOperationException` au build. Vide ou absente, rien n'est écrit après la clé.
+
 **S'abstenir — `Field::WHEN`.** AQL ignore les arguments nuls d'un `CONCAT()` : un document
 sans clé ne rend donc pas une URL `null`, il rend une adresse tronquée
 (`https://base.url/places/`). Une condition optionnelle garde l'expression entière, sur la
