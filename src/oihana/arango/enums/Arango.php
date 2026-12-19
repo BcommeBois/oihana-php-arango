@@ -427,10 +427,11 @@ class Arango extends AQL
      *
      * Honoured by the upsert family (`upsert()` / `repsert()`, via
      * {@see \oihana\arango\models\traits\queries\UpsertQueryTrait}), by the
-     * array verbs ({@see \oihana\arango\models\traits\DocumentsArrayTrait}) and
-     * by {@see \oihana\arango\models\helpers\relations\updateEdgeRelation()}
-     * (where it defaults to `false`). `insert()` / `update()` / `replace()` keep
-     * stamping unconditionally.
+     * array verbs ({@see \oihana\arango\models\traits\DocumentsArrayTrait}), by
+     * `update()` and `replace()` — a field moved by a maintenance task, which is
+     * not a change of the document, leaves `modified` as it was — and by
+     * {@see \oihana\arango\models\helpers\relations\updateEdgeRelation()}
+     * (where it defaults to `false`). `insert()` keeps stamping unconditionally.
      */
     public const string TOUCH = 'touch' ;
 

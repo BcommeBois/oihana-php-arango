@@ -168,7 +168,8 @@ trait DocumentsUpdateTrait
      *     prefix?: string|null,                 // Variable prefix for the key, default "doc" → "doc.key".
      *     binds?: array|null,                   // Optional bind variables for AQL.
      *     options?: array|string|object|null,  // Options for the UPDATE operation (keepNull, mergeObjects, ignoreRevs, etc.).
-     *     return?: string|null                  // Clause::NEW (default) or Clause::OLD.
+     *     return?: string|null,                 // Clause::NEW (default) or Clause::OLD.
+     *     touch?: bool|null                     // False : `modified` is not stamped ({@see Arango::TOUCH}).
      * } $init
      *
      * **Examples**
@@ -282,7 +283,8 @@ trait DocumentsUpdateTrait
      *     excludes? : array<string>|null,        // Attributes to exclude from the update/replace.
      *     options?  : array|string|object|null,  // Options for the UPDATE operation:
      *     return?   : string|null,               // Clause::NEW (default) or Clause::OLD.
-     *     debug?    : bool|null                  // If true, prints the compiled AQL query for debugging.
+     *     debug?    : bool|null,                 // If true, prints the compiled AQL query for debugging.
+     *     touch?    : bool|null                  // False : `modified` is not stamped ({@see Arango::TOUCH}) ; true by default.
      * } $init
      *
      * @param string $operation The type of operation: `Operation::UPDATE` or `Operation::REPLACE`.
@@ -330,7 +332,8 @@ trait DocumentsUpdateTrait
             $binds ,
             $removeKeys ,
             $conditions ,
-            $ensure
+            $ensure ,
+            ( $init[ Arango::TOUCH ] ?? true ) !== false
         ) ;
 
         $for    = aqlFor    ( [ AQL::IN => [AQL::IN => $this->bindCollection( $binds ) ] ] ) ;

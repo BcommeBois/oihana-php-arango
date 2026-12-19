@@ -272,9 +272,21 @@ $model->repsert
 ]) ;
 ```
 
-The same key already governs whether the array verbs refresh `modified` (default `true`) and
-whether `updateEdgeRelation()` does (default `false`). `insert()` / `update()` / `replace()` keep
-stamping unconditionally.
+The same key governs whether the array verbs refresh `modified` (default `true`), whether
+`updateEdgeRelation()` does (default `false`), and whether `update()` / `replace()` do (default
+`true`). A field moved by a maintenance task — a file stored elsewhere, an index computed again —
+does not change the document for those who read it : it keeps its `modified`.
+
+```php
+$model->update
+([
+    Arango::VALUE => $key ,
+    Arango::DOC   => [ 'shelf' => 'archive' ] ,
+    Arango::TOUCH => false ,
+]) ;
+```
+
+Only `insert()` keeps stamping unconditionally.
 
 ## The `Edges` class
 

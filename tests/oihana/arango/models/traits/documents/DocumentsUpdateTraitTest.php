@@ -108,6 +108,40 @@ final class DocumentsUpdateTraitTest extends TestCase
         $this->assertSame( [ 'name' , 'modified' ] , array_keys( $model->lastBinds[ 'update' ] ) ) ;
     }
 
+    /**
+     * `Arango::TOUCH => false` writes the fields given and nothing else : a field
+     * moved by a maintenance task leaves `modified` as it was.
+     */
+    public function testUpdateWithoutTouchLeavesModifiedAlone() :void
+    {
+        $model = new MockDocuments( 'users' ) ;
+        $model->objectResult = (object) [ '_key' => 'k1' ] ;
+
+        $model->update( [ Arango::VALUE => 'k1' , Arango::DOC => [ 'shelf' => 'b' ] , Arango::TOUCH => false ] ) ;
+
+        $this->assertSame( [ 'shelf' ] , array_keys( $model->lastBinds[ 'update' ] ) ) ;
+    }
+
+    public function testUpdateWithTouchStampsModified() :void
+    {
+        $model = new MockDocuments( 'users' ) ;
+        $model->objectResult = (object) [ '_key' => 'k1' ] ;
+
+        $model->update( [ Arango::VALUE => 'k1' , Arango::DOC => [ 'shelf' => 'b' ] , Arango::TOUCH => true ] ) ;
+
+        $this->assertSame( [ 'shelf' , 'modified' ] , array_keys( $model->lastBinds[ 'update' ] ) ) ;
+    }
+
+    public function testReplaceWithoutTouchLeavesModifiedAlone() :void
+    {
+        $model = new MockDocuments( 'users' ) ;
+        $model->objectResult = (object) [ '_key' => 'k1' ] ;
+
+        $model->replace( [ Arango::VALUE => 'k1' , Arango::DOC => [ 'name' => 'New' ] , Arango::TOUCH => false ] ) ;
+
+        $this->assertSame( [ 'name' ] , array_keys( $model->lastBinds[ 'replace' ] ) ) ;
+    }
+
     public function testUpdateCanReturnOld() :void
     {
         $model = new MockDocuments( 'users' ) ;

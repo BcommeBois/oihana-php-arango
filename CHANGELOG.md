@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`update()` and `replace()` honour `Arango::TOUCH`** (2026-12-19). They stamped `modified` on every write, so a
+  field moved by a maintenance task — a file stored elsewhere, an index computed again — marked the document as changed
+  for everyone who reads it. `Arango::TOUCH => false` now writes the fields given and nothing else, as it already did
+  for the upsert family and the array verbs. The default stays `true` : without the key, the query and its bind
+  variables are the ones they always were. `insert()` keeps stamping unconditionally. Documented in
+  `wiki/{fr,en}/models.md`.
 - **A `Filter::URL` field can end after the key** : `Field::SUFFIX` writes a fixed end after the document key —
   `[ Field::FILTER => Filter::URL , Field::PATH => '/medias' , Field::SUFFIX => '/content' ]` builds
   `CONCAT('/medias','/',doc._key,'/content')`, the address of a sub-resource of the document. It works with

@@ -275,9 +275,21 @@ $model->repsert
 ]) ;
 ```
 
-La même clé gouverne déjà le rafraîchissement de `modified` par les verbes de tableau (défaut
-`true`) et par `updateEdgeRelation()` (défaut `false`). `insert()` / `update()` / `replace()`
-continuent de tamponner sans condition.
+La même clé gouverne le rafraîchissement de `modified` par les verbes de tableau (défaut `true`),
+par `updateEdgeRelation()` (défaut `false`), et par `update()` / `replace()` (défaut `true`). Un
+champ déplacé par une tâche de maintenance — un fichier rangé ailleurs, un index recalculé — ne
+change pas le document pour ceux qui le lisent : il garde son `modified`.
+
+```php
+$model->update
+([
+    Arango::VALUE => $key ,
+    Arango::DOC   => [ 'shelf' => 'archive' ] ,
+    Arango::TOUCH => false ,
+]) ;
+```
+
+Seul `insert()` continue de tamponner sans condition.
 
 ## La classe `Edges`
 

@@ -154,7 +154,8 @@ trait DocumentsReplaceTrait
      *     excludes?: array<string>|null,      // List of attributes to exclude from the replacement document.
      *     options?: array|string|object|null, // Options for the REPLACE operation (e.g., keepNull, ignoreRevs...).
      *     prefix?: string|null,               // The variable prefix to use for the key, defaults to "doc".
-     *     return?: string|null                // Whether to return Clause::NEW (default) or Clause::OLD.
+     *     return?: string|null,               // Whether to return Clause::NEW (default) or Clause::OLD.
+     *     touch?: bool|null                   // False : `modified` is not stamped ({@see Arango::TOUCH}).
      * } $init The initialization options for the REPLACE operation.
      *
      * @return ?object The replaced document, or `null` if no matching document was found.
