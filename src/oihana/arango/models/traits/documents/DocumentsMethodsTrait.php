@@ -20,6 +20,7 @@ trait DocumentsMethodsTrait
         DocumentsStreamTrait   ,
         DocumentsTruncateTrait ,
         DocumentsUpdateTrait   ,
+        DocumentsUpdateManyTrait ,
         DocumentsUpsertTrait   ,
         OnUpdateRelations      ;
 

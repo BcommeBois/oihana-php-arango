@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`updateMany()` updates several documents in one AQL query, all or none** (2026-12-19). A change spread over several
+  documents — the order of a list, a renumbering — had to loop over `update()`, and a failure midway left it half
+  written. `Arango::DOCUMENTS` gives the change of each document by its key ; each is merged as `update()` does, in
+  `FOR item IN @items UPDATE item IN @@collection RETURN NEW`. One AQL query is one transaction on a single server : a
+  key that matches no document stops it, the call throws, and none of the documents is written — an integration test
+  places the missing key after two that exist and finds them unchanged. `Arango::TOUCH` and `Arango::OPTIONS` work as
+  on `update()` ; an empty list sends no query. It emits no `beforeUpdate` / `afterUpdate` signal, and so updates no
+  relation. `ArangoDocumentsModel` now extends `UpdateManyModel` (`oihana/php-models`), and `AQL::ITEMS` names the
+  bound list. Documented in `wiki/{fr,en}/models.md`.
 - **`update()` and `replace()` honour `Arango::TOUCH`** (2026-12-19). They stamped `modified` on every write, so a
   field moved by a maintenance task — a file stored elsewhere, an index computed again — marked the document as changed
   for everyone who reads it. `Arango::TOUCH => false` now writes the fields given and nothing else, as it already did

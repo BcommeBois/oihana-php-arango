@@ -3,6 +3,7 @@
 namespace oihana\arango\models\interfaces;
 
 use oihana\models\interfaces\DocumentsModel;
+use oihana\models\interfaces\UpdateManyModel;
 
 /**
  * ArangoDB-specific documents model contract.
@@ -10,7 +11,9 @@ use oihana\models\interfaces\DocumentsModel;
  * Extends the generic {@see DocumentsModel} with the extra operations the
  * ArangoDB {@see \oihana\arango\models\Documents} model provides on top of the
  * standard CRUD/list surface — total-rows accounting, per-value facet counts
- * and numeric bounds — which the ArangoDB controllers rely on. Keeping them on
+ * and numeric bounds — which the ArangoDB controllers rely on, and the update of
+ * several documents all or none ({@see UpdateManyModel}), which a single AQL
+ * query makes possible. Keeping them on
  * a dedicated interface avoids polluting the generic model contract with
  * ArangoDB/search-specific methods.
  *
@@ -18,7 +21,7 @@ use oihana\models\interfaces\DocumentsModel;
  * @author  Marc Alcaraz (ekameleon)
  * @since   1.6.0
  */
-interface ArangoDocumentsModel extends DocumentsModel
+interface ArangoDocumentsModel extends DocumentsModel , UpdateManyModel
 {
     /**
      * Returns the numeric `{ min, max }` bounds requested alongside a list query.

@@ -97,6 +97,7 @@ Détail des trois notations, du contrôle d'autorisation et du tri par distance 
 | `exist( $init )` | `bool` | Existence d'un document. |
 | `insert( $init )` | `?object` | Insertion d'un nouveau document. |
 | `update( $init )` | `?object` | Mise à jour partielle. |
+| `updateMany( $init )` | `array` | Mise à jour de plusieurs documents, tout ou rien. |
 | `replace( $init )` | `?object` | Remplacement complet. |
 | `upsert( $init )` | `?object` | Insert ou update selon présence. |
 | `repsert( $init )` | `?object` | Insert ou replace selon présence. |
@@ -291,6 +292,38 @@ $model->update
 
 Seul `insert()` continue de tamponner sans condition.
 
+### Mettre à jour plusieurs documents, tout ou rien — `updateMany()`
+
+`updateMany()` change plusieurs documents en **une seule requête AQL** : chaque changement est fusionné dans
+le document rangé, comme le fait `update()`. Une requête AQL est une transaction sur un serveur seul : si
+une clé ne désigne aucun document, le serveur arrête la requête, l'appel lève une `ArangoException`, et
+**aucun** document n'est écrit — pas même ceux qui précédaient la clé fautive. C'est ce qu'il faut à un
+changement réparti sur plusieurs fiches, qui ne doit jamais rester à moitié écrit : l'ordre d'une liste,
+une renumérotation.
+
+```php
+$shelves->updateMany
+([
+    Arango::DOCUMENTS =>
+    [
+        'oak'  => [ 'order' => 1 ] ,
+        'pine' => [ 'order' => 2 ] ,
+    ] ,
+]) ;
+// FOR item IN @items UPDATE item IN @@collection RETURN NEW
+```
+
+- `Arango::DOCUMENTS` donne le changement de chaque document, par sa clé ; la clé donnée l'emporte sur un
+  `_key` glissé dans le changement. Une liste vide ne lance aucune requête et rend `[]`.
+- `Arango::TOUCH` tamponne `modified` (défaut `true`), le même instant pour tous ; `Arango::OPTIONS`
+  passe les options de l'`UPDATE`.
+- Il n'émet **aucun** signal `beforeUpdate` / `afterUpdate` — ils portent un seul document — et ne met donc
+  à jour aucune relation (arête) : il écrit les champs des documents, rien d'autre.
+- En cluster, une requête répartie sur plusieurs *shards* n'est pas atomique : la promesse ne tient que
+  pour une collection sur un seul *shard*.
+
+Le contrat est `UpdateManyModel` (`oihana/php-models`), qu'étend `ArangoDocumentsModel`.
+
 ## La classe `Edges`
 
 Étend `Documents` avec quatre spécificités :
@@ -316,7 +349,7 @@ $userHasRoles = new Edges( $container ,
 
 Le cœur du framework. Les ~50 traits sont regroupés en quatre familles, chacune sous un sous-dossier de `traits/`.
 
-### Traits CRUD `documents/` (14 traits)
+### Traits CRUD `documents/` (15 traits)
 
 Un trait par opération. `DocumentsMethodsTrait` est une *umbrella* qui agrège tout, consommée par la classe `Documents`.
 
@@ -329,6 +362,7 @@ Un trait par opération. `DocumentsMethodsTrait` est une *umbrella* qui agrège 
 | `DocumentsExistTrait` | `exist()` |
 | `DocumentsInsertTrait` | `insert()` |
 | `DocumentsUpdateTrait` | `update()` |
+| `DocumentsUpdateManyTrait` | `updateMany()` |
 | `DocumentsReplaceTrait` | `replace()` |
 | `DocumentsUpsertTrait` | `upsert()` |
 | `DocumentsRepsertTrait` | `repsert()` |

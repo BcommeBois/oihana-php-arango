@@ -119,6 +119,7 @@ class AQL
     public const string INTO            = 'into' ;
     public const string IS_ARRAY        = 'isArray' ;
     public const string ITEM            = 'item' ;
+    public const string ITEMS           = 'items' ;
     public const string JOIN            = 'join' ;
     public const string JOINS           = 'joins' ;
     public const string KEEP            = 'keep' ;
