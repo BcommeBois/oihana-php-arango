@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 
 use tests\oihana\arango\auth\mocks\MockCasbinPolicySync;
 use tests\oihana\arango\auth\mocks\SpyEnforcer;
+use tests\oihana\arango\auth\mocks\SpyLogger;
 
 /**
  * Characterization coverage for {@see CasbinPolicySyncRoleTrait} — the role
@@ -379,6 +380,105 @@ class CasbinPolicySyncRoleTraitTest extends CasbinSyncTestCase
         $sync2->invoke( 'removeRolePolicyPolicies' , 'r1' , 'p1' ) ;
 
         $this->assertSame( [] , $enforcer->calls ) ;
+    }
+
+    // ---- inheritBaseRole ------------------------------------------------
+
+    public function testInheritBaseRoleAddsTheGroupingOfTheRoleUnderTheBaseRole() :void
+    {
+        $enforcer = new SpyEnforcer() ;
+
+        $roles = $this->documents( 'roles' ) ;
+        $roles->getResults[ 'r1'    ] = $this->role( 'role_r1' , 'seller' ) ;
+        $roles->getResults[ 'guest' ] = $this->role( 'guest' , 'guest' ) ;
+
+        $sync = new MockCasbinPolicySync
+        ([
+            'enforcer'   => $enforcer ,
+            'domain'     => 'my-api' ,
+            'baseRole'   => 'guest' ,
+            'rolesModel' => $roles ,
+        ]) ;
+
+        $this->assertTrue( $sync->inheritBaseRole( 'r1' ) ) ;
+
+        $this->assertSame( [ [ 'role_r1' , 'guest' , 'my-api' ] ] , $enforcer->callsFor( 'addGroupingPolicy' ) ) ;
+    }
+
+    public function testInheritBaseRoleFallsBackOnTheNameOfALegacyBaseRole() :void
+    {
+        $enforcer = new SpyEnforcer() ;
+
+        $legacy       = new stdClass() ;
+        $legacy->name = 'guest' ;
+
+        $roles = $this->documents( 'roles' ) ;
+        $roles->getResults[ 'r1'    ] = $this->role( 'role_r1' ) ;
+        $roles->getResults[ 'guest' ] = $legacy ;
+
+        $sync = new MockCasbinPolicySync([ 'enforcer' => $enforcer , 'domain' => 'my-api' , 'baseRole' => 'guest' , 'rolesModel' => $roles ]) ;
+
+        $this->assertTrue( $sync->inheritBaseRole( 'r1' ) ) ;
+
+        $this->assertSame( [ [ 'role_r1' , 'guest' , 'my-api' ] ] , $enforcer->callsFor( 'addGroupingPolicy' ) ) ;
+    }
+
+    public function testInheritBaseRoleWritesNothingForTheBaseRoleItself() :void
+    {
+        $enforcer = new SpyEnforcer() ;
+
+        $roles = $this->documents( 'roles' ) ;
+        $roles->getResults[ 'g1'    ] = $this->role( 'guest' , 'guest' ) ;
+        $roles->getResults[ 'guest' ] = $this->role( 'guest' , 'guest' ) ;
+
+        $sync = new MockCasbinPolicySync([ 'enforcer' => $enforcer , 'baseRole' => 'guest' , 'rolesModel' => $roles ]) ;
+
+        $this->assertFalse( $sync->inheritBaseRole( 'g1' ) ) ;
+        $this->assertSame( [] , $enforcer->calls ) ;
+    }
+
+    public function testInheritBaseRoleWritesNothingWithoutABaseRoleOrAnEnforcer() :void
+    {
+        $enforcer = new SpyEnforcer() ;
+
+        $roles = $this->documents( 'roles' ) ;
+        $roles->getResults[ 'r1'    ] = $this->role( 'role_r1' ) ;
+        $roles->getResults[ 'guest' ] = $this->role( 'guest' ) ;
+
+        $withoutBase     = new MockCasbinPolicySync([ 'enforcer' => $enforcer , 'rolesModel' => $roles ]) ;
+        $withoutEnforcer = new MockCasbinPolicySync([ 'baseRole' => 'guest' , 'rolesModel' => $roles ]) ;
+
+        $this->assertFalse( $withoutBase->inheritBaseRole( 'r1' ) ) ;
+        $this->assertFalse( $withoutEnforcer->inheritBaseRole( 'r1' ) ) ;
+        $this->assertSame( [] , $enforcer->calls ) ;
+    }
+
+    public function testInheritBaseRoleWritesNothingForAMissingRole() :void
+    {
+        $enforcer = new SpyEnforcer() ;
+
+        $roles = $this->documents( 'roles' ) ;
+        $roles->getResults[ 'guest' ] = $this->role( 'guest' ) ;
+
+        $sync = new MockCasbinPolicySync([ 'enforcer' => $enforcer , 'baseRole' => 'guest' , 'rolesModel' => $roles ]) ;
+
+        $this->assertFalse( $sync->inheritBaseRole( 'unknown' ) ) ;
+        $this->assertSame( [] , $enforcer->calls ) ;
+    }
+
+    public function testInheritBaseRoleLogsAndWritesNothingWhenNoRoleBearsTheBaseName() :void
+    {
+        $enforcer = new SpyEnforcer() ;
+        $logger   = new SpyLogger() ;
+
+        $roles = $this->documents( 'roles' ) ;
+        $roles->getResults[ 'r1' ] = $this->role( 'role_r1' ) ;
+
+        $sync = new MockCasbinPolicySync([ 'enforcer' => $enforcer , 'baseRole' => 'nobody' , 'rolesModel' => $roles , 'logger' => $logger ]) ;
+
+        $this->assertFalse( $sync->inheritBaseRole( 'r1' ) ) ;
+        $this->assertSame( [] , $enforcer->calls ) ;
+        $this->assertCount( 1 , $logger->messages( 'warning' ) ) ;
     }
 
     // ---- registerRoleDelete / onRoleDelete ------------------------------

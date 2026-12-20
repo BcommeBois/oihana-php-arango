@@ -78,6 +78,33 @@ class CasbinPolicySyncTest extends CasbinSyncTestCase
         ) ;
     }
 
+    public function testConstructorReadsTheBaseRole() :void
+    {
+        $enforcer = new SpyEnforcer() ;
+
+        $roles = new FakeDocuments( 'roles' ) ;
+        $roles->getResults[ 'r1'    ] = $this->role( 'role_r1' ) ;
+        $roles->getResults[ 'guest' ] = $this->role( 'guest' ) ;
+
+        $container = new Container() ;
+        $container->set( 'enforcer.service' , $enforcer ) ;
+
+        $sync = new CasbinPolicySync
+        (
+            [
+                CasbinPolicySync::BASE_ROLE => 'guest' ,
+                CasbinPolicySync::DOMAIN    => 'my-api' ,
+                'enforcer'                  => 'enforcer.service' ,
+                'rolesModel'                => $roles ,
+            ] ,
+            $container
+        ) ;
+
+        $sync->inheritBaseRole( 'r1' ) ;
+
+        $this->assertSame( [ [ 'role_r1' , 'guest' , 'my-api' ] ] , $enforcer->callsFor( 'addGroupingPolicy' ) ) ;
+    }
+
     public function testConstructorToleratesEmptyInit() :void
     {
         // empty init → enforcer + every model stay null, domain defaults to ''

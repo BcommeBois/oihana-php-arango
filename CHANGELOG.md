@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A base role every other role inherits from** (2026-12-20). A role made to hold the permissions every account needs
+  could only hand them out by copy : a new role received the permissions it had that day, and none given later.
+  `CasbinPolicySync::BASE_ROLE` names that role ; `inheritBaseRole( $roleKey )` writes the grouping
+  `g, <role>, <base role>, <domain>`, and Casbin, which follows groupings step by step, gives the role every permission
+  of the base role, now and later. It is called once the role holds its identifier — the `afterInsert` signal fires
+  before — and writes nothing without an enforcer or a base role, for the base role itself, for a missing role, or when
+  no role bears the base name (logged). A deleted role loses the row with the others (`deleteRole()`). Without
+  `BASE_ROLE`, nothing changes. Documented in `wiki/{fr,en}/casbin.md`.
 - **`updateMany()` updates several documents in one AQL query, all or none** (2026-12-19). A change spread over several
   documents — the order of a list, a renumbering — had to loop over `update()`, and a failure midway left it half
   written. `Arango::DOCUMENTS` gives the change of each document by its key ; each is merged as `update()` does, in

@@ -37,6 +37,7 @@ use function oihana\auth\helpers\casbinSafeSubject;
  * properties (already declared on
  * {@see \oihana\arango\auth\CasbinPolicySync} via constructor promotion) :
  *  - `?Enforcer $enforcer`
+ *  - `string $baseRole`
  *  - `string $domain`
  *  - `?Documents $rolesModel`
  *  - `?Documents $permissionsModel`
@@ -50,6 +51,65 @@ use function oihana\auth\helpers\casbinSafeSubject;
  */
 trait CasbinPolicySyncRoleTrait
 {
+    /**
+     * Makes a role inherit from the base role : adds the grouping `g, <role>, <base role>, <domain>`, so that every
+     * permission of the base role — given now or later — is a permission of the role, without being copied onto it.
+     *
+     * Called once the role holds its stable `identifier` — after its creation, not on its `afterInsert` signal, which
+     * fires before the identifier is pinned. The rebuild of the policies writes the same row for every role.
+     *
+     * Nothing is written without an enforcer or a base role, for the base role itself, for a role that does not exist,
+     * or when no role bears the name of the base role — this last case is logged.
+     *
+     * ```php
+     * $sync->inheritBaseRole( '74150077' ) ; // g, role_74150077, guest, my-api
+     * ```
+     *
+     * @param string $roleKey The ArangoDB `_key` of the role.
+     *
+     * @return bool True when the grouping was written.
+     *
+     * @throws ArangoException
+     * @throws BindException
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     * @throws ValidationException
+     */
+    public function inheritBaseRole( string $roleKey ) :bool
+    {
+        if( !$this->enforcer || $this->baseRole === '' )
+        {
+            return false ;
+        }
+
+        $roleSubject = $this->resolveRoleSubject( $roleKey ) ;
+
+        if( $roleSubject === null )
+        {
+            return false ;
+        }
+
+        $baseSubject = $this->resolveBaseRoleSubject() ;
+
+        if( $baseSubject === null )
+        {
+            $this->logger?->warning( "CasbinSync: no role named '$this->baseRole' — role '$roleSubject' inherits from no base role" ) ;
+            return false ;
+        }
+
+        if( $roleSubject === $baseSubject )
+        {
+            return false ;
+        }
+
+        $this->enforcer->addGroupingPolicy( $roleSubject , $baseSubject , $this->domain ) ;
+
+        $this->logger?->info( "CasbinSync: +grouping role '$roleSubject' → base role '$baseSubject'" ) ;
+
+        return true ;
+    }
+
     /**
      * Registers cleanup of Casbin policies / groupings when a role vertex is deleted.
      *
@@ -292,6 +352,38 @@ trait CasbinPolicySyncRoleTrait
 
         $kept = count( $policy->permissions ) - $removed ;
         $this->logger?->info( "CasbinSync: -$removed policies role '$roleSubject' via policy '$policyKey', $kept kept (still granted by another path)" ) ;
+    }
+
+    /**
+     * Resolves the Casbin subject of the base role, found by its name : its `identifier`, or its `name` for a legacy
+     * role without one.
+     *
+     * @return string|null null without a base role, or when no role bears its name.
+     *
+     * @throws ArangoException
+     * @throws BindException
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     * @throws ValidationException
+     */
+    protected function resolveBaseRoleSubject() :?string
+    {
+        if( $this->baseRole === '' )
+        {
+            return null ;
+        }
+
+        $role = $this->rolesModel?->get([ Arango::KEY => Schema::NAME , Arango::VALUE => $this->baseRole ]) ;
+
+        if( !$role )
+        {
+            return null ;
+        }
+
+        $subject = $role->identifier ?? $role->name ?? null ;
+
+        return $subject !== null ? casbinSafeSubject( (string) $subject ) : null ;
     }
 
     /**

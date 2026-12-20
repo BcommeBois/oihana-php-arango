@@ -160,6 +160,29 @@ Si le graphe ne peut pas être lu pendant la vérification, la *policy* est reti
 écrit dans le journal : un droit perdu revient à la prochaine reconstruction, un droit gardé par erreur resterait
 accordé.
 
+### Un rôle de base, dont héritent tous les autres
+
+`CasbinPolicySync::BASE_ROLE` nomme un rôle dont **tous les autres héritent** — le rôle que tout compte doit avoir, par
+exemple `guest`. L'héritage tient en une ligne de regroupement par rôle, `g, <rôle>, <rôle de base>, <domaine>` : Casbin
+suit les regroupements de proche en proche, et chaque permission du rôle de base — donnée aujourd'hui ou plus tard — est
+une permission du rôle, sans être recopiée sur lui. Le modèle doit déclarer un regroupement à domaine, `g = _, _, _`.
+
+```php
+$sync = new CasbinPolicySync
+([
+    CasbinPolicySync::BASE_ROLE => 'guest' ,
+    CasbinPolicySync::DOMAIN    => 'my-api' ,
+    // …
+]) ;
+
+$sync->inheritBaseRole( '74150077' ) ; // g, role_74150077, guest, my-api
+```
+
+`inheritBaseRole()` s'appelle **une fois le rôle créé et son identifiant posé** — pas sur le signal `afterInsert`, émis
+avant. Il n'écrit rien sans rôle de base, pour le rôle de base lui-même, ni pour un rôle absent ; quand aucun rôle ne
+porte le nom du rôle de base, il l'écrit au journal. Un rôle supprimé perd sa ligne avec les autres (`deleteRole()`).
+La reconstruction doit écrire la même ligne pour chaque rôle.
+
 ## Pièges connus
 
 ### `savePolicy()` réinitialise tout

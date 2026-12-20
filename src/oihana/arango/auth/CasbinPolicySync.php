@@ -61,7 +61,8 @@ class CasbinPolicySync
      */
     public function __construct( array $init = [] , ?Container $container = null )
     {
-        $this->domain = (string) ( $init[ self::DOMAIN ] ?? '' ) ;
+        $this->baseRole = (string) ( $init[ self::BASE_ROLE ] ?? '' ) ;
+        $this->domain   = (string) ( $init[ self::DOMAIN    ] ?? '' ) ;
 
         $this->initializeEnforcer              ( $init , $container )
              ->initializeLogger                ( $init , $container )
@@ -100,11 +101,22 @@ class CasbinPolicySync
         UsersModelTrait              ;
 
     /**
+     * Initialization key for the name of the base role : the role every other role inherits from, through one
+     * grouping row `g, <role>, <base role>, <domain>` ({@see inheritBaseRole()}). Empty, no role inherits.
+     */
+    public const string BASE_ROLE = 'baseRole' ;
+
+    /**
      * Initialization key for the Casbin domain (e.g. the active API identifier
      * such as `my-api`). Forwarded to every implicit-permission lookup performed
      * by the per-domain sync traits.
      */
     public const string DOMAIN = 'domain' ;
+
+    /**
+     * The name of the base role every other role inherits from ; empty, none.
+     */
+    protected string $baseRole = '' ;
 
     /**
      * The Casbin domain (= the active API identifier) the policies live in.

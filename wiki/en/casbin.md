@@ -159,6 +159,29 @@ its rights. Deleting a policy ignores the deleted policy, whose *edges* are stil
 When the graph cannot be read during the check, the *policy* is removed anyway and a warning is logged: a lost right
 comes back at the next rebuild, while a right kept by mistake would stay granted.
 
+### A base role, every other role inherits from
+
+`CasbinPolicySync::BASE_ROLE` names a role **every other role inherits from** — the role every account must hold, for
+instance `guest`. The inheritance is one grouping row per role, `g, <role>, <base role>, <domain>` : Casbin follows
+groupings step by step, and every permission of the base role — given now or later — is a permission of the role,
+without being copied onto it. The model must declare a grouping with a domain, `g = _, _, _`.
+
+```php
+$sync = new CasbinPolicySync
+([
+    CasbinPolicySync::BASE_ROLE => 'guest' ,
+    CasbinPolicySync::DOMAIN    => 'my-api' ,
+    // …
+]) ;
+
+$sync->inheritBaseRole( '74150077' ) ; // g, role_74150077, guest, my-api
+```
+
+`inheritBaseRole()` is called **once the role is created and its identifier pinned** — not on the `afterInsert` signal,
+which fires before. It writes nothing without a base role, for the base role itself, nor for a missing role ; when no
+role bears the name of the base role, it says so in the log. A role deleted loses its row with the others
+(`deleteRole()`). The rebuild must write the same row for every role.
+
 ## Known pitfalls
 
 ### `savePolicy()` resets everything
