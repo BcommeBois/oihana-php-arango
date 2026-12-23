@@ -137,9 +137,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first 1,000 holders. `isFiltered()` stayed `true` after a full `loadPolicy()`.
 - **2026-12-23** — **A search ignores the empty words, and reads `%`, `_` and `\` as they are written.** A final comma
   (`?search=wood,`) answered every document that holds a text. An empty term now asks nothing, the spaces around a term
-  are dropped, and a search without any word is no search. `_` and `%` stood for other characters : they are ordinary
+  are dropped, and an empty text is no search. `_` and `%` stood for other characters : they are ordinary
   ones. The search through a View does not change. New : `escapeLike()`. Documented in
   `wiki/{fr,en}/db/search/README.md`.
+- **2026-12-23** — **A search made of separators only finds nothing.** With `Search::OPERATOR => Logic::AND`, `?search=-`,
+  or `?search=...` when the dot is a separator, answered the whole list. It now finds nothing, through a View or not.
+  Spaces and commas alone are still no search. Documented in `wiki/{fr,en}/db/search/README.md`.
 - **2026-12-23** — **A boolean filter takes `true`, `false` or `null`.** Any other value was read as `false` : `"true"`
   and `1` answered the opposite documents, and `null` too. `null` now finds the documents without a value ; anything
   else answers `400`. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/filter.md`.

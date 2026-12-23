@@ -117,6 +117,7 @@ The gated field is swept only when the request **authorizer** (the `Arango::AUTH
 | `?search=` (empty) | no fragment (`null`) — the search is ignored |
 | `?search` absent | no fragment (`null`) |
 | `?search=,` or spaces only | no fragment (`null`) — no word, no search |
+| `?search=-` or `?search=...`, separators only (`AND` mode) | `false` (0 results) — something was asked for, and nothing holds it |
 | `?search=marc,` | the same as `?search=marc` — an empty term asks nothing |
 | model without `searchable` | no fragment (`null`) |
 | `?search=marc` | `(LIKE(doc.<f1>,@search_0,true) || LIKE(doc.<f2>,@search_0,true) || …)` |

@@ -195,6 +195,34 @@ final class ViewSearchIntegrationTest extends IntegrationTestCase
     }
 
     /**
+     * A search made of separators finds nothing, through the View and without it ; an empty box is no search.
+     *
+     * @throws Throwable
+     */
+    public function testASearchMadeOfSeparatorsFindsNothing() :void
+    {
+        $view   = [ Search::NAME => self::VIEW , Search::ANALYZER => 'text_fr' , Search::OPERATOR => Logic::AND , Search::SEPARATORS => '-.' , Search::FIELDS => [ 'name' => 1 ] ] ;
+        $ranked = $this->model( $view ) ;
+        $this->waitForIndexing( 3 ) ;
+
+        $swept = $this->model( [] ) ;
+        $swept->searchOperator   = Logic::AND ;
+        $swept->searchSeparators = '-.' ;
+
+        foreach ( [ $ranked , $swept ] as $model )
+        {
+            foreach ( [ '...' , '-' ] as $search )
+            {
+                $this->assertSame( [] , $model->list ( [ Arango::SEARCH => $search ] ) ) ;
+                $this->assertSame( 0  , $model->count( [ Arango::SEARCH => $search ] ) ) ;
+            }
+
+            $this->assertCount( 3 , $model->list( [ Arango::SEARCH => ' , '         ] ) ) ;
+            $this->assertCount( 1 , $model->list( [ Arango::SEARCH => '...,atelier' ] ) ) ;
+        }
+    }
+
+    /**
      * `?sort=name` overrides the relevance default; the score key composes.
      * @return void
      * @throws ArangoException

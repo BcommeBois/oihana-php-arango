@@ -1243,6 +1243,16 @@ class ViewSearchTest extends TestCase
         $this->assertSame( [ 'search_0_0' => 'Jean' , 'search_0_1' => 'Marc' ] , $this->binds ) ;
     }
 
+    public function testPrepareViewSearchMadeOfSeparatorsFindsNothing() :void
+    {
+        $model = $this->operatorModel( [ Search::SEPARATORS => '-.' ] ) ;
+
+        $this->assertSame( 'false' , $model->prepareViewSearch( '...'  , $this->binds ) ) ;
+        $this->assertSame( 'false' , $model->prepareViewSearch( '-, .' , $this->binds ) ) ;
+        $this->assertSame( ''      , $model->prepareViewSearch( ' , '  , $this->binds ) ) ; // an empty box
+        $this->assertSame( []      , $this->binds ) ;
+    }
+
     public function testPrepareViewSearchOperatorEmptySeparatorsKeepsHyphenatedWordWhole() :void
     {
         // Explicit empty → whitespace only : a hyphenated code stays one word.

@@ -562,7 +562,7 @@ class SearchTraitTest extends TestCase
             'spaces'               => [ Logic::OR  , '  '  ] ,
             'spaces and commas'    => [ Logic::OR  , ' , ' ] ,
             'a comma, every word'  => [ Logic::AND , ','   ] ,
-            'a hyphen, every word' => [ Logic::AND , '-'   ] ,
+            'spaces, every word'   => [ Logic::AND , '  '  ] ,
         ] ;
     }
 
@@ -578,5 +578,27 @@ class SearchTraitTest extends TestCase
         $binds = [] ;
         $this->assertNull( $stub->prepareSearch( $search , $binds ) ) ;
         $this->assertSame( [] , $binds ) ;
+    }
+
+    /**
+     * Separators only : something was asked for, and nothing holds it. It used to answer the whole list.
+     */
+    public function testASearchMadeOfSeparatorsFindsNothing() :void
+    {
+        $stub = $this->stub() ;
+        $stub->searchOperator   = Logic::AND ;
+        $stub->searchSeparators = '-.' ;
+
+        foreach ( [ '-' , '...' , ' - , .' ] as $search )
+        {
+            $binds = [] ;
+            $this->assertSame( 'false' , $stub->prepareSearch( $search , $binds ) ) ;
+            $this->assertSame( []      , $binds ) ;
+        }
+
+        // Beside a word, a term made of separators asks nothing.
+        $binds = [] ;
+        $this->assertStringContainsString( 'LIKE' , $stub->prepareSearch( '...,marc' , $binds ) ) ;
+        $this->assertSame( [ '%marc%' ] , array_values( $binds ) ) ;
     }
 }
