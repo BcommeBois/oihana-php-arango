@@ -737,7 +737,7 @@ All four methods accept a `?filter=` query parameter — the [same JSON DSL](../
 
 - **Whitelist** — only the attributes declared in the edge model's `AQL::FILTERS` are filterable; an undeclared attribute is **refused** (`400`, the key named), so `?filter=` can never reach an unexposed field.
 - **Readability** — a `?filter=` that is not JSON, or JSON that is neither an object nor a list, answers `400` (`The filter parameter is not valid JSON.`); it used to be ignored, and the whole traversal came back. An empty or `null` `?filter=` is still no filter.
-- **Authorizer** — when an authorization stack is wired, the request authorizer gates `Field::REQUIRES` both on the compiled predicate and on the vertex projection (`returnFields()`): a hidden attribute cannot be probed through the traversal. Without a stack it falls open (backward compatible).
+- **Authorizer** — when an authorization stack is wired, the request authorizer gates `Field::REQUIRES` both on the compiled predicate and on the vertex projection (`returnFields()`): a hidden attribute cannot be probed through the traversal. The locks of the model of the vertices reached count, on top of those of the edges model. Without a stack it falls open (backward compatible).
 
 **Semantics — `?filter=` hides, it does not prune.** On a transitive traversal (`ancestors` / `descendants`), a non-matching vertex is removed from the returned **flat list**, but the traversal still descends *through* it — so a matching grand-child survives even when its parent is filtered out. This is the correct behaviour for a flat list; to reconstruct a `children[]` tree from it, see the note on holes in [`buildTree()`](../edges-joins-projection.md).
 
@@ -827,7 +827,7 @@ $init[ AQL::FILTER ] = [ ...( $init[ AQL::FILTER ] ?? [] ) , $fragment ] ;
 $init[ AQL::BINDS  ] = $binds ; // merged, never overwritten
 ```
 
-Two rules when calling it: the binds are **merged** into the array you hand in, so pass (and give back) `$init[ AQL::BINDS ]`; and a `null` return means the attribute is not declared filterable — a wiring error, never "no scope", since reading it as the latter makes a mis-declared scope evaporate silently.
+Two rules when calling it: the binds are **merged** into the array you hand in, so pass (and give back) `$init[ AQL::BINDS ]`; and a `null` return means the attribute is not declared filterable — a wiring error, never "no scope", since reading it as the latter makes a mis-declared scope evaporate silently. An optional fourth argument gives the direction of the traversal (`Traversal::INBOUND` or `OUTBOUND`); without it, the locks of the models of both ends of the edge count.
 
 **The scope joins the `FILTER`, not the `PRUNE`.** Pruning on a server-side scope would stop the walk at the first out-of-scope vertex and hide its in-scope descendants. `?prune=` remains the caller's lever, and stays rejected on the inbound traversals.
 

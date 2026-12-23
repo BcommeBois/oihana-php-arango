@@ -136,7 +136,7 @@ trait HasHierarchicalFilter
             binds         : $binds               ,
             docRef        : $docRef              ,
             auth          : $auth                ,
-            projections   : modelProjections( $this ) ,
+            projections   : $this->filterProjections( $auth ) ,
         );
     }
 
@@ -1026,7 +1026,8 @@ trait HasHierarchicalFilter
         // 🚨 And the documents the definition masks stay masked : its Arango::CONDITIONS
         // join the key match, POSITIVE whatever the quantifier — like the key itself,
         // they say which documents the relation holds, not what the leaf asks of them.
-        $conditions = [ $keyCondition , ...resolveJoinConditions( $joinConfig , $joinDocRef , $docRef , $init ) ] ;
+        // They receive the caller, as they do in the projection : `$init` is the filter here.
+        $conditions = [ $keyCondition , ...resolveJoinConditions( $joinConfig , $joinDocRef , $docRef , $auth ) ] ;
 
         if ( $innerCondition !== null )
         {

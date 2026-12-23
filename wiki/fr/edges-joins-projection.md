@@ -530,7 +530,8 @@ Options utiles sur la définition de join : `Arango::KEY` (attribut de jointure,
 > `LENGTH( doc.<champ> )`, le nombre de références que le document porte. À côté d'un `Filter::JOINS`, les deux nombres
 > peuvent donc différer : une référence dont la cible ne tient pas le document, ou un document qu'`Arango::CONDITIONS`
 > masque, est comptée mais pas servie. Avec `Field::ELSE` sur la jointure, chaque référence reste dans la liste servie
-> et les deux s'accordent. Pour compter les documents servis, compter la liste reçue.
+> et les deux s'accordent. Pour compter les documents servis, compter la liste reçue. Quand une jointure verrouillée
+> (`AQL::REQUIRES`) lit les mêmes références, leur nombre n'est pas servi non plus.
 
 > **Quand la cible ne tient pas le document**, la clé d'un `Filter::JOIN` disparaît de la réponse. `Field::ELSE => true` sur le champ sert alors la référence stockée — le code nu — à sa place : voir [Garder la référence quand une jointure ne résout rien](db/conditional-fields.md#garder-la-référence-quand-une-jointure-ne-résout-rien--fieldelse-sur-un-filterjoin). Sur un `Filter::JOINS`, c'est un **élément** de la liste qui disparaît ; `Field::ELSE` y garde chaque élément à sa place : voir [Une liste qui garde ce qu'elle ne résout pas](db/conditional-fields.md#une-liste-qui-garde-ce-quelle-ne-résout-pas--fieldelse-sur-un-filterjoins).
 
@@ -568,7 +569,7 @@ LET hasPart = (FOR doc_join_18 IN products
 
 ⚠️ **Tu ne déclares que ce dont tu as besoin.** PHP jette les arguments en trop passés à une fonction que tu as écrite, donc `fn( $join )` et `fn( $join , $parent )` marchent tels quels — rien à migrer. Ce qui plante, c'est l'inverse : déclarer un paramètre qu'on ne te passe pas.
 
-Du contexte, seules **trois clés sont contractuelles** : `Arango::AUTHORIZER`, `AQL::SKIN` et `Arango::BINDS`. Le reste est interne, ne t'appuie pas dessus.
+Du contexte, seules **trois clés sont contractuelles** : `Arango::AUTHORIZER`, `AQL::SKIN` et `Arango::BINDS`. Le reste est interne, ne t'appuie pas dessus. Dans un **filtre** qui traverse la jointure, seul `Arango::AUTHORIZER` est transmis.
 
 **Rendre `[]` n'émet aucun prédicat**, et c'est le point important : c'est ce qui permet à un périmètre de rester inerte hors requête HTTP.
 

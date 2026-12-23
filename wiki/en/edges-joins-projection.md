@@ -530,7 +530,8 @@ Useful options on the join definition: `Arango::KEY` (join attribute, default `_
 > `LENGTH( doc.<field> )`, the number of references the document carries. Beside a `Filter::JOINS`, the two numbers can
 > therefore differ: a reference whose document the target does not hold, or a document `Arango::CONDITIONS` masks, is
 > counted but not served. With `Field::ELSE` on the join, every reference stays in the served list and the two agree.
-> To count the documents served, count the list received.
+> To count the documents served, count the list received. When a locked join (`AQL::REQUIRES`) reads the same
+> references, their number is not served either.
 
 > **When the target does not hold the document**, the key of a `Filter::JOIN` vanishes from the answer. `Field::ELSE => true` on the field serves the stored reference — the bare code — in its place: see [Keeping the reference when a join resolves nothing](db/conditional-fields.md#keeping-the-reference-when-a-join-resolves-nothing--fieldelse-on-a-filterjoin). On a `Filter::JOINS`, it is an **element** of the list that drops out; `Field::ELSE` keeps each element in its place: see [A list that keeps what it cannot resolve](db/conditional-fields.md#a-list-that-keeps-what-it-cannot-resolve--fieldelse-on-a-filterjoins).
 
@@ -568,7 +569,7 @@ LET hasPart = (FOR doc_join_18 IN products
 
 ⚠️ **Declare only what you need.** PHP discards the surplus handed to a userland callable, so `fn( $join )` and `fn( $join , $parent )` keep working untouched — nothing to migrate. The opposite is what fails: declaring a parameter nobody passes you.
 
-Of the init, only **three keys are contractual**: `Arango::AUTHORIZER`, `AQL::SKIN` and `Arango::BINDS`. The rest is internal — do not rely on it.
+Of the init, only **three keys are contractual**: `Arango::AUTHORIZER`, `AQL::SKIN` and `Arango::BINDS`. The rest is internal — do not rely on it. In a **filter** that goes through the join, only `Arango::AUTHORIZER` is passed.
 
 **Returning `[]` emits no predicate**, and that is the important part: it is how a scope stays inert outside an HTTP request.
 

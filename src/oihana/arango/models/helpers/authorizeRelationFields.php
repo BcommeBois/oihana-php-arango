@@ -2,6 +2,7 @@
 
 namespace oihana\arango\models\helpers;
 
+use oihana\arango\enums\Arango;
 use oihana\arango\enums\Field;
 use oihana\arango\enums\Filter;
 
@@ -23,6 +24,10 @@ use oihana\arango\enums\Filter;
  * registry under the field key, a string value being a one-hop alias to
  * another registry entry. A marker without a resolvable array definition is
  * left untouched (buildVariables skips it anyway — nothing to desynchronize).
+ *
+ * The number of a list join (`Filter::JOINS_COUNT`) emits no `LET` : it counts the
+ * references the document stores. It leaves with the join that reads the same
+ * references, whatever the names of the two fields.
  *
  * The check itself is delegated to {@see isAuthorized()} with the whole
  * definition (its `AQL::REQUIRES` key equals `Field::REQUIRES`), so the
@@ -55,6 +60,25 @@ function authorizeRelationFields( ?array $fields , ?array $edges , ?array $joins
     foreach ( $fields as $key => $field )
     {
         $filter = is_array( $field ) ? ( $field[ Field::FILTER ] ?? null ) : null ;
+
+        if ( $filter === Filter::JOINS_COUNT )
+        {
+            $stored = $field[ Field::NAME ] ?? $key ;
+            $locked = array_any
+            (
+                $joins ?? [] ,
+                static fn( mixed $join , int|string $name ) :bool => is_array( $join )
+                                                                  && ( $name === $key || ( $join[ Arango::SOURCE ] ?? $name ) === $stored )
+                                                                  && !isAuthorized( $join , $init )
+            ) ;
+
+            if ( $locked )
+            {
+                unset( $fields[ $key ] ) ;
+            }
+
+            continue ;
+        }
 
         $registry = match ( $filter )
         {

@@ -44,6 +44,7 @@ trait HasFacetEdge
      * @param array $binds
      * @param array $facet
      * @param string $doc
+     * @param array|null $init The request-level init. Reads `Arango::AUTHORIZER`.
      *
      * @return string
      *
@@ -88,7 +89,7 @@ trait HasFacetEdge
      * excluding the document. See {@see HasFacetSimpleConditions} for the full
      * operator catalogue and multi-field behaviour.
      */
-    protected function prepareFacetEdge( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string
+    protected function prepareFacetEdge( string $key , mixed $value , array &$binds , array $facet , string $doc , ?array $init = [] ) :string
     {
         $docRef = AQL::DOC_PREFIX . $key ;
         $edge   = $facet[ AQL::EDGE ] ?? null ;
@@ -96,6 +97,6 @@ trait HasFacetEdge
         $for    = compile( [ aqlFor( [ AQL::DOC_REF => $docRef , AQL::IN => compile( [ resolveFacetDirection( $facet ) , $doc , $edge ] ) ] ) , filterVertexExists( $docRef ) ] ) ;
         $return = aqlReturn( key( Prop::_KEY , $docRef ) ) ;
 
-        return $this->prepareSimpleConditions( $value , $facet , $for , null , $docRef , $key , $binds , $return ) ;
+        return $this->prepareSimpleConditions( $value , $facet , $for , null , $docRef , $key , $binds , $return , $init ?? [] ) ;
     }
 }

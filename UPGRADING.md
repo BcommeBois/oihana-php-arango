@@ -250,6 +250,24 @@ In code : `FilterTrait::matchFieldsAuthorized()` takes the projections of the mo
 fields. A filter written as a callable is gated on the presence of its attribute only : if it reads a value, call
 `isReadAuthorized()`. See `wiki/en/projection.md`.
 
+#### 19. The locks of a linked document count too
+
+A parameter that reads a related document follows the `Field::REQUIRES` of its model. Nothing opens ; check these points :
+
+- **a facet or a bound on a relation** only names a collection, which leads to no lock. Name the model beside it
+  (`AQL::MODEL => 'staff.model'`) if it holds a locked field. Without it, nothing changes ;
+- **a scope built with `compileVertexPredicate()`** in a hook now follows the locks of the two ends of the edges. If it
+  must read a field the caller may not, write its AQL by hand, or give no authorizer. To count one end only, pass the
+  direction as the new fourth argument ;
+- **a group by a relation** : a `Field::REQUIRES` written on the dimension no longer replaces the lock of the relation
+  definition, nor those of the related model. They all count ;
+- **`Filter::JOINS_COUNT`** leaves the answer with the locked join that reads the same references ;
+- **`Arango::CONDITIONS` of a join** : in a filter, the third argument now holds `Arango::AUTHORIZER` when the request
+  has one, and nothing else. A condition that skips its scope without an authorizer now applies it there too.
+
+In code : a class that overrides `prepareFacetEdge()`, `prepareFacetJoin()`, `prepareSimpleConditions()` or
+`compileVertexPredicate()` must accept their new optional last argument.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

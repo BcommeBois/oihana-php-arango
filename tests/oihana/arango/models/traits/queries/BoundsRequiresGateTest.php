@@ -2,6 +2,7 @@
 
 namespace tests\oihana\arango\models\traits\queries;
 
+use DI\Container;
 use DI\DependencyException;
 use DI\NotFoundException;
 use oihana\exceptions\BindException;
@@ -29,6 +30,7 @@ class BoundsGateStub
 
     public function __construct()
     {
+        $this->container = new Container() ;
         $this->initializeQueryID( 'q' ) ;
         $this->collection = 'products' ;
         $this->bounds     = [ 'width' => true ] ;

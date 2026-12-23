@@ -2,6 +2,8 @@
 
 namespace tests\oihana\arango\models\traits\queries;
 
+use DI\Container;
+
 use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\Bound;
@@ -22,6 +24,7 @@ class BoundsQueryTraitStub
 
     public function __construct()
     {
+        $this->container = new Container() ;
         $this->initializeQueryID( 'q' ) ;
         $this->collection = 'products' ;
         $this->bounds =

@@ -424,7 +424,8 @@ dimension is therefore a sub-query written inline in the `COLLECT`.
   range, `AQL::WHERE` / `AQL::PRUNE`, `AQL::EDGE_WHERE`, traversal options).
 - **`Field::PATH` names the field of the related document**, and may be nested.
 - **Permission** follows the relation: an explicit `Field::REQUIRES` on the
-  dimension wins, otherwise the relation's subject is inherited. Grouping by a
+  dimension wins over the one of the relation field. The lock of its definition
+  (`AQL::REQUIRES`) and those of the related model always count. Grouping by a
   hidden field would return its distinct values in clear.
 
 ### Only a singular relation, and the reason is arithmetic

@@ -236,9 +236,9 @@ traversée visant déjà les bons sommets :
   sans `Bound::VALUE` — une déclaration qui ne peut pas être honorée se voit,
   plutôt que de compiler en quelque chose qui dit moins qu'elle. Les noms
   déclarés sont gardés par [`assertAttributeName`](helpers.md#garde-anti-injection--isattributename--assertattributename).
-- ⚠ **Permission** : l'héritage de projection ne peut rien dire d'un champ d'une
-  **autre** collection, donc une borne liée est gardée par le `Bound::REQUIRES`
-  déclaré **sur la borne elle-même** — voir ci-dessous.
+- ⚠ **Permission** : la collection ne permet pas de retrouver le modèle lié. Une
+  borne liée suit donc le `Bound::REQUIRES` déclaré **sur la borne elle-même**, et
+  les verrous du modèle lié quand elle le nomme (`AQL::MODEL`) — voir ci-dessous.
 
 ## Permission (`REQUIRES`)
 

@@ -484,7 +484,7 @@ trait FilterTrait
         // The root call reads it from `$init`; recursive calls receive it via `$auth`.
         if ( empty( $auth ) && is_array( $init ) && array_key_exists( Arango::AUTHORIZER , $init ) )
         {
-            $auth = [ Arango::AUTHORIZER => $init[ Arango::AUTHORIZER ] ] ;
+            $auth = [ Arango::AUTHORIZER => $init[ Arango::AUTHORIZER ] , Arango::PROJECTIONS => $init[ Arango::PROJECTIONS ] ?? [] ] ;
         }
 
         // The filter itself, when the init names it. Without that wrapper, the init is a
@@ -586,7 +586,7 @@ trait FilterTrait
             // is known, and a relation by its own gate. The gates compose (AND).
             $rootSegment = str_replace( Operator::ARRAY_EXPANSION , Char::EMPTY , explode( Char::DOT , $key )[ 0 ] ) ;
 
-            if ( !isReadAuthorized( $rootSegment , modelProjections( $this ) , $auth , whole : false ) )
+            if ( !isReadAuthorized( $rootSegment , $this->filterProjections( $auth ) , $auth , whole : false ) )
             {
                 return Boolean::FALSE ;
             }
@@ -656,7 +656,7 @@ trait FilterTrait
                     // `false` — never dropped, which would loosen a `none` match into
                     // an existence oracle.
                     if ( is_array( $init[ FilterParam::MATCH ] )
-                      && !$this->matchFieldsAuthorized( $init[ FilterParam::MATCH ] , $baseKey , modelProjections( $this ) , $auth , requestAlt( $init[ FilterParam::ALT ] ?? null ) ) )
+                      && !$this->matchFieldsAuthorized( $init[ FilterParam::MATCH ] , $baseKey , $this->filterProjections( $auth ) , $auth , requestAlt( $init[ FilterParam::ALT ] ?? null ) ) )
                     {
                         return Boolean::FALSE ;
                     }
@@ -673,7 +673,7 @@ trait FilterTrait
                 // biggest `cost` of its lines, gives a locked sub-field away.
                 [ $path , $whole ] = filterRead( $key , $init ) ;
 
-                if ( $this->isValueFilter( $definition ) && !isReadAuthorized( $path , modelProjections( $this ) , $auth , $whole ) )
+                if ( $this->isValueFilter( $definition ) && !isReadAuthorized( $path , $this->filterProjections( $auth ) , $auth , $whole ) )
                 {
                     return Boolean::FALSE ;
                 }
@@ -760,6 +760,19 @@ trait FilterTrait
         }
 
         return true ;
+    }
+
+    /**
+     * The projections a filter is gated against : those of the model, and those of the documents the filter is written
+     * against when they belong to another one (`Arango::PROJECTIONS`). A lock of either refuses.
+     *
+     * @param array $auth The caller's permission context.
+     *
+     * @return array<int,array<array-key,mixed>>
+     */
+    protected function filterProjections( array $auth ) :array
+    {
+        return [ ...modelProjections( $this ) , ...( $auth[ Arango::PROJECTIONS ] ?? [] ) ] ;
     }
 
     /**

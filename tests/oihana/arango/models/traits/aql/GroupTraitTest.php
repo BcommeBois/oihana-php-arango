@@ -10,6 +10,7 @@ use oihana\arango\enums\Filter;
 use oihana\arango\enums\Field;
 use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\enums\AggregatablePolicy;
+use oihana\arango\models\Documents;
 use oihana\arango\models\Edges;
 use oihana\arango\models\enums\Group;
 use oihana\arango\models\traits\aql\GroupTrait;
@@ -726,6 +727,37 @@ class GroupTraitTest extends TestCase
             'COLLECT author = FIRST(FOR author_v IN OUTBOUND doc articles_authors OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER author_v != null RETURN author_v.name) WITH COUNT INTO count' ,
             aqlCollect( $spec ) ,
         ) ;
+    }
+
+    /**
+     * The lock of the relation definition, then the one of the field read on the related document : each closes the
+     * dimension, even when the dimension names a permission the caller has.
+     */
+    public function testARelationDimensionFollowsTheLocksOfTheRelationAndOfItsTarget() :void
+    {
+        $collect = function( ?string $definition , ?string $target ) :array
+        {
+            $stub  = $this->relationStub( groupable : [ 'author' => [ AQL::EDGE => 'author' , Field::PATH => 'name' , Field::REQUIRES => 'open:read' ] ] ) ;
+            $lock  = static fn( ?string $subject ) :array => $subject === null ? [] : [ Field::REQUIRES => $subject ] ;
+            $binds = [] ;
+
+            $stub->edges[ 'author' ] += $lock( $definition ) ;
+            $stub->edges[ 'author' ][ AQL::MODEL ]->to = new Documents( $stub->container , [ AQL::COLLECTION => 'authors' , AQL::LAZY => false , AQL::FIELDS => [ 'name' => $lock( $target ) ] ] ) ;
+
+            return $stub->prepareCollect
+            (
+                [
+                    Arango::AUTHORIZER => static fn( string $subject ) :bool => $subject === 'open:read' ,
+                    Arango::GROUP      => [ Group::BY => 'title,author' ] ,
+                ] ,
+                AQL::DOC ,
+                $binds ,
+            ) ;
+        } ;
+
+        $this->assertStringContainsString   ( 'author = FIRST(' , aqlCollect( $collect( null         , null        ) ) ) ;
+        $this->assertStringNotContainsString( 'author'          , aqlCollect( $collect( 'edges:read' , null        ) ) ) ;
+        $this->assertStringNotContainsString( 'author'          , aqlCollect( $collect( null         , 'name:read' ) ) ) ;
     }
 
     public function testARelationDimensionComposesWithOtherAggregates() :void

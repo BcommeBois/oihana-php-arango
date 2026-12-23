@@ -151,11 +151,11 @@ trait FacetTrait
             $predicate = match ( $facet[ Facet::TYPE ] ?? null )
             {
                 Facet::ARRAY_COMPLEX        => $this->prepareFacetArrayComplex    ( $key , $value , $binds , $facet , $docRef , $init ) ,
-                Facet::EDGE                 => $this->prepareFacetEdge            ( $key , $value , $binds , $facet , $docRef ) ,
+                Facet::EDGE                 => $this->prepareFacetEdge            ( $key , $value , $binds , $facet , $docRef , $init ) ,
                 Facet::EDGE_AGGREGATE       => $this->prepareFacetEdgeAggregate   ( $key , $value , $binds , $facet , $docRef , $init ) ,
                 Facet::EDGE_COMPLEX         => $this->prepareFacetEdgeComplex     ( $key , $value , $binds , $facet , $docRef , $init ) ,
                 Facet::IN                   => $this->prepareFacetIn              ( $key , $value , $binds , $facet , $docRef ) ,
-                Facet::JOIN                 => $this->prepareFacetJoin            ( $key , $value , $binds , $facet , $docRef ) ,
+                Facet::JOIN                 => $this->prepareFacetJoin            ( $key , $value , $binds , $facet , $docRef , $init ) ,
                 Facet::JOIN_AGGREGATE       => $this->prepareFacetJoinAggregate   ( $key , $value , $binds , $facet , $docRef , $init ) ,
                 Facet::JOIN_COMPLEX         => $this->prepareFacetJoinComplex     ( $key , $value , $binds , $facet , $docRef , $init ) ,
                 Facet::LIST                 => $this->prepareFacetList            ( $key , $value , $binds , $facet , $docRef ) ,

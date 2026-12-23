@@ -110,7 +110,7 @@ Common configuration keys:
 | `Facet::PROPERTY` | The targeted document property (alias of the URL key). | the facet key |
 | `Facet::OP` | The comparison operator (type-dependent). | `eq` (except `IN` → `any.in`, `FIELD` → `match`) |
 | `AQL::FIELDS` | The searched field(s) (EDGE/JOIN), the sub-fields a request may read (`*_COMPLEX`), the fields it may aggregate (`*_AGGREGATE`) — CSV or list. | `_key` (EDGE/JOIN) ; none otherwise |
-| `AQL::MODEL` | The target model, whose `Field::REQUIRES` protect the sub-fields (EDGE_COMPLEX / JOIN_COMPLEX) and the aggregated field. | — |
+| `AQL::MODEL` | The target model, whose `Field::REQUIRES` protect the fields read on the related document: those of an `EDGE` / `JOIN` facet and of its count, the sub-fields (EDGE_COMPLEX / JOIN_COMPLEX) and the aggregated field. | — |
 | `AQL::EDGE` | The edge collection (EDGE / EDGE_COMPLEX / EDGE_AGGREGATE). | — |
 | `AQL::DIRECTION` | Which way the edges are followed (`INBOUND` / `OUTBOUND` / `ANY`). | `INBOUND` |
 | `AQL::COLLECTION` | The joined collection (JOIN / JOIN_COMPLEX). | — |
@@ -569,7 +569,7 @@ public array $facets = [ 'salary' => [ Facet::TYPE => Facet::FIELD ] ] ; // inhe
 | `?facets=` (facet-filter) | **neutralised to `false`** (like a filter — never loosened) |
 | `?facetCounts=` (distribution) | **dimension dropped** (removes an output, loosens nothing) |
 
-> **Fail-open** as for filters (no `REQUIRES` or no authorizer → normal facet). **Aggregated field**: an aggregate facet's field is locked by a **whitelist** (`AQL::FIELDS`) and, optionally, by the **target model's** `Field::REQUIRES` (`AQL::MODEL`) — see *Permission on the aggregated field*. **Sub-fields of a complex facet**: the same two layers — see [The sub-fields a request may read](#the-sub-fields-a-request-may-read-aqlfields). **Relation facets** (EDGE/JOIN): locked explicitly with a `Field::REQUIRES` **on the facet** (no auto-inheritance from a homonymous relation). See [Field projection](../projection.md) and [Sorting](sort.md#sort-permission).
+> **Fail-open** as for filters (no `REQUIRES` or no authorizer → normal facet). **Aggregated field**: an aggregate facet's field is locked by a **whitelist** (`AQL::FIELDS`) and, optionally, by the **target model's** `Field::REQUIRES` (`AQL::MODEL`) — see *Permission on the aggregated field*. **Sub-fields of a complex facet**: the same two layers — see [The sub-fields a request may read](#the-sub-fields-a-request-may-read-aqlfields). **Relation facets** (EDGE/JOIN): locked with a `Field::REQUIRES` **on the facet** (no auto-inheritance from a homonymous relation), and by those of the **target model** when the facet names it (`AQL::MODEL`): a locked field is left out of the search, the facet finds nothing when none is left, and its count is not served. See [Field projection](../projection.md) and [Sorting](sort.md#sort-permission).
 
 ## Facet counts `?facetCounts=`
 
@@ -736,6 +736,8 @@ LET author   = (FOR doc IN @@articles FILTER <same filters>
   default `_key`) covers the reverse one-to-many, and `AQL::ARRAY => true` turns
   the predicate into a membership test when the main side holds an **array of
   keys** (`doc_tags._key IN doc.tagIds`).
+- **`AQL::MODEL` names the related model**, whose locked fields (`Field::REQUIRES`) are
+  then no longer counted. The collection alone does not lead to it.
 - **`AQL::DIRECTION` says which way the edges are followed** — see
   [Traversal direction](#traversal-direction-aqldirection) below. It applies to
   the filtering builders too, so one declaration serves both.

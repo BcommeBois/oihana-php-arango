@@ -535,6 +535,16 @@ trait SortTrait
             return null ;
         }
 
+        // A relation locked on its definition (AQL::REQUIRES) is not served, and leaves no LET to order on.
+        $edges    = property_exists( $this , AQL::EDGES ) ? $this->edges : null ;
+        $relation = is_array( $edges ) ? ( $edges[ $field ] ?? null ) : null ;
+        $relation = is_string( $relation ) ? ( $edges[ $relation ] ?? null ) : $relation ;
+
+        if ( is_array( $relation ) && !isAuthorized( $relation , $init ) )
+        {
+            return null ;
+        }
+
         return key( compile( $path , Char::DOT ) , first( $variable ) ) ;
     }
 

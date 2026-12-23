@@ -241,6 +241,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `hasLockedField()`, `subFieldMaps()`, `isRelationFilter()` in `models/helpers/permissions/`, `facetRead()` in
   `models/helpers/facets/`, and `ReadAccess`. `isPathAuthorized()` follows the same rule on one field map. Every version
   since 1.0.0 is concerned : upgrade, and see `UPGRADING.md`. Documented in `wiki/{fr,en}/projection.md`.
+- **2026-12-23** — **The locks of a linked document count too.** A parameter that reads a field of another document only
+  followed the locks of the model it was asked on. The filter of a traversal (`?filter=`, `?prune=`) and a group by a
+  relation now follow those of the related model ; a facet, its counts and a bound do when they name it (`AQL::MODEL`).
+  A relation locked on its definition (`AQL::REQUIRES`) no longer gives the number of its stored references
+  (`Filter::JOINS_COUNT`), refuses a group, and ignores a sort, which answered `500`. The `Arango::CONDITIONS` of a join
+  receive the authorizer of the caller in a filter, where they received the filter itself. New : `edgeProjections()` in
+  `models/helpers/permissions/`, `Arango::PROJECTIONS`. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/projection.md`.
 - **2026-12-23** — **A complex facet only reads the sub-fields it declares.** `EDGE_COMPLEX`, `JOIN_COMPLEX` and
   `ARRAY_COMPLEX` took the name of a sub-field from the request, whatever it was. They now read those of `AQL::FIELDS`,
   none without it, and a sub-field also follows the `Field::REQUIRES` of its model. ⚠️ See `UPGRADING.md`. Documented in

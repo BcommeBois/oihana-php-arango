@@ -2,6 +2,8 @@
 
 namespace tests\oihana\arango\models\traits\queries;
 
+use DI\Container;
+
 use PHPUnit\Framework\TestCase;
 
 use oihana\arango\db\enums\AQL;
@@ -20,6 +22,7 @@ class FacetCountsGateStub
 
     public function __construct()
     {
+        $this->container = new Container() ;
         $this->initializeQueryID( 'q' ) ;
         $this->collection = 'articles' ;
         $this->facets     = [ 'category' => [ Facet::TYPE => Facet::FIELD ] ] ;

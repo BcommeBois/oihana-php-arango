@@ -233,9 +233,9 @@ targeting the right vertices:
   `Bound::VALUE` — a declaration that cannot be honoured shows rather than
   compiling to something meaning less than it says. Declared names are guarded by
   [`assertAttributeName`](helpers.md#anti-injection-guard--isattributename--assertattributename).
-- ⚠ **Permission**: the projection inheritance cannot speak for a field of
-  **another** collection, so a linked bound is gated by the `Bound::REQUIRES`
-  declared **on the bound itself** — see below.
+- ⚠ **Permission**: the collection does not lead to the related model. A linked
+  bound therefore follows the `Bound::REQUIRES` declared **on the bound itself**,
+  and the locks of the related model when it names it (`AQL::MODEL`) — see below.
 
 ## Permission (`REQUIRES`)
 

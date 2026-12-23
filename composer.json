@@ -502,6 +502,7 @@
             "src/oihana/arango/models/helpers/normalizeSortable.php",
             "src/oihana/arango/models/helpers/parseFilterSegment.php",
             "src/oihana/arango/models/helpers/permissions/alteredRead.php",
+            "src/oihana/arango/models/helpers/permissions/edgeProjections.php",
             "src/oihana/arango/models/helpers/permissions/filterRead.php",
             "src/oihana/arango/models/helpers/permissions/hasLockedField.php",
             "src/oihana/arango/models/helpers/permissions/isReadAuthorized.php",

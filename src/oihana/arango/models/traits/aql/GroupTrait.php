@@ -27,10 +27,12 @@ use function oihana\arango\db\helpers\assertVariableName;
 use function oihana\arango\db\operations\aqlAsc;
 use function oihana\arango\db\operations\aqlDesc;
 use function oihana\arango\models\helpers\edges\buildEdgeGroupExpression;
+use function oihana\arango\models\helpers\edges\resolveEdgeContext;
 use function oihana\arango\models\helpers\isAuthorized;
 use function oihana\arango\db\helpers\requestAlt;
 use function oihana\arango\models\helpers\normalizeSortable;
 use function oihana\arango\models\helpers\permissions\alteredRead;
+use function oihana\arango\models\helpers\permissions\edgeProjections;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\core\strings\compile;
@@ -576,12 +578,14 @@ trait GroupTrait
      *
      * **Permission** follows the relation: an explicit `Field::REQUIRES` on the
      * dimension wins, otherwise the subject declared on the relation field is
-     * inherited. Grouping by a field hidden from reading would return its
-     * distinct values in clear.
+     * inherited. The lock of the relation itself (`AQL::REQUIRES` in `AQL::EDGES`)
+     * and those of the related document always count. Grouping by a field hidden
+     * from reading would return its distinct values in clear.
      *
      * @param string $var   The dimension key (the URL key).
      * @param array  $entry The groupable definition (`AQL::EDGE`, `Field::PATH`, `Field::REQUIRES`).
      * @param array  $init  The request-level init. Reads `Arango::AUTHORIZER`.
+     * @param mixed  $alt   The `alt` chain the request applies to the dimension.
      *
      * @return string|null The dimension expression, or null when refused by permission.
      *
@@ -591,7 +595,7 @@ trait GroupTrait
      * @throws UnsupportedOperationException
      * @throws ValidationException When the declaration cannot be honoured.
      */
-    private function groupRelationDimension( string $var , array $entry , array $init ) :?string
+    private function groupRelationDimension( string $var , array $entry , array $init , mixed $alt = null ) :?string
     {
         $relation = $entry[ AQL::EDGE ] ;
         $edges    = property_exists( $this , 'edges' ) ? $this->edges : null ;
@@ -634,19 +638,21 @@ trait GroupTrait
 
         $requires = $entry[ Field::REQUIRES ] ?? $field[ Field::REQUIRES ] ?? null ;
 
-        if ( $requires !== null && !isAuthorized( [ Field::REQUIRES => $requires ] , $init ) )
+        if ( !isAuthorized( $definition , $init ) || ( $requires !== null && !isAuthorized( [ Field::REQUIRES => $requires ] , $init ) ) )
         {
             return null ;
         }
 
-        return buildEdgeGroupExpression
-        (
-            $var ,
-            $definition ,
-            $path ,
-            AQL::DOC ,
-            property_exists( $this , 'container' ) ? $this->container : null ,
-        ) ;
+        $container               = property_exists( $this , 'container' ) ? $this->container : null ;
+        [ $edges , , $direction ] = resolveEdgeContext( $definition , $container ) ;
+        [ $read , $whole ]        = alteredRead( compile( $path , Char::DOT ) , $alt ) ;
+
+        if ( !isReadAuthorized( $read , edgeProjections( $edges , $direction ) , $init , $whole ) )
+        {
+            return null ;
+        }
+
+        return buildEdgeGroupExpression( $var , $definition , $path , AQL::DOC , $container ) ;
     }
 
     private function collectAssign( array $group , string $docRef , array $init = [] , ?array &$binds = null ) :array
@@ -684,11 +690,11 @@ trait GroupTrait
             // and a different permission, so it is resolved apart.
             if ( is_array( $field ) && isset( $field[ AQL::EDGE ] ) )
             {
-                $expression = $this->groupRelationDimension( $var , $field , $init ) ;
+                $chain      = requestAlt( is_array( $alt ) ? ( $alt[ $var ] ?? null ) : null ) ;
+                $expression = $this->groupRelationDimension( $var , $field , $init , $chain ) ;
 
                 if ( $expression !== null )
                 {
-                    $chain          = requestAlt( is_array( $alt ) ? ( $alt[ $var ] ?? null ) : null ) ;
                     $assign[ $var ] = alterExpression( $expression , $chain , $init ) ;
                 }
 

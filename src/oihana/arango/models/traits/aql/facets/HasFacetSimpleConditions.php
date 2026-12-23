@@ -8,6 +8,7 @@ use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\Facet;
 use oihana\arango\models\enums\filters\FilterComparator;
 use oihana\arango\models\enums\filters\FilterParam;
+use oihana\enums\Boolean;
 use oihana\enums\Char;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
@@ -22,9 +23,12 @@ use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operators\equal;
 use function oihana\arango\db\operators\greaterThan;
 use function oihana\arango\models\helpers\facets\assertFacetOperator;
+use function oihana\arango\models\helpers\facets\facetTargetProjections;
 use function oihana\arango\models\helpers\facets\readFacetTerm;
 use function oihana\arango\models\helpers\facets\resolveFacetValue;
 use function oihana\arango\models\helpers\facets\unreadableFacet;
+use function oihana\arango\models\helpers\permissions\alteredRead;
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\key;
 use function oihana\core\strings\predicate;
@@ -44,6 +48,8 @@ use function oihana\core\strings\predicates;
  *   `like`, `match`, …), and may be overridden per request with `{op, val}`;
  * - one or more fields can be searched (`AQL::FIELDS`, CSV or list, default
  *   `_key`); a value matches when ANY of the fields satisfies the operator (OR);
+ * - a facet that names the model of the related document (`AQL::MODEL`) leaves
+ *   out the fields the caller may not read, and answers `false` without any;
  * - comma-separated values are OR-ed; a leading `-` negates a value, excluding
  *   the document via a `LENGTH(...) == 0` clause.
  *
@@ -66,6 +72,7 @@ trait HasFacetSimpleConditions
      * @param string $key The facet key, used to namespace the bind names.
      * @param array $binds The bind variables, populated by reference.
      * @param string $return The compiled `RETURN …` clause.
+     * @param array $init The request-level init. Reads `Arango::AUTHORIZER`.
      *
      * @return string
      *
@@ -82,7 +89,8 @@ trait HasFacetSimpleConditions
         string  $docRef ,
         string  $key ,
         array   &$binds ,
-        string  $return
+        string  $return ,
+        array   $init = []
     )
     :string
     {
@@ -108,7 +116,22 @@ trait HasFacetSimpleConditions
         [ $keyChain , $valChain ] = resolveAltSides( $alt ) ;
 
         $fields = $facet[ AQL::FIELDS ] ?? Prop::_KEY ;
-        $fields = is_array( $fields ) ? $fields : explode( Char::COMMA , (string) $fields ) ;
+        $fields = is_array( $fields ) ? $fields : array_map( trim( ... ) , explode( Char::COMMA , (string) $fields ) ) ;
+
+        // A value matches ANY of the fields : one the caller may not read is left out, as in a
+        // search. Without any left the facet answers `false`, never the whole list.
+        $projections = facetTargetProjections( $facet , $this->container ) ;
+        $fields      = array_filter( $fields , static function( string $field ) use ( $alt , $init , $projections ) :bool
+        {
+            [ $path , $whole ] = alteredRead( $field , $alt ) ;
+
+            return isReadAuthorized( $path , $projections , $init , $whole ) ;
+        }) ;
+
+        if( $fields === [] )
+        {
+            return Boolean::FALSE ;
+        }
 
         // Values are matched as strings (keys / labels); typed comparisons live
         // in the complex facets. A string is split on commas, a list is kept.

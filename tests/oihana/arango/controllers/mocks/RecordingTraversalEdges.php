@@ -54,6 +54,13 @@ class RecordingTraversalEdges extends MockEdges
     public array $filterCalls = [] ;
 
     /**
+     * The projections handed to each {@see prepareFilter} call.
+     *
+     * @var array<int,array>
+     */
+    public array $filterProjections = [] ;
+
+    /**
      * Canned AQL fragment returned by {@see prepareFilter} (null = nothing filterable).
      */
     public ?string $compiledFilter = null ;
@@ -100,6 +107,8 @@ class RecordingTraversalEdges extends MockEdges
             $docRef ,
             ( $init[ Arango::AUTHORIZER ] ?? null ) !== null ,
         ] ;
+
+        $this->filterProjections[] = $init[ Arango::PROJECTIONS ] ?? [] ;
 
         if ( $binds !== null )
         {

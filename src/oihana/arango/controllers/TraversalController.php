@@ -11,6 +11,7 @@ use DI\NotFoundException;
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\controllers\traits\AuthorizationContextTrait;
 use oihana\arango\db\enums\AQL;
+use oihana\arango\db\enums\Traversal;
 use oihana\arango\enums\Arango;
 use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\Edges;
@@ -42,6 +43,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use ReflectionException;
 
 use function oihana\arango\db\operators\logicalNot;
+use function oihana\arango\models\helpers\permissions\edgeProjections;
 use function oihana\core\container\resolveDependency;
 
 /**
@@ -278,6 +280,9 @@ class TraversalController extends Controller
      * `vertex` variable (matching `aqlTraversal`'s `FOR vertex …` and
      * `getVertices`' `RETURN vertex`), accumulating its binds into `$binds`.
      *
+     * The filterable attributes are those of the edges model ; the locks are its own and
+     * those of the model of the vertices, so a field their list refuses is refused here too.
+     *
      * Returns null when nothing is filterable — an undeclared attribute or an
      * empty `AQL::FILTERS` whitelist — so the caller drops the fragment.
      *
@@ -294,6 +299,7 @@ class TraversalController extends Controller
      * @param array $predicate  The decoded JSON predicate.
      * @param mixed $authorizer The request-scoped authorizer (or null).
      * @param array $binds      The accumulating bind variables (by reference).
+     * @param string $direction The direction of the traversal ; left out, the locks of the two ends count.
      *
      * @return string|null The compiled `vertex.<field> …` fragment, or null.
      *
@@ -307,12 +313,16 @@ class TraversalController extends Controller
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    protected function compileVertexPredicate( array $predicate , mixed $authorizer , array &$binds ) :?string
+    protected function compileVertexPredicate( array $predicate , mixed $authorizer , array &$binds , string $direction = Traversal::ANY ) :?string
     {
         $local    = [] ;
         $fragment = $this->edges->prepareFilter
         (
-            [ Arango::FILTER => $predicate , Arango::AUTHORIZER => $authorizer ] ,
+            [
+                Arango::AUTHORIZER  => $authorizer ,
+                Arango::FILTER      => $predicate ,
+                Arango::PROJECTIONS => edgeProjections( $this->edges , $direction ) ,
+            ] ,
             $local ,
             AQL::VERTEX
         ) ;
@@ -400,7 +410,7 @@ class TraversalController extends Controller
                 $modelInit[ AQL::MAX_DEPTH ] = $depth > 0 ? min( $depth , self::DEFAULT_MAX_DEPTH ) : self::DEFAULT_MAX_DEPTH ;
             }
 
-            $modelInit = $this->prepareVertexFilter( $request , $init , $modelInit , $prune ) ;
+            $modelInit = $this->prepareVertexFilter( $request , $init , $modelInit , $inbound , $prune ) ;
 
             // Neither `list` nor `get`: the call goes to the edges model, and no FILTER over
             // the collection would describe what it does.
@@ -512,6 +522,7 @@ class TraversalController extends Controller
      * @param Request|null $request The current PSR-7 request.
      * @param array $init The caller init (an `Arango::AUTHORIZER` here wins).
      * @param array $modelInit The traversal init being assembled.
+     * @param bool $inbound Whether the traversal goes up.
      * @param array|null $prune The decoded `?prune=` predicate, or null.
      *
      * @return array The `$modelInit` enriched with `AQL::FILTER` / `AQL::PRUNE` /
@@ -528,7 +539,7 @@ class TraversalController extends Controller
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    private function prepareVertexFilter( ?Request $request , array $init , array $modelInit , ?array $prune = null ) :array
+    private function prepareVertexFilter( ?Request $request , array $init , array $modelInit , bool $inbound , ?array $prune = null ) :array
     {
         $authorizer = $init[ Arango::AUTHORIZER ] ?? $this->buildPermissionAuthorizer( $request ) ;
 
@@ -539,6 +550,7 @@ class TraversalController extends Controller
 
         $conditions = [] ;
         $binds      = [] ;
+        $direction  = $inbound ? Traversal::INBOUND : Traversal::OUTBOUND ;
 
         // ?filter= : hide a non-matching vertex, but keep descending through it.
         $params    = [] ;
@@ -546,7 +558,7 @@ class TraversalController extends Controller
 
         if ( $urlFilter !== null )
         {
-            $fragment = $this->compileVertexPredicate( $urlFilter , $authorizer , $binds ) ;
+            $fragment = $this->compileVertexPredicate( $urlFilter , $authorizer , $binds , $direction ) ;
 
             if ( $fragment !== null )
             {
@@ -558,7 +570,7 @@ class TraversalController extends Controller
         // boundary too (FILTER) and never walk its sub-tree (PRUNE on the negation).
         if ( $prune !== null )
         {
-            $fragment = $this->compileVertexPredicate( $prune , $authorizer , $binds ) ;
+            $fragment = $this->compileVertexPredicate( $prune , $authorizer , $binds , $direction ) ;
 
             if ( $fragment !== null )
             {
@@ -651,7 +663,7 @@ class TraversalController extends Controller
                 return $failure ;
             }
 
-            $modelInit = $this->prepareVertexFilter( $request , $init , [] , $prune ) ;
+            $modelInit = $this->prepareVertexFilter( $request , $init , [] , $inbound , $prune ) ;
 
             $modelInit[ Arango::OPERATION ] = ModelOperation::TRAVERSE_FIRST ;
 

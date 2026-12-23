@@ -11,14 +11,14 @@ use Psr\Container\NotFoundExceptionInterface ;
 use function oihana\arango\models\helpers\permissions\modelProjections ;
 
 /**
- * Reads the projections of the model a linked facet targets : they carry the permissions of its fields.
+ * Reads the projections of the model a linked facet or bound targets : they carry the permissions of its fields.
  *
- * The target model is optional (`AQL::MODEL`). Without one, only the declared `AQL::FIELDS` bound what a request reads.
+ * The target model is optional (`AQL::MODEL`). Without one, only what the declaration names bounds what a request reads.
  *
- * @param array                   $facet     The declaration of the facet.
+ * @param array                   $facet     The declaration of the facet or of the bound.
  * @param ContainerInterface|null $container The container that holds the models.
  *
- * @return array<int,array<array-key,mixed>> The projections of the target model, empty when the facet names none the container holds.
+ * @return array<int,array<array-key,mixed>> The projections of the target model, empty when it names none the container holds.
  *
  * @throws ContainerExceptionInterface
  * @throws NotFoundExceptionInterface

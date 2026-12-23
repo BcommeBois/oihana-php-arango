@@ -381,6 +381,13 @@ class Arango extends AQL
     public const string PROFILE = 'profile' ;
 
     /**
+     * The 'projections' parameter of a filter written against the documents of another model — the vertices of a
+     * traversal : their projections, whose locks are added to those of the model that compiles the filter.
+     * See {@see \oihana\arango\models\helpers\permissions\edgeProjections()}.
+     */
+    public const string PROJECTIONS = 'projections' ;
+
+    /**
      * The 'relations' parameter.
      */
     public const string RELATIONS = 'relations' ;

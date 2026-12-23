@@ -11,6 +11,7 @@ use oihana\arango\controllers\TraversalController;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
 use oihana\arango\exceptions\RequestValidationException;
+use oihana\arango\models\Documents;
 use oihana\arango\controllers\enums\ModelOperation;
 
 use oihana\controllers\enums\ControllerParam;
@@ -513,5 +514,23 @@ final class TraversalControllerTest extends ControllerTestCase
         // Not paginated : count == total == the number of traversed vertices.
         $this->assertSame( 3 , $payload[ Output::COUNT ] ) ;
         $this->assertSame( 3 , $payload[ Output::TOTAL ] ) ;
+    }
+
+    // ---- the locks of the vertices -------------------------------------------
+
+    public function testTheFilterAndThePruneReceiveTheProjectionsOfTheVertices() :void
+    {
+        $edges       = new RecordingTraversalEdges( 'has_subcategory' ) ;
+        $edges->from = new Documents( new Container() , [ AQL::FIELDS => [ 'parent' => [] ] ] ) ;
+        $edges->to   = new Documents( new Container() , [ AQL::FIELDS => [ 'child'  => [] ] ] ) ;
+
+        $filter     = json_encode( [ 'key' => 'name' , 'val' => 'x' ] ) ;
+        $request    = fn( array $params ) => $this->makeRequest( $params ) ;
+        $controller = $this->makeController( $edges ) ;
+
+        $controller->getChildren( $request( [ 'filter' => $filter , 'prune' => $filter ] ) , null , [ Schema::ID => '5' ] ) ;
+        $controller->getParent  ( $request( [ 'filter' => $filter ] )                      , null , [ Schema::ID => '5' ] ) ;
+
+        $this->assertSame( [ [ $edges->to->fields ] , [ $edges->to->fields ] , [ $edges->from->fields ] ] , $edges->filterProjections ) ;
     }
 }

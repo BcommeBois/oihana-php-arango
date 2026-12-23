@@ -95,7 +95,7 @@ Clés de configuration communes :
 | `Facet::PROPERTY` | La propriété document visée (alias de la clé d'URL). | la clé de facette |
 | `Facet::OP` | L'opérateur de comparaison (selon le type). | `eq` (sauf `IN` → `any.in`, `FIELD` → `match`) |
 | `AQL::FIELDS` | Le(s) champ(s) recherché(s) (EDGE/JOIN), les sous-champs qu'une requête peut lire (`*_COMPLEX`), les champs qu'elle peut agréger (`*_AGGREGATE`) — CSV ou liste. | `_key` (EDGE/JOIN) ; aucun sinon |
-| `AQL::MODEL` | Le modèle cible, dont les `Field::REQUIRES` protègent les sous-champs (EDGE_COMPLEX / JOIN_COMPLEX) et le champ agrégé. | — |
+| `AQL::MODEL` | Le modèle cible, dont les `Field::REQUIRES` protègent les champs lus dans le document lié : ceux d'une facette `EDGE` / `JOIN` et de son compte, les sous-champs (EDGE_COMPLEX / JOIN_COMPLEX) et le champ agrégé. | — |
 | `AQL::EDGE` | La collection d'edges (EDGE / EDGE_COMPLEX / EDGE_AGGREGATE). | — |
 | `AQL::DIRECTION` | Le sens de suivi des arêtes (`INBOUND` / `OUTBOUND` / `ANY`). | `INBOUND` |
 | `AQL::COLLECTION` | La collection jointe (JOIN / JOIN_COMPLEX). | — |
@@ -513,7 +513,7 @@ public array $facets = [ 'salary' => [ Facet::TYPE => Facet::FIELD ] ] ; // hér
 | `?facets=` (facette-filtre) | **neutralisée en `false`** (comme un filtre — jamais élargie) |
 | `?facetCounts=` (distribution) | **dimension écartée** (retire une sortie, n'assouplit rien) |
 
-> **Fail-open** identique aux filtres (aucun `REQUIRES` ou aucun *authorizer* → facette normale). **Champ agrégé** : le champ d'une facette aggregate est verrouillé par **liste blanche** (`AQL::FIELDS`) et, en option, par le `Field::REQUIRES` du **modèle cible** (`AQL::MODEL`) — voir *Permission du champ agrégé*. **Sous-champs d'une facette complexe** : les deux mêmes verrous — voir [Les sous-champs qu'une requête peut lire](#les-sous-champs-quune-requête-peut-lire-aqlfields). **Facettes de relation** (EDGE/JOIN) : verrouillées explicitement par un `Field::REQUIRES` posé **sur la facette** (pas d'héritage automatique depuis une relation homonyme). Voir [La projection des champs](../projection.md) et [Tri](sort.md#permission-de-tri).
+> **Fail-open** identique aux filtres (aucun `REQUIRES` ou aucun *authorizer* → facette normale). **Champ agrégé** : le champ d'une facette aggregate est verrouillé par **liste blanche** (`AQL::FIELDS`) et, en option, par le `Field::REQUIRES` du **modèle cible** (`AQL::MODEL`) — voir *Permission du champ agrégé*. **Sous-champs d'une facette complexe** : les deux mêmes verrous — voir [Les sous-champs qu'une requête peut lire](#les-sous-champs-quune-requête-peut-lire-aqlfields). **Facettes de relation** (EDGE/JOIN) : verrouillées par un `Field::REQUIRES` posé **sur la facette** (pas d'héritage automatique depuis une relation homonyme), et par ceux du **modèle cible** quand la facette le nomme (`AQL::MODEL`) : un champ réservé est retiré de la recherche, la facette ne trouve rien s'il n'en reste aucun, et son compte n'est pas servi. Voir [La projection des champs](../projection.md) et [Tri](sort.md#permission-de-tri).
 
 ## Compteurs de facettes `?facetCounts=`
 
@@ -675,6 +675,8 @@ LET author   = (FOR doc IN @@articles FILTER <mêmes filtres>
   joint, défaut `_key`) couvre le un-à-plusieurs inversé, et `AQL::ARRAY => true`
   transforme le prédicat en test d'appartenance quand le côté principal porte un
   **tableau de clés** (`doc_tags._key IN doc.tagIds`).
+- **`AQL::MODEL` nomme le modèle lié**, dont les champs réservés (`Field::REQUIRES`) ne
+  sont alors plus comptés. La collection seule ne permet pas de le retrouver.
 - **`AQL::DIRECTION` dit dans quel sens les arêtes sont suivies** — voir
   [Sens de traversée](#sens-de-traversée-aqldirection) plus bas. Elle vaut aussi
   pour les constructeurs de filtre : une seule déclaration sert les deux.

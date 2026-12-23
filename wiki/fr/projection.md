@@ -463,7 +463,7 @@ Quand la clé est absente, aucun contrôle n'est appliqué — comportement par 
 
 **Limite 2 — La recherche a ses propres verrous, séparés et intacts.** La recherche plein-texte (`?search=`, les Views — `Search::REQUIRES` sur les specs) et la recherche fédérée multi-collections ont chacune leur propre système de permission. Un `AQL::REQUIRES` posé sur une définition d'arête ne protège pas un résultat de recherche : chaque couche a son verrou.
 
-**Limite 3 — Le compteur de tableau stocké n'a pas de définition à verrouiller.** `Filter::JOINS_COUNT` ne suit aucune relation — il compte les éléments d'un tableau **déjà stocké dans le document** (ex. `doc.memberIds`). Pas de définition derrière, donc pas d'endroit où poser `AQL::REQUIRES` : pour le cacher, poser `Field::REQUIRES` sur le champ lui-même.
+**Limite 3 — Un compteur de tableau stocké sans jointure se verrouille sur son champ.** `Filter::JOINS_COUNT` compte les éléments d'un tableau **déjà stocké dans le document** (ex. `doc.memberIds`). Quand une jointure verrouillée du modèle lit ce même tableau, son nombre disparaît avec elle. Sans jointure sur ce tableau, il n'y a pas de définition où poser `AQL::REQUIRES` : pour cacher le nombre, poser `Field::REQUIRES` sur le champ lui-même.
 
 **Limite 4 — Sans contrôleur d'accès injecté, tout est ouvert.** Si aucun authorizer n'est posé (script d'administration, traitement interne, test, ou simplement une *stack* d'autorisation non enregistrée dans le conteneur), aucun verrou ne bloque : tout sort. C'est le contrat existant (voir « Comportement quand l'authorizer est absent » ci-dessous) — la protection n'existe que là où la *stack* d'autorisation est enregistrée et la requête authentifiée (la base pose alors le callable automatiquement).
 
@@ -547,6 +547,23 @@ AQL::FIELDS =>
 - **Le verrou d'un `Filter::WRAP`** couvre ce que lui seul sert. Un champ servi ailleurs en clair reste utilisable.
 - **Une jointure** ne range que sa référence : ce que contient le document joint n'empêche pas de grouper par cette référence.
 - **Un champ qu'aucune projection ne déclare** n'est pas contrôlé, comme partout ailleurs.
+
+**Quand le champ lu est celui d'un autre document**, les verrous du modèle lié comptent aussi :
+
+| Le paramètre lit le document lié par | Modèle dont les verrous comptent |
+|---|---|
+| `?filter=` ou `?prune=` d'une arborescence | celui des arêtes, et celui des éléments atteints |
+| un groupe par une relation (`AQL::EDGE`) | celui de la relation |
+| un filtre à travers une relation | celui de la relation |
+| une facette, son compte ou une borne sur une relation | celui qu'elle nomme avec `AQL::MODEL` |
+
+⚠️ Une facette ou une borne liée ne connaît que le nom d'une **collection**, qui ne permet pas de retrouver le modèle. Si celui-ci a un champ réservé, nommez-le :
+
+```php
+'lead' => [ Facet::TYPE => Facet::EDGE , AQL::EDGE => 'leads' , AQL::FIELDS => 'name,salary' , AQL::MODEL => 'staff.model' ] ,
+```
+
+Une relation verrouillée sur sa définition (`AQL::REQUIRES`) ne sert ni à grouper ni à trier.
 
 Un refus garde la forme propre à chaque paramètre : un filtre, une facette ou une recherche ne trouvent rien ; un tri, un groupe, un agrégat ou une borne sont laissés de côté.
 

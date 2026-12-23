@@ -2,6 +2,8 @@
 
 namespace tests\oihana\arango\models\traits\queries;
 
+use DI\Container;
+
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Traversal;
 use oihana\arango\enums\Arango;
@@ -25,6 +27,7 @@ class FacetCountsQueryTraitStub
 
     public function __construct()
     {
+        $this->container = new Container() ;
         $this->initializeQueryID( 'q' ) ;
         $this->collection = 'articles' ;
         $this->facets =

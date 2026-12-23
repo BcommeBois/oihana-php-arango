@@ -427,8 +427,9 @@ sous-requête écrite directement dans le `COLLECT`.
   portes (plage de profondeur, `AQL::WHERE` / `AQL::PRUNE`, `AQL::EDGE_WHERE`, options de traversée).
 - **`Field::PATH` nomme le champ du document lié**, et accepte un chemin imbriqué.
 - **La permission** suit la relation : un `Field::REQUIRES` explicite sur la
-  dimension l'emporte, sinon le sujet de la relation est hérité. Grouper sur un
-  champ caché renverrait ses valeurs distinctes en clair.
+  dimension l'emporte sur celui du champ de la relation. Le verrou de sa définition
+  (`AQL::REQUIRES`) et ceux du modèle lié comptent toujours. Grouper sur un champ
+  caché renverrait ses valeurs distinctes en clair.
 
 ### Seulement une relation singulière, et la raison est arithmétique
 

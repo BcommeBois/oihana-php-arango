@@ -29,6 +29,7 @@ use ReflectionException;
 
 use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\arango\models\helpers\facets\facetRead;
+use function oihana\arango\models\helpers\facets\facetTargetProjections;
 use function oihana\arango\models\helpers\facets\resolveFacetDirection;
 use function oihana\arango\db\functions\arrays\countDistinct;
 use function oihana\arango\db\helpers\assertAttributeName;
@@ -220,6 +221,14 @@ trait FacetCountsQueryTrait
             if ( !isAuthorized( $facet , $init )
               || !isAttributeAuthorized( $dimension , $this->fields ?? null , $init )
               || !isReadAuthorized( $path , modelProjections( $this ) , $init , $whole ) )
+            {
+                continue ;
+            }
+
+            // A linked facet counts the values of the related document : its locks count
+            // too, when the facet names its model (AQL::MODEL).
+            if ( in_array( $facet[ Facet::TYPE ] ?? null , [ Facet::EDGE , Facet::JOIN ] , true )
+              && !isReadAuthorized( $facet[ Facet::VALUE ] ?? Schema::_KEY , facetTargetProjections( $facet , $this->container ) , $init ) )
             {
                 continue ;
             }

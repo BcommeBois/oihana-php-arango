@@ -739,7 +739,7 @@ Les quatre méthodes acceptent un paramètre `?filter=` — le [même DSL JSON](
 
 - **Whitelist** — seuls les attributs déclarés dans le `AQL::FILTERS` du modèle d'arête sont filtrables ; un attribut non déclaré est **refusé** (`400`, la clé nommée), donc `?filter=` ne peut jamais atteindre un champ non exposé.
 - **Lisibilité** — un `?filter=` qui n'est pas du JSON, ou du JSON qui n'est ni un objet ni une liste, répond `400` (`The filter parameter is not valid JSON.`) ; il était ignoré, et toute la traversée revenait. Un `?filter=` vide ou `null` reste « pas de filtre ».
-- **Authorizer** — quand la pile d'autorisation est câblée, l'authorizer de requête verrouille `Field::REQUIRES` à la fois sur le prédicat compilé et sur la projection du sommet (`returnFields()`) : un attribut masqué ne peut pas être sondé à travers la traversée. Sans pile, il tombe ouvert (rétro-compatible).
+- **Authorizer** — quand la pile d'autorisation est câblée, l'authorizer de requête verrouille `Field::REQUIRES` à la fois sur le prédicat compilé et sur la projection du sommet (`returnFields()`) : un attribut masqué ne peut pas être sondé à travers la traversée. Les verrous du modèle des éléments atteints comptent, en plus de ceux du modèle d'arête. Sans pile, il tombe ouvert (rétro-compatible).
 
 **Sémantique — `?filter=` cache, il n'élague pas.** Sur une traversée transitive (`ancestors` / `descendants`), un sommet non-matchant est retiré de la **liste plate** renvoyée, mais la traversée continue de descendre *à travers* lui — donc un petit-enfant matchant survit même si son parent est filtré. C'est le bon comportement pour une liste plate ; pour en reconstruire un arbre `children[]`, voir la note sur les trous dans [`buildTree()`](../edges-joins-projection.md).
 
@@ -829,7 +829,7 @@ $init[ AQL::FILTER ] = [ ...( $init[ AQL::FILTER ] ?? [] ) , $fragment ] ;
 $init[ AQL::BINDS  ] = $binds ; // fusionnés, jamais écrasés
 ```
 
-Deux règles à l'appel : les binds sont **fusionnés** dans le tableau que vous passez, donc passez (et reprenez) `$init[ AQL::BINDS ]` ; et un retour `null` signifie que l'attribut n'est pas déclaré filtrable — une erreur de câblage, jamais « pas de périmètre », puisque le lire ainsi fait s'évaporer en silence un périmètre mal déclaré.
+Deux règles à l'appel : les binds sont **fusionnés** dans le tableau que vous passez, donc passez (et reprenez) `$init[ AQL::BINDS ]` ; et un retour `null` signifie que l'attribut n'est pas déclaré filtrable — une erreur de câblage, jamais « pas de périmètre », puisque le lire ainsi fait s'évaporer en silence un périmètre mal déclaré. Un quatrième argument, facultatif, donne le sens de la traversée (`Traversal::INBOUND` ou `OUTBOUND`) ; sans lui, les verrous des modèles des deux bouts de l'arête comptent.
 
 **Le périmètre rejoint le `FILTER`, pas le `PRUNE`.** Élaguer sur un périmètre serveur arrêterait la descente au premier sommet hors périmètre et masquerait ses descendants qui, eux, y sont. `?prune=` reste le levier de l'appelant, et reste refusé sur les traversées inbound.
 

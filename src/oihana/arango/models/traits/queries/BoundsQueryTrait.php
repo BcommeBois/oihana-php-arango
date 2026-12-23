@@ -44,6 +44,7 @@ use function oihana\arango\db\operations\aqlFor;
 use function oihana\arango\db\operations\aqlLet;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\models\helpers\edges\filterVertexExists;
+use function oihana\arango\models\helpers\facets\facetTargetProjections;
 use function oihana\arango\models\helpers\isAuthorized;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
@@ -219,6 +220,13 @@ trait BoundsQueryTrait
             // living on a related document, reached by an edge traversal or a
             // key-join. Only the source differs; the aggregating tail is shared.
             $sources = $this->boundsRelationSources( $field , $definition , $docRef ) ;
+
+            // A linked measure also follows the locks of the related document, when the
+            // bound names its model (AQL::MODEL) : the collection alone leads to none.
+            if ( $sources !== null && !isReadAuthorized( $definition[ Bound::VALUE ] , facetTargetProjections( $definition , $this->container ) , $init ) )
+            {
+                continue ;
+            }
 
             if ( $sources !== null || str_contains( $property , Operator::ARRAY_EXPANSION ) )
             {

@@ -67,6 +67,24 @@ final class AuthorizeRelationFieldsTest extends TestCase
         }
     }
 
+    public function testTheNumberOfADeniedJoinIsPurged() :void
+    {
+        $lock   = [ AQL::MODEL => 'x' , AQL::REQUIRES => 'staff:read' ] ;
+        $count  = [ Field::FILTER => Filter::JOINS_COUNT ] ;
+        $fields =
+        [
+            'members' => $count ,                                   // the name of the join
+            'size'    => [ ...$count , Field::NAME => 'members' ] , // another one, for the same references
+            'stored'  => [ ...$count , Field::NAME => 'crew' ] ,    // the references a join reads elsewhere (Arango::SOURCE)
+            'tags'    => $count ,                                   // no join behind
+        ] ;
+        $joins  = [ 'members' => $lock , 'people' => [ ...$lock , Arango::SOURCE => 'crew' ] ] ;
+
+        $this->assertSame( [ 'tags' ]            , array_keys( authorizeRelationFields( $fields , [] , $joins , $this->deny()  ) ) ) ;
+        $this->assertSame( array_keys( $fields ) , array_keys( authorizeRelationFields( $fields , [] , $joins , $this->grant() ) ) ) ;
+        $this->assertSame( array_keys( $fields ) , array_keys( authorizeRelationFields( $fields , [] , null   , $this->deny()  ) ) ) ;
+    }
+
     // ---------------------------------------------------------------- kept cases
 
     public function testGrantedDefinitionKeepsTheMarker() :void

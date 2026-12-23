@@ -463,7 +463,7 @@ When the key is absent, no check is performed — default behaviour, no risk for
 
 **Limit 2 — Search has its own locks, separate and untouched.** Full-text search (`?search=`, the Views — `Search::REQUIRES` on the specs) and the federated multi-collection search each have their own permission system. An `AQL::REQUIRES` declared on an edge definition does not protect a search result: each layer has its own lock.
 
-**Limit 3 — The stored-array counter has no definition to lock.** `Filter::JOINS_COUNT` follows no relation — it counts the elements of an array **already stored in the document** (e.g. `doc.memberIds`). There is no definition behind it, hence nowhere to declare `AQL::REQUIRES`: to hide it, declare `Field::REQUIRES` on the field itself.
+**Limit 3 — A stored-array counter without a join is locked on its field.** `Filter::JOINS_COUNT` counts the elements of an array **already stored in the document** (e.g. `doc.memberIds`). When a locked join of the model reads that same array, its number leaves with it. Without a join on that array, there is no definition to declare `AQL::REQUIRES` on: to hide the number, declare `Field::REQUIRES` on the field itself.
 
 **Limit 4 — Without an injected authorizer, everything is open.** If no authorizer is posed (an admin script, an internal job, a test, or simply an authorization stack not registered in the container), no lock blocks anything: everything comes out. That is the existing contract (see "Behaviour when no authorizer is present" below) — the protection only exists where the authorization stack is registered and the request authenticated (the base then poses the callable automatically).
 
@@ -547,6 +547,23 @@ AQL::FIELDS =>
 - **The lock of a `Filter::WRAP`** covers what it alone serves. A field served in clear elsewhere stays usable.
 - **A join** only stores its reference: what the joined document holds does not prevent grouping by that reference.
 - **A field no projection declares** is not gated, as everywhere else.
+
+**When the field read belongs to another document**, the locks of the related model count too:
+
+| The parameter reads the related document through | Model whose locks count |
+|---|---|
+| `?filter=` or `?prune=` of a traversal | the edges model, and the model of the vertices reached |
+| a group by a relation (`AQL::EDGE`) | the model of the relation |
+| a filter through a relation | the model of the relation |
+| a facet, its count or a bound on a relation | the one it names with `AQL::MODEL` |
+
+⚠️ A linked facet or bound only knows the name of a **collection**, which does not lead to the model. If that model holds a locked field, name it:
+
+```php
+'lead' => [ Facet::TYPE => Facet::EDGE , AQL::EDGE => 'leads' , AQL::FIELDS => 'name,salary' , AQL::MODEL => 'staff.model' ] ,
+```
+
+A relation locked on its definition (`AQL::REQUIRES`) can neither be grouped by nor sorted on.
 
 A refusal keeps the shape of each parameter: a filter, a facet or a search finds nothing; a sort, a group, an aggregate or a bound is left out.
 

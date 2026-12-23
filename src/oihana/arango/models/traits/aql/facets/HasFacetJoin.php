@@ -46,6 +46,7 @@ trait HasFacetJoin
      * @param array $binds The bind variables, populated by reference.
      * @param array $facet The facet definition (`AQL::COLLECTION`, `AQL::KEY`, `Facet::PROPERTY`, `AQL::ARRAY`, `AQL::FIELDS`, `Facet::OP`).
      * @param string $doc The main document reference.
+     * @param array|null $init The request-level init. Reads `Arango::AUTHORIZER`.
      *
      * @return string
      *
@@ -76,7 +77,7 @@ trait HasFacetJoin
      * ?facets={"author":{"op":"like","val":"al"}}  // name LIKE @al
      * ```
      */
-    protected function prepareFacetJoin( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string
+    protected function prepareFacetJoin( string $key , mixed $value , array &$binds , array $facet , string $doc , ?array $init = [] ) :string
     {
         // FOR doc_<key> IN <collection> + the join predicate — shared with the
         // aggregate and complex join facets.
@@ -84,6 +85,6 @@ trait HasFacetJoin
 
         $return = aqlReturn( 1 ) ;
 
-        return $this->prepareSimpleConditions( $value , $facet , $for , $match , $docRef , $key , $binds , $return ) ;
+        return $this->prepareSimpleConditions( $value , $facet , $for , $match , $docRef , $key , $binds , $return , $init ?? [] ) ;
     }
 }
