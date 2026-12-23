@@ -18,6 +18,7 @@ use org\schema\constants\Schema;
 use function oihana\arango\db\functions\dates\dateISO8601;
 use function oihana\arango\db\functions\documents\keep;
 use function oihana\arango\db\functions\documents\merge;
+use function oihana\arango\db\helpers\aqlDocument;
 use function oihana\core\accessors\ensureKeyValue;
 use function oihana\core\arrays\compress;
 use function oihana\core\date\now;
@@ -81,19 +82,31 @@ trait PrepareDocumentTrait
     {
         if( is_string( $doc ) && $doc !== Char::EMPTY )
         {
-            $expressions = [ $doc ];
+            $dates = [] ;
 
             if ( $touch && $operation === Operation::INSERT )
             {
-                $expressions[] = keyValue( Schema::CREATED , dateISO8601() ) ;
+                $dates[] = keyValue( Schema::CREATED , dateISO8601() ) ;
             }
 
             if ( $touch && ( $operation === Operation::INSERT || $operation === Operation::REPLACE || $operation === Operation::UPDATE ) )
             {
-                $expressions[] = keyValue( Schema::MODIFIED , dateISO8601() ) ;
+                $dates[] = keyValue( Schema::MODIFIED , dateISO8601() ) ;
             }
 
-            return merge( $expressions )  ;
+            $expressions = [ $doc ] ;
+
+            if ( $dates !== [] )
+            {
+                $expressions[] = aqlDocument( $dates ) ;
+            }
+
+            if ( $touch && $former !== null && $operation === Operation::REPLACE )
+            {
+                array_unshift( $expressions , keep( $former , Schema::CREATED ) ) ; // first : the document wins when it gives one
+            }
+
+            return merge( $expressions ) ;
         }
         else if( is_array( $doc ) || is_object( $doc ) )
         {

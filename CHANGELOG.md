@@ -311,6 +311,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **2026-12-23** — **BREAKING — Replacing a document keeps its creation date.** `replace()`, `repsert()` and a `PUT` lost
   `created`. It stays, unless the write gives one, or carries its own dates with `Arango::TOUCH => false`. ⚠️ See
   `UPGRADING.md`. Documented in `wiki/{fr,en}/models.md`.
+- **2026-12-23** — **Moving or editing an element that does not exist writes nothing.** `arrayMove()` and `arrayUpdate()` left
+  the array as it was, but rewrote the document : its `modified` date moved, though the route answered `404`. Documented
+  in `wiki/{fr,en}/db/arrays.md`.
+- **2026-12-23** — **A document written as an AQL expression is dated.** `insert()`, `update()` and `replace()` given
+  `Arango::DOC => '{ … }'` always failed, unless `Arango::TOUCH` was `false` : the dates were added without braces, which
+  AQL refuses. Documented in `wiki/{fr,en}/models.md`.
 - **2026-12-23** — **A complex facet only reads the sub-fields it declares.** `EDGE_COMPLEX`, `JOIN_COMPLEX` and
   `ARRAY_COMPLEX` took the name of a sub-field from the request, whatever it was. They now read those of `AQL::FIELDS`,
   none without it, and a sub-field also follows the `Field::REQUIRES` of its model. ⚠️ See `UPGRADING.md`. Documented in

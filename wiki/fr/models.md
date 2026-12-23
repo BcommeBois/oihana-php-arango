@@ -285,6 +285,15 @@ les deux branches de l'opération : le document soumis est rangé exactement tel
 nouvelles valeurs dans le même document : il garde son `created`, sauf si l'écriture en donne un, ou porte ses
 propres dates avec `Arango::TOUCH => false`.
 
+Ces dates sont posées de la même façon quand le document est une **expression AQL** plutôt qu'un tableau :
+
+```php
+$model->update( [ Arango::VALUE => 'b1' , Arango::DOC => '{ pages : doc.pages + 1 }' ] ) ;
+// UPDATE doc WITH MERGE({ pages : doc.pages + 1 },{modified:DATE_ISO8601(DATE_NOW())}) …
+```
+
+L'expression est écrite telle quelle dans la requête : n'y mettez jamais une valeur reçue d'un client.
+
 C'est ce qu'exigent une réplication ou un import — une fiche copiée d'un autre système n'est pas
 *modifiée* par sa copie, et ses dates appartiennent à la source. Sans le drapeau, chaque passe d'une
 réplication marque tout son périmètre comme changé à la même seconde, et noie les fiches qui ont

@@ -63,10 +63,11 @@ class PrepareDocumentTraitStub
         ?array   $conditions = null ,
         ?Closure $ensure     = null ,
         bool     $touch      = true ,
+        ?string  $former     = null ,
     )
     : string
     {
-        return $this->prepareDocumentClause( $doc , $operation , $binds , $removeKeys , $conditions , $ensure , $touch ) ;
+        return $this->prepareDocumentClause( $doc , $operation , $binds , $removeKeys , $conditions , $ensure , $touch , $former ) ;
     }
 
     /**
@@ -318,7 +319,7 @@ class PrepareDocumentTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'MERGE(doc,created:DATE_ISO8601(DATE_NOW()),modified:DATE_ISO8601(DATE_NOW()))' ,
+            'MERGE(doc,{created:DATE_ISO8601(DATE_NOW()),modified:DATE_ISO8601(DATE_NOW())})' ,
             $this->stub()->callPrepareDocumentClause( 'doc' , Operation::INSERT , $binds ) ,
         ) ;
         $this->assertSame( [] , $binds ) ;
@@ -329,7 +330,7 @@ class PrepareDocumentTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'MERGE(doc,modified:DATE_ISO8601(DATE_NOW()))' ,
+            'MERGE(doc,{modified:DATE_ISO8601(DATE_NOW())})' ,
             $this->stub()->callPrepareDocumentClause( 'doc' , Operation::UPDATE , $binds ) ,
         ) ;
     }
@@ -339,8 +340,21 @@ class PrepareDocumentTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'MERGE(doc,modified:DATE_ISO8601(DATE_NOW()))' ,
+            'MERGE(doc,{modified:DATE_ISO8601(DATE_NOW())})' ,
             $this->stub()->callPrepareDocumentClause( 'doc' , Operation::REPLACE , $binds ) ,
+        ) ;
+    }
+
+    /**
+     * The date kept comes first : the new document wins when it gives one.
+     */
+    public function testStringReplaceKeepsTheCreationDate() :void
+    {
+        $binds = [] ;
+        $this->assertSame
+        (
+            'MERGE(KEEP(OLD,"created"),doc,{modified:DATE_ISO8601(DATE_NOW())})' ,
+            $this->stub()->callPrepareDocumentClause( 'doc' , Operation::REPLACE , $binds , null , null , null , true , 'OLD' ) ,
         ) ;
     }
 

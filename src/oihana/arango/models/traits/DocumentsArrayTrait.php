@@ -15,6 +15,7 @@ use Psr\Container\NotFoundExceptionInterface;
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Clause;
+use oihana\arango\db\enums\EmptyObject;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\ArrayMode;
 use oihana\arango\models\enums\Side;
@@ -338,20 +339,22 @@ trait DocumentsArrayTrait
      * Generated AQL:
      * ```
      * LET __rm  = REMOVE_VALUE(doc.field, @value, 1)
-     * LET __arr = POSITION(doc.field, @value) ? APPEND( PUSH( SLICE(__rm, 0, <pos>), @value ), SLICE(__rm, <pos>) ) : doc.field
-     * UPDATE doc WITH { field: __arr [, counter: LENGTH(__arr)] [, modified: ...] } ...
+     * LET __arr = APPEND( PUSH( SLICE(__rm, 0, <pos>), @value ), SLICE(__rm, <pos>) )
+     * UPDATE doc WITH ( POSITION(doc.field, @value) ? { field: __arr [, counter: LENGTH(__arr)] [, modified: ...] } : {} ) ...
      * ```
      *
      * When the field declares an {@see Arango::ITEM_KEY}, `value` is the **key** of the
-     * element to move; it is looked up first and the reordering is guarded on it:
+     * element to move; it is looked up first and the write is guarded on it:
      * ```
      * LET __el  = FIRST(doc.field[* FILTER CURRENT.<itemKey> == @value])
      * LET __rm  = REMOVE_VALUE(doc.field, __el, 1)
-     * LET __arr = __el != null ? APPEND( PUSH( SLICE(__rm, 0, <pos>), __el ), SLICE(__rm, <pos>) ) : doc.field
+     * LET __arr = APPEND( PUSH( SLICE(__rm, 0, <pos>), __el ), SLICE(__rm, <pos>) )
+     * UPDATE doc WITH ( __el != null ? { field: __arr [, counter: LENGTH(__arr)] [, modified: ...] } : {} ) ...
      * ```
      *
      * When the array holds the element several times, the first one moves and the others
-     * stay. A value, or a key, that the array does not hold leaves it untouched.
+     * stay. A value, or a key, that the array does not hold leaves the document untouched,
+     * its `modified` date included.
      *
      * @param array{
      *     owner?   : mixed,    // The value identifying the document.
@@ -420,12 +423,11 @@ trait DocumentsArrayTrait
 
         $reordered = append( push( slice( self::REMAINDER_VAR , 0 , $position ) , $element ) , slice( self::REMAINDER_VAR , $position , null ) ) ;
 
-        // Nothing to move: keep the array as it is, instead of adding an element to it.
-        $lets[] = aqlLet( self::ARRAY_VAR , ternary( $found , $reordered , $fieldExpr ) ) ;
+        $lets[] = aqlLet( self::ARRAY_VAR , $reordered ) ;
 
         $filter = equal( key( $init[ Arango::KEY ] ?? Schema::_KEY , $prefix ) , $owner ) ;
 
-        return $this->runArrayUpdate( $field , $lets , $filter , $binds , $init ) ;
+        return $this->runArrayUpdate( $field , $lets , $filter , $binds , $init , $found ) ;
     }
 
     /**
@@ -672,10 +674,10 @@ trait DocumentsArrayTrait
      * Generated AQL:
      * ```
      * LET __arr = doc.field[* RETURN CURRENT.<itemKey> == @value ? MERGE(CURRENT, @patch) : CURRENT]
-     * UPDATE doc WITH { field: __arr [, counter: LENGTH(__arr)] [, modified: ...] } ...
+     * UPDATE doc WITH ( doc.field[? FILTER CURRENT.<itemKey> == @value] ? { field: __arr [, counter: LENGTH(__arr)] [, modified: ...] } : {} ) ...
      * ```
-     * Every element is projected back, so a `value` matching none of them rewrites the
-     * array unchanged. The merge is **partial**: the patch attributes overwrite theirs,
+     * A `value` matching no element leaves the document untouched, its `modified` date
+     * included. The merge is **partial**: the patch attributes overwrite theirs,
      * the others are kept.
      *
      * 🔑 **A null does not erase, unless asked to.** `MERGE()` keeps it: a patch saying
@@ -751,6 +753,7 @@ trait DocumentsArrayTrait
         $patch = $this->bind( (object) ( $init[ Arango::PATCH ] ?? [] ) , $binds ) ;
 
         $fieldExpr = key( $field , $prefix ) ;
+        $isTarget  = equal( key( $itemKey , Clause::CURRENT ) , $value ) ;
 
         // 🔑 MERGE() KEEPS a null, it does not read it as an erasure — so an element
         // rebuilt in place could never lose an attribute it once carried. The opt-in
@@ -770,7 +773,7 @@ trait DocumentsArrayTrait
             $fieldExpr ,
             ternary
             (
-                equal( key( $itemKey , Clause::CURRENT ) , $value ) ,
+                $isTarget ,
                 $merged ,
                 Clause::CURRENT ,
             )
@@ -786,7 +789,7 @@ trait DocumentsArrayTrait
 
         $filter = equal( key( $init[ Arango::KEY ] ?? Schema::_KEY , $prefix ) , $owner ) ;
 
-        return $this->runArrayUpdate( $field , [ aqlLet( self::ARRAY_VAR , $arrExpr ) ] , $filter , $binds , $init ) ;
+        return $this->runArrayUpdate( $field , [ aqlLet( self::ARRAY_VAR , $arrExpr ) ] , $filter , $binds , $init , arrayContains( $fieldExpr , $isTarget ) ) ;
     }
 
     /**
@@ -1089,6 +1092,8 @@ trait DocumentsArrayTrait
      * @param string $filter The FILTER predicate locating the document.
      * @param array $binds The bind variables (mutated by reference).
      * @param array $init
+     * @param string|null $found The predicate telling that the targeted element exists. When it is false, nothing is
+     *                           written : neither the array, nor its counter, nor `modified`. Null writes always.
      *
      * @return object|null
      *
@@ -1101,14 +1106,21 @@ trait DocumentsArrayTrait
      * @throws ReflectionException
      * @throws Throwable
      */
-    private function runArrayUpdate( ?string $field , array $lets , string $filter , array &$binds , array $init ) : ?object
+    private function runArrayUpdate( ?string $field , array $lets , string $filter , array &$binds , array $init , ?string $found = null ) : ?object
     {
         $this->beforeUpdate?->emit( new BeforeUpdate( target : $this , context : $init ) ) ;
 
         [ $lets , $arrayVar ] = $this->arrayRank( $field , $lets , $init ) ;
 
+        $with = $this->arrayWith( $field , $arrayVar , $init ) ;
+
+        if ( $found !== null )
+        {
+            $with = betweenParentheses( ternary( $found , $with , EmptyObject::COMPACT ) ) ;
+        }
+
         $for   = aqlFor( [ AQL::IN => [ AQL::IN => $this->bindCollection( $binds ) ] ] ) ;
-        $write = aqlUpdate( [ AQL::WITH => $this->arrayWith( $field , $arrayVar , $init ) , AQL::OPTIONS => $init[ Arango::OPTIONS ] ?? null ] ) ;
+        $write = aqlUpdate( [ AQL::WITH => $with , AQL::OPTIONS => $init[ Arango::OPTIONS ] ?? null ] ) ;
         $query = compile( [ $for , aqlFilter( $filter ) , ...$lets , $write , aqlReturn( Clause::NEW ) ] ) ;
 
         if ( $init[ Arango::DEBUG ] ?? false )

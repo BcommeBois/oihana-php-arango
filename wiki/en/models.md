@@ -282,6 +282,15 @@ of the operation : the submitted document is stored exactly as it stands.
 same document : it keeps its `created`, unless the write gives one, or carries its own dates with
 `Arango::TOUCH => false`.
 
+The dates are stamped the same way when the document is an **AQL expression** rather than an array :
+
+```php
+$model->update( [ Arango::VALUE => 'b1' , Arango::DOC => '{ pages : doc.pages + 1 }' ] ) ;
+// UPDATE doc WITH MERGE({ pages : doc.pages + 1 },{modified:DATE_ISO8601(DATE_NOW())}) …
+```
+
+The expression is written as it stands in the query : never put a value received from a client in it.
+
 That is what a replication or an import needs — a record copied from another system is not
 *modified* by being copied, and its dates belong to the source. Without the flag, every pass of a
 replication marks its whole perimeter as changed at the same second, burying the records that

@@ -187,8 +187,8 @@ trait ArrayPropertyControllerTrait
      * A value the array does not hold answers **404**, and nothing is written.
      *
      * On a property declaring an item key, `{value}` is that key and an unknown one
-     * answers **404** too — the model rewrites the array unchanged rather than inserting a
-     * null, and the returned document carries the proof.
+     * answers **404** too — the model writes nothing, and the returned document
+     * carries the proof.
      *
      * @param ?Request $request
      * @param ?Response $response

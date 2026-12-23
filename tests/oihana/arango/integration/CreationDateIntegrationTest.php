@@ -128,6 +128,36 @@ final class CreationDateIntegrationTest extends IntegrationTestCase
     }
 
     /**
+     * A document may be written as an AQL expression, dated like any other.
+     *
+     * @throws Throwable
+     */
+    public function testADocumentWrittenAsAnExpressionIsDatedToo() :void
+    {
+        $books = $this->books() ;
+
+        $new = $books->insert( [ Arango::DOC => '{ _key : "b4" , title : UPPER( "emma" ) }' ] ) ;
+
+        $this->assertSame ( 'EMMA' , $new->title ) ;
+        $this->assertMatchesRegularExpression( '/^\d{4}-\d{2}-\d{2}T/' , $new->created ) ;
+        $this->assertObjectHasProperty( 'modified' , $new ) ;
+
+        $new = $books->update( [ Arango::VALUE => 'b1' , Arango::DOC => '{ pages : doc.pages + 1 }' ] ) ;
+
+        $this->assertSame   ( [ 2 , 'Dune' , self::OLD ] , [ $new->pages , $new->title , $new->created ] ) ;
+        $this->assertNotSame( self::OLD , $new->modified ) ;
+
+        $new = $books->replace( [ Arango::VALUE => 'b1' , Arango::DOC => '{ title : "Dune II" }' ] ) ;
+
+        $this->assertSame( [ 'Dune II' , self::OLD ] , [ $new->title , $new->created ?? null ] ) ;
+        $this->assertObjectNotHasProperty( 'pages' , $new ) ;
+
+        $new = $books->replace( [ Arango::VALUE => 'b1' , Arango::DOC => '{ created : "' . self::GIVEN . '" }' ] ) ;
+
+        $this->assertSame( self::GIVEN , $new->created ) ;
+    }
+
+    /**
      * @throws Throwable
      */
     public function testAPutKeepsTheCreationDate() :void

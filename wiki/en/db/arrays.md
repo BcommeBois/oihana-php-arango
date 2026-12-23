@@ -128,7 +128,7 @@ Both columns, side by side:
 |---|---|---|
 | [`arrayContains`](#arraycontains) | `POSITION(doc.f, @value)` | `doc.f[? FILTER CURRENT.id == @value]` |
 | [`arrayRemove`](#arrayremove) | `REMOVE_VALUE(doc.f, @value)` | `doc.f[* FILTER CURRENT.id != @value]` |
-| [`arrayMove`](#arraymove) | `POSITION(…)` then a **guarded** rebuild | `FIRST(…)` then a **guarded** rebuild |
+| [`arrayMove`](#arraymove) | `REMOVE_VALUE(…)` then a rebuild, **guarded** by `POSITION(…)` | `FIRST(…)` then a **guarded** rebuild |
 | [`arrayUpdate`](#arrayupdate) | *(refused — see below)* | `doc.f[* RETURN CURRENT.id == @value ? MERGE(CURRENT, @patch) : CURRENT]` |
 | [`arrayInsert`](#arrayinsert) | `APPEND(doc.f, @value)` | *identical* — an insert carries the whole element, there is nothing to look up |
 | [`arrayPurgeRef`](#arraypurgeref) | `REMOVE_VALUE(doc.f, @value)` | *identical* — see the [limits](#the-limits) |
@@ -137,7 +137,7 @@ Both columns, side by side:
 
 ### A key that matches nothing
 
-The two operations targeting an **existing** element — `arrayMove` and `arrayUpdate` — are **guarded**: an unknown key rewrites the array **as it is**. `arrayMove` does not insert a `null` at the requested position, `arrayUpdate` merges nothing. The returned array (`RETURN NEW`) is then enough to notice the miss — that is how the [HTTP controller](../controllers/README.md#arraypropertycontroller) answers `404` without a single extra query.
+The two operations targeting an **existing** element — `arrayMove` and `arrayUpdate` — are **guarded**: when the element does not exist, the document is **not written**. Neither the array, nor its counter, nor the `modified` date changes. The returned array (`RETURN NEW`) is then enough to notice the miss — that is how the [HTTP controller](../controllers/README.md#arraypropertycontroller) answers `404` without a single extra query.
 
 ### Per-call override
 
@@ -328,25 +328,23 @@ $playlists->arrayMove([
 ```
 ```aql
 LET __rm  = REMOVE_VALUE(doc.tracks, @value, 1)
-LET __arr = POSITION(doc.tracks, @value)
-          ? APPEND( PUSH( SLICE(__rm, 0, 2), @value ), SLICE(__rm, 2) )
-          : doc.tracks
+LET __arr = APPEND( PUSH( SLICE(__rm, 0, 2), @value ), SLICE(__rm, 2) )
+UPDATE doc WITH ( POSITION(doc.tracks, @value) ? { tracks: __arr, numberOfTracks: LENGTH(__arr), modified: … } : {} )
 ```
 
 - **The duplicates stay.** When the list holds the value several times, the first one moves and the others do not: `A` at position 1 in `[A, B, A, C]` gives `[B, A, A, C]`.
-- **Moving is not adding.** An absent value leaves the list as it is.
+- **Moving is not adding.** An absent value leaves the document as it is.
 
-On a field with an item key, the element has to be **looked up** before it can be re-inserted — and the whole rebuild is guarded on that lookup:
+On a field with an item key, the element has to be **looked up** before it can be re-inserted — and the write is guarded on that lookup:
 
 ```aql
 LET __el  = FIRST(doc.chapters[* FILTER CURRENT.id == @value])
 LET __rm  = REMOVE_VALUE(doc.chapters, __el, 1)
-LET __arr = __el != null
-          ? APPEND( PUSH( SLICE(__rm, 0, 2), __el ), SLICE(__rm, 2) )
-          : doc.chapters
+LET __arr = APPEND( PUSH( SLICE(__rm, 0, 2), __el ), SLICE(__rm, 2) )
+UPDATE doc WITH ( __el != null ? { chapters: __arr, numberOfChapters: LENGTH(__arr), modified: … } : {} )
 ```
 
-An unknown key therefore leaves `__el` at `null`, and the array is rewritten **unchanged** — never a phantom `null` at the requested position.
+An unknown key therefore leaves `__el` at `null`, and nothing is written — never a phantom `null` at the requested position.
 
 ### `arrayReorder`
 
@@ -422,7 +420,9 @@ $playlists->arrayUpdate([
 ```
 ```aql
 LET __arr = doc.chapters[* RETURN CURRENT.id == @value ? MERGE(CURRENT, @patch) : CURRENT]
-UPDATE doc WITH { chapters: __arr, numberOfChapters: LENGTH(__arr), modified: … }
+UPDATE doc WITH ( doc.chapters[? FILTER CURRENT.id == @value]
+                  ? { chapters: __arr, numberOfChapters: LENGTH(__arr), modified: … }
+                  : {} )
 ```
 
 Every element is projected back, only the one carrying the key is merged. The merge is **partial**: `rating` is overwritten, `note` is added, `title` survives untouched — and both the array order and the siblings are preserved.
@@ -433,7 +433,7 @@ Every element is projected back, only the one carrying the key is merged. The me
 
 **The field invariant is re-applied.** A patch can make two elements identical, so `ArrayMode::SET` wraps the result in `UNIQUE()` and `ArrayMode::SORTED_SET` in `SORTED_UNIQUE()` — both accept objects. Unlike `arrayMove`, there is **no** `SORTED_SET` guard: an in-place edit does not fight the sort order.
 
-Finally, an unknown key rewrites the array unchanged (nothing is merged), which is what lets the [HTTP controller](../controllers/README.md#arraypropertycontroller) answer `404`.
+Finally, an unknown key writes nothing, and the returned array lets the [HTTP controller](../controllers/README.md#arraypropertycontroller) answer `404`.
 
 #### Erasing an attribute — `Arango::ERASE_NULL`
 

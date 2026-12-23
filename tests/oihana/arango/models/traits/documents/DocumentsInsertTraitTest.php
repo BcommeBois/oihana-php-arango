@@ -29,7 +29,7 @@ final class DocumentsInsertTraitTest extends TestCase
         $this->assertSame( $model->objectResult , $result ) ;
         $this->assertSame
         (
-            'INSERT MERGE(doc,created:DATE_ISO8601(DATE_NOW()),modified:DATE_ISO8601(DATE_NOW())) INTO @@collection RETURN NEW' ,
+            'INSERT MERGE(doc,{created:DATE_ISO8601(DATE_NOW()),modified:DATE_ISO8601(DATE_NOW())}) INTO @@collection RETURN NEW' ,
             $model->lastQuery ,
         ) ;
     }
@@ -74,7 +74,7 @@ final class DocumentsInsertTraitTest extends TestCase
         $this->assertSame( $model->objectResult , $result ) ;
         $this->assertSame
         (
-            'INSERT MERGE(doc,created:DATE_ISO8601(DATE_NOW()),modified:DATE_ISO8601(DATE_NOW())) INTO @@collection RETURN NEW' ,
+            'INSERT MERGE(doc,{created:DATE_ISO8601(DATE_NOW()),modified:DATE_ISO8601(DATE_NOW())}) INTO @@collection RETURN NEW' ,
             $model->lastQuery ,
         ) ;
     }

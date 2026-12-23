@@ -342,8 +342,9 @@ It also reads `AQL::OPERATOR` and `AQL::DOC_REF`, which it ignored : check the c
 
 #### 29. `arrayMove()` does not add an absent value
 
-It leaves the list as it is, and `PATCH …/{property}/{value}` answers `404`. To add an element at a given place, add it
-first with `arrayInsert()`, then move it. In a list with duplicates, only the first one moves. See `wiki/en/db/arrays.md`.
+It leaves the document as it is, its `modified` date included, and `PATCH …/{property}/{value}` answers `404`. To add an
+element at a given place, add it first with `arrayInsert()`, then move it. In a list with duplicates, only the first one
+moves. See `wiki/en/db/arrays.md`.
 
 #### 30. A replaced document keeps `created`
 

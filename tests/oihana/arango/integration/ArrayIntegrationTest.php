@@ -335,11 +335,38 @@ final class ArrayIntegrationTest extends IntegrationTestCase
         $new = $model->arrayMove( [ Arango::OWNER => 'mv3' , Arango::FIELD => 'tracks' , Arango::VALUE => 'Z' ] ) ;
 
         $this->assertSame( [ 'A' , 'B' ] , $new->tracks ) ;
-        $this->assertSame( 2 , $new->numberOfTracks ) ;
 
         $new = $model->arrayMove( [ Arango::OWNER => 'mv3' , Arango::FIELD => 'members' , Arango::VALUE => [ 'id' => 2 ] ] ) ;
 
         $this->assertCount( 1 , $new->members ) ;
+    }
+
+    /**
+     * An element that does not exist is neither moved nor edited : the document is not written, its date included.
+     *
+     * @return void
+     *
+     * @throws Throwable
+     */
+    public function testAnAbsentElementLeavesTheDocumentAsItIs() :void
+    {
+        $old   = '2020-01-01T00:00:00.000Z' ;
+        $lines = [ [ 'id' => 'l1' , 'position' => 7 ] ] ;
+        $model = $this->seedDoc( [ '_key' => 'absent' , 'tracks' => [ 'A' ] , 'lines' => $lines , 'modified' => $old ] ) ;
+        $base  = [ Arango::OWNER => 'absent' , Arango::VALUE => 'nope' , Arango::PATCH => [ 'title' => 'x' ] ] ;
+        $rev   = $model->get( [ Arango::VALUE => 'absent' ] )->_rev ;
+
+        foreach ( [ [ 'arrayMove' , 'tracks' ] , [ 'arrayMove' , 'lines' ] , [ 'arrayUpdate' , 'lines' ] ] as [ $method , $field ] )
+        {
+            $new = $model->{ $method }( [ ...$base , Arango::FIELD => $field ] ) ;
+
+            $this->assertSame( [ $old , $rev ] , [ $new->modified , $new->_rev ] , $method . ' ' . $field ) ;
+            $this->assertEquals( $lines , json_decode( json_encode( $new->lines ) , true ) , $method . ' ' . $field ) ;
+            $this->assertObjectNotHasProperty( 'numberOfLines' , $new ) ;
+        }
+
+        // One that exists is written, and dates the document.
+        $this->assertNotSame( $old , $model->arrayUpdate( [ ...$base , Arango::FIELD => 'lines' , Arango::VALUE => 'l1' ] )->modified ) ;
     }
 
     // ---------------------------------------------------------------- contains

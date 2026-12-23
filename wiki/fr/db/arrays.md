@@ -128,7 +128,7 @@ Les deux colonnes, côte à côte :
 |---|---|---|
 | [`arrayContains`](#arraycontains) | `POSITION(doc.f, @value)` | `doc.f[? FILTER CURRENT.id == @value]` |
 | [`arrayRemove`](#arrayremove) | `REMOVE_VALUE(doc.f, @value)` | `doc.f[* FILTER CURRENT.id != @value]` |
-| [`arrayMove`](#arraymove) | `POSITION(…)` puis recomposition **gardée** | `FIRST(…)` puis recomposition **gardée** |
+| [`arrayMove`](#arraymove) | `REMOVE_VALUE(…)` puis recomposition, **gardées** par `POSITION(…)` | `FIRST(…)` puis recomposition **gardée** |
 | [`arrayUpdate`](#arrayupdate) | *(refusé — voir plus bas)* | `doc.f[* RETURN CURRENT.id == @value ? MERGE(CURRENT, @patch) : CURRENT]` |
 | [`arrayInsert`](#arrayinsert) | `APPEND(doc.f, @value)` | *identique* — une insertion porte l'élément entier, il n'y a rien à retrouver |
 | [`arrayPurgeRef`](#arraypurgeref) | `REMOVE_VALUE(doc.f, @value)` | *identique* — voir les [limites](#les-limites) |
@@ -137,7 +137,7 @@ Les deux colonnes, côte à côte :
 
 ### Une clé qui ne correspond à rien
 
-Les deux opérations qui visent un élément **existant** — `arrayMove` et `arrayUpdate` — sont **gardées** : une clé inconnue réécrit le tableau **tel quel**. `arrayMove` n'insère pas un `null` à la position demandée, `arrayUpdate` ne fusionne rien. Le tableau retourné (`RETURN NEW`) suffit alors à constater le raté — c'est ainsi que le [contrôleur HTTP](../controllers/README.md#arraypropertycontroller) répond `404` sans une seule requête de plus.
+Les deux opérations qui visent un élément **existant** — `arrayMove` et `arrayUpdate` — sont **gardées** : quand l'élément n'existe pas, le document n'est **pas écrit**. Ni le tableau, ni son compteur, ni la date `modified` ne changent. Le tableau retourné (`RETURN NEW`) suffit alors à constater le raté — c'est ainsi que le [contrôleur HTTP](../controllers/README.md#arraypropertycontroller) répond `404` sans une seule requête de plus.
 
 ### Override ponctuel
 
@@ -328,25 +328,23 @@ $playlists->arrayMove([
 ```
 ```aql
 LET __rm  = REMOVE_VALUE(doc.tracks, @value, 1)
-LET __arr = POSITION(doc.tracks, @value)
-          ? APPEND( PUSH( SLICE(__rm, 0, 2), @value ), SLICE(__rm, 2) )
-          : doc.tracks
+LET __arr = APPEND( PUSH( SLICE(__rm, 0, 2), @value ), SLICE(__rm, 2) )
+UPDATE doc WITH ( POSITION(doc.tracks, @value) ? { tracks: __arr, numberOfTracks: LENGTH(__arr), modified: … } : {} )
 ```
 
 - **Les doublons restent.** Quand la liste contient la valeur plusieurs fois, la première est déplacée, les autres ne bougent pas : `A` en position 1 dans `[A, B, A, C]` donne `[B, A, A, C]`.
-- **Déplacer n'est pas ajouter.** Une valeur absente laisse la liste telle quelle.
+- **Déplacer n'est pas ajouter.** Une valeur absente laisse le document tel quel.
 
-Sur un champ à clé d'élément, l'élément doit d'abord être **retrouvé** avant d'être réinséré — et toute la recomposition est gardée sur cette recherche :
+Sur un champ à clé d'élément, l'élément doit d'abord être **retrouvé** avant d'être réinséré — et l'écriture est gardée sur cette recherche :
 
 ```aql
 LET __el  = FIRST(doc.chapters[* FILTER CURRENT.id == @value])
 LET __rm  = REMOVE_VALUE(doc.chapters, __el, 1)
-LET __arr = __el != null
-          ? APPEND( PUSH( SLICE(__rm, 0, 2), __el ), SLICE(__rm, 2) )
-          : doc.chapters
+LET __arr = APPEND( PUSH( SLICE(__rm, 0, 2), __el ), SLICE(__rm, 2) )
+UPDATE doc WITH ( __el != null ? { chapters: __arr, numberOfChapters: LENGTH(__arr), modified: … } : {} )
 ```
 
-Une clé inconnue laisse donc `__el` à `null`, et le tableau est réécrit **inchangé** — jamais un `null` fantôme à la position demandée.
+Une clé inconnue laisse donc `__el` à `null`, et rien n'est écrit — jamais un `null` fantôme à la position demandée.
 
 ### `arrayReorder`
 
@@ -422,7 +420,9 @@ $playlists->arrayUpdate([
 ```
 ```aql
 LET __arr = doc.chapters[* RETURN CURRENT.id == @value ? MERGE(CURRENT, @patch) : CURRENT]
-UPDATE doc WITH { chapters: __arr, numberOfChapters: LENGTH(__arr), modified: … }
+UPDATE doc WITH ( doc.chapters[? FILTER CURRENT.id == @value]
+                  ? { chapters: __arr, numberOfChapters: LENGTH(__arr), modified: … }
+                  : {} )
 ```
 
 Tous les éléments sont reprojetés, seul celui qui porte la clé est fusionné. La fusion est **partielle** : `rating` est écrasé, `note` est ajouté, `title` survit intact — et l'ordre du tableau comme les voisins sont préservés.
@@ -433,7 +433,7 @@ Tous les éléments sont reprojetés, seul celui qui porte la clé est fusionné
 
 **L'invariant du champ est réappliqué.** Un patch peut rendre deux éléments identiques : `ArrayMode::SET` enveloppe donc le résultat dans `UNIQUE()`, `ArrayMode::SORTED_SET` dans `SORTED_UNIQUE()` — les deux acceptent des objets. Contrairement à `arrayMove`, il n'y a **pas** de garde `SORTED_SET` : une édition sur place n'entre pas en conflit avec l'ordre de tri.
 
-Enfin, une clé inconnue réécrit le tableau inchangé (rien n'est fusionné), ce qui laisse au [contrôleur HTTP](../controllers/README.md#arraypropertycontroller) de quoi répondre `404`.
+Enfin, une clé inconnue n'écrit rien, et le tableau retourné laisse au [contrôleur HTTP](../controllers/README.md#arraypropertycontroller) de quoi répondre `404`.
 
 #### Effacer un attribut — `Arango::ERASE_NULL`
 
