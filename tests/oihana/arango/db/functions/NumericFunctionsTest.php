@@ -247,9 +247,10 @@ class NumericFunctionsTest extends TestCase
     public function testPercentileWithInterpolationMethod(): void
     {
         $this->assertSame(
-            "PERCENTILE([1,2,3],75," . PercentileMethod::INTERPOLATION . ")",
+            'PERCENTILE([1,2,3],75,"interpolation")',
             percentile("[1,2,3]", 75, PercentileMethod::INTERPOLATION)
         );
+        $this->assertSame( 'PERCENTILE([1,2,3],75,"interpolation")' , percentile( '[1,2,3]' , 75 , '"interpolation"' ) ) ;
     }
 
     public function testPercentilePositionIsClippedLow(): void

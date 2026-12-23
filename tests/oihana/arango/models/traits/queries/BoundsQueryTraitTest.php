@@ -216,7 +216,7 @@ class BoundsQueryTraitTest extends TestCase
 
         $this->assertStringContainsString( 'MIN(doc.width > 0 ? doc.width : null)' , $query ) ;
         $this->assertStringContainsString( 'MAX(doc.width > 0 ? doc.width : null)' , $query ) ;
-        $this->assertStringContainsString( 'SUM(doc.width > 0 ? 1 : 0)' , $query ) ;
+        $this->assertStringContainsString( 'SUM(doc.width != null && doc.width > 0 ? 1 : 0)' , $query ) ;
     }
 
     public function testMinMaxDefineTheAcceptedDomain() :void
@@ -227,6 +227,19 @@ class BoundsQueryTraitTest extends TestCase
         $query = $stub->buildBoundsQuery( [ Arango::BOUNDS => 'temp' ] , $binds ) ;
 
         $this->assertStringContainsString( 'MIN(doc.temp >= -50 && doc.temp <= 200 ? doc.temp : null)' , $query ) ;
+    }
+
+    /**
+     * `null` ranks below every number : without the guard, a maximum counts the documents that hold no value.
+     */
+    public function testAMaximumAloneDoesNotCountTheDocumentsWithoutAValue() :void
+    {
+        $stub = $this->stub() ;
+        $stub->bounds = [ 'width' => [ Bound::MAX => 500 ] ] ;
+        $binds = [] ;
+        $query = $stub->buildBoundsQuery( [ Arango::BOUNDS => 'width' ] , $binds ) ;
+
+        $this->assertStringContainsString( 'width_count = SUM(doc.width != null && doc.width <= 500 ? 1 : 0)' , $query ) ;
     }
 
     public function testIgnoreAcceptsAScalarOrAList() :void
@@ -310,7 +323,7 @@ class BoundsQueryTraitTest extends TestCase
         $query = $this->stub()->buildBoundsQuery( [ Arango::BOUNDS => 'offerNet' ] , $binds ) ;
 
         $this->assertStringContainsString( 'lo = MIN(doc_offerNet.price > 0 ? doc_offerNet.price : null)' , $query ) ;
-        $this->assertStringContainsString( 'cnt = SUM(doc_offerNet.price > 0 ? 1 : 0)' , $query ) ;
+        $this->assertStringContainsString( 'cnt = SUM(doc_offerNet.price != null && doc_offerNet.price > 0 ? 1 : 0)' , $query ) ;
     }
 
     public function testLinkedBoundInheritsTheListFilter() :void

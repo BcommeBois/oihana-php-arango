@@ -19,6 +19,7 @@ Le dossier compte 29 fonctions, organisées en cinq catégories :
 | Composition de fragments | `aqlAssignments`, `aqlSerialize` | Sérialiser des paires *key/value*. |
 | Sous-expressions CUD | `aqlInsertExpression`, `aqlUpdateExpression`, `aqlReplaceExpression`, `aqlUpsertExpression` | Construire le corps des opérations `INSERT` / `UPDATE` / `REPLACE` / `UPSERT`. |
 | *Field builders* (`fields/`) | `aqlFields` + 12 `aqlField*` typés | Construire les `RETURN { key: doc.value, ... }`. |
+| Texte cherché | `escapeLike` | Chercher un texte comme il est écrit. |
 | Introspection et projection | `isAQLExpression`, `isAQLFunction`, `isAQLId`, `isAttributeName`, `assertAttributeName`, `matchesSkin`, `resolveSkinFields` | Détecter, valider et router. |
 
 ## Encodage de valeurs
@@ -435,6 +436,16 @@ Quatre prédicats permettent de classifier une chaîne :
 | `isAttributeName` | `(mixed $value) : bool` | La chaîne est un nom d'attribut sûr — un ou plusieurs segments identifiant séparés par des points (`value`, `_key`, `breeding.alternateName`). |
 
 Les trois premiers prédicats sont consommés en interne par `aqlValue()` pour décider d'échapper ou non une chaîne. Ils sont publics pour les cas où l'on a besoin de la même heuristique côté validation custom.
+
+### Texte cherché — `escapeLike`
+
+`escapeLike( string $text ) : string` fait précéder `%`, `_` et `\` d'un `\`, pour que `LIKE` cherche un texte comme il est écrit. Le texte est fait pour être lié.
+
+```php
+use function oihana\arango\db\helpers\escapeLike;
+
+$bind = '%' . escapeLike( 'plan_a' ) . '%' ; // %plan\_a%
+```
 
 ### Garde anti-injection — `isAttributeName` / `assertAttributeName`
 

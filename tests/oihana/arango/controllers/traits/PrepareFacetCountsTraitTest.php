@@ -4,6 +4,7 @@ namespace tests\oihana\arango\controllers\traits;
 
 use oihana\arango\controllers\traits\PrepareFacetCountsTrait;
 use oihana\arango\enums\Arango;
+use oihana\exceptions\http\Error400;
 
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Psr7\Factory\ServerRequestFactory;
@@ -72,5 +73,24 @@ class PrepareFacetCountsTraitTest extends TestCase
     public function testNonArrayArgsIgnored() :void
     {
         $this->assertNull( $this->host()->call( null , [ Arango::FACET_COUNTS => 123 ] ) ) ;
+    }
+
+    /**
+     * `?x[]=` arrives as a list. It used to be dropped, and the answer came back without what was asked.
+     */
+    public function testAParameterWrittenWithBracketsIsRefused() :void
+    {
+        foreach ( [ Arango::FACET_COUNTS ] as $name )
+        {
+            try
+            {
+                $this->host()->call( $this->request( [ $name => [ 'width' ] ] ) ) ;
+                $this->fail( sprintf( '?%s[]= must be refused' , $name ) ) ;
+            }
+            catch ( Error400 $error )
+            {
+                $this->assertStringContainsString( sprintf( 'The %s parameter takes a single value' , $name ) , $error->getMessage() ) ;
+            }
+        }
     }
 }

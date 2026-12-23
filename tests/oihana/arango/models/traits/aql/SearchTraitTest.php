@@ -11,6 +11,7 @@ use oihana\arango\enums\Field;
 use oihana\arango\models\enums\Search;
 use oihana\arango\models\traits\aql\SearchTrait;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -514,5 +515,68 @@ class SearchTraitTest extends TestCase
             ] ,
             $method->invoke( $stub ) ,
         ) ;
+    }
+
+    // ---------------------------------------------------------------- empty words, spaces and wildcards
+
+    /**
+     * @return array<string, array{string, string, array<string, string>}>
+     */
+    public static function cleanedSearches() :array
+    {
+        return
+        [
+            'a final comma'         => [ Logic::OR  , 'wood,'     , [ 'search_0'   => '%wood%' ] ] ,
+            'a first comma'         => [ Logic::OR  , ',wood'     , [ 'search_1'   => '%wood%' ] ] ,
+            'spaces around a word'  => [ Logic::OR  , ' wood , '  , [ 'search_0'   => '%wood%' ] ] ,
+            'spaces inside a term'  => [ Logic::OR  , 'oak wood'  , [ 'search_0'   => '%oak wood%' ] ] ,
+            'any characters'        => [ Logic::OR  , '100%'      , [ 'search_0'   => '%100\\%%' ] ] ,
+            'one character'         => [ Logic::OR  , 'plan_a'    , [ 'search_0'   => '%plan\\_a%' ] ] ,
+            'a backslash'           => [ Logic::OR  , 'a\\b'      , [ 'search_0'   => '%a\\\\b%' ] ] ,
+            'every word, wildcards' => [ Logic::AND , 'plan_a,%'  , [ 'search_0_0' => '%plan\\_a%' , 'search_1_0' => '%\\%%' ] ] ,
+        ] ;
+    }
+
+    /**
+     * @param array<string, string> $expected
+     */
+    #[DataProvider( 'cleanedSearches' )]
+    public function testASearchBindsTheWordsAsTheyAreWritten( string $operator , string $search , array $expected ) :void
+    {
+        $stub = $this->stub() ;
+        $stub->searchOperator = $operator ;
+
+        $binds = [] ;
+        $this->assertNotNull( $stub->prepareSearch( $search , $binds ) ) ;
+        $this->assertSame( $expected , $binds ) ;
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function emptySearches() :array
+    {
+        return
+        [
+            'a comma'              => [ Logic::OR  , ','   ] ,
+            'spaces'               => [ Logic::OR  , '  '  ] ,
+            'spaces and commas'    => [ Logic::OR  , ' , ' ] ,
+            'a comma, every word'  => [ Logic::AND , ','   ] ,
+            'a hyphen, every word' => [ Logic::AND , '-'   ] ,
+        ] ;
+    }
+
+    /**
+     * Without any word, there is no search — as with an empty text. It used to match every text, or to write `()`.
+     */
+    #[DataProvider( 'emptySearches' )]
+    public function testASearchWithoutAnyWordIsNoSearch( string $operator , string $search ) :void
+    {
+        $stub = $this->stub() ;
+        $stub->searchOperator = $operator ;
+
+        $binds = [] ;
+        $this->assertNull( $stub->prepareSearch( $search , $binds ) ) ;
+        $this->assertSame( [] , $binds ) ;
     }
 }

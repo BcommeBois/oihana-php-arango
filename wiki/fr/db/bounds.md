@@ -54,7 +54,7 @@ Les bornes sont renvoyées sous la clé `bounds` de l'enveloppe de succès stand
 }
 ```
 
-Chaque borne porte aussi un **`count`** : le nombre de valeurs qui ont encadré l'étendue (non nulles, après exclusions) — l'UI sait ainsi si un curseur a lieu d'être (`count` à 0 → aucune valeur, pas de curseur).
+Chaque borne porte aussi un **`count`** : le nombre de valeurs qui ont encadré l'étendue (jamais une valeur nulle, quelles que soient les exclusions) — l'UI sait ainsi si un curseur a lieu d'être (`count` à 0 → aucune valeur, pas de curseur).
 
 `MIN` / `MAX` **ignorent les valeurs nulles** : un champ absent d'un document ne fausse pas son étendue ; un champ sans aucune valeur non nulle dans l'ensemble renvoie `{ "min": null, "max": null, "count": 0 }`.
 

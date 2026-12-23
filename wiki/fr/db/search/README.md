@@ -30,6 +30,7 @@ balaie chaque champ déclaré `searchable` et garde les documents dont **au moin
 
 - **Insensible à la casse** (le 3ᵉ argument `true` de `LIKE` est le mode *case-insensitive* d'ArangoDB) : `marc` matche `Marc`, `MARC`, `Marco`…
 - **`contient`** : le terme est entouré de `%` (`%marc%`), donc il matche n'importe où dans la valeur.
+- **Comme il est écrit** : `%`, `_` et `\` sont des caractères ordinaires, `plan_a` ne trouve pas `planXa`. Les espaces autour d'un terme sont retirées.
 - **OR partout** : un document matche dès qu'un terme apparaît dans un champ.
 
 ## Plusieurs termes
@@ -115,6 +116,8 @@ Le champ gardé n'est balayé que si l'**autorizer** de la requête (closure `Ar
 |---|---|
 | `?search=` (vide) | aucun fragment (`null`) — la recherche est ignorée |
 | `?search` absent | aucun fragment (`null`) |
+| `?search=,` ou seulement des espaces | aucun fragment (`null`) — sans mot, pas de recherche |
+| `?search=marc,` | comme `?search=marc` — un terme vide ne demande rien |
 | modèle sans `searchable` | aucun fragment (`null`) |
 | `?search=marc` | `(LIKE(doc.<f1>,@search_0,true) || LIKE(doc.<f2>,@search_0,true) || …)` |
 | `?search=marc`, tous les champs gardés refusés | `false` (0 résultat) — voir [Permissions](#permissions--champs-gardés) |

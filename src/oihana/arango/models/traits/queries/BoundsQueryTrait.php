@@ -542,8 +542,11 @@ trait BoundsQueryTrait
      */
     private function boundCount( string $reference , array $definition ) :string
     {
-        $condition = $this->boundCondition( $reference , $definition )
-                  ?? ( $reference . Char::SPACE . Comparator::NOT_EQUAL . Char::SPACE . self::BOUND_NULL ) ;
+        $exists    = $reference . Char::SPACE . Comparator::NOT_EQUAL . Char::SPACE . self::BOUND_NULL ;
+        $condition = $this->boundCondition( $reference , $definition ) ;
+
+        // `null` ranks below every number : a maximum alone would count the documents without a value.
+        $condition = $condition === null ? $exists : $exists . Char::SPACE . Logic::AND . Char::SPACE . $condition ;
 
         return $condition . Char::SPACE . Char::QUESTION_MARK . Char::SPACE . '1' . Char::SPACE . Char::COLON . Char::SPACE . '0' ;
     }

@@ -30,6 +30,7 @@ sweeps every declared `searchable` field and keeps documents where **at least on
 
 - **Case-insensitive** (`LIKE`'s third argument `true` is ArangoDB's *case-insensitive* mode): `marc` matches `Marc`, `MARC`, `Marco`…
 - **`contains`**: the term is wrapped in `%` (`%marc%`), so it matches anywhere in the value.
+- **As it is written**: `%`, `_` and `\` are ordinary characters, `plan_a` does not find `planXa`. The spaces around a term are dropped.
 - **OR everywhere**: a document matches as soon as one term appears in one field.
 
 ## Several terms
@@ -115,6 +116,8 @@ The gated field is swept only when the request **authorizer** (the `Arango::AUTH
 |---|---|
 | `?search=` (empty) | no fragment (`null`) — the search is ignored |
 | `?search` absent | no fragment (`null`) |
+| `?search=,` or spaces only | no fragment (`null`) — no word, no search |
+| `?search=marc,` | the same as `?search=marc` — an empty term asks nothing |
 | model without `searchable` | no fragment (`null`) |
 | `?search=marc` | `(LIKE(doc.<f1>,@search_0,true) || LIKE(doc.<f2>,@search_0,true) || …)` |
 | `?search=marc`, every gated field denied | `false` (0 results) — see [Permissions](#permissions--gated-fields) |

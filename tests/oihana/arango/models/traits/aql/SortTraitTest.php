@@ -1061,4 +1061,28 @@ class SortTraitTest extends TestCase
         $this->expectException( ValidationException::class ) ;
         $this->stub( [ 'priority' => [ Field::THEN => [ 'name' ] ] , 'name' => 'name' ] )->prepareSort( [ Arango::SORT => 'priority' ] ) ;
     }
+
+    /**
+     * A path may be written as a list of its segments : `[ 'address' , 'city' ]` is `address.city`.
+     */
+    public function testAPathWrittenAsAListIsDotted() :void
+    {
+        $stub = $this->stub
+        ([
+            'city' => [ 'address' , 'city' ] ,
+            'zip'  => [ Field::PATH => [ 'address' , 'zip' ] ] ,
+        ]) ;
+
+        $this->assertSame( 'doc.address.city ASC' , $stub->prepareSort( [ Arango::SORT => 'city' ] ) ) ;
+        $this->assertSame( 'doc.address.zip DESC' , $stub->prepareSort( [ Arango::SORT => '-zip' ] ) ) ;
+    }
+
+    public function testAPathWrittenAsAListInheritsItsPermission() :void
+    {
+        $stub = $this->stub( [ 'city' => [ 'address' , 'city' ] ] ) ;
+        $stub->fields = [ 'address' => [ Field::FIELDS => [ 'city' => [ Field::REQUIRES => 'city:read' ] ] ] ] ;
+
+        $this->assertSame( '' , (string) $stub->prepareSort( [ Arango::SORT => 'city' , Arango::AUTHORIZER => static fn() :bool => false ] ) ) ;
+        $this->assertSame( 'doc.address.city ASC' , $stub->prepareSort( [ Arango::SORT => 'city' , Arango::AUTHORIZER => static fn() :bool => true ] ) ) ;
+    }
 }

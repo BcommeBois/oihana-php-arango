@@ -3,6 +3,7 @@
 namespace oihana\arango\models\traits\aql\filters;
 
 use oihana\arango\db\enums\AQL;
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\enums\filters\FilterComparator;
 use oihana\arango\models\enums\filters\FilterParam;
 use oihana\arango\models\traits\aql\BindTrait;
@@ -11,7 +12,6 @@ use oihana\exceptions\BindException;
 
 use org\schema\constants\Schema;
 
-use oihana\logging\LoggerTrait;
 use function oihana\arango\db\functions\geo\distance;
 use function oihana\arango\db\helpers\buildBetweenClauses;
 use function oihana\arango\db\helpers\resolveGeoPoint;
@@ -37,7 +37,7 @@ use function oihana\core\strings\key;
  * ```
  * // within 5 km
  * ?filter={ "key":"geo", "op":"distance", "val":{ "latitude":48.85, "longitude":2.35 }, "max":5000 }
- * // → DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) <= @max
+ * // → (DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) >= 0 && DISTANCE(…) <= @max)
  *
  * // ring between 1 km and 5 km
  * ?filter={ "key":"geo", "op":"distance", "val":{ "latitude":48.85, "longitude":2.35 }, "min":1000, "max":5000 }
@@ -49,21 +49,24 @@ use function oihana\core\strings\key;
  */
 trait HasFilterGeo
 {
-    use BindTrait,
-        LoggerTrait ;
+    use BindTrait ;
 
     /**
      * Prepares the filter clause for a geospatial attribute.
+     *
+     * A document without coordinates never answers. Its distance is `null`, and AQL ranks `null` below every number : it
+     * would be « within 5 km » of everything. The lower bound settles it — `0` when the request gives none, which every
+     * real distance reaches — and the geo index still reads the clause.
      *
      * @param array $init
      * @param array|null $binds
      * @param string $doc
      *
-     * @return string|null The AQL condition, or `null` when the request names an operator this
-     *                     filter cannot honour, or a value that is not a point. `null` is what
-     *                     the composition layer knows how to drop; an empty string is not.
+     * @return string|null The AQL condition.
      *
      * @throws BindException
+     * @throws RequestValidationException When the request names another operator, a value that is not a complete point,
+     *                                    no radius, or a radius that is not a number.
      */
     protected function prepareFilterGeo( array $init = [] , ?array &$binds = null , string $doc = AQL::DOC ): ?string
     {
@@ -74,22 +77,28 @@ trait HasFilterGeo
 
         if ( $operator !== FilterComparator::DISTANCE )
         {
-            // 🚨 `null`, not an empty string.
-            //
-            // Both mean "no clause", and only one of them behaves like it: `null` is
-            // dropped by the composition layer, while `''` travels on as if it were a
-            // condition and reaches the server as `FILTER  RETURN` — a syntax error on
-            // its own or inside an `OR`, and a silent disappearance inside an `AND`.
-            // This filter was the only one in the library returning the empty string.
-            $this->logger?->warning( __METHOD__ . ' failed, unsupported geo operator: "' . $operator . '"' ) ;
-            return null ;
+            throw $this->unreadableGeoFilter( $key , 'takes the "distance" operator only' ) ;
         }
 
         [ $latitude , $longitude ] = resolveGeoPoint( $init[ FilterParam::VAL ] ?? null ) ;
 
-        if ( $latitude === null || $longitude === null )
+        if ( !$this->isGeoNumber( $latitude ) || !$this->isGeoNumber( $longitude ) )
         {
-            return null ; // as above: a droppable "no clause", not an empty condition.
+            throw $this->unreadableGeoFilter( $key , 'takes a point : {"latitude":…,"longitude":…}, two numbers' ) ;
+        }
+
+        // A radius is a VALUE, not a key — `{"min":0,"max":null}` still gives one.
+        $min = $init[ FilterParam::MIN ] ?? null ;
+        $max = $init[ FilterParam::MAX ] ?? null ;
+
+        if ( $min === null && $max === null )
+        {
+            throw $this->unreadableGeoFilter( $key , 'needs a radius in meters : "min", "max" or both' ) ;
+        }
+
+        if ( ( $min !== null && !$this->isGeoNumber( $min ) ) || ( $max !== null && !$this->isGeoNumber( $max ) ) )
+        {
+            throw $this->unreadableGeoFilter( $key , 'takes a radius in meters : "min" and "max" are numbers' ) ;
         }
 
         $expression = distance
@@ -100,10 +109,36 @@ trait HasFilterGeo
             $this->bind( $longitude , $binds )
         ) ;
 
-        // A radius is a VALUE, not a key — `{"max":null}` is an unfilled widget.
-        $min = ( $init[ FilterParam::MIN ] ?? null ) !== null ? $this->bind( $init[ FilterParam::MIN ] , $binds ) : null ;
-        $max = ( $init[ FilterParam::MAX ] ?? null ) !== null ? $this->bind( $init[ FilterParam::MAX ] , $binds ) : null ;
+        return buildBetweenClauses
+        (
+            $expression ,
+            $this->bind( $min ?? 0 , $binds ) ,
+            $max === null ? null : $this->bind( $max , $binds )
+        ) ;
+    }
 
-        return buildBetweenClauses( $expression , $min , $max ) ;
+    /**
+     * Says whether a coordinate or a radius is a number — a text is not one, even `"48.85"`.
+     *
+     * @param mixed $value The coordinate or the radius, as the request sent it.
+     *
+     * @return bool
+     */
+    private function isGeoNumber( mixed $value ) :bool
+    {
+        return is_int( $value ) || is_float( $value ) ;
+    }
+
+    /**
+     * Builds the refusal of a distance filter the request writes wrong.
+     *
+     * @param string $key    The key of the filter.
+     * @param string $reason What the filter takes.
+     *
+     * @return RequestValidationException The `400` refusal, ready to be thrown.
+     */
+    private function unreadableGeoFilter( string $key , string $reason ) :RequestValidationException
+    {
+        return new RequestValidationException( sprintf( 'The filter "%s" %s.' , $key , $reason ) ) ;
     }
 }

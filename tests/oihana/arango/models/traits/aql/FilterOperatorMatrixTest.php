@@ -138,8 +138,8 @@ class FilterOperatorMatrixTest extends TestCase
             'bool · ge' => [ 'active' , 'ge' , true , 'doc.active >= @v0' ] ,
             'bool · lt' => [ 'active' , 'lt' , true , 'doc.active < @v0' ] ,
             'bool · le' => [ 'active' , 'le' , true , 'doc.active <= @v0' ] ,
-            'bool · in' => [ 'active' , 'in' , [ 'a' , 'b' ] , 'doc.active IN @v0' ] ,
-            'bool · nin' => [ 'active' , 'nin' , [ 'a' , 'b' ] , 'doc.active NOT IN @v0' ] ,
+            'bool · in' => [ 'active' , 'in' , true , 'doc.active IN @v0' ] ,
+            'bool · nin' => [ 'active' , 'nin' , true , 'doc.active NOT IN @v0' ] ,
             'bool · like' => [ 'active' , 'like' , true , 'doc.active LIKE @v0' ] ,
             'bool · nlike' => [ 'active' , 'nlike' , true , 'doc.active NOT LIKE @v0' ] ,
             'bool · match' => [ 'active' , 'match' , true , 'doc.active =~ @v0' ] ,
@@ -250,7 +250,7 @@ class FilterOperatorMatrixTest extends TestCase
 
     /**
      * The five comparator types are each measured against the whole catalogue — 22
-     * operators apiece. `geo` is not one of them: it ignores `op` entirely and answers to
+     * operators apiece. `geo` is not one of them: it takes `distance` alone and answers to
      * its own contract, below.
      */
     public function testEveryTypeIsMeasuredAgainstTheWholeCatalogue() :void
@@ -281,8 +281,8 @@ class FilterOperatorMatrixTest extends TestCase
     }
 
     /**
-     * The geo filter answers to `min` / `max` rather than to `op`, and emits nothing at all
-     * without a radius — documented, and the one legitimately empty cell of the matrix.
+     * The geo filter answers to `min` / `max` rather than to `op`, and refuses a request without a radius : the whole
+     * collection would answer.
      */
     public function testTheGeoFilterAnswersToItsOwnContract() :void
     {
@@ -290,12 +290,13 @@ class FilterOperatorMatrixTest extends TestCase
 
         $this->assertSame
         (
-            'DISTANCE(doc.geo.latitude,doc.geo.longitude,@v0,@v1) <= @v2' ,
+            '(DISTANCE(doc.geo.latitude,doc.geo.longitude,@v0,@v1) >= @v2 && DISTANCE(doc.geo.latitude,doc.geo.longitude,@v3,@v4) <= @v5)' ,
             $this->compile( 'geo' , 'distance' , $point , [ 'max' => 5000 ] )
         ) ;
 
-        // No radius, no clause — a filter that cannot be honoured is not silently widened.
-        $this->assertSame( '' , $this->compile( 'geo' , 'distance' , $point ) ) ;
+        // No radius, no answer — a filter that cannot be honoured is not silently widened.
+        $this->expectException( RequestValidationException::class ) ;
+        $this->compile( 'geo' , 'distance' , $point ) ;
     }
 
     // ---------------------------------------------------------------- the two array forms

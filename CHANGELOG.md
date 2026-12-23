@@ -67,8 +67,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `buildEdgeCountVariable()` derives its loop variables from `AQL::UNIQUE` only when it is a non-empty string, and from `vertex` otherwise — a non-string value was concatenated as is. The AQL of a valid declaration does not change.
 - `CasbinPolicySyncServiceTrait::resolveServiceSubject()` builds the subject of a service from `CasbinSubject::SERVICE_PREFIX` (`oihana/php-auth`) instead of writing `service:` : whoever builds or recognises the subject of a service reads the same constant. No subject changes.
 
+### Removed
+
+- **2026-12-23** — **BREAKING — `FilterFunction::DATE_TIMEZONE`, the `alt` function `dateTimezone`.**
+  `DATE_TIMEZONE()` gives the timezone of the server and reads no field : the filter compared that name with its value,
+  whatever the document. A request that names it answers `400`, like any unknown function. The helper `dateTimezone()`
+  stays. ⚠️ See `UPGRADING.md`.
+
 ### Fixed
 
+- **2026-12-23** — **A search ignores the empty words, and reads `%`, `_` and `\` as they are written.** A final comma
+  (`?search=wood,`) answered every document that holds a text. An empty term now asks nothing, the spaces around a term
+  are dropped, and a search without any word is no search. `_` and `%` stood for other characters : they are ordinary
+  ones. The search through a View does not change. New : `escapeLike()`. Documented in
+  `wiki/{fr,en}/db/search/README.md`.
+- **2026-12-23** — **A boolean filter takes `true`, `false` or `null`.** Any other value was read as `false` : `"true"`
+  and `1` answered the opposite documents, and `null` too. `null` now finds the documents without a value ; anything
+  else answers `400`. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/filter.md`.
+- **2026-12-23** — **An unknown timezone is refused.** `"tz":"Europe/Pari"` was dropped, and the date read in universal
+  time. The request answers `400`, with the name of the timezone. New : `assertTimezone()`. ⚠️ See `UPGRADING.md`.
+- **2026-12-23** — **A `distance` filter no longer answers the documents without coordinates**, which were within any
+  radius. An incomplete point, a missing radius, a text for a number or another operator answers `400`, instead of the
+  whole list or a `500`. The clause gains a lower bound, `0` by default ; the geo index still reads it. ⚠️ See
+  `UPGRADING.md`. Documented in `wiki/{fr,en}/db/filter.md`.
+- **2026-12-23** — **Five `alt` functions work.** `findFirst` and `findLast` search the whole text when no bound is
+  given : they only read its first character. `percentile` accepts its method, and refuses an unknown one ;
+  `percentile()` writes it between quotes. `cosSimilarity` accepts a list. `dateLocalToUTC` no longer refuses the
+  timezone of a request.
+- **2026-12-23** — **The count of a bound never holds a null value.** With `Bound::MAX` or `Bound::IGNORE` alone, it
+  counted the documents without a value, which `min` and `max` leave out.
+- **2026-12-23** — **`facetCount()` keeps the decimals of a number** : `1.2` and `1.7` were both the key `1`, and one
+  count replaced the other. Such a key is now a text, `"1.2"`.
+- **2026-12-23** — **A path of `AQL::SORTABLE` written as a list works** : `[ 'address' , 'city' ]`, which the
+  documentation allows, raised a `TypeError`, and so did `Field::PATH`.
+- **2026-12-23** — **`?group[]=`, `?groupBy[]=`, `?bounds[]=` and `?facetCounts[]=` answer `400`**, with a message that
+  gives the right form. The parameter was dropped in silence.
 - **2026-12-23** — **A facet that cannot be read is refused.** A facet the model does not declare, an unknown operator or
   a value of the wrong shape was dropped with a line in the log : the list came back wider than asked, with a `200`. The
   request now answers `400`, with a message that names the facet. What chooses nothing (`null`, `""`, `[]`, `{}`, a

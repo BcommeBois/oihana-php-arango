@@ -91,7 +91,7 @@ Les valeurs de `op` sont définies par l'enum `FilterComparator`.
 | `in` | Dans la liste fournie | `doc.x IN @val` |
 | `nin` | Pas dans la liste | `doc.x NOT IN @val` |
 | `between` | Plage inclusive (clés `min`/`max` au lieu de `val`) | `(doc.x >= @min && doc.x <= @max)` |
-| `distance` | Rayon géo (type `geo` ; `val` = point, `min`/`max` = rayon en mètres) | `DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) <= @max` |
+| `distance` | Rayon géo (type `geo` ; `val` = point, `min`/`max` = rayon en mètres) | `(DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) >= 0 && DISTANCE(…) <= @max)` |
 
 > **Deux façons d'écrire une comparaison.** La plupart des opérateurs s'écrivent **entre** le champ et la valeur, comme en maths : `doc.price > @val`. Quelques-uns ne le peuvent pas — AQL les écrit comme des fonctions, le nom devant et les deux opérandes à l'intérieur : `STARTS_WITH(doc.name, @val)`. Ce sont `sw`, `ew`, `contains`, `regex` et leurs négations.
 >
@@ -153,6 +153,8 @@ Exemples :
 // FILTER (doc.created >= DATE_LOCALTOUTC(@min,@tz) && doc.created <= DATE_LOCALTOUTC(@max,@tz))
 ```
 
+Un fuseau inconnu répond `400`, avec son nom dans le message ; un fuseau vide (`null`, `""`) n'est pas un fuseau.
+
 **Aucune borne — aucune contrainte.** Un widget de plage laissé vide n'exprime rien, donc `between` n'émet **aucune clause** et le filtre est simplement retiré :
 
 ```jsonc
@@ -173,7 +175,7 @@ Réservé au type [`FilterType::GEO`](#types-de-filtres). Il filtre les document
 ```jsonc
 // dans un rayon de 5 km
 {"key":"geo","op":"distance","val":{"latitude":48.8566,"longitude":2.3522},"max":5000}
-// FILTER DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) <= @max
+// FILTER (DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) >= 0 && DISTANCE(…) <= @max)
 ```
 ```jsonc
 // anneau entre 1 km et 5 km
@@ -181,13 +183,13 @@ Réservé au type [`FilterType::GEO`](#types-de-filtres). Il filtre les document
 // FILTER (DISTANCE(...) >= @min && DISTANCE(...) <= @max)
 ```
 
-`op` peut être omis (le type `geo` implique `distance`). **Un rayon est requis** : sans `min` ni `max` — ou avec des bornes nulles — aucune clause n'est émise, et le filtre est retiré comme un `between` vide. Les sous-attributs lus sont `<key>.latitude` / `<key>.longitude` (Schema.org) ; `DISTANCE` opère sur deux scalaires, donc le prédicat est **index-accéléré** dès qu'un [`GeoIndex`](../clients/indexes.md) à deux champs couvre ces attributs. Voir le catalogue des [fonctions géospatiales](../aql/aql-functions-geo.md).
+`op` peut être omis (le type `geo` implique `distance`). **Un rayon est requis** : sans `min` ni `max` — ou avec des bornes nulles — la requête répond `400`, comme pour un autre opérateur, un point incomplet, ou une coordonnée ou un rayon qui n'est pas un nombre (`"5000"` est un texte). Un document **sans coordonnées ne répond jamais** : sa distance vaut `null`, qu'AQL classe sous tous les nombres ; la borne basse vaut donc `0` quand la requête n'en donne pas. Les sous-attributs lus sont `<key>.latitude` / `<key>.longitude` (Schema.org) ; `DISTANCE` opère sur deux scalaires, donc le prédicat est **index-accéléré** dès qu'un [`GeoIndex`](../clients/indexes.md) à deux champs couvre ces attributs. Voir le catalogue des [fonctions géospatiales](../aql/aql-functions-geo.md).
 
 **À toute profondeur.** Un `geo` déclaré dans une sous-fiche se filtre avec la clé pointée, et compile la même chose sur la référence atteinte :
 
 ```jsonc
 {"key":"address.geo","op":"distance","val":{"latitude":48.8566,"longitude":2.3522},"max":5000}
-// FILTER DISTANCE(doc.address.geo.latitude, doc.address.geo.longitude, @lat, @lng) <= @max
+// FILTER (DISTANCE(doc.address.geo.latitude, doc.address.geo.longitude, @lat, @lng) >= 0 && DISTANCE(…) <= @max)
 ```
 
 > **Filtrer ≠ trier.** `distance` **borne** (rayon) mais n'**ordonne** pas. Pour classer du plus proche au plus loin, utilise le paramètre dédié [`?near=`](sort.md#tri-par-distance-near) — combinable avec ce filtre.
@@ -201,7 +203,7 @@ Chaque champ filtrable est typé via `FilterType::*` dans la déclaration `AQL::
 | `FilterType::STRING` | Chaîne non vide | `eq`, `ne`, `like`, `in`, `nin` | `lower`, `upper`, `trim`, `substring`, `length`, `md5` |
 | `FilterType::NUMBER` | Entier ou réel | `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `in`, `nin` | `abs`, `round`, `ceil`, `floor` |
 | `FilterType::DATE` | ISO 8601 ou timestamp Unix ms | `eq`, `ne`, `gt`, `ge`, `lt`, `le` | `dateYear`, `dateMonth`, `dateDayOfWeek`, `dateFormat` |
-| `FilterType::BOOL` | `true` / `false` | `eq`, `ne` | Aucun (booléen non transformable) |
+| `FilterType::BOOL` | `true` / `false` ; `null` = les documents sans valeur. Tout le reste, `"true"` et `1` compris : `400` | `eq`, `ne` | Aucun (booléen non transformable) |
 | `FilterType::ARRAY` | Tableau JSON | `eq`, `in`, `nin` ; opérateurs quantifiés | `count`, `length`, `first`, `last`, `sum`, `avg` |
 | `FilterType::GEO` | Objet `{ latitude, longitude }` (Schema.org) | `distance` (`val` = point, `min`/`max` = rayon m) | Aucun (voir [opérateur `distance`](#opérateur-distance-géolocalisation)) |
 | `FilterType::VIRTUAL` | Aucune clause AQL émise | — | Cas spécial : voir [filter-internal.md](filter-internal.md) |
@@ -286,12 +288,13 @@ use function oihana\arango\db\helpers\trustedAlt;
 $this->injectFilter( $init , 'name' , $v , alt: trustedAlt( [ 'like' , 'doc.pattern' ] ) ) ;
 ```
 
-**Ce qui n'est pas lié, et pourquoi.** Cinq entrées rendent déjà leur paramètre sans danger, et un `@nom` y ressortirait en littéral :
+**Ce qui n'est pas lié, et pourquoi.** Six entrées rendent déjà leur paramètre sans danger, et un `@nom` y ressortirait en littéral :
 
 | Entrée | Ce qui la protège déjà |
 |---|---|
 | `contains`, `concatSeparator` | quotées **et échappées** |
 | `coalesce`, `notNull` | inlinées en littéraux stricts (`json_encode`) |
+| `percentile` | sa méthode est l'un de deux noms, vérifié dans cette liste |
 | `pluck` | son paramètre est un nom d'attribut, validé |
 
 Les entiers et les booléens ne sont pas liés non plus : ils ne peuvent pas porter d'AQL.
@@ -434,8 +437,8 @@ est la première du fichier, pas celle qu'on a demandée.
 | `charLength` | Nombre de caractères (UTF-8) | — |
 | `contains` | Contient la sous-chaîne | `search`, `caseInsensitive` |
 | `startsWith` | Commence par | `prefix` |
-| `findFirst` | Position de la première occurrence | `search`, `start`, `end` |
-| `findLast` | Position de la dernière occurrence | `search`, `start`, `end` |
+| `findFirst` | Position de la première occurrence (`-1` si absente) | `search`, `start`, `end` — tout le texte par défaut |
+| `findLast` | Position de la dernière occurrence (`-1` si absente) | `search`, `start`, `end` — tout le texte par défaut |
 | `split` | Découpe en tableau | `separator`, `limit` |
 | `md5` / `sha1` / `sha256` / `sha512` | *Hash* hexadécimal | — |
 | `crc32` / `fnv64` | Empreinte hexadécimale | — |
@@ -464,7 +467,7 @@ quelle — y compris `0`, qu'AQL lit comme « ne garde rien » : `["split", ",",
 | `sin` / `cos` / `tan` | Trigonométrie | — |
 | `asin` / `acos` / `atan` | Trigonométrie inverse | — |
 | `atan2` | Arc tangente à 2 arguments | `x` |
-| `cosSimilarity` | Similarité cosinus entre deux tableaux | `y` **(requis)** |
+| `cosSimilarity` | Similarité cosinus entre deux tableaux | `y` **(requis)**, une liste de nombres |
 | `degrees` | Convertit radians → degrés | — |
 | `radians` | Convertit degrés → radians | — |
 
@@ -478,7 +481,7 @@ quelle — y compris `0`, qu'AQL lit comme « ne garde rien » : `["split", ",",
 | `average` | Moyenne | — |
 | `min` / `max` | Min / Max | — |
 | `median` | Médiane | — |
-| `percentile` | Percentile | `position`, `method` |
+| `percentile` | Percentile | `position` (0-100, `50` par défaut), `method` (`rank` par défaut, ou `interpolation`) |
 | `product` | Produit | — |
 | `first` / `last` | Premier / dernier élément | — |
 | `nth` | Élément à la position N | `position` |
@@ -539,7 +542,6 @@ Le sous-champ peut être un **chemin d'objets imbriqués** (notation pointée), 
 | `dateFormat` | Formate la date | `format`, `useUTC` |
 | `dateISO8601` | Format ISO 8601 | — |
 | `dateTimeStamp` | Timestamp Unix (ms) | — |
-| `dateTimezone` | Change de fuseau | `timezone` |
 | `dateLocalToUTC` / `dateUTCToLocal` | Conversion de fuseau | `timezone` |
 | `yesterday` / `tomorrow` | Date relative | — |
 
@@ -548,7 +550,8 @@ Unités acceptées par `dateAdd`, `dateSubtract`, `dateDiff`, `dateTrunc` : `yea
 Appelées sans paramètre, ces trois-là retombent sur un défaut : `dateFormat` sur l'ISO 8601
 (`%z`), `dateLocalToUTC` sur `UTC`, `dateUTCToLocal` sur `Europe/Paris`. Un fuseau **déclaré dans
 le modèle** s'écrit entre guillemets AQL (`'"Europe/Berlin"'`) : sans eux, ArangoDB y lit un nom
-de collection et refuse la requête. Un fuseau **venu d'une requête** est lié, donc rien à quoter.
+de collection et refuse la requête. Un fuseau **venu d'une requête** est lié, donc rien à quoter ; un fuseau inconnu
+répond `400`.
 
 #### Conditionnelles
 
@@ -1442,7 +1445,8 @@ message dit quoi corriger :
 
 Sont concernés : un `quant` inconnu ou inférieur à 1, un `all` sans condition de feuille, un
 opérateur non reconnu dans un `match`, une valeur de `match` qui n'est pas un scalaire, un nom de
-sous-champ dangereux venu de l'URL, un `alt` inconnu ou privé de son opérande, [une facette qui ne
+sous-champ dangereux venu de l'URL, un `alt` inconnu ou privé de son opérande, un filtre
+booléen qui n'est ni `true`, ni `false`, ni `null`, un fuseau inconnu, une distance sans point ou sans rayon, [une facette qui ne
 se lit pas](facets.md#une-facette-qui-ne-se-lit-pas), et un agrégat hors liste blanche sous `AggregatablePolicy::STRICT`.
 
 > ⚠ **Un refus qui vient de ta déclaration, lui, répond `500`** — un `Field::PATH` mal écrit, une

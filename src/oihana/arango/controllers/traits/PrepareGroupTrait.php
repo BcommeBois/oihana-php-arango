@@ -10,7 +10,7 @@ use oihana\arango\models\enums\Group;
 use oihana\controllers\enums\ControllerParam;
 use oihana\enums\Char;
 
-use function oihana\controllers\helpers\getQueryParam;
+use function oihana\controllers\helpers\getQueryParamString;
 
 /**
  * Prepares the high-level grouping spec ({@see Arango::GROUP}) from the HTTP
@@ -51,7 +51,7 @@ trait PrepareGroupTrait
         if ( isset( $request ) )
         {
             // ?group={...} — full JSON spec with short keys.
-            $json = getQueryParam( $request , GroupParam::GROUP ) ;
+            $json = getQueryParamString( $request , GroupParam::GROUP ) ;
             if ( is_string( $json ) && json_validate( $json ) )
             {
                 $params[ GroupParam::GROUP ] = urlencode( $json ) ;
@@ -63,7 +63,7 @@ trait PrepareGroupTrait
             }
 
             // ?groupBy=field[,field] — CSV shortcut, implies a per-group count.
-            $by = getQueryParam( $request , ControllerParam::GROUP_BY ) ;
+            $by = getQueryParamString( $request , ControllerParam::GROUP_BY ) ;
             if ( is_string( $by ) && $by !== Char::EMPTY )
             {
                 $params[ ControllerParam::GROUP_BY ] = $by ;

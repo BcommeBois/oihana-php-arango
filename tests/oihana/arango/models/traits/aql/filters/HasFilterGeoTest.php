@@ -5,6 +5,7 @@ namespace tests\oihana\arango\models\traits\aql\filters;
 use DI\Container;
 use DI\DependencyException;
 use DI\NotFoundException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
@@ -13,6 +14,7 @@ use Psr\Log\NullLogger;
 use ReflectionException;
 
 use oihana\arango\db\enums\AQL;
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\Documents;
 use oihana\arango\models\enums\filters\FilterType;
 
@@ -64,7 +66,8 @@ class HasFilterGeoTest extends TestCase
 
         $this->assertStringContainsString( 'DISTANCE(doc.geo.latitude,doc.geo.longitude,' , $result ) ;
         $this->assertStringContainsString( '<=' , $result ) ;
-        $this->assertStringNotContainsString( '>=' , $result ) ;
+        $this->assertStringContainsString( '>=' , $result ) ; // a document without coordinates has a null distance
+        $this->assertContains( 0 , $this->binds ) ;
         $this->assertContains( 48.8566 , $this->binds ) ;
         $this->assertContains( 2.3522 , $this->binds ) ;
         $this->assertContains( 5000 , $this->binds ) ;
@@ -154,65 +157,41 @@ class HasFilterGeoTest extends TestCase
     }
 
     /**
-     * "No clause" is `null`, which the composition layer drops — not an empty string,
-     * which travels on as though it were a condition and reaches the server as
-     * `FILTER  RETURN`.
-     *
-     * ⚠ These two cases asserted `''` from the day they were written, and their names
-     * said `YieldsNoClause` all along: the intent was always `null`. This filter was
-     * the only one in the library returning the empty string.
+     * @return array<string, array{array<string, mixed>, string}>
      */
-    public function testUnsupportedOperatorYieldsNoClause(): void
+    public static function refusedFilters() :array
     {
-        $init =
+        $point = [ 'latitude' => 48.8566 , 'longitude' => 2.3522 ] ;
+
+        $operator = 'The filter "geo" takes the "distance" operator only.' ;
+        $value    = 'The filter "geo" takes a point : {"latitude":…,"longitude":…}, two numbers.' ;
+        $radius   = 'The filter "geo" needs a radius in meters : "min", "max" or both.' ;
+        $number   = 'The filter "geo" takes a radius in meters : "min" and "max" are numbers.' ;
+
+        return
         [
-            'key' => 'geo' ,
-            'op'  => 'contains' ,
-            'val' => [ 'latitude' => 48.8566 , 'longitude' => 2.3522 ] ,
-            'max' => 5000 ,
-        ];
-
-        $result = $this->model->prepareFilter( $init , $this->binds ) ;
-
-        $this->assertNull( $result ) ;
-        $this->assertNotSame( '' , $result ) ;
-    }
-
-    public function testMissingValueYieldsNoClause(): void
-    {
-        $init =
-        [
-            'key' => 'geo' ,
-            'op'  => 'distance' ,
-            'max' => 5000 ,
-        ];
-
-        $result = $this->model->prepareFilter( $init , $this->binds ) ;
-
-        $this->assertNull( $result ) ;
-        $this->assertNotSame( '' , $result ) ;
+            'another operator'      => [ [ 'op' => 'contains' , 'val' => $point , 'max' => 5000 ] , $operator ] ,
+            'no point'              => [ [ 'max' => 5000 ] , $value ] ,
+            'a text'                => [ [ 'val' => 'Paris' , 'max' => 5000 ] , $value ] ,
+            'a point cut in half'   => [ [ 'val' => [ 'latitude' => 48.8566 ] , 'max' => 5000 ] , $value ] ,
+            'coordinates in text'   => [ [ 'val' => [ 'latitude' => '48.8566' , 'longitude' => '2.3522' ] , 'max' => 5000 ] , $value ] ,
+            'no radius'             => [ [ 'val' => $point ] , $radius ] ,
+            'an unfilled radius'    => [ [ 'val' => $point , 'min' => null , 'max' => null ] , $radius ] ,
+            'a radius in text'      => [ [ 'val' => $point , 'max' => '5000' ] , $number ] ,
+        ] ;
     }
 
     /**
-     * A valid point with **no radius** yields no clause either.
+     * What cannot be read is refused : each of these used to answer the whole collection, or a syntax error.
      *
-     * ⚠ This one arrives from `buildBetweenClauses()`, shared with the `between`
-     * operator, and it was deliberately left as an empty string when the two local
-     * returns above became `null` — one arbitration for two callers, decided once with
-     * both in view. It has since been decided the same way: an unfilled range widget
-     * expresses no constraint, and no constraint is `null`.
+     * @param array<string, mixed> $filter
      */
-    public function testMissingRadiusYieldsNoClause(): void
+    #[DataProvider( 'refusedFilters' )]
+    public function testADistanceThatCannotBeReadIsRefused( array $filter , string $message ): void
     {
-        $init =
-        [
-            'key' => 'geo' ,
-            'op'  => 'distance' ,
-            'val' => [ 'latitude' => 48.8566 , 'longitude' => 2.3522 ] ,
-        ];
+        $this->expectException( RequestValidationException::class ) ;
+        $this->expectExceptionMessage( $message ) ;
 
-        $result = $this->model->prepareFilter( $init , $this->binds ) ;
-
-        $this->assertNull( $result ) ;
+        $this->model->prepareFilter( [ 'key' => 'geo' , ...$filter ] , $this->binds ) ;
     }
 }

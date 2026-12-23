@@ -13,6 +13,7 @@ use Psr\Log\NullLogger;
 use ReflectionException;
 
 use oihana\arango\db\enums\AQL;
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\Documents;
 use oihana\arango\models\enums\filters\FilterType;
 
@@ -331,14 +332,33 @@ class HasFilterDateTest extends TestCase
         $this->assertStringContainsString( 'DATE_ISO8601' , $result ) ;
     }
 
-    public function testDateFilterWithInvalidTimezoneIgnored(): void
+    /**
+     * An unknown timezone used to be dropped : the date was read in universal time, and the answer shifted by some hours.
+     * It is refused with a relative date as well, which reads no timezone.
+     */
+    public function testAnUnknownTimezoneIsRefused(): void
     {
-        $init = [ 'key' => 'created' , 'val' => '2024-01-15' , 'tz' => 'Invalid/Zone' ] ;
+        foreach ( [ [ 'val' => '2024-01-15' ] , [ 'val' => 'now' ] , [ 'op' => 'between' , 'min' => '2024-01-15' ] ] as $value )
+        {
+            try
+            {
+                $this->model->prepareFilter( [ 'key' => 'created' , 'tz' => 'Invalid/Zone' , ...$value ] , $this->binds ) ;
+                $this->fail( 'an unknown timezone must be refused' ) ;
+            }
+            catch ( RequestValidationException $exception )
+            {
+                $this->assertSame( 'The timezone "Invalid/Zone" is unknown.' , $exception->getMessage() ) ;
+            }
+        }
+    }
 
-        $result = $this->model->prepareFilter( $init , $this->binds ) ;
+    public function testAnEmptyTimezoneIsNoTimezone(): void
+    {
+        foreach ( [ null , '' ] as $timezone )
+        {
+            $result = (string) $this->model->prepareFilter( [ 'key' => 'created' , 'val' => '2024-01-15' , 'tz' => $timezone ] , $this->binds ) ;
 
-        $this->assertStringContainsString( 'doc.created' , $result ) ;
-        // Invalid timezone is ignored, value is used directly
-        $this->assertStringNotContainsString( 'DATE_LOCALTOUTC' , $result ) ;
+            $this->assertStringNotContainsString( 'DATE_LOCALTOUTC' , $result ) ;
+        }
     }
 }

@@ -5,6 +5,8 @@ namespace tests\oihana\arango\models\enums\filters;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+use oihana\arango\enums\Arango;
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\enums\filters\FilterFunction;
 use oihana\arango\models\enums\filters\FilterParam;
 use oihana\exceptions\ValidationException;
@@ -129,7 +131,6 @@ class FilterFunctionTest extends TestCase
         $this->assertSame( 'dateDaysInMonth' , FilterFunction::DATE_DAYS_IN_MONTH ) ;
         $this->assertSame( 'dateIsoWeek'     , FilterFunction::DATE_ISO_WEEK      ) ;
         $this->assertSame( 'dateIsoWeekYear' , FilterFunction::DATE_ISO_WEEK_YEAR ) ;
-        $this->assertSame( 'dateTimezone'    , FilterFunction::DATE_TIMEZONE      ) ;
         $this->assertSame( 'dateTimeStamp'   , FilterFunction::DATE_TIMESTAMP     ) ;
         $this->assertSame( 'dateAdd'         , FilterFunction::DATE_ADD           ) ;
         $this->assertSame( 'dateCompare'     , FilterFunction::DATE_COMPARE       ) ;
@@ -515,6 +516,115 @@ class FilterFunctionTest extends TestCase
         $this->assertSame( 'PERCENTILE(doc.v,90)' , FilterFunction::apply( FilterFunction::PERCENTILE , 'doc.v' , [ 90 ] ) ) ;
     }
 
+    public function testApplyPercentileWritesTheMethodAsAText(): void
+    {
+        $this->assertSame( 'PERCENTILE(doc.v,50,"interpolation")' , FilterFunction::apply( FilterFunction::PERCENTILE , 'doc.v' , [ 50 , 'interpolation' ]     ) ) ;
+        $this->assertSame( 'PERCENTILE(doc.v,50,"interpolation")' , FilterFunction::apply( FilterFunction::PERCENTILE , 'doc.v' , [ 50 , '"interpolation"' ]   ) ) ;
+        $this->assertSame( 'PERCENTILE(doc.v,50)'                 , FilterFunction::apply( FilterFunction::PERCENTILE , 'doc.v' , [ 50 , 'rank' ]              ) ) ;
+        $this->assertSame( 'PERCENTILE(doc.v,50,"interpolation")' , FilterFunction::apply( FilterFunction::PERCENTILE , 'doc.v' , [ 50 , 'interpolation' ] , $this->request() ) ) ;
+    }
+
+    /**
+     * @return array<string, array{array<int, mixed>, string}>
+     */
+    public static function refusedPercentiles() :array
+    {
+        return
+        [
+            'an unknown method'       => [ [ 50 , 'median' ]   , 'The "percentile" function takes one of these methods : interpolation, rank.' ] ,
+            'a method that is a list' => [ [ 50 , [ 'rank' ] ] , 'The "percentile" function takes one of these methods : interpolation, rank.' ] ,
+            'a position in letters'   => [ [ 'half' ]          , 'The "percentile" function takes a position between 0 and 100.'               ] ,
+        ] ;
+    }
+
+    /**
+     * @param array<int, mixed> $params
+     */
+    #[DataProvider( 'refusedPercentiles' )]
+    public function testApplyRefusesAPercentileItCannotRead( array $params , string $message ): void
+    {
+        $this->expectException( RequestValidationException::class ) ;
+        $this->expectExceptionMessage( $message ) ;
+
+        FilterFunction::apply( FilterFunction::PERCENTILE , 'doc.v' , $params , $this->request() ) ;
+    }
+
+    /**
+     * The same mistake in a declaration is not a fault of the request : no `400`.
+     */
+    public function testApplyRefusesAnUnknownPercentileMethodInADeclaration(): void
+    {
+        try
+        {
+            FilterFunction::apply( FilterFunction::PERCENTILE , 'doc.v' , [ 50 , 'median' ] ) ;
+            $this->fail( 'an unknown method must be refused' ) ;
+        }
+        catch ( ValidationException $exception )
+        {
+            $this->assertNotInstanceOf( RequestValidationException::class , $exception ) ;
+        }
+    }
+
+    // ========================================
+    // APPLY - A REQUEST (the string parameters are bound)
+    // ========================================
+
+    /**
+     * The options of a chain that comes from a request : the binder answers `@p`.
+     *
+     * @return array<string, callable>
+     */
+    private function request() :array
+    {
+        return [ Arango::BINDER => static fn( mixed $value ) :string => '@p' ] ;
+    }
+
+    public function testApplySearchesTheWholeTextWithoutBounds(): void
+    {
+        $this->assertSame( 'FIND_FIRST(doc.name,@p)'     , FilterFunction::apply( FilterFunction::FIND_FIRST , 'doc.name' , [ 'a' ]            , $this->request() ) ) ;
+        $this->assertSame( 'FIND_LAST(doc.name,@p)'      , FilterFunction::apply( FilterFunction::FIND_LAST  , 'doc.name' , [ 'a' ]            , $this->request() ) ) ;
+        $this->assertSame( 'FIND_FIRST(doc.name,@p,2)'   , FilterFunction::apply( FilterFunction::FIND_FIRST , 'doc.name' , [ 'a' , 2 ]        , $this->request() ) ) ;
+        $this->assertSame( 'FIND_LAST(doc.name,@p,2,5)'  , FilterFunction::apply( FilterFunction::FIND_LAST  , 'doc.name' , [ 'a' , 2 , 5 ]    , $this->request() ) ) ;
+        $this->assertSame( 'FIND_FIRST(doc.name,@p,0,5)' , FilterFunction::apply( FilterFunction::FIND_FIRST , 'doc.name' , [ 'a' , null , 5 ] , $this->request() ) ) ;
+        $this->assertSame( 'FIND_FIRST(doc.name,@p,0)'   , FilterFunction::apply( FilterFunction::FIND_FIRST , 'doc.name' , [ 'a' , 0 ]        , $this->request() ) ) ;
+    }
+
+    public function testApplyCosSimilarityTakesAList(): void
+    {
+        $this->assertSame( 'COSINE_SIMILARITY(doc.vector,[1,0.5])' , FilterFunction::apply( FilterFunction::COS_SIMILARITY , 'doc.vector' , [ [ 1 , 0.5 ] ] , $this->request() ) ) ;
+    }
+
+    public function testApplyConvertsADateWithAKnownTimezone(): void
+    {
+        $this->assertSame( 'DATE_LOCALTOUTC(doc.created,@p)' , FilterFunction::apply( FilterFunction::DATE_LOCAL_TO_UTC , 'doc.created' , [ 'Europe/Paris' ] , $this->request() ) ) ;
+        $this->assertSame( 'DATE_UTCTOLOCAL(doc.created,@p)' , FilterFunction::apply( FilterFunction::DATE_UTC_TO_LOCAL , 'doc.created' , [ 'Europe/Paris' ] , $this->request() ) ) ;
+    }
+
+    public function testApplyRefusesAnUnknownTimezoneInARequest(): void
+    {
+        foreach ( [ FilterFunction::DATE_LOCAL_TO_UTC , FilterFunction::DATE_UTC_TO_LOCAL ] as $function )
+        {
+            try
+            {
+                FilterFunction::apply( $function , 'doc.created' , [ 'Europe/Pari' ] , $this->request() ) ;
+                $this->fail( sprintf( '"%s" must refuse an unknown timezone' , $function ) ) ;
+            }
+            catch ( RequestValidationException $exception )
+            {
+                $this->assertSame( 'The timezone "Europe/Pari" is unknown.' , $exception->getMessage() ) ;
+            }
+        }
+    }
+
+    /**
+     * `DATE_TIMEZONE()` answers the timezone of the server and reads no field : as an `alt` it compared that name with the
+     * value of the filter, whatever the document.
+     */
+    public function testTheTimezoneOfTheServerIsNotATransformation(): void
+    {
+        $this->assertNotContains( 'dateTimezone' , FilterFunction::enums() ) ;
+    }
+
     // ========================================
     // APPLY - NUMERIC (cosSimilarity)
     // ========================================
@@ -670,13 +780,12 @@ class FilterFunctionTest extends TestCase
     }
 
     /**
-     * Three arms ignore the key entirely — they fabricate a value rather than
+     * Two arms ignore the key entirely — they fabricate a value rather than
      * transform a field. `randomToken` reads its length from the params.
      */
     public function testApplyFunctionsThatIgnoreTheKey(): void
     {
         $this->assertSame( 'UUID()'           , FilterFunction::apply( FilterFunction::UUID          , 'doc.value'   ) ) ;
-        $this->assertSame( 'DATE_TIMEZONE()'  , FilterFunction::apply( FilterFunction::DATE_TIMEZONE , 'doc.created' ) ) ;
         $this->assertSame( 'RANDOM_TOKEN(32)' , FilterFunction::apply( FilterFunction::RANDOM_TOKEN  , 'doc.value' , [ 32 ] ) ) ;
         $this->assertSame( 'RANDOM_TOKEN(16)' , FilterFunction::apply( FilterFunction::RANDOM_TOKEN  , 'doc.value' ) ) ; // default length
     }

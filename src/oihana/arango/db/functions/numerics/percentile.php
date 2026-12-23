@@ -6,6 +6,7 @@ use oihana\arango\db\enums\functions\NumericFunction;
 use oihana\arango\db\enums\PercentileMethod;
 use oihana\enums\Char;
 use function oihana\core\numbers\clip;
+use function oihana\core\strings\betweenDoubleQuotes;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\func;
 
@@ -37,7 +38,7 @@ use function oihana\core\strings\func;
  *
  * @param mixed $numArray Array expression containing numeric values (null values are ignored).
  * @param int $position The percentile position (must be between 0 and 100).
- * @param string|null $method Optional method: "rank" (default) or "interpolation".
+ * @param string|null $method Optional method: "rank" (default) or "interpolation", quoted or not.
  * @return string The formatted AQL expression.
  *
  * @see https://docs.arangodb.com/stable/aql/functions/numeric/#percentile
@@ -51,6 +52,10 @@ use function oihana\core\strings\func;
 function percentile( mixed $numArray, int $position , ?string $method ) : string
 {
     $position = clip( $position , 0 , 100 ) ;
-    return func( NumericFunction::PERCENTILE , compile( [ $numArray , $position , $method == PercentileMethod::INTERPOLATION ? $method : Char::EMPTY ] , Char::COMMA ) ) ;
+    $method   = trim( (string) $method , Char::DOUBLE_QUOTE ) === PercentileMethod::INTERPOLATION
+              ? betweenDoubleQuotes( PercentileMethod::INTERPOLATION ) // a text of the query, never a bare word
+              : Char::EMPTY ;
+
+    return func( NumericFunction::PERCENTILE , compile( [ $numArray , $position , $method ] , Char::COMMA ) ) ;
 }
 

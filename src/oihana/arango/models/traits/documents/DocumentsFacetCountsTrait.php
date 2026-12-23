@@ -83,7 +83,8 @@ trait DocumentsFacetCountsTrait
                 continue ;
             }
 
-            $counts[ $value ] = (int) $count ;
+            // PHP truncates a float used as a key : 1.2 and 1.7 would both land on 1.
+            $counts[ is_float( $value ) ? (string) $value : $value ] = (int) $count ;
         }
 
         return $counts ;

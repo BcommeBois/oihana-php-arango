@@ -7,7 +7,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use oihana\arango\enums\Arango;
 use oihana\enums\Char;
 
-use function oihana\controllers\helpers\getQueryParam;
+use function oihana\controllers\helpers\getQueryParamString;
 
 /**
  * Prepares the list of bound fields whose numeric `{ min, max }` extent is
@@ -46,7 +46,7 @@ trait PrepareBoundsTrait
 
         if ( isset( $request ) )
         {
-            $value = getQueryParam( $request , Arango::BOUNDS ) ;
+            $value = getQueryParamString( $request , Arango::BOUNDS ) ;
             if ( is_string( $value ) && $value !== Char::EMPTY )
             {
                 $params[ Arango::BOUNDS ] = $value ;

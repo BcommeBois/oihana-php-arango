@@ -65,7 +65,6 @@ class FilterEmptyRangeTest extends TestCase
                 'name'    => FilterType::STRING ,
                 'price'   => FilterType::NUMBER ,
                 'created' => FilterType::DATE   ,
-                'geo'     => FilterType::GEO    ,
             ]
         ]);
 
@@ -89,7 +88,8 @@ class FilterEmptyRangeTest extends TestCase
     // ========================================
 
     /**
-     * Every surface answers `null`, and none answers the empty string.
+     * Every surface answers `null`, and none answers the empty string — `distance` apart, which refuses a request
+     * without a radius ({@see HasFilterGeoTest}).
      *
      * @throws BindException
      * @throws ReflectionException
@@ -103,7 +103,6 @@ class FilterEmptyRangeTest extends TestCase
             'string' => [ 'key' => 'name'    , 'op' => 'between' ] ,
             'number' => [ 'key' => 'price'   , 'op' => 'between' ] ,
             'date'   => [ 'key' => 'created' , 'op' => 'between' ] ,
-            'geo'    => [ 'key' => 'geo'     , 'op' => 'distance' , 'val' => [ 'latitude' => 48.85 , 'longitude' => 2.35 ] ] ,
         ];
 
         foreach ( $cases as $label => $init )

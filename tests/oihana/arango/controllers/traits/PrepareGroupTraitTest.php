@@ -6,6 +6,7 @@ use oihana\arango\controllers\enums\GroupParam;
 use oihana\arango\controllers\traits\PrepareGroupTrait;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\Group;
+use oihana\exceptions\http\Error400;
 
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Psr7\Factory\ServerRequestFactory;
@@ -113,5 +114,24 @@ class PrepareGroupTraitTest extends TestCase
     public function testNonArrayArgsSpecIsIgnored() :void
     {
         $this->assertNull( $this->host()->call( null , [ Arango::GROUP => 'nope' ] ) ) ;
+    }
+
+    /**
+     * `?x[]=` arrives as a list. It used to be dropped, and the answer came back without what was asked.
+     */
+    public function testAParameterWrittenWithBracketsIsRefused() :void
+    {
+        foreach ( [ 'group' , 'groupBy' ] as $name )
+        {
+            try
+            {
+                $this->host()->call( $this->request( [ $name => [ 'width' ] ] ) ) ;
+                $this->fail( sprintf( '?%s[]= must be refused' , $name ) ) ;
+            }
+            catch ( Error400 $error )
+            {
+                $this->assertStringContainsString( sprintf( 'The %s parameter takes a single value' , $name ) , $error->getMessage() ) ;
+            }
+        }
     }
 }

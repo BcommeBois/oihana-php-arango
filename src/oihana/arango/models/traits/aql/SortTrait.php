@@ -792,7 +792,7 @@ trait SortTrait
      * @param string $key   The public URL key (already resolved against the whitelist).
      * @param mixed  $entry The `$sortable[$key]` value (path or explicit definition).
      *
-     * @return array{0:mixed,1:mixed} The `[ fieldPath, requires ]` pair (`requires` is the
+     * @return array{0:string,1:mixed} The `[ fieldPath, requires ]` pair (an array path is dotted ; `requires` is the
      *                                explicit subject, or `null` when the entry declares none).
      */
     private function resolveSortEntry( string $key , mixed $entry ) : array
@@ -804,7 +804,7 @@ trait SortTrait
         $path     = $isDefinition ? ( $entry[ Field::PATH     ] ?? $key ) : $entry ;
         $requires = $isDefinition ? ( $entry[ Field::REQUIRES ] ?? null ) : null ;
 
-        return [ $path , $requires ] ;
+        return [ compile( $path , Char::DOT ) , $requires ] ;
     }
 
     /**

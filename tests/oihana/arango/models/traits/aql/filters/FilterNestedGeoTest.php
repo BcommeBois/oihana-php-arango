@@ -16,6 +16,7 @@ use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
 use oihana\arango\enums\Field;
 use oihana\arango\enums\Filter;
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\Documents;
 use oihana\arango\models\enums\filters\FilterType;
 use oihana\enums\Boolean;
@@ -194,49 +195,40 @@ class FilterNestedGeoTest extends TestCase
     }
 
     // ========================================
-    // "NO CLAUSE" IS null, AT BOTH DEPTHS
+    // WHAT CANNOT BE READ IS REFUSED, AT BOTH DEPTHS
     // ========================================
 
     /**
-     * An operator this filter cannot honour, and a value that is not a point, both
-     * answer `null` — the shape the composition layer drops — rather than the empty
-     * string, which travels on as though it were a condition.
-     *
-     * Asserted at both depths so the two cannot drift: the nested seat inherits
-     * whatever the flat one returns.
+     * Another operator, a value that is not a point, no radius : refused at both depths, so the two cannot drift.
      *
      * @throws BindException
      * @throws ReflectionException
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    public function testNoClauseIsNullAtBothDepths(): void
+    public function testADistanceThatCannotBeReadIsRefusedAtBothDepths(): void
     {
-        foreach ( [ 'geo' , 'address.geo' ] as $key )
-        {
-            $this->assertNull( $this->compile( [ 'key' => $key , 'op' => 'eq' , 'val' => self::POINT ] ) , $key ) ;
-            $this->assertNull( $this->compile( [ 'key' => $key , 'op' => 'distance' , 'val' => 'not a point' ] ) , $key ) ;
-        }
-    }
+        $filters =
+        [
+            'operator' => [ 'op' => 'eq'       , 'val' => self::POINT , 'max' => 5000 ] ,
+            'point'    => [ 'op' => 'distance' , 'val' => 'not a point' , 'max' => 5000 ] ,
+            'radius'   => [ 'op' => 'distance' , 'val' => self::POINT ] ,
+        ] ;
 
-    /**
-     * A valid point with **no radius** yields no clause, at both depths.
-     *
-     * ⚠ This case came from `buildBetweenClauses()`, shared with `between`, and was
-     * pinned as an empty string while that arbitration was still open. It has since
-     * been settled the same way as the two local returns: no bound expressed is no
-     * constraint, so no clause.
-     *
-     * @throws BindException
-     * @throws ReflectionException
-     * @throws UnsupportedOperationException
-     * @throws ValidationException
-     */
-    public function testAMissingRadiusYieldsNoClauseAtBothDepths(): void
-    {
         foreach ( [ 'geo' , 'address.geo' ] as $key )
         {
-            $this->assertNull( $this->compile( [ 'key' => $key , 'op' => 'distance' , 'val' => self::POINT ] ) , $key ) ;
+            foreach ( $filters as $label => $filter )
+            {
+                try
+                {
+                    $this->compile( [ 'key' => $key , ...$filter ] ) ;
+                    $this->fail( sprintf( '"%s" must refuse its %s' , $key , $label ) ) ;
+                }
+                catch ( RequestValidationException $exception )
+                {
+                    $this->assertStringStartsWith( 'The filter "' , $exception->getMessage() ) ;
+                }
+            }
         }
     }
 }

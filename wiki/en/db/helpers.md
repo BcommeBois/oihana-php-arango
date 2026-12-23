@@ -19,6 +19,7 @@ The folder counts 29 functions, organized in five categories:
 | Fragment composition | `aqlAssignments`, `aqlSerialize` | Serialize *key/value* pairs. |
 | CUD sub-expressions | `aqlInsertExpression`, `aqlUpdateExpression`, `aqlReplaceExpression`, `aqlUpsertExpression` | Build the body of `INSERT` / `UPDATE` / `REPLACE` / `UPSERT` operations. |
 | *Field builders* (`fields/`) | `aqlFields` + 12 typed `aqlField*` | Build `RETURN { key: doc.value, ... }`. |
+| Searched text | `escapeLike` | Search a text as it is written. |
 | Introspection and projection | `isAQLExpression`, `isAQLFunction`, `isAQLId`, `isAttributeName`, `assertAttributeName`, `matchesSkin`, `resolveSkinFields` | Detect, validate and route. |
 
 ## Value encoding
@@ -435,6 +436,16 @@ Four predicates classify a string:
 | `isAttributeName` | `(mixed $value) : bool` | The string is a safe attribute name — one or more identifier segments joined by dots (`value`, `_key`, `breeding.alternateName`). |
 
 The first three predicates are consumed internally by `aqlValue()` to decide whether to escape a string. They are public for cases where you need the same heuristic on the validation side.
+
+### Searched text — `escapeLike`
+
+`escapeLike( string $text ) : string` precedes `%`, `_` and `\` with a `\`, so that `LIKE` searches a text as it is written. The text is meant to be bound.
+
+```php
+use function oihana\arango\db\helpers\escapeLike;
+
+$bind = '%' . escapeLike( 'plan_a' ) . '%' ; // %plan\_a%
+```
 
 ### Injection guard — `isAttributeName` / `assertAttributeName`
 

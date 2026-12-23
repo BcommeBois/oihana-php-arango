@@ -26,6 +26,7 @@ use function oihana\arango\models\helpers\isAuthorized;
 use function oihana\arango\models\helpers\isPathAuthorized;
 
 use function oihana\arango\db\helpers\assertAttributeName;
+use function oihana\arango\db\helpers\escapeLike;
 use function oihana\arango\db\helpers\stripArrayExpansion;
 
 use function oihana\arango\db\functions\search\analyzer;
@@ -249,6 +250,9 @@ trait SearchTrait
      *   the same field (`( LIKE(doc.name, "%marc%") && LIKE(doc.name, "%fourcade%") )`),
      *   order-independent.
      *
+     * The words are searched as they are written : the spaces around a term are dropped, `%`, `_` and `\` are ordinary
+     * characters ({@see escapeLike()}). An empty term asks nothing, and a search without any word is no search.
+     *
      * @param array|string|null $search
      * @param ?array $binds
      * @param ?array $searchable
@@ -332,7 +336,7 @@ trait SearchTrait
                     $wordBinds = [] ;
                     foreach( $words as $wordIndex => $word )
                     {
-                        $wordBinds[] = $this->bind( Char::MODULUS . $word . Char::MODULUS , $binds , AQL::SEARCH . Char::UNDERLINE . $termIndex . Char::UNDERLINE . $wordIndex ) ;
+                        $wordBinds[] = $this->bind( Char::MODULUS . escapeLike( $word ) . Char::MODULUS , $binds , AQL::SEARCH . Char::UNDERLINE . $termIndex . Char::UNDERLINE . $wordIndex ) ;
                     }
 
                     foreach( array_keys( $specs ) as $field )
@@ -351,7 +355,15 @@ trait SearchTrait
                 }
                 else
                 {
-                    $word = $this->bind( Char::MODULUS . $term . Char::MODULUS , $binds , AQL::SEARCH . Char::UNDERLINE . $termIndex ) ;
+                    $term = trim( $term ) ;
+
+                    if( $term === Char::EMPTY )
+                    {
+                        $termIndex++ ;
+                        continue ; // an empty term would match every text
+                    }
+
+                    $word = $this->bind( Char::MODULUS . escapeLike( $term ) . Char::MODULUS , $binds , AQL::SEARCH . Char::UNDERLINE . $termIndex ) ;
 
                     foreach( array_keys( $specs ) as $field )
                     {
@@ -360,6 +372,11 @@ trait SearchTrait
                 }
 
                 $termIndex++ ;
+            }
+
+            if( $likes === [] )
+            {
+                return null ; // no word at all → no search, as with an empty text
             }
 
             return betweenParentheses

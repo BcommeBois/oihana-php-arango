@@ -2,8 +2,10 @@
 
 namespace oihana\arango\models\enums\filters;
 
+use oihana\arango\db\enums\PercentileMethod;
 use oihana\arango\enums\Arango;
 use oihana\arango\exceptions\RequestValidationException;
+use oihana\enums\Char;
 use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
 use oihana\reflect\traits\ConstantsTrait;
@@ -32,6 +34,7 @@ use function oihana\arango\db\functions\arrays\unique;
 use function oihana\arango\db\functions\arrays\unshift;
 use function oihana\arango\db\functions\notNull;
 use function oihana\arango\db\helpers\aqlArray;
+use function oihana\arango\models\helpers\assertTimezone;
 
 // ---- dates
 
@@ -56,7 +59,6 @@ use function oihana\arango\db\functions\dates\dateQuarter;
 use function oihana\arango\db\functions\dates\dateSecond;
 use function oihana\arango\db\functions\dates\dateSubtract;
 use function oihana\arango\db\functions\dates\dateTimeStamp;
-use function oihana\arango\db\functions\dates\dateTimezone;
 use function oihana\arango\db\functions\dates\dateTrunc;
 use function oihana\arango\db\functions\dates\dateUTCToLocal;
 use function oihana\arango\db\functions\dates\dateYear;
@@ -264,7 +266,6 @@ class FilterFunction
     public const string DATE_DAYS_IN_MONTH = 'dateDaysInMonth'  ;
     public const string DATE_ISO_WEEK      = 'dateIsoWeek'      ;
     public const string DATE_ISO_WEEK_YEAR = 'dateIsoWeekYear'  ;
-    public const string DATE_TIMEZONE      = 'dateTimezone'     ;
     public const string DATE_TIMESTAMP     = 'dateTimeStamp'    ;
 
     public const string DATE_ADD           = 'dateAdd'          ;
@@ -292,6 +293,15 @@ class FilterFunction
     ];
 
     /**
+     * The codes whose first parameter is the name of a timezone.
+     */
+    private const array TIMEZONE_FUNCTIONS =
+    [
+        self::DATE_LOCAL_TO_UTC ,
+        self::DATE_UTC_TO_LOCAL ,
+    ];
+
+    /**
      * The codes whose string parameters are **not** bound, even when a binder is
      * supplied — each because it already renders its parameter safely, and would
      * quote or re-read a `@name` token into something meaningless:
@@ -301,6 +311,8 @@ class FilterFunction
      *   come back out as the literal string `'@q_123456'`.
      * - `coalesce` / `notNull` — already inlined as strict AQL literals via
      *   `json_encode`, the one arm hardened when the option was introduced.
+     * - `percentile` — its method is one of the two names of {@see PercentileMethod},
+     *   checked against that list and written by the library.
      * - `pluck` — its parameter is an **attribute name**, not a value: AQL has no
      *   bind parameter for that position, and {@see assertAttributeName()} guards it.
      */
@@ -310,6 +322,7 @@ class FilterFunction
         self::CONCAT_SEPARATOR ,
         self::CONTAINS         ,
         self::NOT_NULL         ,
+        self::PERCENTILE       ,
         self::PLUCK            ,
     ];
 
@@ -372,6 +385,12 @@ class FilterFunction
         $binder = $init[ Arango::BINDER ] ?? null ;
         $bound  = false ;
 
+        // A bound timezone can no longer be checked : it is, by name, before it is bound.
+        if ( is_callable( $binder ) && isset( $params[0] ) && in_array( $funcName , self::TIMEZONE_FUNCTIONS , true ) )
+        {
+            assertTimezone( $params[0] ) ;
+        }
+
         if ( is_callable( $binder ) && !in_array( $funcName , self::UNBOUND_FUNCTIONS , true ) )
         {
             foreach ( $params as $index => $param )
@@ -402,7 +421,7 @@ class FilterFunction
             self::MAX        => max       ( $key ) ,
             self::MEDIAN     => median    ( $key ) ,
             self::MIN        => min       ( $key ) ,
-            self::PERCENTILE => percentile( $key , $params[0] ?? 50 , $params[1] ?? null ) ,
+            self::PERCENTILE => percentile( $key , ...self::percentileParameters( $params , is_callable( $binder ) ) ) ,
             self::PRODUCT    => product   ( $key ) ,
             self::SUM        => sum       ( $key ) ,
 
@@ -439,7 +458,7 @@ class FilterFunction
             self::CEIL           => ceil          ( $key ) ,
             self::COS            => cos           ( $key ) ,
             self::COS_SIMILARITY => isset( $params[0] )
-                                  ? cosSimilarity( $key , $params[0] )
+                                  ? cosSimilarity( $key , aqlArray( $params[0] ) )
                                   : throw self::missingParameter( self::COS_SIMILARITY , 'second operand' ) ,
             self::DEGREES        => degrees       ( $key ) ,
             self::EXP            => exp           ( $key ) ,
@@ -471,8 +490,8 @@ class FilterFunction
             self::CONCAT_SEPARATOR => concatSeparator   ( $params[0] ?? '' , [ $key , ...array_slice( $params , 1 ) ] ) , // ?filter={"key":"name","alt":[["concatSeparator",","," ","Doe"]]}
             self::CONTAINS         => contains          ( $key , (string) ( $params[0] ?? '' ) , (bool) ( $params[1] ?? false ) ) ,
             self::ENCODE_URI       => encodeURIComponent( $key ) ,
-            self::FIND_FIRST       => findFirst         ( $key , (string) ( $params[0] ?? '' ) , (int) ( $params[1] ?? null ) , (int) ( $params[2] ?? null ) ) ,
-            self::FIND_LAST        => findLast          ( $key , (string) ( $params[0] ?? '' ) , (int) ( $params[1] ?? null ) , (int) ( $params[2] ?? null ) ) ,
+            self::FIND_FIRST       => findFirst         ( $key , (string) ( $params[0] ?? '' ) , ...self::findBounds( $params ) ) ,
+            self::FIND_LAST        => findLast          ( $key , (string) ( $params[0] ?? '' ) , ...self::findBounds( $params ) ) ,
             self::FNV64            => fnv64             ( $key ) ,
             self::IS_IPV4          => isIPV4            ( $key ) , // ?filter={"key":"ipAddress","val":true,"alt":"isIPV4"}
             self::IPV4_TO_NUMBER   => ipv4ToNumber      ( $key ) ,
@@ -516,7 +535,6 @@ class FilterFunction
             self::DATE_DAYS_IN_MONTH => dateDaysInMonth ( $key ) ,
             self::DATE_ISO_WEEK      => dateIsoWeek     ( $key ) ,
             self::DATE_ISO_WEEK_YEAR => dateIsoWeekYear ( $key ) ,
-            self::DATE_TIMEZONE      => dateTimezone    () ,
             self::DATE_TIMESTAMP     => dateTimeStamp   ( $key ) ,
 
             // Date arithmetic helpers (current key used as base date when applicable)
@@ -538,7 +556,7 @@ class FilterFunction
             // Timezones reach this catalogue already wrapped in AQL double quotes, so the
             // fallbacks are quoted too: a bare `UTC` is parsed as a collection name and the
             // server answers 404, and the helpers' own unquoted defaults share that flaw.
-            self::DATE_LOCAL_TO_UTC  => dateLocalToUTC ( $key , $params[0] ?? '"UTC"'          ) ,
+            self::DATE_LOCAL_TO_UTC  => dateLocalToUTC ( $key , $params[0] ?? '"UTC"' , !$bound ) ,
             self::DATE_UTC_TO_LOCAL  => dateUTCToLocal ( $key , $params[0] ?? '"Europe/Paris"' ) ,
 
             // Relative date helpers: if a base date is provided in params[0], use it, otherwise use the current key
@@ -550,6 +568,57 @@ class FilterFunction
 
             default => throw self::unknownFunction( $funcName ) ,
         };
+    }
+
+    /**
+     * Resolves the bounds of `findFirst` and `findLast` : the start and the end of the part of the text to search.
+     *
+     * An absent bound stays absent, so the whole text is searched. AQL reads the bounds in order : an end given alone
+     * starts at `0`.
+     *
+     * @param array $params The parameters of the function : the searched text, the start, the end.
+     *
+     * @return array{0:int|null,1:int|null} The `[ start , end ]` pair.
+     */
+    private static function findBounds( array $params ) :array
+    {
+        $end   = isset( $params[2] ) ? (int) $params[2] : null ;
+        $start = isset( $params[1] ) ? (int) $params[1] : ( $end === null ? null : 0 ) ;
+
+        return [ $start , $end ] ;
+    }
+
+    /**
+     * Resolves the position and the method of `percentile`.
+     *
+     * @param array $params      The parameters of the function : the position — `50` by default —, then the method.
+     * @param bool  $fromRequest Whether the chain comes from a request, or from a declaration.
+     *
+     * @return array{0:int,1:string|null} The `[ position , method ]` pair.
+     *
+     * @throws ValidationException When the position is not a number, or when the method is unknown — a
+     *                             `RequestValidationException` (`400`) in a request.
+     */
+    private static function percentileParameters( array $params , bool $fromRequest ) :array
+    {
+        $position = $params[0] ?? 50 ;
+        $method   = $params[1] ?? null ;
+        $refusal  = $fromRequest ? RequestValidationException::class : ValidationException::class ;
+
+        if ( !is_numeric( $position ) )
+        {
+            throw new $refusal( sprintf( 'The "%s" function takes a position between 0 and 100.' , self::PERCENTILE ) ) ;
+        }
+
+        $methods = PercentileMethod::enums() ;
+        $method  = is_string( $method ) ? \trim( $method , Char::DOUBLE_QUOTE ) : $method ;
+
+        if ( $method !== null && !in_array( $method , $methods , true ) )
+        {
+            throw new $refusal( sprintf( 'The "%s" function takes one of these methods : %s.' , self::PERCENTILE , implode( ', ' , $methods ) ) ) ;
+        }
+
+        return [ (int) $position , $method ] ;
     }
 
     /**

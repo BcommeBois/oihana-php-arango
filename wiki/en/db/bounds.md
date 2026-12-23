@@ -54,7 +54,7 @@ Bounds are returned under the `bounds` key of the standard success envelope, bes
 }
 ```
 
-Each bound also carries a **`count`**: the number of values that framed the extent (non-null, after exclusions) — so a client knows whether a range control is worth showing (`count` of 0 → no value, no slider).
+Each bound also carries a **`count`**: the number of values that framed the extent (never a null one, whatever the exclusions) — so a client knows whether a range control is worth showing (`count` of 0 → no value, no slider).
 
 `MIN` / `MAX` **ignore null values**: a field absent from a document does not skew its extent; a field with no non-null value in the set returns `{ "min": null, "max": null, "count": 0 }`.
 

@@ -5,6 +5,7 @@ namespace tests\oihana\arango\models\traits\aql\filters;
 use DI\Container;
 use DI\DependencyException;
 use DI\NotFoundException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
@@ -13,6 +14,7 @@ use Psr\Log\NullLogger;
 use ReflectionException;
 
 use oihana\arango\db\enums\AQL;
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\Documents;
 use oihana\arango\models\enums\filters\FilterType;
 
@@ -172,47 +174,45 @@ class HasFilterBooleanTest extends TestCase
     // EDGE CASES
     // ========================================
 
-    public function testBooleanFilterWithNullValueTreatedAsFalse(): void
+    /**
+     * `null` finds the documents without a value — it used to be read as `false`.
+     */
+    public function testNullFindsTheDocumentsWithoutAValue(): void
     {
-        $init = [ 'key' => 'active' , 'val' => null ] ;
+        $result = $this->model->prepareFilter( [ 'key' => 'active' , 'val' => null ] , $this->binds ) ;
 
-        $result = $this->model->prepareFilter( $init , $this->binds ) ;
-
-        $this->assertStringContainsString( 'doc.active' , $result ) ;
-        // null is converted to false
-        $this->assertContains( false , $this->binds , '' ) ;
+        $this->assertStringContainsString( 'doc.active == @' , (string) $result ) ;
+        $this->assertSame( [ null ] , array_values( $this->binds ) ) ;
     }
 
-    public function testBooleanFilterWithIntegerOne(): void
+    /**
+     * @return array<string, array{array<string, mixed>, string}>
+     */
+    public static function refusedValues() :array
     {
-        // Integer 1 is not strictly true in PHP
-        $init = [ 'key' => 'active' , 'val' => 1 ] ;
-
-        $result = $this->model->prepareFilter( $init , $this->binds ) ;
-
-        $this->assertStringContainsString( 'doc.active' , $result ) ;
+        return
+        [
+            'the text true'  => [ [ 'val' => 'true' ]   , 'string given'   ] ,
+            'the text false' => [ [ 'val' => 'false' ]  , 'string given'   ] ,
+            'one'            => [ [ 'val' => 1 ]        , 'int given'      ] ,
+            'zero'           => [ [ 'val' => 0 ]        , 'int given'      ] ,
+            'a list'         => [ [ 'val' => [ true ] ] , 'array given'    ] ,
+            'no value'       => [ []                    , 'no value given' ] ,
+        ] ;
     }
 
-    public function testBooleanFilterWithIntegerZero(): void
+    /**
+     * Anything but a boolean of JSON used to be read as `false` : `"true"` answered the inactive documents.
+     *
+     * @param array<string, mixed> $value
+     */
+    #[DataProvider( 'refusedValues' )]
+    public function testAValueThatIsNotABooleanIsRefused( array $value , string $given ): void
     {
-        // Integer 0 is not strictly false in PHP
-        $init = [ 'key' => 'active' , 'val' => 0 ] ;
+        $this->expectException( RequestValidationException::class ) ;
+        $this->expectExceptionMessage( 'The filter "active" takes true, false or null : ' . $given . '.' ) ;
 
-        $result = $this->model->prepareFilter( $init , $this->binds ) ;
-
-        $this->assertStringContainsString( 'doc.active' , $result ) ;
-    }
-
-    public function testBooleanFilterWithStringTrue(): void
-    {
-        // String "true" is not strictly true
-        $init = [ 'key' => 'active' , 'val' => "true" ] ;
-
-        $result = $this->model->prepareFilter( $init , $this->binds ) ;
-
-        $this->assertStringContainsString( 'doc.active' , $result ) ;
-        // String "true" is not === true, so it becomes false
-        $this->assertContains( false , $this->binds , '' ) ;
+        $this->model->prepareFilter( [ 'key' => 'active' , ...$value ] , $this->binds ) ;
     }
 
     // ========================================

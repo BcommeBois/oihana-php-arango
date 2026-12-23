@@ -4,9 +4,11 @@ namespace oihana\arango\models\traits\aql\filters;
 
 use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\enums\filters\FilterComparator;
 use oihana\arango\models\enums\filters\FilterDate;
 use oihana\arango\models\enums\filters\FilterParam;
+use oihana\enums\Char;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
@@ -19,7 +21,7 @@ use function oihana\arango\db\functions\dates\yesterday;
 use function oihana\arango\db\helpers\alterExpression;
 use function oihana\arango\db\helpers\requestAlt;
 use function oihana\arango\db\helpers\resolveAltSides;
-use function oihana\core\date\isValidTimezone;
+use function oihana\arango\models\helpers\assertTimezone;
 use function oihana\core\strings\predicate;
 
 /**
@@ -166,6 +168,7 @@ trait HasFilterDate
      * The magic values resolve to AQL date functions (`now`/null → DATE_ISO8601(DATE_NOW()),
      * `cts` → DATE_NOW(), `tomorrow`/`yesterday`); any other value is bound, and
      * converted from the request timezone (`tz`) to UTC when one is supplied.
+     * A timezone nobody knows is refused, whatever the value.
      *
      * @param mixed      $value The bound value (null means "now").
      * @param array      $init  The filter init (reads `tz`).
@@ -174,9 +177,18 @@ trait HasFilterDate
      * @return string
      *
      * @throws BindException
+     * @throws RequestValidationException When the timezone is unknown.
      */
     protected function prepareFilterDateBound( mixed $value , array $init , ?array &$binds = null ):string
     {
+        $timezone = $init[ FilterParam::TZ ] ?? null ;
+        $timezone = $timezone === Char::EMPTY ? null : $timezone ; // an unfilled widget
+
+        if ( $timezone !== null )
+        {
+            assertTimezone( $timezone ) ;
+        }
+
         $result = match( $value )
         {
             FilterDate::CURRENT_TIMESTAMP => dateNow()     ,
@@ -191,12 +203,10 @@ trait HasFilterDate
             return $result ;
         }
 
-        $timezone = $init[ FilterParam::TZ ] ?? null ;
-
-        // The literal timezone is already validated by isValidTimezone() above;
+        // The literal timezone is already validated by assertTimezone() above;
         // dateLocalToUTC receives bind placeholders (@tz), so its own re-validation
         // is disabled ($throwable = false) — otherwise it would reject the @bind.
-        return isValidTimezone( $timezone )
+        return $timezone !== null
              ? dateLocalToUTC( $this->bind( $value , $binds ) , $this->bind( $timezone , $binds ) , false )
              : $this->bind( $value , $binds ) ;
     }

@@ -153,4 +153,23 @@ class DocumentsFacetCountsTraitTest extends TestCase
 
         $this->assertSame( [ 'A' => 7 ] , $host->facetCount( 'category' ) ) ;
     }
+
+    /**
+     * PHP truncates a float used as a key : 1.2 and 1.7 used to land on 1, and one count replaced the other.
+     */
+    public function testFacetCountKeepsTheDecimalsOfANumber() :void
+    {
+        $host = $this->host() ;
+        $host->canned =
+        [
+            'category' =>
+            [
+                [ 'value' => 1.2 , 'count' => 3 ] ,
+                [ 'value' => 1.7 , 'count' => 2 ] ,
+                [ 'value' => 4   , 'count' => 1 ] ,
+            ] ,
+        ] ;
+
+        $this->assertSame( [ '1.2' => 3 , '1.7' => 2 , 4 => 1 ] , $host->facetCount( 'category' ) ) ;
+    }
 }

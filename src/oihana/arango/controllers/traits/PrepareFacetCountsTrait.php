@@ -7,7 +7,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use oihana\arango\enums\Arango;
 use oihana\enums\Char;
 
-use function oihana\controllers\helpers\getQueryParam;
+use function oihana\controllers\helpers\getQueryParamString;
 
 /**
  * Prepares the list of facet dimensions for which per-value bucket counts are
@@ -46,7 +46,7 @@ trait PrepareFacetCountsTrait
 
         if ( isset( $request ) )
         {
-            $value = getQueryParam( $request , Arango::FACET_COUNTS ) ;
+            $value = getQueryParamString( $request , Arango::FACET_COUNTS ) ;
             if ( is_string( $value ) && $value !== Char::EMPTY )
             {
                 $params[ Arango::FACET_COUNTS ] = $value ;

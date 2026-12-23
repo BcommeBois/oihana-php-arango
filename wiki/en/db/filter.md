@@ -91,7 +91,7 @@ The `op` values are defined by the `FilterComparator` enum.
 | `in` | In the supplied list | `doc.x IN @val` |
 | `nin` | Not in the list | `doc.x NOT IN @val` |
 | `between` | Inclusive range (`min`/`max` keys instead of `val`) | `(doc.x >= @min && doc.x <= @max)` |
-| `distance` | Geo radius (`geo` type; `val` = point, `min`/`max` = radius in meters) | `DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) <= @max` |
+| `distance` | Geo radius (`geo` type; `val` = point, `min`/`max` = radius in meters) | `(DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) >= 0 && DISTANCE(…) <= @max)` |
 
 > **Two ways of writing a comparison.** Most operators are written **between** the field and the value, as in maths: `doc.price > @val`. A few cannot be — AQL writes them as functions, the name in front and both operands inside: `STARTS_WITH(doc.name, @val)`. Those are `sw`, `ew`, `contains`, `regex` and their negations.
 >
@@ -152,6 +152,8 @@ Examples:
 // FILTER (doc.created >= DATE_LOCALTOUTC(@min,@tz) && doc.created <= DATE_LOCALTOUTC(@max,@tz))
 ```
 
+An unknown timezone answers `400`, with its name in the message ; an empty one (`null`, `""`) is no timezone.
+
 **No bound — no constraint.** An unfilled range widget expresses nothing, so `between` emits **no clause** and the filter is simply dropped:
 
 ```jsonc
@@ -172,7 +174,7 @@ Reserved for the [`FilterType::GEO`](#filter-types) type. It filters documents b
 ```jsonc
 // within a 5 km radius
 {"key":"geo","op":"distance","val":{"latitude":48.8566,"longitude":2.3522},"max":5000}
-// FILTER DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) <= @max
+// FILTER (DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) >= 0 && DISTANCE(…) <= @max)
 ```
 ```jsonc
 // ring between 1 km and 5 km
@@ -180,13 +182,13 @@ Reserved for the [`FilterType::GEO`](#filter-types) type. It filters documents b
 // FILTER (DISTANCE(...) >= @min && DISTANCE(...) <= @max)
 ```
 
-`op` may be omitted (the `geo` type implies `distance`). **A radius is required**: with neither `min` nor `max` — or with null bounds — no clause is emitted, and the filter is dropped like an empty `between`. The sub-attributes read are `<key>.latitude` / `<key>.longitude` (Schema.org); `DISTANCE` operates on two scalars, so the predicate is **index-accelerated** as soon as a two-field [`GeoIndex`](../clients/indexes.md) covers them. See the [geospatial functions](../aql/aql-functions-geo.md) catalog.
+`op` may be omitted (the `geo` type implies `distance`). **A radius is required**: with neither `min` nor `max` — or with null bounds — the request answers `400`, as it does for another operator, an incomplete point, or a coordinate or a radius that is not a number (`"5000"` is a text). A document **without coordinates never answers**: its distance is `null`, which AQL ranks below every number, so the lower bound is `0` when the request gives none. The sub-attributes read are `<key>.latitude` / `<key>.longitude` (Schema.org); `DISTANCE` operates on two scalars, so the predicate is **index-accelerated** as soon as a two-field [`GeoIndex`](../clients/indexes.md) covers them. See the [geospatial functions](../aql/aql-functions-geo.md) catalog.
 
 **At any depth.** A `geo` declared inside a sub-record is filtered with the dotted key, and compiles the same thing against the reference reached:
 
 ```jsonc
 {"key":"address.geo","op":"distance","val":{"latitude":48.8566,"longitude":2.3522},"max":5000}
-// FILTER DISTANCE(doc.address.geo.latitude, doc.address.geo.longitude, @lat, @lng) <= @max
+// FILTER (DISTANCE(doc.address.geo.latitude, doc.address.geo.longitude, @lat, @lng) >= 0 && DISTANCE(…) <= @max)
 ```
 
 > **Filtering ≠ sorting.** `distance` **bounds** (radius) but does not **order**. To rank from nearest to farthest, use the dedicated [`?near=`](sort.md#distance-sorting-near) parameter — composable with this filter.
@@ -200,7 +202,7 @@ Each filterable field is typed via `FilterType::*` in the model's `AQL::FILTERS`
 | `FilterType::STRING` | Non-empty string | `eq`, `ne`, `like`, `in`, `nin` | `lower`, `upper`, `trim`, `substring`, `length`, `md5` |
 | `FilterType::NUMBER` | Integer or float | `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `in`, `nin` | `abs`, `round`, `ceil`, `floor` |
 | `FilterType::DATE` | ISO 8601 or Unix timestamp ms | `eq`, `ne`, `gt`, `ge`, `lt`, `le` | `dateYear`, `dateMonth`, `dateDayOfWeek`, `dateFormat` |
-| `FilterType::BOOL` | `true` / `false` | `eq`, `ne` | None (booleans aren't transformable) |
+| `FilterType::BOOL` | `true` / `false` ; `null` = the documents without a value. Anything else, `"true"` and `1` included: `400` | `eq`, `ne` | None (booleans aren't transformable) |
 | `FilterType::ARRAY` | JSON array | `eq`, `in`, `nin`; quantified operators | `count`, `length`, `first`, `last`, `sum`, `avg` |
 | `FilterType::GEO` | `{ latitude, longitude }` object (Schema.org) | `distance` (`val` = point, `min`/`max` = radius m) | None (see [`distance` operator](#distance-operator-geolocation)) |
 | `FilterType::VIRTUAL` | No AQL clause emitted | — | Special case: see [filter-internal.md](filter-internal.md) |
@@ -285,12 +287,13 @@ use function oihana\arango\db\helpers\trustedAlt;
 $this->injectFilter( $init , 'name' , $v , alt: trustedAlt( [ 'like' , 'doc.pattern' ] ) ) ;
 ```
 
-**What is not bound, and why.** Five entries already render their parameter safely, and a `@name` token would come back out of them as a literal:
+**What is not bound, and why.** Six entries already render their parameter safely, and a `@name` token would come back out of them as a literal:
 
 | Entry | What already protects it |
 |---|---|
 | `contains`, `concatSeparator` | quoted **and** escaped |
 | `coalesce`, `notNull` | inlined as strict literals (`json_encode`) |
+| `percentile` | its method is one of two names, checked against that list |
 | `pluck` | its parameter is an attribute name, validated |
 
 Ints and booleans are not bound either: they cannot carry AQL.
@@ -433,8 +436,8 @@ then the first of the file, not the one asked for.
 | `charLength` | Character count (UTF-8) | — |
 | `contains` | Contains substring | `search`, `caseInsensitive` |
 | `startsWith` | Starts with | `prefix` |
-| `findFirst` | First-occurrence position | `search`, `start`, `end` |
-| `findLast` | Last-occurrence position | `search`, `start`, `end` |
+| `findFirst` | First-occurrence position (`-1` when absent) | `search`, `start`, `end` — the whole text by default |
+| `findLast` | Last-occurrence position (`-1` when absent) | `search`, `start`, `end` — the whole text by default |
 | `split` | Split into array | `separator`, `limit` |
 | `md5` / `sha1` / `sha256` / `sha512` | Hexadecimal *hash* | — |
 | `crc32` / `fnv64` | Hexadecimal fingerprint | — |
@@ -463,7 +466,7 @@ written — `0` included, which AQL reads as "keep nothing": `["split", ",", 0]`
 | `sin` / `cos` / `tan` | Trigonometry | — |
 | `asin` / `acos` / `atan` | Inverse trigonometry | — |
 | `atan2` | Two-argument arctangent | `x` |
-| `cosSimilarity` | Cosine similarity between two arrays | `y` **(required)** |
+| `cosSimilarity` | Cosine similarity between two arrays | `y` **(required)**, a list of numbers |
 | `degrees` | Converts radians → degrees | — |
 | `radians` | Converts degrees → radians | — |
 
@@ -477,7 +480,7 @@ written — `0` included, which AQL reads as "keep nothing": `["split", ",", 0]`
 | `average` | Average | — |
 | `min` / `max` | Min / Max | — |
 | `median` | Median | — |
-| `percentile` | Percentile | `position`, `method` |
+| `percentile` | Percentile | `position` (0-100, `50` by default), `method` (`rank` by default, or `interpolation`) |
 | `product` | Product | — |
 | `first` / `last` | First / last element | — |
 | `nth` | Element at position N | `position` |
@@ -538,7 +541,6 @@ The sub-field may be a **nested object path** (dotted notation), e.g. when each 
 | `dateFormat` | Format the date | `format`, `useUTC` |
 | `dateISO8601` | ISO 8601 format | — |
 | `dateTimeStamp` | Unix timestamp (ms) | — |
-| `dateTimezone` | Change timezone | `timezone` |
 | `dateLocalToUTC` / `dateUTCToLocal` | Timezone conversion | `timezone` |
 | `yesterday` / `tomorrow` | Relative date | — |
 
@@ -548,7 +550,7 @@ Called without a parameter, these three fall back to a default: `dateFormat` to 
 `dateLocalToUTC` to `UTC`, `dateUTCToLocal` to `Europe/Paris`. A timezone **declared on the
 model** is written between AQL double quotes (`'"Europe/Berlin"'`): without them ArangoDB reads a
 collection name and rejects the query. A timezone **coming from a request** is bound, so there is
-nothing to quote.
+nothing to quote ; an unknown one answers `400`.
 
 #### Conditional
 
@@ -1444,7 +1446,8 @@ fix:
 Covered: an unknown `quant` or one below 1, an `all` with no leaf condition, an operator not
 recognised inside a `match`, a `match` value that is not a scalar, an unsafe sub-field name coming
 from the URL, an unknown `alt` or one missing its operand,
-[a facet that cannot be read](facets.md#a-facet-that-cannot-be-read), and an aggregate outside the whitelist under `AggregatablePolicy::STRICT`.
+a boolean filter that is neither `true`, `false` nor `null`, an unknown timezone, a distance without a point
+or a radius, [a facet that cannot be read](facets.md#a-facet-that-cannot-be-read), and an aggregate outside the whitelist under `AggregatablePolicy::STRICT`.
 
 > ⚠ **A refusal coming from your own declaration answers `500`** — a mistyped `Field::PATH`, an
 > invalid position key, an `alt` declared in a `Field::ALTERS` that does not exist. No URL will fix

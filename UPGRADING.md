@@ -41,6 +41,11 @@ sub-field they do not declare. For each one, name what a request may read :
 - `AQL::MODEL` names the target model of an edge or a join : its `Field::REQUIRES` then protect the sub-fields. An
   `ARRAY_COMPLEX` facet follows those of its own model, without anything to add.
 
+#### 3. `FilterFunction::DATE_TIMEZONE` is removed
+
+The `alt` function `dateTimezone` read no field. Remove it from the `alt` declarations, and from the requests, which now
+answer `400`. To convert a date, use `dateLocalToUTC` or `dateUTCToLocal`. The helper `dateTimezone()` does not change.
+
 ### ⚠️ Behaviour changes
 
 #### 1. A filter through a relation may answer differently
@@ -144,6 +149,21 @@ A facet dropped in silence answered a `200` and a list wider than asked. Check *
 And **the declarations of the facets** : an unknown operator, aggregator, direction or `alt` function was a line
 in the log, or the default. It now raises its exception, a `500`, as soon as a request uses the facet : look for
 `prepareFacets failed` in the log first.
+
+#### 10. A filter that cannot be read answers `400`
+
+Check **the clients that build `?filter=`** :
+
+- **a boolean** is `true` or `false`, without quotes : `"true"`, `1` and a missing `val` answer `400`. `null` finds the
+  documents without a value, where it found the false ones ;
+- **a timezone** (`tz`, or an `alt`) is a known name, with its capitals : `Europe/Paris` ;
+- **a distance** has a complete point and a radius, all numbers. A document without coordinates no longer answers.
+
+The parameters `group`, `groupBy`, `bounds` and `facetCounts` written with brackets answer `400` as well.
+
+Two answers change without an error : a search with an empty word, or with `%` or `_`, finds fewer documents ; the
+`count` of a bound that declares `Bound::MAX` or `Bound::IGNORE` alone is smaller. A test that compares the AQL of a
+`distance` filter, or of the count of a bound, word for word has to follow.
 
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
