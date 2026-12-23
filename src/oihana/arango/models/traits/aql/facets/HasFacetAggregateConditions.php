@@ -5,7 +5,6 @@ namespace oihana\arango\models\traits\aql\facets;
 use DI\DependencyException;
 use DI\NotFoundException;
 use oihana\arango\db\enums\AQL;
-use oihana\arango\db\enums\Comparator;
 use oihana\arango\db\enums\Logic;
 use oihana\arango\models\enums\Facet;
 use oihana\arango\models\enums\facets\FacetAggregator;
@@ -19,6 +18,9 @@ use oihana\exceptions\ValidationException;
 
 use function oihana\arango\db\functions\arrays\length;
 use function oihana\arango\db\helpers\assertAttributeName;
+use function oihana\arango\models\helpers\facets\assertFacetOperator;
+use function oihana\arango\models\helpers\facets\facetTargetFields;
+use function oihana\arango\models\helpers\facets\unreadableFacet;
 use function oihana\arango\models\helpers\isPathAuthorized;
 use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlReturn;
@@ -114,12 +116,19 @@ trait HasFacetAggregateConditions
         $allowed  = is_array( $declared ) ? array_values( $declared ) : ( $declared !== null ? [ $declared ] : [] ) ;
         $field    = $allowed[ 0 ] ?? null ;
 
+        // Who wrote the aggregator and the operator : a wrong one is a fault of the request, or of the declaration.
+        $isAggRequested = is_array( $value ) && isset( $value[ FilterParam::AGG ] ) ;
+        $isOpRequested  = is_array( $value ) && ( $value[ FilterParam::OP ] ?? Char::EMPTY ) !== Char::EMPTY ;
+
         // {agg, field, op, val} request object overrides the configured defaults;
         // a bare scalar is read as the threshold directly.
         if( is_array( $value ) && !array_is_list( $value ) )
         {
             $agg = $value[ FilterParam::AGG ] ?? $agg ;
-            $op  = $value[ FilterParam::OP  ] ?? $op ;
+
+            // An empty operator is a choice left blank in a form : the declared one stays.
+            $requested = $value[ FilterParam::OP ] ?? Char::EMPTY ;
+            $op        = $requested === Char::EMPTY ? $op : $requested ;
 
             // Levier 1: a URL-provided field must belong to the declared whitelist,
             // otherwise the facet is neutralised to `false` (never dropped, and never
@@ -135,20 +144,30 @@ trait HasFacetAggregateConditions
 
             if( !array_key_exists( FilterParam::VAL , $value ) )
             {
-                return Char::EMPTY ;
+                throw unreadableFacet( $key , 'a value is expected — {"op":…,"val":…}' ) ;
             }
             $value = $value[ FilterParam::VAL ] ;
         }
 
-        if( $value === null || $value === Char::EMPTY )
+        if( $value === null || $value === Char::EMPTY || $value === [] )
         {
             return Char::EMPTY ;
         }
 
+        if( is_array( $value ) )
+        {
+            throw unreadableFacet( $key , 'a single value is expected' ) ;
+        }
+
+        assertFacetOperator( $key , $op , FilterComparator::supported() , $isOpRequested ) ;
+
+        $agg      = is_string( $agg ) ? $agg : get_debug_type( $agg ) ;
         $function = FacetAggregator::getAlias( $agg ) ;
         if( $function === null )
         {
-            throw new RequestValidationException( "Unsupported facet aggregator '" . $agg . "'." ) ;
+            $message = "Unsupported facet aggregator '" . $agg . "'." ;
+
+            throw $isAggRequested ? new RequestValidationException( $message ) : new ValidationException( $message ) ;
         }
 
         // `count` is field-less (RETURN 1); every other aggregator needs a
@@ -163,13 +182,9 @@ trait HasFacetAggregateConditions
             // aggregated field inherits that model's Field::REQUIRES per request — a
             // refused field neutralises the facet. Absent AQL::MODEL → skipped (the
             // whitelist above already bounds the surface).
-            $model = $facet[ AQL::MODEL ] ?? null ;
-            if( $model !== null && $this->container->has( $model ) )
+            if( !isPathAuthorized( (string) $field , facetTargetFields( $facet , $this->container ) , $init ) )
             {
-                if( !isPathAuthorized( (string) $field , $this->container->get( $model )->fields ?? null , $init ) )
-                {
-                    return Boolean::FALSE ;
-                }
+                return Boolean::FALSE ;
             }
 
             assertAttributeName( $field , fromRequest: true ) ; // guard the (possibly URL-provided) field against AQL injection
@@ -180,7 +195,7 @@ trait HasFacetAggregateConditions
         $aggregate  = func( $function , compile( [ $forSource , $filter , $return ] ) ) ;
         $threshold  = is_numeric( $value ) ? $value + 0 : $value ;
         $bind       = $this->bind( $threshold , $binds , $key . Char::UNDERLINE . '0' ) ;
-        $comparator = FilterComparator::getAlias( $op , Comparator::GREATER_THAN_OR_EQUAL ) ;
+        $comparator = FilterComparator::getAlias( $op ) ;
         $comparison = predicate( $aggregate , $comparator , $bind ) ;
 
         // Only match documents having AT LEAST ONE related document, so a `lt`/

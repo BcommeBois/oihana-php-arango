@@ -51,11 +51,11 @@ On peut donc envoyer les trois dans la même requête — ils se cumulent (logiq
 Au-delà des différences de surface, les trois reposent sur **les mêmes briques** — c'est ce qui rend l'API cohérente :
 
 - **Même cible AQL.** Chacun produit un fragment du `FILTER` de `buildListQuery`, évalué sur `doc`, combiné par `&&`.
-- **Même vocabulaire `op`** (pour filtres & facettes) : [`FilterComparator`](filter.md#opérateurs) (`eq/ne/gt/ge/lt/le/like/nlike/match/nmatch`) et `FilterArrayComparator` (`any.in/all.in/none.in…`). Aucun code maison ; un `op` inconnu retombe sur le défaut du type.
+- **Même vocabulaire `op`** (pour filtres & facettes) : [`FilterComparator`](filter.md#opérateurs) (`eq/ne/gt/ge/lt/le/like/nlike/match/nmatch`) et `FilterArrayComparator` (`any.in/all.in/none.in…`). Aucun code maison ; un `op` inconnu d'une facette est refusé.
 - **Même moteur `alt`** (filtres & facettes) : les helpers `alterExpression()` / `resolveAltSides()` enveloppent le champ comparé (`key`) et/ou la valeur (`val`, `val:true` = miroir) avec des fonctions AQL (`lower`, `trim`, `abs`, `dateDay`…). Le pendant *sortie* est [`Field::ALTERS`](../projection.md#transformer-la-valeur-projetée--fieldalters).
 - **Mêmes binds.** Seules les **valeurs** sont liées (`@bind`) ; les valeurs utilisateur ne touchent jamais le texte AQL directement.
-- **Même contrat de sécurité.** Seuls les `@bind` sont user-controlled ; l'`op` est whitelisté (`getAlias` → défaut) ; les clés/sous-champs venant de l'URL sont validés (`assertAttributeName`) ou whitelistés par déclaration.
-- **Même tolérance aux erreurs.** Un fragment mal formé (valeur invalide, sous-champ dangereux, facette non déclarée…) est **ignoré et journalisé** (`warning`) — il ne casse jamais la requête entière.
+- **Même contrat de sécurité.** Seuls les `@bind` sont user-controlled ; l'`op` est whitelisté ; les clés/sous-champs venant de l'URL sont validés (`assertAttributeName`) ou whitelistés par déclaration.
+- **Une facette qui ne se lit pas est refusée.** Une facette ou un sous-champ non déclaré, un opérateur inconnu, une valeur de la mauvaise forme répondent `400` — voir [Une facette qui ne se lit pas](facets.md#une-facette-qui-ne-se-lit-pas).
 
 ## Quand utiliser quoi
 

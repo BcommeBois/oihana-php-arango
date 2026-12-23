@@ -69,6 +69,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-23** — **A facet that cannot be read is refused.** A facet the model does not declare, an unknown operator or
+  a value of the wrong shape was dropped with a line in the log : the list came back wider than asked, with a `200`. The
+  request now answers `400`, with a message that names the facet. What chooses nothing (`null`, `""`, `[]`, `{}`, a
+  `between` without a bound) still does not filter, and an empty `op` keeps the declared one. A mistake in the
+  declaration of a facet raises its exception instead of being logged. New : `unknownFacet()`, `unreadableFacet()`,
+  `assertFacetOperator()`, `readFacetTerm()`, `combineFacetTerms()` and `facetTargetFields()` in
+  `models/helpers/facets/`, `FilterArrayComparator::supported()`. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/db/facets.md`.
+- **2026-12-23** — **Wanted and excluded values of a facet work together.** Mixed in one list, they gave an answer that
+  depended on their order, or on their type. A document now holds one of the wanted values, and none of the excluded
+  ones, in any order.
+- **2026-12-23** — **A list of values beside another sub-field of a complex facet no longer lets other documents in** :
+  the parentheses around the list were missing.
+- **2026-12-23** — **An `ARRAY_COMPLEX` facet no longer fails on a document without its list.** One document where the
+  list is missing, or is not a list, stopped the whole query. It is left out.
+- **2026-12-23** — **A `between` facet reads the `alt` of the request**, which it refused, and no longer fails without a
+  bound. A list facet reads a lone number or boolean, which it dropped.
 - **2026-12-23** — **An edge to a deleted document is left out of a relation, everywhere.** ArangoDB yields `null` for
   its vertex : a list gave an empty object, a count counted it, and a single relation (`Filter::EDGE`, the last edge
   created) could serve that empty object in place of a document that exists. The projection, the count, the grouping,
@@ -124,6 +141,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **2026-12-23** — **A complex facet only reads the sub-fields it declares.** `EDGE_COMPLEX`, `JOIN_COMPLEX` and
+  `ARRAY_COMPLEX` took the name of a sub-field from the request, whatever it was. They now read those of `AQL::FIELDS`,
+  none without it, and a sub-field also follows the `Field::REQUIRES` of its model. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/db/facets.md`.
 - **2026-12-23** — **BREAKING — A model that declares no aggregate serves none.** Without `AQL::AGGREGATABLE`, the `agg`
   half of `?group=` took any field, and could return one that the permissions hide or that the model never serves. It is
   now closed until declared, like the dimensions (`AQL::GROUPABLE`) : an undeclared aggregate leaves the answer, the

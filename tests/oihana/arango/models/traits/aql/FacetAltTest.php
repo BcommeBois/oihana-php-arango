@@ -110,7 +110,7 @@ class FacetAltTest extends TestCase
 
     public function testEdgeComplexAltWrapsEverySubField(): void
     {
-        $facet  = [ AQL::EDGE => 'has_numbers' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
+        $facet  = [ AQL::EDGE => 'has_numbers' , AQL::FIELDS => 'value,kind' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
         $result = $this->stub->callEdgeComplex( 'numbers' , [ 'value' => '459' , 'kind' => 'EAR' ] , $this->binds , $facet , AQL::DOC ) ;
 
         $this->assertMatchesRegularExpression( '/LOWER\(doc_numbers\.value\) == LOWER\(@\S+\) && LOWER\(doc_numbers\.kind\) == LOWER\(@\S+\)/' , $result ) ;
@@ -118,7 +118,7 @@ class FacetAltTest extends TestCase
 
     public function testJoinComplexAltWrapsConditionsButNotTheJoinKey(): void
     {
-        $facet  = [ AQL::COLLECTION => 'comments' , AQL::KEY => 'postId' , Facet::PROPERTY => '_key' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
+        $facet  = [ AQL::COLLECTION => 'comments' , AQL::FIELDS => 'status' , AQL::KEY => 'postId' , Facet::PROPERTY => '_key' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
         $result = $this->stub->callJoinComplex( 'comments' , [ 'status' => 'APPROVED' ] , $this->binds , $facet , AQL::DOC ) ;
 
         // the structural join key stays raw, only the field condition is wrapped.
@@ -127,7 +127,7 @@ class FacetAltTest extends TestCase
 
     public function testArrayComplexAltWrapsSubFieldAndValueAcrossAList(): void
     {
-        $facet  = [ Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
+        $facet  = [ AQL::FIELDS => 'breeding.alternateName' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
         $result = $this->stub->callArrayComplex( 'workshops' , [ 'breeding.alternateName' => [ 'PIG' , 'Cattle' ] ] , $this->binds , $facet , AQL::DOC ) ;
 
         $this->assertMatchesRegularExpression( '/LOWER\(doc_workshops\.breeding\.alternateName\) == LOWER\(@\S+\) \|\| LOWER\(doc_workshops\.breeding\.alternateName\) == LOWER\(@\S+\)/' , $result ) ;
@@ -135,7 +135,7 @@ class FacetAltTest extends TestCase
 
     public function testArrayComplexNoAltIsUnchanged(): void
     {
-        $result = $this->stub->callArrayComplex( 'workshops' , [ 'breeding.alternateName' => 'pig' ] , $this->binds , [] , AQL::DOC ) ;
+        $result = $this->stub->callArrayComplex( 'workshops' , [ 'breeding.alternateName' => 'pig' ] , $this->binds , [ AQL::FIELDS => 'breeding.alternateName' ] , AQL::DOC ) ;
 
         $this->assertStringContainsString( 'doc_workshops.breeding.alternateName == @' , $result ) ;
         $this->assertStringNotContainsString( 'LOWER' , $result ) ;

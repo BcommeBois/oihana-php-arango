@@ -2,8 +2,6 @@
 
 namespace oihana\arango\models\traits\aql\facets;
 
-use oihana\arango\db\enums\Comparator;
-use oihana\arango\db\enums\Logic;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\Facet;
 use oihana\arango\models\enums\filters\FilterComparator;
@@ -19,10 +17,12 @@ use function oihana\arango\db\helpers\alterExpression;
 use function oihana\arango\db\helpers\buildBetweenClauses;
 use function oihana\arango\db\helpers\requestAlt;
 use function oihana\arango\db\helpers\resolveAltSides;
-use function oihana\core\strings\betweenParentheses;
+use function oihana\arango\models\helpers\facets\assertFacetOperator;
+use function oihana\arango\models\helpers\facets\combineFacetTerms;
+use function oihana\arango\models\helpers\facets\readFacetTerm;
+use function oihana\arango\models\helpers\facets\unreadableFacet;
 use function oihana\core\strings\key;
 use function oihana\core\strings\predicate;
-use function oihana\core\strings\predicates;
 
 /**
  * Builds the AQL filter fragment for a {@see Facet::FIELD} facet: a comparison
@@ -32,8 +32,9 @@ use function oihana\core\strings\predicates;
  *
  * The compact multi-select syntax is preserved: comma-separated values are
  * OR-ed, and a leading `-` negates a value by switching the operator to its
- * negative counterpart (`match`→`nmatch`, `eq`→`ne`, `like`→`nlike`) — which
- * also flips the group to AND. Composed into the model via {@see FacetTrait}.
+ * negative counterpart (`match`→`nmatch`, `eq`→`ne`, `like`→`nlike`). A document
+ * holds one of the wanted values, and none of the excluded ones, in any order.
+ * Composed into the model via {@see FacetTrait}.
  *
  * @see FacetTrait::prepareFacets() The dispatcher that invokes this builder.
  */
@@ -74,10 +75,11 @@ trait HasFacetField
      * ?facets={"withStatus":"under_review"}            // (doc.withStatus =~ @0)
      * ?facets={"withStatus":"draft,under_review"}      // (doc.withStatus =~ @0 || doc.withStatus =~ @1)
      * ```
-     * Negation — a leading `-` switches to the negative operator and ANDs the group :
+     * Negation — a leading `-` excludes the value, with the negative operator :
      * ```
      * ?facets={"withStatus":"-draft"}                  // (doc.withStatus !~ @0)
      * ?facets={"withStatus":"-under_review,-draft"}    // (doc.withStatus !~ @0 && doc.withStatus !~ @1)
+     * ?facets={"withStatus":"new,open,-draft"}         // ((doc.withStatus =~ @0 || doc.withStatus =~ @1) && doc.withStatus !~ @2)
      * ```
      * Pick the operator per request with `{op, val}` :
      * ```
@@ -87,17 +89,25 @@ trait HasFacetField
      * ?facets={"withStatus":{"op":"eq","val":"-draft"}}// (doc.withStatus != @0)   negation, generic
      * ```
      * Supported operators: `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `like`, `nlike`,
-     * `match` (default), `nmatch`. An unknown op falls back to `match`.
+     * `match` (default), `nmatch`, `between`. An unknown operator is refused.
      */
     protected function prepareFacetField( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string
     {
         $op  = $facet[ Facet::OP  ] ?? FilterComparator::MATCH ;
         $alt = $facet[ Facet::ALT ] ?? null ;
 
+        $supported = [ ...FilterComparator::supported() , FilterComparator::BETWEEN ] ;
+
+        assertFacetOperator( $key , $op , $supported , false ) ;
+
         // {op, val, alt} request object overrides the configured operator / alt.
         if( is_array( $value ) && !array_is_list( $value ) )
         {
-            $op  = $value[ FilterParam::OP  ] ?? $op ;
+            // An empty operator is a choice left blank in a form : the declared one, checked above, stays.
+            $requested = $value[ FilterParam::OP ] ?? Char::EMPTY ;
+            $op        = $requested === Char::EMPTY ? $op : $requested ;
+
+            assertFacetOperator( $key , $op , $supported , true ) ;
 
             // The request chain is marked so the engine binds its parameters; the
             // declared one stays bare (see resolveFacetValue(), same rule).
@@ -114,7 +124,7 @@ trait HasFacetField
 
             if( !array_key_exists( FilterParam::VAL , $value ) )
             {
-                return Char::EMPTY ;
+                throw unreadableFacet( $key , 'a value is expected — {"op":…,"val":…}' ) ;
             }
             $value = $value[ FilterParam::VAL ] ;
         }
@@ -134,6 +144,11 @@ trait HasFacetField
             return Char::EMPTY ;
         }
 
+        if( $op === FilterComparator::BETWEEN )
+        {
+            throw unreadableFacet( $key , 'a range is expected — {"min":…,"max":…}' ) ;
+        }
+
         $property = $facet[ Facet::PROPERTY ] ?? $key ;
         $negated  = $this->negatedComparator( $op ) ;
 
@@ -143,28 +158,24 @@ trait HasFacetField
         $bound = [ Arango::BINDER => $this->binder( $binds ) ] ;
         $left  = alterExpression( key( $property , $doc ) , $keyChain , $bound ) ;
 
-        $conditions = [] ;
-        $logic      = Logic::OR ;
+        $wanted   = [] ;
+        $excluded = [] ;
 
         foreach( $values as $index => $item )
         {
-            $operator = $op ;
-
             // A leading `-` negates the value, but only when the operator has a
             // negative counterpart (otherwise `-` is kept, e.g. negative numbers).
-            if( $negated !== null && is_string( $item ) && strlen( $item ) > 1 && $item[ 0 ] === Char::HYPHEN )
-            {
-                $item     = ltrim( $item , Char::HYPHEN ) ;
-                $operator = $negated ;
-                $logic    = Logic::AND ;
-            }
+            [ $item , $isExcluded ] = $negated !== null ? readFacetTerm( $item ) : [ $item , false ] ;
 
-            $comparator   = FilterComparator::getAlias( $operator , Comparator::MATCH ) ;
-            $right        = alterExpression( $this->bind( $item , $binds , $key . Char::UNDERLINE . $index ) , $valChain , $bound ) ;
-            $conditions[] = predicate( $left , $comparator , $right ) ;
+            $comparator = FilterComparator::getAlias( $isExcluded ? $negated : $op ) ;
+            $right      = alterExpression( $this->bind( $item , $binds , $key . Char::UNDERLINE . $index ) , $valChain , $bound ) ;
+            $condition  = predicate( $left , $comparator , $right ) ;
+
+            if( $isExcluded ) { $excluded[] = $condition ; }
+            else              { $wanted[]   = $condition ; }
         }
 
-        return betweenParentheses( predicates( $conditions , $logic ) ) ;
+        return combineFacetTerms( $wanted , $excluded ) ;
     }
 
     /**
@@ -206,10 +217,10 @@ trait HasFacetField
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    private function prepareFacetFieldBetween( string $key , array $value , array &$binds , array $facet , string $doc , mixed $alt ) :?string
+    private function prepareFacetFieldBetween( string $key , array $value , array &$binds , array $facet , string $doc , mixed $alt ) :string
     {
         [ $keyChain ] = resolveAltSides( $alt ) ;
-        $left = alterExpression( key( $facet[ Facet::PROPERTY ] ?? $key , $doc ) , $keyChain ) ;
+        $left = alterExpression( key( $facet[ Facet::PROPERTY ] ?? $key , $doc ) , $keyChain , [ Arango::BINDER => $this->binder( $binds ) ] ) ;
 
         // A bound is a VALUE, not a key: `{"min":null}` is an unfilled widget, not a
         // bound, and counting it compiled a comparison against null — which selects the
@@ -217,6 +228,6 @@ trait HasFacetField
         $min = ( $value[ FilterParam::MIN ] ?? null ) !== null ? $this->bind( $value[ FilterParam::MIN ] , $binds , $key . Char::UNDERLINE . FilterParam::MIN ) : null ;
         $max = ( $value[ FilterParam::MAX ] ?? null ) !== null ? $this->bind( $value[ FilterParam::MAX ] , $binds , $key . Char::UNDERLINE . FilterParam::MAX ) : null ;
 
-        return buildBetweenClauses( $left , $min , $max ) ;
+        return buildBetweenClauses( $left , $min , $max ) ?? Char::EMPTY ;
     }
 }

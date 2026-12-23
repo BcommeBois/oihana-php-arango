@@ -10,12 +10,14 @@ use org\schema\constants\Prop;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Logic;
 use oihana\arango\models\enums\Facet;
+use oihana\enums\Char;
 use oihana\exceptions\BindException;
 
 use oihana\reflect\exceptions\ConstantException;
 use oihana\exceptions\ValidationException;
 
 use function oihana\arango\models\helpers\edges\filterVertexExists;
+use function oihana\arango\models\helpers\facets\facetTargetFields;
 use function oihana\arango\models\helpers\facets\resolveFacetDirection;
 use function oihana\arango\db\functions\arrays\length;
 use function oihana\arango\db\operations\aqlFilter;
@@ -50,11 +52,16 @@ trait HasFacetEdgeComplex
      * keeps documents linked to a vertex whose `value != 459`, which differs
      * from the plain {@see HasFacetEdge} facet's "not linked to" semantics.
      *
+     * A request only reads the sub-fields declared in `AQL::FIELDS`. When the
+     * facet names its target model (`AQL::MODEL`), a sub-field inherits the
+     * `Field::REQUIRES` of that model — see {@see HasFacetComplexConditions}.
+     *
      * @param string $key
      * @param mixed $value
      * @param array $binds
      * @param array $facet
      * @param string $doc
+     * @param array|null $init The init of the request, which holds the authorizer.
      *
      * @return string
      *
@@ -71,8 +78,9 @@ trait HasFacetEdgeComplex
      * [
      *     Prop::NUMBERS =>
      *     [
-     *         Facet::TYPE => Facet::EDGE_COMPLEX,
-     *         Facet::EDGE => 'livestocks_has_numbers'
+     *         Facet::TYPE => Facet::EDGE_COMPLEX ,
+     *         AQL::EDGE   => 'livestocks_has_numbers' ,
+     *         AQL::FIELDS => [ 'value' , 'kind' ]
      *     ]
      * ]
      * ```
@@ -92,7 +100,8 @@ trait HasFacetEdgeComplex
         mixed   $value ,
         array  &$binds ,
         array   $facet ,
-        string    $doc
+        string    $doc ,
+        ?array  $init = null
     )
     :string
     {
@@ -103,7 +112,12 @@ trait HasFacetEdgeComplex
         // fields (and any per-value negation) stay inside one existential
         // traversal — see HasFacetComplexConditions, shared with JOIN_COMPLEX.
         // A facet-wide Facet::ALT wraps every sub-field comparison symmetrically.
-        $filters = $this->prepareComplexConditions( $value , $docRef , $key , $binds , $facet[ Facet::ALT ] ?? null ) ;
+        $filters = $this->prepareComplexConditions( $value , $docRef , $key , $binds , $facet , facetTargetFields( $facet , $this->container ) , $init ?? [] ) ;
+
+        if( $filters === [] )
+        {
+            return Char::EMPTY ;
+        }
 
         // LENGTH( FOR doc_$key IN INBOUND $doc $edge FILTER doc_$key != null FILTER ...$filters RETURN doc_$key._key ) > 0
         return greaterThan( length

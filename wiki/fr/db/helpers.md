@@ -454,7 +454,7 @@ assertAttributeName( 'breeding.alternateName' ); // ok (chemin imbriqué)
 assertAttributeName( 'a || 1==1' );              // throws ValidationException
 ```
 
-Utilisé par les facettes complexes (`Facet::ARRAY_COMPLEX`, `Facet::EDGE_COMPLEX`) pour valider les **noms de sous-champs** fournis dans `?facets=` avant de les concaténer dans la requête : un sous-champ malveillant fait échouer la facette (ignorée + *warning* loggué), aucun fragment n'atteint l'AQL. Voir [Facettes](facets.md).
+Utilisé par les facettes complexes (`Facet::ARRAY_COMPLEX`, `Facet::EDGE_COMPLEX`, `Facet::JOIN_COMPLEX`) pour valider les **noms de sous-champs** qu'elles déclarent dans `AQL::FIELDS` avant de les concaténer dans la requête ; tout autre nom de `?facets=` est refusé avant cela. Voir [Facettes](facets.md).
 
 ### Garde des noms de variables — `isVariableName` / `assertVariableName`
 

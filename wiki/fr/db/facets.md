@@ -33,8 +33,28 @@ Le paramètre `?facets=` est un **objet JSON** dont chaque clé est le **nom d'u
 ```
 
 - Le JSON doit être URL-encodé (la plupart des clients HTTP le font).
-- Une clé **absente de la déclaration du modèle est silencieusement ignorée** (sécurité : aucune facette non whitelistée n'est exécutable).
-- Une facette dont la construction échoue (valeur invalide, sous-champ dangereux…) est **ignorée et journalisée** (`warning`) — elle ne casse jamais la requête entière.
+- Une facette qui ne se lit pas répond **`400`**, avec un message qui la nomme — voir [Une facette qui ne se lit pas](#une-facette-qui-ne-se-lit-pas).
+
+### Une facette qui ne se lit pas
+
+Une facette restreint une liste. Écartée en silence, elle rend **plus** de documents que la requête n'en demandait, et rien ne le dit au client. Elle est donc refusée :
+
+| La requête | La réponse |
+|---|---|
+| une clé que le modèle ne déclare pas | `400` |
+| un sous-champ qu'une facette complexe ne déclare pas | `400` |
+| un opérateur inconnu, ou un agrégateur inconnu | `400` |
+| un objet sans valeur : `{"op":"eq"}` | `400` |
+| une valeur de la mauvaise forme : un texte là où une facette complexe attend un objet, une liste là où un agrégat attend un nombre | `400` |
+
+```
+?facets={"withStatos":"draft"}
+→ 400  The facet "withStatos" is not declared.
+```
+
+Ce qui ne choisit **rien** n'est pas une erreur — un formulaire l'envoie quand aucune case n'est cochée — et ne filtre pas : `null`, `""`, `[]`, `{}`, un `between` sans aucune borne. Un `op` vide garde celui de la déclaration.
+
+Une faute dans la **déclaration** (opérateur, agrégateur, sens ou fonction `alt` inconnu) n'est pas celle du client : elle lève son exception, et répond `500`.
 
 En PHP :
 
@@ -74,7 +94,8 @@ Clés de configuration communes :
 | `Facet::TYPE` | Le type de facette (obligatoire). | — |
 | `Facet::PROPERTY` | La propriété document visée (alias de la clé d'URL). | la clé de facette |
 | `Facet::OP` | L'opérateur de comparaison (selon le type). | `eq` (sauf `IN` → `any.in`, `FIELD` → `match`) |
-| `AQL::FIELDS` | Le(s) champ(s) recherché(s) (EDGE/JOIN), CSV ou liste. | `_key` |
+| `AQL::FIELDS` | Le(s) champ(s) recherché(s) (EDGE/JOIN), les sous-champs qu'une requête peut lire (`*_COMPLEX`), les champs qu'elle peut agréger (`*_AGGREGATE`) — CSV ou liste. | `_key` (EDGE/JOIN) ; aucun sinon |
+| `AQL::MODEL` | Le modèle cible, dont les `Field::REQUIRES` protègent les sous-champs (EDGE_COMPLEX / JOIN_COMPLEX) et le champ agrégé. | — |
 | `AQL::EDGE` | La collection d'edges (EDGE / EDGE_COMPLEX / EDGE_AGGREGATE). | — |
 | `AQL::DIRECTION` | Le sens de suivi des arêtes (`INBOUND` / `OUTBOUND` / `ANY`). | `INBOUND` |
 | `AQL::COLLECTION` | La collection jointe (JOIN / JOIN_COMPLEX). | — |
@@ -87,7 +108,7 @@ Les exemples ci-dessous utilisent des collections concrètes (celles du harnais 
 
 ### `Facet::FIELD` — comparaison sur un champ scalaire
 
-Filtre sur une propriété simple du document (statut, identifiant, prix…). Valeurs CSV en `OR`, préfixe `-` pour la négation. **Opérateur par défaut : `match` (`=~`, regex)** — pour de l'égalité exacte, préciser `op: eq`.
+Filtre sur une propriété simple du document (statut, identifiant, prix…). Valeurs CSV en `OR`, préfixe `-` pour exclure une valeur. **Opérateur par défaut : `match` (`=~`, regex)** — pour de l'égalité exacte, préciser `op: eq`.
 
 ```php
 'withStatus' => [ Facet::TYPE => Facet::FIELD ] ,
@@ -97,11 +118,12 @@ Filtre sur une propriété simple du document (statut, identifiant, prix…). Va
 ?facets={"withStatus":"draft"}                    // (doc.withStatus =~ @0)            ⚠ regex : "draft" matche aussi "predraft"
 ?facets={"withStatus":"draft,review"}             // (doc.withStatus =~ @0 || doc.withStatus =~ @1)
 ?facets={"withStatus":"-draft"}                    // (doc.withStatus !~ @0)
+?facets={"withStatus":"new,open,-draft"}           // ((doc.withStatus =~ @0 || doc.withStatus =~ @1) && doc.withStatus !~ @2)
 ?facets={"withStatus":{"op":"eq","val":"draft"}}   // (doc.withStatus == @0)            exact
 ?facets={"price":{"op":"ge","val":100}}            // (doc.price >= @0)                 numérique (le type est préservé)
 ?facets={"name":{"op":"like","val":"jo%"}}         // (doc.name LIKE @0)
 ```
-Opérateurs : `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `like`, `nlike`, `match` (défaut), `nmatch`.
+Opérateurs : `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `like`, `nlike`, `match` (défaut), `nmatch`, [`between`](#opérateurs-op).
 
 ### `Facet::IN` — appartenance à un tableau *(alias `LIST`, `LIST_FIELD`, `LIST_FIELD_SORTED`)*
 
@@ -148,10 +170,11 @@ Opérateurs (de `FilterArrayComparator`) : `any.in` (défaut), `all.in`, `none.i
 
 ### `Facet::EDGE_COMPLEX` — sommet lié matchant plusieurs champs *(complexe)*
 
-Comme `EDGE`, mais la valeur est un **objet** `{champ: condition}` et **tous** les champs doivent matcher **le même sommet** (AND). Chaque champ accepte une valeur, une liste (OR) et la négation `-` (inline `!=`).
+Comme `EDGE`, mais la valeur est un **objet** `{champ: condition}` et **tous** les champs doivent matcher **le même sommet** (AND). Chaque champ accepte une valeur, une liste (OR) et la négation `-` (inline `!=`). Une requête ne lit que les [sous-champs que la facette déclare](#les-sous-champs-quune-requête-peut-lire-aqlfields).
 
 ```php
-'numbers' => [ Facet::TYPE => Facet::EDGE_COMPLEX , AQL::EDGE => 'livestocks_has_numbers' ] ,
+'numbers' => [ Facet::TYPE => Facet::EDGE_COMPLEX , AQL::EDGE => 'livestocks_has_numbers' ,
+               AQL::FIELDS => [ 'value' , 'kind' ] ] ,
 ```
 ```
 ?facets={"numbers":{"value":"459"}}                  // LENGTH(FOR doc_numbers IN INBOUND doc livestocks_has_numbers FILTER doc_numbers.value == @… RETURN doc_numbers._key) > 0
@@ -159,6 +182,17 @@ Comme `EDGE`, mais la valeur est un **objet** `{champ: condition}` et **tous** l
 ?facets={"numbers":{"value":["459","460"]}}          // … (value == @0 || value == @1) …
 ?facets={"numbers":{"value":"-459","kind":"ear"}}    // … value != @ && kind == @ …      (négation interne au même sommet)
 ```
+
+#### Les sous-champs qu'une requête peut lire (`AQL::FIELDS`)
+
+Les noms des sous-champs viennent de l'**URL**. Laissée libre, une facette dirait si n'importe quel champ du document lié porte telle valeur, y compris un champ qu'aucune réponse ne sert. Les trois facettes `*_COMPLEX` sont donc **fermées** : elles lisent les sous-champs de `AQL::FIELDS` (un texte CSV ou une liste, un chemin comme `breeding.alternateName` compris), et répondent `400` à tout autre. Sans `AQL::FIELDS`, elles n'en lisent aucun.
+
+Un sous-champ déclaré suit aussi le `Field::REQUIRES` du modèle qui le décrit :
+
+- `EDGE_COMPLEX` / `JOIN_COMPLEX` : le modèle cible, quand la facette le nomme (`AQL::MODEL`) ;
+- `ARRAY_COMPLEX` : le modèle de la facette elle-même, par les `Field::FIELDS` de la liste.
+
+Pour un utilisateur sans ce droit, la condition vaut `false` : la facette ne trouve rien, et la valeur n'atteint jamais la requête.
 
 ### `Facet::JOIN` — existence d'un document joint par clé *(simple)*
 
@@ -182,11 +216,11 @@ Le pendant **key-join** d'`EDGE` (pas d'edge : une jointure par attribut). « Ga
 
 ### `Facet::JOIN_COMPLEX` — document joint matchant plusieurs champs *(complexe)*
 
-Le pendant key-join d'`EDGE_COMPLEX`. Valeur **objet** `{champ: condition}`, champs **ANDés** sur le même document joint.
+Le pendant key-join d'`EDGE_COMPLEX`. Valeur **objet** `{champ: condition}`, champs **ANDés** sur le même document joint. Une requête ne lit que les [sous-champs que la facette déclare](#les-sous-champs-quune-requête-peut-lire-aqlfields).
 
 ```php
 'comments' => [ Facet::TYPE => Facet::JOIN_COMPLEX , AQL::COLLECTION => 'comments' ,
-                AQL::KEY => 'postId' , Facet::PROPERTY => '_key' ] ,
+                AQL::KEY => 'postId' , Facet::PROPERTY => '_key' , AQL::FIELDS => [ 'status' , 'score' ] ] ,
 ```
 ```
 ?facets={"comments":{"status":"approved"}}              // LENGTH(FOR doc_comments IN comments FILTER doc_comments.postId == doc._key && doc_comments.status == @… RETURN 1) > 0
@@ -214,7 +248,7 @@ La valeur de requête est l'objet **`{agg, field, op, val}`** ; chaque clé est 
 | `agg` | l'agrégateur : `avg`, `sum`, `min`, `max`, `count` | `Facet::AGG`, sinon `count` |
 | `field` | le champ numérique agrégé du document lié (ignoré par `count`) — **doit appartenir à la liste blanche `AQL::FIELDS`** (voir *Permission du champ agrégé*) | `AQL::FIELDS` (1er élément) |
 | `op` | le comparateur du seuil (`ge`, `gt`, `le`, `lt`, `eq`, `ne`) | `Facet::OP`, sinon `ge` |
-| `val` | le seuil (numérique) — **requis** (sinon la facette est ignorée) | — |
+| `val` | le seuil (numérique) — **requis** dans un objet (sinon `400`) | — |
 
 Une valeur **scalaire** est lue comme le seuil directement (`?facets={"comments":5}` ⇒ défauts `count`/`ge`).
 
@@ -275,7 +309,7 @@ Des **organisations** et leurs **bilans** annuels reliés par une arête `balanc
 >
 > Exemple : avec trois orgs `o1` (bilans 1,2 M / 0,9 M), `o2` (bilan 0,2 M) et `o3` (aucun bilan), la requête `?facets={"balanceSheets":{"agg":"min","field":"revenue","op":"lt","val":500000}}` ne renvoie **que `o2`** — `o3` est exclu par la garde, alors que sans elle `MIN([]) = null < 500000` l'aurait fait remonter.
 
-> **Pas de négation `-` ni d'`alt`** sur les facettes aggregate : l'`op` porte déjà le sens (`ne`/`lt`/…), et le champ comme le seuil sont numériques. Un `field` venant de l'URL est validé (`assertAttributeName`) **et doit appartenir à la liste blanche `AQL::FIELDS`** (voir ci-dessous) ; un `agg` inconnu rend la facette sans effet (ignorée + logguée).
+> **Pas de négation `-` ni d'`alt`** sur les facettes aggregate : l'`op` porte déjà le sens (`ne`/`lt`/…), et le champ comme le seuil sont numériques. Un `field` venant de l'URL est validé (`assertAttributeName`) **et doit appartenir à la liste blanche `AQL::FIELDS`** (voir ci-dessous) ; un `agg` inconnu est refusé (`400`).
 
 #### Permission du champ agrégé (liste blanche `AQL::FIELDS` + `AQL::MODEL`)
 
@@ -309,15 +343,15 @@ Si `revenue` porte `Field::REQUIRES => 'finance:read'` dans le modèle `BALANCE`
 
 ### `Facet::ARRAY_COMPLEX` — tableau d'objets embarqués *(complexe)*
 
-« Garder les documents dont une propriété **tableau embarqué** contient au moins un élément matchant les conditions ». Valeur **objet** `{sous-champ: condition}`.
+« Garder les documents dont une propriété **tableau embarqué** contient au moins un élément matchant les conditions ». Valeur **objet** `{sous-champ: condition}`. Une requête ne lit que les [sous-champs que la facette déclare](#les-sous-champs-quune-requête-peut-lire-aqlfields). Un document sans la liste est écarté.
 
 ```php
-'workshops' => [ Facet::TYPE => Facet::ARRAY_COMPLEX ] ,
+'workshops' => [ Facet::TYPE => Facet::ARRAY_COMPLEX , AQL::FIELDS => 'breeding.alternateName' ] ,
 ```
 ```
-?facets={"workshops":{"breeding.alternateName":"pig"}}            // LENGTH(FOR doc_workshops IN doc.workshops FILTER doc_workshops.breeding.alternateName == @… RETURN 1) > 0
+?facets={"workshops":{"breeding.alternateName":"pig"}}            // LENGTH(FOR doc_workshops IN (IS_ARRAY(doc.workshops) ? doc.workshops : []) FILTER doc_workshops.breeding.alternateName == @… RETURN 1) > 0
 ?facets={"workshops":{"breeding.alternateName":["pig","cattle"]}} // … == @0 || == @1 …    (un élément pig OU cattle)
-?facets={"workshops":{"breeding.alternateName":["-pig","cattle"]}}// … != @0 && != @1 …    (un élément ni pig ni cattle)
+?facets={"workshops":{"breeding.alternateName":["-pig","cattle"]}}// … == @1 && != @0 …    (un élément cattle ET pas pig)
 ```
 
 ## Opérateurs `op`
@@ -327,9 +361,9 @@ Les facettes **réutilisent le vocabulaire des filtres** — aucun code maison :
 - Scalaire ([`FilterComparator`](filter.md#opérateurs)) : `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `like`, `nlike`, `match`, `nmatch`.
 - Tableau ([`FilterArrayComparator`](filter.md)) : `any.in`, `all.in`, `none.in`, `any.nin`, `all.nin`, `none.nin`, …
 
-L'`op` se déclare soit en config (`Facet::OP`), soit par requête dans un objet `{ "op": "…", "val": … }`. Un `op` inconnu retombe sur le défaut du type (jamais d'injection — voir plus bas).
+L'`op` se déclare soit en config (`Facet::OP`), soit par requête dans un objet `{ "op": "…", "val": … }`. Un `op` inconnu est **refusé** : `400` dans une requête, une `ValidationException` dans la déclaration.
 
-La facette `FIELD` accepte aussi l'opérateur **`between`** (plage inclusive), avec les clés `min`/`max` au lieu de `val` ; une borne omise abandonne son côté (comparaison unilatérale) :
+La facette `FIELD` accepte aussi l'opérateur **`between`** (plage inclusive), avec les clés `min`/`max` au lieu de `val` ; une borne omise abandonne son côté (comparaison unilatérale), et sans aucune borne la facette ne filtre pas :
 
 ```
 ?facets={"price":{"op":"between","min":100,"max":200}}
@@ -399,7 +433,7 @@ Pour les facettes complexes, `alt` se déclare **uniquement dans la définition*
 
 ```php
 Prop::NUMBERS => [
-    Facet::TYPE => Facet::EDGE_COMPLEX , Facet::EDGE => 'has_numbers' ,
+    Facet::TYPE => Facet::EDGE_COMPLEX , AQL::EDGE => 'has_numbers' , AQL::FIELDS => 'value,kind' ,
     Facet::ALT  => [ 'key' => 'lower' , 'val' => true ] , // s'applique à CHAQUE sous-champ
 ]
 ```
@@ -420,7 +454,7 @@ La clé structurelle de jointure (`doc_x.<KEY> == doc.<PROPERTY>` d'un `JOIN_COM
 // TO_ARRAY([LOWER(@0),LOWER(@1)]) ANY IN doc.tags[* RETURN LOWER(CURRENT)]
 ```
 
-Couvert : **`FIELD`, `EDGE`, `JOIN`, `IN`** (+ alias `LIST*`) — champ + valeur, définition **ou** URL — et **`EDGE_COMPLEX` / `JOIN_COMPLEX` / `ARRAY_COMPLEX`** (global via la définition). Aucun risque d'injection : les noms de fonctions sont sur liste blanche (une fonction inconnue est sans effet), seules les valeurs sont liées.
+Couvert : **`FIELD`, `EDGE`, `JOIN`, `IN`** (+ alias `LIST*`) — champ + valeur, définition **ou** URL — et **`EDGE_COMPLEX` / `JOIN_COMPLEX` / `ARRAY_COMPLEX`** (global via la définition). Aucun risque d'injection : les noms de fonctions sont sur liste blanche (une fonction inconnue est refusée), seules les valeurs sont liées.
 
 ## Négation
 
@@ -428,10 +462,12 @@ La sémantique du préfixe `-` **dépend du type**, et c'est volontaire :
 
 | Type | `-valeur` signifie | AQL |
 |---|---|---|
-| `FIELD` | bascule l'opérateur vers sa forme négative (`match`→`nmatch`, `eq`→`ne`, `like`→`nlike`) ; groupe ANDé | `doc.x !~ @` |
+| `FIELD` | exclut la valeur, avec l'opérateur négatif (`match`→`nmatch`, `eq`→`ne`, `like`→`nlike`) | `doc.x !~ @` |
 | `IN` | utiliser `op: none.in` au niveau ensemble | `… NONE IN doc.x` |
 | `EDGE` / `JOIN` *(simple)* | **exclusion** : le document n'est lié à aucune valeur niée | `LENGTH(…) == 0` |
 | `EDGE_COMPLEX` / `JOIN_COMPLEX` / `ARRAY_COMPLEX` | **négation interne** : il existe un doc lié dont le champ **≠** valeur | `… != @ …` (dans `LENGTH(…) > 0`) |
+
+> **Valeurs voulues et valeurs exclues ensemble.** Le document porte **l'une** des valeurs voulues **et aucune** des valeurs exclues, dans n'importe quel ordre : `"new,open,-draft"` se lit `((x =~ new || x =~ open) && x !~ draft)`. La même règle vaut pour la liste d'un sous-champ dans une facette complexe.
 
 > Pour les facettes complexes, la négation est **existentielle interne** (« il existe un élément ≠ X »), pas « exclure les documents contenant X » — c'est la seule sémantique cohérente avec le couplage multi-champs sur le même document lié.
 
@@ -443,9 +479,9 @@ La sémantique du préfixe `-` **dépend du type**, et c'est volontaire :
 | `IN` (+ alias) | `any.in` | la clé (ou `Facet::PROPERTY`) | CSV / liste / `{op,val,alt}` |
 | `EDGE` | `eq` | `_key` (`AQL::FIELDS`) | scalaire / CSV / `{op,val,alt}` |
 | `JOIN` | `eq` | `_key` (`AQL::FIELDS`) | scalaire / CSV / `{op,val,alt}` |
-| `EDGE_COMPLEX` | `eq`/`!=` par champ | clés de l'objet | objet `{champ:cond}` *(+ `Facet::ALT` global)* |
-| `JOIN_COMPLEX` | `eq`/`!=` par champ | clés de l'objet | objet `{champ:cond}` *(+ `Facet::ALT` global)* |
-| `ARRAY_COMPLEX` | `eq`/`!=` par champ | clés de l'objet | objet `{champ:cond}` *(+ `Facet::ALT` global)* |
+| `EDGE_COMPLEX` | `eq`/`!=` par champ | aucun (`AQL::FIELDS` requis) | objet `{champ:cond}` *(+ `Facet::ALT` global)* |
+| `JOIN_COMPLEX` | `eq`/`!=` par champ | aucun (`AQL::FIELDS` requis) | objet `{champ:cond}` *(+ `Facet::ALT` global)* |
+| `ARRAY_COMPLEX` | `eq`/`!=` par champ | aucun (`AQL::FIELDS` requis) | objet `{champ:cond}` *(+ `Facet::ALT` global)* |
 
 Plusieurs facettes d'une même requête sont jointes par `&&`.
 
@@ -454,9 +490,9 @@ Plusieurs facettes d'une même requête sont jointes par `&&`.
 Le contrat est strict : **seules les valeurs liées (`@bind`) sont sous contrôle de l'utilisateur**.
 
 - Les **valeurs** passent toujours par un *bind* paramétré (jamais injectables).
-- Les **opérateurs** sont whitelistés (`getAlias` → défaut si inconnu).
-- Les **clés de facette** sont whitelistées (`Arango::FACETS` du modèle ; clé absente → ignorée).
-- Les **noms de sous-champs** des facettes complexes (issus de l'URL et concaténés dans `doc.<champ>`) sont validés par [`assertAttributeName`](helpers.md#garde-anti-injection--isattributename--assertattributename) : un nom dangereux fait échouer la facette (ignorée + `warning`), aucun fragment n'atteint l'AQL.
+- Les **opérateurs** sont whitelistés (inconnu → `400`).
+- Les **clés de facette** sont whitelistées (`Arango::FACETS` du modèle ; clé absente → `400`).
+- Les **noms de sous-champs** des facettes complexes (issus de l'URL et concaténés dans `doc.<champ>`) sont whitelistés (`AQL::FIELDS` ; tout autre nom → `400`), et les noms déclarés sont validés par [`assertAttributeName`](helpers.md#garde-anti-injection--isattributename--assertattributename).
 
 ## Permission (`REQUIRES`)
 
@@ -475,7 +511,7 @@ public array $facets = [ 'salary' => [ Facet::TYPE => Facet::FIELD ] ] ; // hér
 | `?facets=` (facette-filtre) | **neutralisée en `false`** (comme un filtre — jamais élargie) |
 | `?facetCounts=` (distribution) | **dimension écartée** (retire une sortie, n'assouplit rien) |
 
-> **Fail-open** identique aux filtres (aucun `REQUIRES` ou aucun *authorizer* → facette normale). **Champ agrégé** : le champ d'une facette aggregate est verrouillé par **liste blanche** (`AQL::FIELDS`) et, en option, par le `Field::REQUIRES` du **modèle cible** (`AQL::MODEL`) — voir *Permission du champ agrégé*. **Facettes de relation** (EDGE/JOIN) : verrouillées explicitement par un `Field::REQUIRES` posé **sur la facette** (pas d'héritage automatique depuis une relation homonyme). Voir [La projection des champs](../projection.md) et [Tri](sort.md#permission-de-tri).
+> **Fail-open** identique aux filtres (aucun `REQUIRES` ou aucun *authorizer* → facette normale). **Champ agrégé** : le champ d'une facette aggregate est verrouillé par **liste blanche** (`AQL::FIELDS`) et, en option, par le `Field::REQUIRES` du **modèle cible** (`AQL::MODEL`) — voir *Permission du champ agrégé*. **Sous-champs d'une facette complexe** : les deux mêmes verrous — voir [Les sous-champs qu'une requête peut lire](#les-sous-champs-quune-requête-peut-lire-aqlfields). **Facettes de relation** (EDGE/JOIN) : verrouillées explicitement par un `Field::REQUIRES` posé **sur la facette** (pas d'héritage automatique depuis une relation homonyme). Voir [La projection des champs](../projection.md) et [Tri](sort.md#permission-de-tri).
 
 ## Compteurs de facettes `?facetCounts=`
 

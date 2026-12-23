@@ -1442,8 +1442,8 @@ message dit quoi corriger :
 
 Sont concernés : un `quant` inconnu ou inférieur à 1, un `all` sans condition de feuille, un
 opérateur non reconnu dans un `match`, une valeur de `match` qui n'est pas un scalaire, un nom de
-sous-champ dangereux venu de l'URL, un `alt` inconnu ou privé de son opérande, un agrégateur de
-facette inconnu, et un agrégat hors liste blanche sous `AggregatablePolicy::STRICT`.
+sous-champ dangereux venu de l'URL, un `alt` inconnu ou privé de son opérande, [une facette qui ne
+se lit pas](facets.md#une-facette-qui-ne-se-lit-pas), et un agrégat hors liste blanche sous `AggregatablePolicy::STRICT`.
 
 > ⚠ **Un refus qui vient de ta déclaration, lui, répond `500`** — un `Field::PATH` mal écrit, une
 > clé de position invalide, un `alt` déclaré dans un `Field::ALTERS` qui n'existe pas. Aucune URL ne

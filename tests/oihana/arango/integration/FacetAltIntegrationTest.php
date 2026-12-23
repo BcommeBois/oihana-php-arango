@@ -191,7 +191,7 @@ class FacetAltIntegrationTest extends IntegrationTestCase
     {
         // both value AND kind compared case-insensitively on the same vertex.
         $binds  = [] ;
-        $facet  = [ AQL::EDGE => 'has_numbers' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
+        $facet  = [ AQL::EDGE => 'has_numbers' , AQL::FIELDS => 'value,kind' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
         $filter = $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => 'ear459' , 'kind' => 'ear' ] , $binds , $facet , AQL::DOC ) ;
         $this->assertSame( [ 'L1' , 'L2' ] , $this->keys( 'livestocks' , $filter , $binds ) ) ;
     }
@@ -199,7 +199,7 @@ class FacetAltIntegrationTest extends IntegrationTestCase
     public function testJoinComplexAltAppliesToEverySubField() :void
     {
         $binds  = [] ;
-        $facet  = [ AQL::COLLECTION => 'comments' , AQL::KEY => 'postId' , Facet::PROPERTY => '_key' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
+        $facet  = [ AQL::COLLECTION => 'comments' , AQL::FIELDS => 'status' , AQL::KEY => 'postId' , Facet::PROPERTY => '_key' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
         $filter = $this->stub()->callJoinComplex( 'comments' , [ 'status' => 'approved' ] , $binds , $facet , AQL::DOC ) ;
         $this->assertSame( [ 'po1' , 'po2' ] , $this->keys( 'posts' , $filter , $binds ) ) ;
     }
@@ -207,7 +207,7 @@ class FacetAltIntegrationTest extends IntegrationTestCase
     public function testArrayComplexAltAppliesToSubField() :void
     {
         $binds  = [] ;
-        $facet  = [ Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
+        $facet  = [ AQL::FIELDS => 'breeding.alternateName' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
         $filter = $this->stub()->callArrayComplex( 'workshops' , [ 'breeding.alternateName' => 'pig' ] , $binds , $facet , AQL::DOC ) ;
         $this->assertSame( [ 't1' , 't2' ] , $this->keys( 'things' , $filter , $binds ) ) ;
     }

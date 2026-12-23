@@ -1443,8 +1443,8 @@ fix:
 
 Covered: an unknown `quant` or one below 1, an `all` with no leaf condition, an operator not
 recognised inside a `match`, a `match` value that is not a scalar, an unsafe sub-field name coming
-from the URL, an unknown `alt` or one missing its operand, an unknown facet aggregator, and an
-aggregate outside the whitelist under `AggregatablePolicy::STRICT`.
+from the URL, an unknown `alt` or one missing its operand,
+[a facet that cannot be read](facets.md#a-facet-that-cannot-be-read), and an aggregate outside the whitelist under `AggregatablePolicy::STRICT`.
 
 > ⚠ **A refusal coming from your own declaration answers `500`** — a mistyped `Field::PATH`, an
 > invalid position key, an `alt` declared in a `Field::ALTERS` that does not exist. No URL will fix

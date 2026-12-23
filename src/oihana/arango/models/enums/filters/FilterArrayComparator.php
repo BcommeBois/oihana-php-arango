@@ -93,4 +93,17 @@ final class FilterArrayComparator
     {
         return self::__ALIAS__[ $value ] ?? $default ;
     }
+
+    /**
+     * The operator codes this catalogue can translate on its own, in declaration order.
+     *
+     * The `atLeast.*` codes are absent : they carry a threshold, and only the array filter builds them. Used to tell a
+     * caller what is accepted where their operator was refused.
+     *
+     * @return array<int,string>
+     */
+    public static function supported() :array
+    {
+        return array_keys( self::__ALIAS__ ) ;
+    }
 }

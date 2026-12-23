@@ -2,13 +2,12 @@
 
 namespace oihana\arango\models\traits\aql\facets;
 
-use oihana\arango\db\enums\ArrayComparator;
 use oihana\arango\db\enums\Clause;
-use oihana\arango\db\enums\Comparator;
 use oihana\arango\db\enums\Operation;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\Facet;
 use oihana\arango\models\enums\filters\FilterArrayComparator;
+use oihana\arango\models\enums\filters\FilterParam;
 use oihana\enums\Char;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
@@ -19,7 +18,9 @@ use function oihana\arango\db\functions\arrays\position;
 use function oihana\arango\db\functions\toArray;
 use function oihana\arango\db\helpers\alterExpression;
 use function oihana\arango\db\helpers\resolveAltSides;
+use function oihana\arango\models\helpers\facets\assertFacetOperator;
 use function oihana\arango\models\helpers\facets\resolveFacetValue;
+use function oihana\arango\models\helpers\facets\unreadableFacet;
 use function oihana\core\strings\betweenBrackets;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
@@ -106,24 +107,32 @@ trait HasFacetIn
         $alt = $facet[ Facet::ALT ] ?? null ;
 
         // A {op, val, alt} request object overrides the configured operator / alt
-        // — shared with the simple conditions. No `val` at all: nothing to compare.
-        $resolved = resolveFacetValue( $value , $op , $alt ) ;
+        // — shared with the simple conditions. No `val` at all: the request is refused.
+        $fromRequest = is_array( $value ) && ( $value[ FilterParam::OP ] ?? Char::EMPTY ) !== Char::EMPTY ;
+        $resolved    = resolveFacetValue( $value , $op , $alt ) ;
         if( $resolved === null )
         {
-            return Char::EMPTY ;
+            throw unreadableFacet( $key , 'a value is expected — {"op":…,"val":…}' ) ;
         }
         [ $op , $alt , $value ] = $resolved ;
 
-        $values = is_array( $value )
-                ? array_values( $value )
-                : ( is_string( $value ) && $value !== Char::EMPTY ? explode( Char::COMMA , $value ) : [] ) ;
+        assertFacetOperator( $key , $op , FilterArrayComparator::supported() , $fromRequest ) ;
+
+        // A lone number or boolean is kept with its type, as in a list.
+        $values = match( true )
+        {
+            $value === null || $value === Char::EMPTY => [] ,
+            is_array ( $value )                       => array_values( $value ) ,
+            is_string( $value )                       => explode( Char::COMMA , $value ) ,
+            default                                   => [ $value ] ,
+        } ;
 
         if( empty( $values ) )
         {
             return Char::EMPTY ;
         }
 
-        $comparator = FilterArrayComparator::getAlias( $op , ArrayComparator::ANY . Char::SPACE . Comparator::IN ) ;
+        $comparator = FilterArrayComparator::getAlias( $op ) ;
 
         // `alt` wraps each requested value (val side) and the compared document
         // property (key side). Applying valChain to the items before they are

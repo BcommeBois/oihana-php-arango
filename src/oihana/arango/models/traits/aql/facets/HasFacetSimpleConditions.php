@@ -3,11 +3,11 @@
 namespace oihana\arango\models\traits\aql\facets;
 
 use oihana\arango\db\enums\AQL;
-use oihana\arango\db\enums\Comparator;
 use oihana\arango\db\enums\Logic;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\Facet;
 use oihana\arango\models\enums\filters\FilterComparator;
+use oihana\arango\models\enums\filters\FilterParam;
 use oihana\enums\Char;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
@@ -21,7 +21,10 @@ use function oihana\arango\db\helpers\resolveAltSides;
 use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operators\equal;
 use function oihana\arango\db\operators\greaterThan;
+use function oihana\arango\models\helpers\facets\assertFacetOperator;
+use function oihana\arango\models\helpers\facets\readFacetTerm;
 use function oihana\arango\models\helpers\facets\resolveFacetValue;
+use function oihana\arango\models\helpers\facets\unreadableFacet;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\key;
 use function oihana\core\strings\predicate;
@@ -87,15 +90,18 @@ trait HasFacetSimpleConditions
         $alt = $facet[ Facet::ALT ] ?? null ;
 
         // A {op, val, alt} request object overrides the configured operator / alt
-        // — shared with the IN facet. No `val` at all: nothing to compare.
-        $resolved = resolveFacetValue( $value , $op , $alt ) ;
+        // — shared with the IN facet. No `val` at all: the request is refused.
+        $fromRequest = is_array( $value ) && ( $value[ FilterParam::OP ] ?? Char::EMPTY ) !== Char::EMPTY ;
+        $resolved    = resolveFacetValue( $value , $op , $alt ) ;
         if( $resolved === null )
         {
-            return Char::EMPTY ;
+            throw unreadableFacet( $key , 'a value is expected — {"op":…,"val":…}' ) ;
         }
         [ $op , $alt , $value ] = $resolved ;
 
-        $comparator = FilterComparator::getAlias( $op , Comparator::EQUAL ) ;
+        assertFacetOperator( $key , $op , FilterComparator::supported() , $fromRequest ) ;
+
+        $comparator = FilterComparator::getAlias( $op ) ;
 
         // `alt` wraps the compared field (left) and/or the bound value (right):
         // alt:{ key:.. , val:.. } or val:true mirror. Legacy string/list = key only.
@@ -114,9 +120,9 @@ trait HasFacetSimpleConditions
 
         foreach( $values as $index => $item )
         {
-            $negative = is_string( $item ) && strlen( $item ) > 1 && $item[ 0 ] === Char::HYPHEN ;
-            $item     = $negative ? ltrim( $item , Char::HYPHEN ) : $item ;
-            $bind     = alterExpression( $this->bind( $item , $binds , $key . Char::UNDERLINE . $index ) , $valChain , $bound ) ;
+            [ $item , $negative ] = readFacetTerm( $item ) ;
+
+            $bind = alterExpression( $this->bind( $item , $binds , $key . Char::UNDERLINE . $index ) , $valChain , $bound ) ;
 
             $group = [] ;
             foreach( $fields as $field )

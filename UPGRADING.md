@@ -28,6 +28,19 @@ AQL::AGGREGATABLE => [ 'amount' , 'speed.value' ] , // the fields one may aggreg
 
 A raw `Arango::COLLECT` spec does not change.
 
+#### 2. A complex facet without `AQL::FIELDS` reads no sub-field
+
+`EDGE_COMPLEX`, `JOIN_COMPLEX` and `ARRAY_COMPLEX` took any sub-field the request named. They now answer `400` to a
+sub-field they do not declare. For each one, name what a request may read :
+
+```php
+'numbers' => [ Facet::TYPE => Facet::EDGE_COMPLEX , AQL::EDGE => 'livestocks_has_numbers' , AQL::FIELDS => [ 'value' , 'kind' ] ] ,
+```
+
+- a CSV text works too ; a path (`address.city`) is written whole ;
+- `AQL::MODEL` names the target model of an edge or a join : its `Field::REQUIRES` then protect the sub-fields. An
+  `ARRAY_COMPLEX` facet follows those of its own model, without anything to add.
+
 ### ⚠️ Behaviour changes
 
 #### 1. A filter through a relation may answer differently
@@ -119,6 +132,18 @@ stops on that code stops there. Run `doctor` once before : correct each name it 
 model whose documents are plain objects on purpose. The notes it now prints change no exit code.
 
 A script of your own that calls the `doctor` action without `ArangoCommand` declares the `edges` option in its input.
+
+#### 9. A facet that cannot be read answers `400`
+
+A facet dropped in silence answered a `200` and a list wider than asked. Check **the clients that build `?facets=`** :
+
+- a facet the model does not declare, an unknown operator or aggregator, an object without `val`, a value of the wrong
+  shape : `400` ;
+- `"a,b,-c"` : one of `a` and `b`, and not `c`. It used to depend on the order of the values.
+
+And **the declarations of the facets** : an unknown operator, aggregator, direction or `alt` function was a line
+in the log, or the default. It now raises its exception, a `500`, as soon as a request uses the facet : look for
+`prepareFacets failed` in the log first.
 
 ## 1.9.0 → 1.10.0 - 2026-10-17
 

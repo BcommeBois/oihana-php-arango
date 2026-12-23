@@ -2,7 +2,9 @@
 
 namespace oihana\arango\models\traits\aql\facets;
 
-use oihana\arango\db\enums\Logic;
+use oihana\arango\db\enums\AQL;
+use oihana\arango\models\enums\Facet;
+use oihana\enums\Boolean;
 use oihana\enums\Char;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
@@ -13,18 +15,23 @@ use function oihana\arango\db\helpers\assertAttributeName;
 use function oihana\arango\db\helpers\resolveAltSides;
 use function oihana\arango\db\operators\equal;
 use function oihana\arango\db\operators\notEqual;
-use function oihana\core\strings\betweenParentheses;
+use function oihana\arango\models\helpers\facets\combineFacetTerms;
+use function oihana\arango\models\helpers\facets\readFacetTerm;
+use function oihana\arango\models\helpers\facets\unknownFacet;
+use function oihana\arango\models\helpers\facets\unreadableFacet;
+use function oihana\arango\models\helpers\isPathAuthorized;
 use function oihana\core\strings\key;
-use function oihana\core\strings\predicates;
 
 /**
  * Shared builder for the per-field conditions of the "complex" existential
- * facets ({@see HasFacetEdgeComplex}, {@see HasFacetJoinComplex}): both match
- * SEVERAL fields on the same related document, each field accepting a single
- * value, a list (OR) and per-value negation (`-` => `!=`).
+ * facets ({@see HasFacetArrayComplex}, {@see HasFacetEdgeComplex},
+ * {@see HasFacetJoinComplex}): they match SEVERAL fields on the same embedded
+ * element or related document, each field accepting a single value, a list (OR)
+ * and per-value negation (`-` => `!=`).
  *
- * Only the iteration source differs between those facets (an edge traversal vs
- * a key-join), so the FILTER conditions are produced once, here.
+ * Only the iteration source differs between those facets (the elements of a
+ * list, an edge traversal, a key-join), so the FILTER conditions are produced
+ * once, here.
  *
  * @see FacetTrait The aggregate that composes the facet builders.
  */
@@ -32,65 +39,118 @@ trait HasFacetComplexConditions
 {
     /**
      * Builds the list of AQL conditions for an object of `field: condition`
-     * pairs, each tested on the related document `$docRef`.
+     * pairs, each tested on the same related document `$docRef`.
      *
-     * Every condition applies to the same related document, so per-value
-     * negation stays inline (`!=`) and a field given an array OR-es its values
-     * (flipping to AND when a negative term is present, mirroring HasFacetField).
-     * Each sub-field name is validated with {@see assertAttributeName()} before
-     * being interpolated, guarding against AQL injection.
+     * A request only reads the sub-fields the facet declares in `AQL::FIELDS`
+     * (a CSV text or a list) ; without a declaration, it reads none. A declared
+     * sub-field the caller may not see answers nothing : its condition is
+     * `false`, and its value reaches neither the query nor the binds.
      *
-     * A facet-wide `alt` (from the definition) wraps EVERY sub-field comparison
-     * symmetrically — its key-side chain wraps each related field, its value-side
-     * chain wraps each bound value (e.g. `LOWER(v.value) == LOWER(@0)`). Per
-     * sub-field `alt` is not (yet) supported — see {@see static::prepareComplexConditions()}.
+     * A field given a list keeps one of the wanted values, and none of the
+     * excluded ones, in any order — see {@see combineFacetTerms()}. Negation
+     * stays inline (`!=`) : every condition applies to the same document.
      *
-     * @param mixed $value The object of `field: condition` pairs.
-     * @param string $docRef The related-document variable (e.g. `doc_numbers`).
-     * @param string $key The facet key, used to namespace the bind names.
-     * @param array $binds The bind variables, populated by reference.
-     * @param mixed $alt The facet-wide `alt` chain (from `Facet::ALT`), applied to every sub-field; null for none.
+     * A facet-wide `Facet::ALT` wraps EVERY sub-field comparison symmetrically —
+     * its key-side chain wraps each related field, its value-side chain wraps
+     * each bound value (e.g. `LOWER(v.value) == LOWER(@0)`). Per sub-field `alt`
+     * is not (yet) supported.
      *
-     * @return array<int,string> The AQL conditions (to AND together).
+     * @param mixed      $value   The object of `field: condition` pairs.
+     * @param string     $docRef  The related-document variable (e.g. `doc_numbers`).
+     * @param string     $key     The facet key, used to namespace the bind names.
+     * @param array      $binds   The bind variables, populated by reference.
+     * @param array      $facet   The facet definition (`AQL::FIELDS`, `Facet::ALT`).
+     * @param array|null $fields  The fields that carry the permissions of the sub-fields, or `null` when none is known.
+     * @param array      $init    The init of the request, which holds the authorizer.
+     * @param string     $path    The path of the sub-fields in `$fields`, with its final dot.
+     * @param bool       $numbers Whether a negative number excludes its absolute value.
+     *
+     * @return array<int,string> The AQL conditions (to AND together), empty when the request chooses nothing.
      *
      * @throws BindException
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    protected function prepareComplexConditions( mixed $value , string $docRef , string $key , array &$binds , mixed $alt = null ) :array
+    protected function prepareComplexConditions
+    (
+        mixed   $value ,
+        string  $docRef ,
+        string  $key ,
+        array   &$binds ,
+        array   $facet ,
+        ?array  $fields  = null ,
+        array   $init    = [] ,
+        string  $path    = Char::EMPTY ,
+        bool    $numbers = false
+    )
+    :array
     {
+        if( $value === null || $value === Char::EMPTY || $value === [] )
+        {
+            return [] ;
+        }
+
+        if( !is_array( $value ) || array_is_list( $value ) )
+        {
+            throw unreadableFacet( $key , 'an object of sub-fields is expected — {"name":…}' ) ;
+        }
+
         // A facet-wide alt wraps every sub-field (left) and bound value (right);
         // legacy string/list alt only wraps the field. No per-sub-field alt yet.
-        [ $keyChain , $valChain ] = resolveAltSides( $alt ) ;
+        [ $keyChain , $valChain ] = resolveAltSides( $facet[ Facet::ALT ] ?? null ) ;
+
+        $declared = $facet[ AQL::FIELDS ] ?? [] ;
+        $declared = array_map( trim( ... ) , is_array( $declared ) ? $declared : explode( Char::COMMA , (string) $declared ) ) ;
 
         $filters = [] ;
 
         foreach( $value as $subKey => $terms )
         {
-            assertAttributeName( $subKey , fromRequest: true ) ; // guard the URL-provided sub-field against AQL injection
-            $field = alterExpression( key( $subKey , $docRef ) , $keyChain ) ;
+            $subKey = (string) $subKey ;
 
-            if( is_array( $terms ) )
+            if( !in_array( $subKey , $declared , true ) )
             {
-                $conditions = [] ;
-                $logic      = Logic::OR ;
-                foreach( $terms as $index => $term )
-                {
-                    $negative     = is_string( $term ) && $term !== Char::EMPTY && $term[ 0 ] === Char::HYPHEN ;
-                    $term         = $negative ? ltrim( $term , Char::HYPHEN ) : $term ;
-                    $bind         = alterExpression( $this->bind( $term , $binds , $key . Char::UNDERLINE . $subKey . $index ) , $valChain ) ;
-                    $conditions[] = $negative ? notEqual( $field , $bind ) : equal( $field , $bind ) ;
-                    if( $negative ) { $logic = Logic::AND ; }
-                }
-                $filters[] = betweenParentheses( predicates( $conditions , $logic ) ) ;
+                throw unknownFacet( $key , $subKey ) ;
             }
-            else
+
+            assertAttributeName( $subKey ) ; // the name comes from the declaration, and is written into the query
+
+            $isList = is_array( $terms ) ;
+
+            if( $isList && !array_is_list( $terms ) )
             {
-                $negative  = is_string( $terms ) && $terms !== Char::EMPTY && $terms[ 0 ] === Char::HYPHEN ;
-                $terms     = $negative ? ltrim( $terms , Char::HYPHEN ) : $terms ;
-                $bind      = alterExpression( $this->bind( $terms , $binds , $key . Char::UNDERLINE . $subKey ) , $valChain ) ;
-                $filters[] = $negative ? notEqual( $field , $bind ) : equal( $field , $bind ) ;
+                throw unreadableFacet( $key , sprintf( 'the sub-field "%s" takes a value or a list of values' , $subKey ) ) ;
             }
+
+            if( $terms === [] )
+            {
+                continue ;
+            }
+
+            if( !isPathAuthorized( $path . $subKey , $fields , $init ) )
+            {
+                $filters[] = Boolean::FALSE ;
+                continue ;
+            }
+
+            $field    = alterExpression( key( $subKey , $docRef ) , $keyChain ) ;
+            $bindName = $key . Char::UNDERLINE . str_replace( Char::DOT , Char::UNDERLINE , $subKey ) ;
+            $wanted   = [] ;
+            $excluded = [] ;
+
+            foreach( $isList ? $terms : [ $terms ] as $index => $term )
+            {
+                [ $term , $negated ] = readFacetTerm( $term , $numbers ) ;
+
+                // `a.b` and `a_b` ask for the same name : the second one draws a free one.
+                $name = $isList ? $bindName . $index : $bindName ;
+                $bind = alterExpression( $this->bind( $term , $binds , array_key_exists( $name , $binds ) ? null : $name ) , $valChain ) ;
+
+                if( $negated ) { $excluded[] = notEqual( $field , $bind ) ; }
+                else           { $wanted[]   = equal( $field , $bind ) ; }
+            }
+
+            $filters[] = $isList ? combineFacetTerms( $wanted , $excluded ) : ( $wanted[ 0 ] ?? $excluded[ 0 ] ) ;
         }
 
         return $filters ;

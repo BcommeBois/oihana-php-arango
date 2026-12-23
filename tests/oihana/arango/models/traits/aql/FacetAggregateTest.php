@@ -176,15 +176,6 @@ class FacetAggregateTest extends TestCase
         $this->assertSame( 1000000 , $this->binds[ 'balanceSheets_0' ] ) ; // int, not the "1000000" string
     }
 
-    public function testMissingValReturnsEmpty(): void
-    {
-        $facet  = [ AQL::COLLECTION => 'comments' , AQL::KEY => 'articleId' , Facet::PROPERTY => '_key' , AQL::FIELDS => 'score' ] ;
-        $result = $this->stub->callJoinAggregate( 'comments' , [ 'agg' => 'avg' , 'field' => 'score' ] , $this->binds , $facet , AQL::DOC ) ;
-
-        $this->assertSame( '' , $result ) ;
-        $this->assertSame( [] , $this->binds ) ;
-    }
-
     public function testUnknownAggregatorThrows(): void
     {
         $facet = [ AQL::COLLECTION => 'comments' , AQL::KEY => 'articleId' , Facet::PROPERTY => '_key' ] ;

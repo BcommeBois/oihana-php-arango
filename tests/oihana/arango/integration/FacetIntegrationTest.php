@@ -163,14 +163,14 @@ class FacetIntegrationTest extends IntegrationTestCase
     public function testArrayComplexScalarMatchesContainingDocument() :void
     {
         $binds = [] ;
-        $filter = $this->stub()->callArrayComplex( 'workshops' , [ 'breeding.alternateName' => 'pig' ] , $binds ) ;
+        $filter = $this->stub()->callArrayComplex( 'workshops' , [ 'breeding.alternateName' => 'pig' ] , $binds , [ AQL::FIELDS => 'breeding.alternateName' ] ) ;
         $this->assertSame( [ 't1' ] , $this->keys( self::COLLECTION , $filter , $binds ) ) ;
     }
 
     public function testArrayComplexMultipleValuesAreOred() :void
     {
         $binds = [] ;
-        $filter = $this->stub()->callArrayComplex( 'workshops' , [ 'breeding.alternateName' => [ 'pig' , 'sheep' ] ] , $binds ) ;
+        $filter = $this->stub()->callArrayComplex( 'workshops' , [ 'breeding.alternateName' => [ 'pig' , 'sheep' ] ] , $binds , [ AQL::FIELDS => 'breeding.alternateName' ] ) ;
         $this->assertSame( [ 't1' , 't2' ] , $this->keys( self::COLLECTION , $filter , $binds ) ) ;
     }
 
@@ -179,14 +179,14 @@ class FacetIntegrationTest extends IntegrationTestCase
         // `-pig` => keep docs having AT LEAST ONE element whose alternateName != pig.
         // t1 (pig+cattle) qualifies via cattle; t2 (sheep) qualifies; t3 (empty) does not.
         $binds = [] ;
-        $filter = $this->stub()->callArrayComplex( 'workshops' , [ 'breeding.alternateName' => '-pig' ] , $binds ) ;
+        $filter = $this->stub()->callArrayComplex( 'workshops' , [ 'breeding.alternateName' => '-pig' ] , $binds , [ AQL::FIELDS => 'breeding.alternateName' ] ) ;
         $this->assertSame( [ 't1' , 't2' ] , $this->keys( self::COLLECTION , $filter , $binds ) ) ;
     }
 
     public function testArrayComplexEmptyArrayPropertyNeverMatches() :void
     {
         $binds = [] ;
-        $filter = $this->stub()->callArrayComplex( 'workshops' , [ 'breeding.alternateName' => 'anything' ] , $binds ) ;
+        $filter = $this->stub()->callArrayComplex( 'workshops' , [ 'breeding.alternateName' => 'anything' ] , $binds , [ AQL::FIELDS => 'breeding.alternateName' ] ) ;
         $this->assertNotContains( 't3' , $this->keys( self::COLLECTION , $filter , $binds ) ) ;
     }
 
@@ -235,7 +235,7 @@ class FacetIntegrationTest extends IntegrationTestCase
     public function testEdgeComplexSingleFieldMatches() :void
     {
         $binds = [] ;
-        $filter = $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '459' ] , $binds , [ AQL::EDGE => 'livestocks_has_numbers' ] , AQL::DOC ) ;
+        $filter = $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '459' ] , $binds , [ AQL::EDGE => 'livestocks_has_numbers' , AQL::FIELDS => 'value,kind' ] , AQL::DOC ) ;
         $this->assertSame( [ 'L1' , 'L2' ] , $this->keys( 'livestocks' , $filter , $binds ) ) ;
     }
 
@@ -243,14 +243,14 @@ class FacetIntegrationTest extends IntegrationTestCase
     {
         // value 459 AND kind ear, on the same number => only L1
         $binds = [] ;
-        $filter = $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '459' , 'kind' => 'ear' ] , $binds , [ AQL::EDGE => 'livestocks_has_numbers' ] , AQL::DOC ) ;
+        $filter = $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '459' , 'kind' => 'ear' ] , $binds , [ AQL::EDGE => 'livestocks_has_numbers' , AQL::FIELDS => 'value,kind' ] , AQL::DOC ) ;
         $this->assertSame( [ 'L1' ] , $this->keys( 'livestocks' , $filter , $binds ) ) ;
     }
 
     public function testEdgeComplexArrayValuesAreOred() :void
     {
         $binds = [] ;
-        $filter = $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => [ '459' , '460' ] ] , $binds , [ AQL::EDGE => 'livestocks_has_numbers' ] , AQL::DOC ) ;
+        $filter = $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => [ '459' , '460' ] ] , $binds , [ AQL::EDGE => 'livestocks_has_numbers' , AQL::FIELDS => 'value,kind' ] , AQL::DOC ) ;
         $this->assertSame( [ 'L1' , 'L2' , 'L4' ] , $this->keys( 'livestocks' , $filter , $binds ) ) ;
     }
 
@@ -258,7 +258,7 @@ class FacetIntegrationTest extends IntegrationTestCase
     {
         // a linked number whose value != 459 AND kind == ear => L3 (999/ear), L4 (460/ear)
         $binds = [] ;
-        $filter = $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '-459' , 'kind' => 'ear' ] , $binds , [ AQL::EDGE => 'livestocks_has_numbers' ] , AQL::DOC ) ;
+        $filter = $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '-459' , 'kind' => 'ear' ] , $binds , [ AQL::EDGE => 'livestocks_has_numbers' , AQL::FIELDS => 'value,kind' ] , AQL::DOC ) ;
         $this->assertSame( [ 'L3' , 'L4' ] , $this->keys( 'livestocks' , $filter , $binds ) ) ;
     }
 
@@ -337,7 +337,7 @@ class FacetIntegrationTest extends IntegrationTestCase
 
     // ---------------------------------------------------------------- JOIN_COMPLEX (key-join)
 
-    private const array JOIN_COMMENTS = [ AQL::COLLECTION => 'comments' , AQL::KEY => 'postId' , Facet::PROPERTY => '_key' ] ;
+    private const array JOIN_COMMENTS = [ AQL::COLLECTION => 'comments' , AQL::FIELDS => 'status,score' , AQL::KEY => 'postId' , Facet::PROPERTY => '_key' ] ;
 
     public function testJoinComplexReverseMatch() :void
     {
@@ -367,7 +367,7 @@ class FacetIntegrationTest extends IntegrationTestCase
     {
         // posts whose tagIds[] contains a tag labelled PHP => p1, p3
         $binds = [] ;
-        $facet  = [ AQL::COLLECTION => 'tags' , AQL::ARRAY => true , Facet::PROPERTY => 'tagIds' ] ;
+        $facet  = [ AQL::COLLECTION => 'tags' , AQL::ARRAY => true , Facet::PROPERTY => 'tagIds' , AQL::FIELDS => 'label' ] ;
         $filter = $this->stub()->callJoinComplex( 'tags' , [ 'label' => 'PHP' ] , $binds , $facet , AQL::DOC ) ;
         $this->assertSame( [ 'p1' , 'p3' ] , $this->keys( 'posts' , $filter , $binds ) ) ;
     }

@@ -221,4 +221,22 @@ class FilterArrayComparatorTest extends TestCase
         $this->assertContains( FilterArrayComparator::NONE_EQ  , $enums ) ;
         $this->assertContains( FilterArrayComparator::NONE_NIN , $enums ) ;
     }
+
+    // ========================================
+    // SUPPORTED
+    // ========================================
+
+    public function testSupportedListsTheOperatorsTheCatalogueTranslates(): void
+    {
+        $supported = FilterArrayComparator::supported() ;
+
+        $this->assertCount( 24 , $supported ) ;
+        $this->assertContains( FilterArrayComparator::ANY_IN , $supported ) ;
+        $this->assertNotContains( FilterArrayComparator::AT_LEAST_IN , $supported ) ;
+
+        foreach( $supported as $operator )
+        {
+            $this->assertNotNull( FilterArrayComparator::getAlias( $operator ) ) ;
+        }
+    }
 }

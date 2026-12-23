@@ -3,6 +3,7 @@
 namespace oihana\arango\models\helpers\facets;
 
 use oihana\arango\models\enums\filters\FilterParam;
+use oihana\enums\Char;
 
 use function oihana\arango\db\helpers\requestAlt;
 
@@ -24,9 +25,8 @@ use function oihana\arango\db\helpers\requestAlt;
  * The presence of `val` is tested with `array_key_exists()`, not `isset()`, so
  * an explicit `{"op":"eq","val":null}` is honoured as a null value rather than
  * read as a missing one. An object form with **no** `val` at all cannot be
- * compared against anything: the helper returns `null` and the caller drops the
- * facet — which is why the abandon signal is a null *return*, and not a null
- * *value*.
+ * compared against anything: the helper returns `null` and the caller refuses the
+ * request — which is why the signal is a null *return*, and not a null *value*.
  *
  * @param mixed $value The raw facet value from the request.
  * @param mixed $op    The operator declared by the facet definition, used unless overridden.
@@ -55,7 +55,9 @@ function resolveFacetValue( mixed $value , mixed $op , mixed $alt ) : ?array
     // {op, val, alt} request object overrides the configured operator / alt.
     if( is_array( $value ) && !array_is_list( $value ) )
     {
-        $op  = $value[ FilterParam::OP  ] ?? $op ;
+        // An empty operator is a choice left blank in a form : the declared one stays.
+        $requested = $value[ FilterParam::OP ] ?? Char::EMPTY ;
+        $op        = $requested === Char::EMPTY ? $op : $requested ;
 
         // The request wins over the declaration — and its chain is marked as such, so
         // the engine binds its parameters instead of writing them into the query. The

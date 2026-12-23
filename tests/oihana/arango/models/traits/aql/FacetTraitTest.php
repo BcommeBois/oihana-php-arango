@@ -6,6 +6,7 @@ use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Traversal;
 use oihana\arango\db\enums\Logic;
 use oihana\arango\enums\Arango;
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\enums\Facet;
 use oihana\arango\models\enums\filters\FilterParam;
 use oihana\exceptions\ValidationException;
@@ -13,20 +14,6 @@ use oihana\exceptions\ValidationException;
 use oihana\reflect\exceptions\ConstantException;
 
 use PHPUnit\Framework\TestCase;
-use Psr\Log\AbstractLogger;
-
-/**
- * Minimal PSR logger spy capturing the levels of the records it receives.
- */
-class FacetSpyLogger extends AbstractLogger
-{
-    public array $levels = [] ;
-
-    public function log( $level , \Stringable|string $message , array $context = [] ) :void
-    {
-        $this->levels[] = (string) $level ;
-    }
-}
 
 /**
  * Characterization coverage for {@see FacetTrait} (initializeFacets + the
@@ -73,22 +60,6 @@ class FacetTraitTest extends TestCase
     public function testPrepareFacetsReturnsEmptyWhenFacetsNotArray() :void
     {
         $this->assertSame( '' , $this->stub()->callPrepareFacets( [ Arango::FACETS => 'nope' ] ) ) ;
-    }
-
-    public function testPrepareFacetsReturnsEmptyWhenModelFacetsNotArray() :void
-    {
-        $stub = $this->stub() ;
-        $stub->facets = null ;
-        $this->assertSame( '' , $stub->callPrepareFacets( [ Arango::FACETS => [ 'a' => 'x' ] ] ) ) ;
-    }
-
-    public function testPrepareFacetsReturnsNullWhenNoPredicateProduced() :void
-    {
-        // The request key is not declared in $this->facets, so it is skipped and
-        // predicates([]) collapses to null (distinct from the Char::EMPTY cases above).
-        $stub = $this->stub() ;
-        $stub->facets = [ 'known' => [ Facet::TYPE => Facet::FIELD ] ] ;
-        $this->assertNull( $stub->callPrepareFacets( [ Arango::FACETS => [ 'unknown' => 'x' ] ] ) ) ;
     }
 
     // ---------------------------------------------------------------- prepareFacets : dispatch / joining
@@ -142,33 +113,6 @@ class FacetTraitTest extends TestCase
             '(doc.a =~ @a_0) || (doc.b =~ @b_0)' ,
             $stub->callPrepareFacets( [ Arango::FACETS => [ 'a' => 'x' , 'b' => 'y' ] ] , $binds , AQL::DOC , Logic::OR ) ,
         ) ;
-    }
-
-    public function testPrepareFacetsCatchesBuilderExceptionAndLogsWarning() :void
-    {
-        // An invalid bind variable name (the facet key contains a space) makes
-        // aqlBind throw BindException, which prepareFacets catches and logs.
-        $stub = $this->stub() ;
-        $stub->logger = new FacetSpyLogger() ;
-        $stub->facets = [ 'bad key' => [ Facet::TYPE => Facet::FIELD ] ] ;
-
-        $binds  = [] ;
-        $result = $stub->callPrepareFacets( [ Arango::FACETS => [ 'bad key' => 'x' ] ] , $binds ) ;
-
-        $this->assertNull( $result ) ;
-        $this->assertSame( [ 'warning' ] , $stub->logger->levels ) ;
-    }
-
-    public function testPrepareFacetsSwallowsBuilderExceptionWithoutLogger() :void
-    {
-        // Same failure, but no logger wired: the nullsafe call must not fatal —
-        // the facet is simply skipped.
-        $stub = $this->stub() ;
-        $stub->logger = null ;
-        $stub->facets = [ 'bad key' => [ Facet::TYPE => Facet::FIELD ] ] ;
-
-        $binds = [] ;
-        $this->assertNull( $stub->callPrepareFacets( [ Arango::FACETS => [ 'bad key' => 'x' ] ] , $binds ) ) ;
     }
 
     public function testPrepareFacetsWithoutTypeFallsBackToFieldBuilder() :void
@@ -297,16 +241,6 @@ class FacetTraitTest extends TestCase
         $this->assertSame( [ 'temperature_0' => -5 ] , $binds ) ;
     }
 
-    public function testFieldUnknownOpFallsBackToMatch() :void
-    {
-        $binds = [] ;
-        $this->assertSame
-        (
-            '(doc.withStatus =~ @withStatus_0)' ,
-            $this->stub()->callField( 'withStatus' , [ FilterParam::OP => 'bogus' , FilterParam::VAL => 'draft' ] , $binds , [] , AQL::DOC ) ,
-        ) ;
-    }
-
     // ---------------------------------------------------------------- HasFacetListField
 
     public function testListFieldBuildsAnyInExpression() :void
@@ -427,7 +361,7 @@ class FacetTraitTest extends TestCase
         $this->assertStringContainsString
         (
             'FOR doc_location IN OUTBOUND doc orgs_places' ,
-            $this->stub()->callEdgeComplex( 'location' , [ 'name' => 'paris' ] , $binds , [ AQL::EDGE => 'orgs_places' , AQL::DIRECTION => Traversal::OUTBOUND ] , AQL::DOC ) ,
+            $this->stub()->callEdgeComplex( 'location' , [ 'name' => 'paris' ] , $binds , [ AQL::FIELDS => 'name' , AQL::EDGE => 'orgs_places' , AQL::DIRECTION => Traversal::OUTBOUND ] , AQL::DOC ) ,
         ) ;
     }
 
@@ -492,7 +426,7 @@ class FacetTraitTest extends TestCase
         $this->assertSame
         (
             'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER doc_numbers != null FILTER doc_numbers.value == @numbers_value RETURN doc_numbers._key) > 0' ,
-            $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '459' ] , $binds , [ AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
+            $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '459' ] , $binds , [ AQL::FIELDS => 'value' , AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'numbers_value' => '459' ] , $binds ) ;
     }
@@ -503,7 +437,7 @@ class FacetTraitTest extends TestCase
         $this->assertSame
         (
             'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER doc_numbers != null FILTER doc_numbers.value == @numbers_value && doc_numbers.kind == @numbers_kind RETURN doc_numbers._key) > 0' ,
-            $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '459' , 'kind' => 'ear' ] , $binds , [ AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
+            $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '459' , 'kind' => 'ear' ] , $binds , [ AQL::FIELDS => 'value,kind' , AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'numbers_value' => '459' , 'numbers_kind' => 'ear' ] , $binds ) ;
     }
@@ -514,7 +448,7 @@ class FacetTraitTest extends TestCase
         $this->assertSame
         (
             'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER doc_numbers != null FILTER (doc_numbers.value == @numbers_value0 || doc_numbers.value == @numbers_value1) RETURN doc_numbers._key) > 0' ,
-            $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => [ '459' , '460' ] ] , $binds , [ AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
+            $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => [ '459' , '460' ] ] , $binds , [ AQL::FIELDS => 'value' , AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'numbers_value0' => '459' , 'numbers_value1' => '460' ] , $binds ) ;
     }
@@ -525,7 +459,7 @@ class FacetTraitTest extends TestCase
         $this->assertSame
         (
             'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER doc_numbers != null FILTER doc_numbers.value != @numbers_value && doc_numbers.kind == @numbers_kind RETURN doc_numbers._key) > 0' ,
-            $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '-459' , 'kind' => 'ear' ] , $binds , [ AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
+            $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '-459' , 'kind' => 'ear' ] , $binds , [ AQL::FIELDS => 'value,kind' , AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'numbers_value' => '459' , 'numbers_kind' => 'ear' ] , $binds ) ;
     }
@@ -536,7 +470,7 @@ class FacetTraitTest extends TestCase
         $this->assertSame
         (
             'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER doc_numbers != null FILTER (doc_numbers.value == @numbers_value0 && doc_numbers.value != @numbers_value1) RETURN doc_numbers._key) > 0' ,
-            $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => [ '459' , '-460' ] ] , $binds , [ AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
+            $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => [ '459' , '-460' ] ] , $binds , [ AQL::FIELDS => 'value' , AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'numbers_value0' => '459' , 'numbers_value1' => '460' ] , $binds ) ;
     }
@@ -549,7 +483,7 @@ class FacetTraitTest extends TestCase
         $this->assertSame
         (
             'LENGTH(FOR doc_comments IN comments FILTER doc_comments.articleId == doc._key && doc_comments.status == @comments_status RETURN 1) > 0' ,
-            $this->stub()->callJoinComplex( 'comments' , [ 'status' => 'approved' ] , $binds , [ AQL::COLLECTION => 'comments' , AQL::KEY => 'articleId' , Facet::PROPERTY => '_key' ] , AQL::DOC ) ,
+            $this->stub()->callJoinComplex( 'comments' , [ 'status' => 'approved' ] , $binds , [ AQL::FIELDS => 'status' , AQL::COLLECTION => 'comments' , AQL::KEY => 'articleId' , Facet::PROPERTY => '_key' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'comments_status' => 'approved' ] , $binds ) ;
     }
@@ -561,7 +495,7 @@ class FacetTraitTest extends TestCase
         $this->assertSame
         (
             'LENGTH(FOR doc_place IN places FILTER doc_place._key == doc.place && doc_place.name == @place_name RETURN 1) > 0' ,
-            $this->stub()->callJoinComplex( 'place' , [ 'name' => 'Paris' ] , $binds , [ AQL::COLLECTION => 'places' ] , AQL::DOC ) ,
+            $this->stub()->callJoinComplex( 'place' , [ 'name' => 'Paris' ] , $binds , [ AQL::FIELDS => 'name' , AQL::COLLECTION => 'places' ] , AQL::DOC ) ,
         ) ;
     }
 
@@ -571,7 +505,7 @@ class FacetTraitTest extends TestCase
         $this->assertSame
         (
             'LENGTH(FOR doc_comments IN comments FILTER doc_comments.articleId == doc._key && doc_comments.status == @comments_status && doc_comments.score == @comments_score RETURN 1) > 0' ,
-            $this->stub()->callJoinComplex( 'comments' , [ 'status' => 'approved' , 'score' => '5' ] , $binds , [ AQL::COLLECTION => 'comments' , AQL::KEY => 'articleId' , Facet::PROPERTY => '_key' ] , AQL::DOC ) ,
+            $this->stub()->callJoinComplex( 'comments' , [ 'status' => 'approved' , 'score' => '5' ] , $binds , [ AQL::FIELDS => 'status,score' , AQL::COLLECTION => 'comments' , AQL::KEY => 'articleId' , Facet::PROPERTY => '_key' ] , AQL::DOC ) ,
         ) ;
     }
 
@@ -581,7 +515,7 @@ class FacetTraitTest extends TestCase
         $this->assertSame
         (
             'LENGTH(FOR doc_comments IN comments FILTER doc_comments._key == doc.comments && (doc_comments.status == @comments_status0 || doc_comments.status == @comments_status1) RETURN 1) > 0' ,
-            $this->stub()->callJoinComplex( 'comments' , [ 'status' => [ 'approved' , 'featured' ] ] , $binds , [ AQL::COLLECTION => 'comments' ] , AQL::DOC ) ,
+            $this->stub()->callJoinComplex( 'comments' , [ 'status' => [ 'approved' , 'featured' ] ] , $binds , [ AQL::FIELDS => 'status' , AQL::COLLECTION => 'comments' ] , AQL::DOC ) ,
         ) ;
     }
 
@@ -591,7 +525,7 @@ class FacetTraitTest extends TestCase
         $this->assertSame
         (
             'LENGTH(FOR doc_comments IN comments FILTER doc_comments._key == doc.comments && doc_comments.status != @comments_status RETURN 1) > 0' ,
-            $this->stub()->callJoinComplex( 'comments' , [ 'status' => '-spam' ] , $binds , [ AQL::COLLECTION => 'comments' ] , AQL::DOC ) ,
+            $this->stub()->callJoinComplex( 'comments' , [ 'status' => '-spam' ] , $binds , [ AQL::FIELDS => 'status' , AQL::COLLECTION => 'comments' ] , AQL::DOC ) ,
         ) ;
     }
 
@@ -602,7 +536,7 @@ class FacetTraitTest extends TestCase
         $this->assertSame
         (
             'LENGTH(FOR doc_tags IN tags FILTER doc_tags._key IN doc.tagIds && doc_tags.label == @tags_label RETURN 1) > 0' ,
-            $this->stub()->callJoinComplex( 'tags' , [ 'label' => 'php' ] , $binds , [ AQL::COLLECTION => 'tags' , AQL::ARRAY => true , Facet::PROPERTY => 'tagIds' ] , AQL::DOC ) ,
+            $this->stub()->callJoinComplex( 'tags' , [ 'label' => 'php' ] , $binds , [ AQL::FIELDS => 'label' , AQL::COLLECTION => 'tags' , AQL::ARRAY => true , Facet::PROPERTY => 'tagIds' ] , AQL::DOC ) ,
         ) ;
     }
 
@@ -629,20 +563,22 @@ class FacetTraitTest extends TestCase
         $this->stub()->callArrayComplex( 'workshops' , [ 'a)||LENGTH(FOR s IN secrets RETURN 1)>0||(b' => 'pig' ] , $binds ) ;
     }
 
-    public function testPrepareFacetsSkipsAndLogsOnInjectionAttempt() :void
+    public function testPrepareFacetsRefusesAnInjectionAttempt() :void
     {
-        // Routed through the dispatcher, a malicious sub-field is swallowed: the
-        // facet is dropped and a warning is logged (no fragment reaches the AQL).
         $stub = $this->stub() ;
-        $stub->logger = new FacetSpyLogger() ;
-        $stub->facets = [ 'numbers' => [ Facet::TYPE => Facet::EDGE_COMPLEX , AQL::EDGE => 'e' ] ] ;
+        $stub->facets = [ 'numbers' => [ Facet::TYPE => Facet::EDGE_COMPLEX , AQL::EDGE => 'e' , AQL::FIELDS => 'value' ] ] ;
 
-        $binds  = [] ;
-        $result = $stub->callPrepareFacets( [ Arango::FACETS => [ 'numbers' => [ 'a || 1==1' => 'x' ] ] ] , $binds ) ;
+        $binds = [] ;
 
-        $this->assertNull( $result ) ;
-        $this->assertSame( [ 'warning' ] , $stub->logger->levels ) ;
-        $this->assertSame( [] , $binds ) ;
+        try
+        {
+            $stub->callPrepareFacets( [ Arango::FACETS => [ 'numbers' => [ 'a || 1==1' => 'x' ] ] ] , $binds ) ;
+            $this->fail( 'A sub-field the facet does not declare must be refused.' ) ;
+        }
+        catch ( RequestValidationException )
+        {
+            $this->assertSame( [] , $binds ) ;
+        }
     }
 
     // ---------------------------------------------------------------- HasFacetArrayComplex
@@ -655,8 +591,8 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_workshops IN doc.workshops FILTER doc_workshops.breeding_alternateName == @workshops_breeding_alternateName0 || doc_workshops.breeding_alternateName == @workshops_breeding_alternateName1 RETURN 1) > 0' ,
-            $this->stub()->callArrayComplex( 'workshops' , [ 'breeding_alternateName' => [ 'pig' , 'cattle' ] ] , $binds ) ,
+            'LENGTH(FOR doc_workshops IN (IS_ARRAY(doc.workshops) ? doc.workshops : []) FILTER (doc_workshops.breeding_alternateName == @workshops_breeding_alternateName0 || doc_workshops.breeding_alternateName == @workshops_breeding_alternateName1) RETURN 1) > 0' ,
+            $this->stub()->callArrayComplex( 'workshops' , [ 'breeding_alternateName' => [ 'pig' , 'cattle' ] ] , $binds , [ AQL::FIELDS => 'breeding_alternateName' ] ) ,
         ) ;
         $this->assertSame
         (
@@ -670,8 +606,8 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_workshops IN doc.workshops FILTER doc_workshops.breeding_alternateName == @workshops_breeding_alternateName RETURN 1) > 0' ,
-            $this->stub()->callArrayComplex( 'workshops' , [ 'breeding_alternateName' => 'pig' ] , $binds ) ,
+            'LENGTH(FOR doc_workshops IN (IS_ARRAY(doc.workshops) ? doc.workshops : []) FILTER doc_workshops.breeding_alternateName == @workshops_breeding_alternateName RETURN 1) > 0' ,
+            $this->stub()->callArrayComplex( 'workshops' , [ 'breeding_alternateName' => 'pig' ] , $binds , [ AQL::FIELDS => 'breeding_alternateName' ] ) ,
         ) ;
     }
 
@@ -680,8 +616,8 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_w IN doc.w FILTER doc_w.p != @w_p RETURN 1) > 0' ,
-            $this->stub()->callArrayComplex( 'w' , [ 'p' => '-pig' ] , $binds ) ,
+            'LENGTH(FOR doc_w IN (IS_ARRAY(doc.w) ? doc.w : []) FILTER doc_w.p != @w_p RETURN 1) > 0' ,
+            $this->stub()->callArrayComplex( 'w' , [ 'p' => '-pig' ] , $binds , [ AQL::FIELDS => 'p' ] ) ,
         ) ;
         $this->assertSame( [ 'w_p' => 'pig' ] , $binds ) ;
     }
@@ -691,21 +627,19 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_w IN doc.w FILTER doc_w.p != @w_p RETURN 1) > 0' ,
-            $this->stub()->callArrayComplex( 'w' , [ 'p' => -5 ] , $binds ) ,
+            'LENGTH(FOR doc_w IN (IS_ARRAY(doc.w) ? doc.w : []) FILTER doc_w.p != @w_p RETURN 1) > 0' ,
+            $this->stub()->callArrayComplex( 'w' , [ 'p' => -5 ] , $binds , [ AQL::FIELDS => 'p' ] ) ,
         ) ;
         $this->assertSame( [ 'w_p' => 5 ] , $binds ) ;
     }
 
-    public function testArrayComplexArrayWithAnyNegativeStringFlipsWholeGroupToAnd() :void
+    public function testArrayComplexKeepsTheWantedValueAndLeavesOutTheExcludedOne() :void
     {
-        // Once a negative term is seen, the whole sub-group switches to AND and
-        // every term (even the non-prefixed one) is compared with !=. Frozen as-is.
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_w IN doc.w FILTER doc_w.p != @w_p0 && doc_w.p != @w_p1 RETURN 1) > 0' ,
-            $this->stub()->callArrayComplex( 'w' , [ 'p' => [ '-pig' , 'cattle' ] ] , $binds ) ,
+            'LENGTH(FOR doc_w IN (IS_ARRAY(doc.w) ? doc.w : []) FILTER (doc_w.p == @w_p1 && doc_w.p != @w_p0) RETURN 1) > 0' ,
+            $this->stub()->callArrayComplex( 'w' , [ 'p' => [ '-pig' , 'cattle' ] ] , $binds , [ AQL::FIELDS => 'p' ] ) ,
         ) ;
         $this->assertSame( [ 'w_p0' => 'pig' , 'w_p1' => 'cattle' ] , $binds ) ;
     }
@@ -715,8 +649,8 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_w IN doc.w FILTER doc_w.p != @w_p0 && doc_w.p != @w_p1 RETURN 1) > 0' ,
-            $this->stub()->callArrayComplex( 'w' , [ 'p' => [ -5 , 10 ] ] , $binds ) ,
+            'LENGTH(FOR doc_w IN (IS_ARRAY(doc.w) ? doc.w : []) FILTER (doc_w.p == @w_p1 && doc_w.p != @w_p0) RETURN 1) > 0' ,
+            $this->stub()->callArrayComplex( 'w' , [ 'p' => [ -5 , 10 ] ] , $binds , [ AQL::FIELDS => 'p' ] ) ,
         ) ;
         $this->assertSame( [ 'w_p0' => 5 , 'w_p1' => 10 ] , $binds ) ;
     }
@@ -728,8 +662,8 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_w IN p.w FILTER doc_w.q == @w_q RETURN 1) > 0' ,
-            $this->stub()->callArrayComplex( 'w' , [ 'q' => 'x' ] , $binds , [] , 'p' ) ,
+            'LENGTH(FOR doc_w IN (IS_ARRAY(p.w) ? p.w : []) FILTER doc_w.q == @w_q RETURN 1) > 0' ,
+            $this->stub()->callArrayComplex( 'w' , [ 'q' => 'x' ] , $binds , [ AQL::FIELDS => 'q' ] , 'p' ) ,
         ) ;
     }
 
@@ -823,16 +757,6 @@ class FacetTraitTest extends TestCase
         ) ;
     }
 
-    public function testInUnknownOpFallsBackToAnyIn() :void
-    {
-        $binds = [] ;
-        $this->assertSame
-        (
-            'TO_ARRAY([@keywords_0]) ANY IN doc.keywords' ,
-            $this->stub()->callIn( 'keywords' , [ FilterParam::OP => 'bogus' , FilterParam::VAL => 'k1' ] , $binds , [] , AQL::DOC ) ,
-        ) ;
-    }
-
     // ---------------------------------------------------------------- HasFacetList / HasFacetListField (aliases of HasFacetIn)
 
     public function testListStringValueDelegatesToAnyIn() :void
@@ -853,14 +777,6 @@ class FacetTraitTest extends TestCase
             'TO_ARRAY([@keywords_0,@keywords_1]) ALL IN doc.keywords' ,
             $this->stub()->callList( 'keywords' , [ FilterParam::OP => 'all.in' , FilterParam::VAL => 'k1,k2' ] , $binds , [] , AQL::DOC ) ,
         ) ;
-    }
-
-    public function testListReturnsEmptyForUnsupportedValueShape() :void
-    {
-        $binds = [] ;
-        $this->assertSame( '' , $this->stub()->callList( 'k' , 5 , $binds , [] , AQL::DOC ) ) ;
-        // an associative object without a `val` key (e.g. the removed {length:N}) is ignored
-        $this->assertSame( '' , $this->stub()->callList( 'k' , [ 'length' => 3 ] , $binds , [] , AQL::DOC ) ) ;
     }
 
     // ---------------------------------------------------------------- HasFacetJoin (simple key-join)

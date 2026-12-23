@@ -454,7 +454,7 @@ assertAttributeName( 'breeding.alternateName' ); // ok (nested path)
 assertAttributeName( 'a || 1==1' );              // throws ValidationException
 ```
 
-Used by the complex facets (`Facet::ARRAY_COMPLEX`, `Facet::EDGE_COMPLEX`) to validate the **sub-field names** supplied in `?facets=` before interpolating them into the query: a malicious sub-field makes the facet fail (dropped + warning logged), and no fragment ever reaches the AQL. See [Facets](facets.md).
+Used by the complex facets (`Facet::ARRAY_COMPLEX`, `Facet::EDGE_COMPLEX`, `Facet::JOIN_COMPLEX`) to validate the **sub-field names** they declare in `AQL::FIELDS` before interpolating them into the query; any other name of `?facets=` is refused before that. See [Facets](facets.md).
 
 ### Variable-name guard — `isVariableName` / `assertVariableName`
 

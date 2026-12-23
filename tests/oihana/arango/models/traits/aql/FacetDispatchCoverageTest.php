@@ -5,7 +5,6 @@ namespace tests\oihana\arango\models\traits\aql;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\Facet;
-use oihana\arango\models\enums\filters\FilterParam;
 
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
@@ -55,16 +54,16 @@ final class FacetDispatchCoverageTest extends TestCase
         return
         [
             'FIELD'            => [ [ Facet::TYPE => Facet::FIELD ] , 'draft' ] ,
-            'ARRAY_COMPLEX'    => [ [ Facet::TYPE => Facet::ARRAY_COMPLEX ] , [ 'breeding_alternateName' => 'pig' ] ] ,
+            'ARRAY_COMPLEX'    => [ [ Facet::TYPE => Facet::ARRAY_COMPLEX , AQL::FIELDS => 'breeding_alternateName' ] , [ 'breeding_alternateName' => 'pig' ] ] ,
             'EDGE'             => [ [ Facet::TYPE => Facet::EDGE , AQL::EDGE => 'orgs_places' ] , 1234 ] ,
-            'EDGE_COMPLEX'     => [ [ Facet::TYPE => Facet::EDGE_COMPLEX , AQL::EDGE => 'live_numbers' ] , [ 'value' => '459' ] ] ,
+            'EDGE_COMPLEX'     => [ [ Facet::TYPE => Facet::EDGE_COMPLEX , AQL::EDGE => 'live_numbers' , AQL::FIELDS => 'value' ] , [ 'value' => '459' ] ] ,
             'EDGE_AGGREGATE'   => [ [ Facet::TYPE => Facet::EDGE_AGGREGATE , AQL::EDGE => 'balance_edges' ] , [ 'agg' => 'sum' , 'field' => 'revenue' , 'val' => 5000000 ] ] ,
             'IN'               => [ [ Facet::TYPE => Facet::IN ] , 'k1,k2' ] ,
             'LIST'             => [ [ Facet::TYPE => Facet::LIST ] , 'k1,k2' ] ,
             'LIST_FIELD'       => [ [ Facet::TYPE => Facet::LIST_FIELD ] , 'k1,k2' ] ,
             'LIST_FIELD_SORTED'=> [ [ Facet::TYPE => Facet::LIST_FIELD_SORTED ] , 'k1,k2' ] ,
             'JOIN'             => [ [ Facet::TYPE => Facet::JOIN , AQL::COLLECTION => 'authors' , Facet::PROPERTY => 'authorId' , AQL::FIELDS => 'name' ] , 'alice' ] ,
-            'JOIN_COMPLEX'     => [ [ Facet::TYPE => Facet::JOIN_COMPLEX , AQL::COLLECTION => 'comments' ] , [ 'status' => 'approved' ] ] ,
+            'JOIN_COMPLEX'     => [ [ Facet::TYPE => Facet::JOIN_COMPLEX , AQL::COLLECTION => 'comments' , AQL::FIELDS => 'status' ] , [ 'status' => 'approved' ] ] ,
             'JOIN_AGGREGATE'   => [ [ Facet::TYPE => Facet::JOIN_AGGREGATE , AQL::COLLECTION => 'comments' , AQL::KEY => 'articleId' , Facet::PROPERTY => '_key' , Facet::AGG => 'avg' , AQL::FIELDS => 'score' , Facet::OP => 'ge' ] , [ 'val' => 4 ] ] ,
         ] ;
     }
@@ -86,32 +85,10 @@ final class FacetDispatchCoverageTest extends TestCase
      * @throws BindException
      * @throws UnsupportedOperationException
      */
-    public function testFieldObjectWithoutValReturnsEmpty() :void
-    {
-        $binds = [] ;
-        $this->assertSame( '' , $this->stub()->callField( 'k' , [ FilterParam::OP => 'eq' ] , $binds , [] , AQL::DOC ) ) ;
-    }
-
-    /**
-     * @return void
-     * @throws BindException
-     * @throws UnsupportedOperationException
-     */
     public function testFieldEmptyValuesReturnsEmpty() :void
     {
         $binds = [] ;
         $this->assertSame( '' , $this->stub()->callField( 'k' , [] , $binds , [] , AQL::DOC ) ) ;
-    }
-
-    /**
-     * @return void
-     * @throws BindException
-     * @throws ReflectionException
-     */
-    public function testSimpleConditionsObjectWithoutValReturnsEmpty() :void
-    {
-        $binds = [] ;
-        $this->assertSame( '' , $this->stub()->callEdge( 'k' , [ FilterParam::OP => 'eq' ] , $binds , [ AQL::EDGE => 'e' ] , AQL::DOC ) ) ;
     }
 
     /**

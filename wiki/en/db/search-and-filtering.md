@@ -51,11 +51,11 @@ So you can send all three in the same request — they stack (logical AND betwee
 Beyond the surface differences, all three rest on **the same building blocks** — which is what makes the API consistent:
 
 - **Same AQL target.** Each produces a fragment of `buildListQuery`'s `FILTER`, evaluated on `doc`, combined with `&&`.
-- **Same `op` vocabulary** (for filters & facets): [`FilterComparator`](filter.md#operators) (`eq/ne/gt/ge/lt/le/like/nlike/match/nmatch`) and `FilterArrayComparator` (`any.in/all.in/none.in…`). No bespoke codes; an unknown `op` falls back to the type default.
+- **Same `op` vocabulary** (for filters & facets): [`FilterComparator`](filter.md#operators) (`eq/ne/gt/ge/lt/le/like/nlike/match/nmatch`) and `FilterArrayComparator` (`any.in/all.in/none.in…`). No bespoke codes; an unknown `op` of a facet is refused.
 - **Same `alt` engine** (filters & facets): the `alterExpression()` / `resolveAltSides()` helpers wrap the compared field (`key`) and/or the value (`val`, `val:true` = mirror) with AQL functions (`lower`, `trim`, `abs`, `dateDay`…). The *output* counterpart is [`Field::ALTERS`](../projection.md#transforming-the-projected-value--fieldalters).
 - **Same binds.** Only **values** are bound (`@bind`); user input never reaches the AQL text directly.
-- **Same security contract.** Only `@bind`s are user-controlled; the `op` is whitelisted (`getAlias` → default); URL-provided keys/sub-fields are validated (`assertAttributeName`) or whitelisted by declaration.
-- **Same leniency.** A malformed fragment (invalid value, dangerous sub-field, undeclared facet…) is **skipped and logged** (`warning`) — it never breaks the whole query.
+- **Same security contract.** Only `@bind`s are user-controlled; the `op` is whitelisted; URL-provided keys/sub-fields are validated (`assertAttributeName`) or whitelisted by declaration.
+- **A facet that cannot be read is refused.** An undeclared facet or sub-field, an unknown operator, a value of the wrong shape answers `400` — see [A facet that cannot be read](facets.md#a-facet-that-cannot-be-read).
 
 ## When to use which
 
