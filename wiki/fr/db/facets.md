@@ -500,7 +500,7 @@ Le contrat est strict : **seules les valeurs liées (`@bind`) sont sous contrôl
 
 Comme les filtres, une facette sur un champ **caché à la lecture** (`Field::REQUIRES`) fuit : utilisée comme filtre elle laisse ce champ restreindre le jeu ; via `?facetCounts=`, elle renvoie ses **valeurs distinctes et leurs comptes en clair** (oracle direct).
 
-La permission se résout par **héritage** du champ homonyme de `$fields`, **ou** par un `Field::REQUIRES` posé directement sur la définition de facette (elle est déjà un tableau) :
+La permission est **héritée** de l'attribut que la facette lit — son `Facet::PROPERTY`, ou à défaut son nom — et du champ qui porte le nom de la facette ([le champ lu, sous tous ses noms](../projection.md#ce-quun-verrou-ferme--le-champ-lu-sous-tous-ses-noms)), **ou** par un `Field::REQUIRES` posé directement sur la définition de facette (elle est déjà un tableau) :
 
 ```php
 public array $fields = [ 'name' => true , 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;

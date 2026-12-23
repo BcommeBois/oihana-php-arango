@@ -28,9 +28,11 @@ use function oihana\arango\db\operations\aqlAsc;
 use function oihana\arango\db\operations\aqlDesc;
 use function oihana\arango\models\helpers\edges\buildEdgeGroupExpression;
 use function oihana\arango\models\helpers\isAuthorized;
-use function oihana\arango\models\helpers\isPathAuthorized;
 use function oihana\arango\db\helpers\requestAlt;
 use function oihana\arango\models\helpers\normalizeSortable;
+use function oihana\arango\models\helpers\permissions\alteredRead;
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
+use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\func;
 use function oihana\core\strings\key;
@@ -446,7 +448,7 @@ trait GroupTrait
 
         foreach ( $paths as $path )
         {
-            if ( !isPathAuthorized( (string) $path , $this->fields ?? null , $init ) )
+            if ( !isReadAuthorized( (string) $path , modelProjections( $this ) , $init ) )
             {
                 return null ;
             }
@@ -525,9 +527,9 @@ trait GroupTrait
 
             // Permission gate: aggregating a field hidden from the projection leaks
             // a bound of its value (MAX/MIN/AVG/SUM) — the aggregate is dropped. The
-            // whole path is gated (not only its root), so a locked sub-field
-            // (`address.city`) is honored in depth.
-            if ( !isPathAuthorized( $entry , $this->fields ?? null , $init ) )
+            // whole path is gated (not only its root), and so is what its value holds :
+            // the biggest `address` gives its city.
+            if ( !isReadAuthorized( $entry , modelProjections( $this ) , $init ) )
             {
                 continue ;
             }
@@ -696,16 +698,18 @@ trait GroupTrait
             // Permission gate: grouping by a field hidden from the projection
             // (Field::REQUIRES) would leak its distinct values — the dimension is
             // dropped (an output, not a constraint, so removing it leaks nothing).
-            // The whole path is gated (not only its root), so a locked sub-field
-            // (`address.city`) is honored in depth.
-            if ( !isPathAuthorized( (string) $field , $this->fields ?? null , $init ) )
+            // The whole path is gated (not only its root), and so is what its value
+            // holds : a group by `address` gives each city.
+            $chain            = requestAlt( is_array( $alt ) ? ( $alt[ $var ] ?? null ) : null ) ;
+            [ $path , $whole ] = alteredRead( (string) $field , $chain ) ;
+
+            if ( !isReadAuthorized( $path , modelProjections( $this ) , $init , $whole ) )
             {
                 continue ;
             }
 
             assertAttributeName( $field ) ; // guards against AQL injection through the field path.
 
-            $chain          = requestAlt( is_array( $alt ) ? ( $alt[ $var ] ?? null ) : null ) ;
             $assign[ $var ] = alterExpression( key( $field , $docRef ) , $chain , $init ) ;
         }
 

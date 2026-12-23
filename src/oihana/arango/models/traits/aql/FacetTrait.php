@@ -9,6 +9,7 @@ use oihana\arango\db\enums\Logic;
 use oihana\arango\enums\Arango;
 use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\enums\Facet;
+use oihana\arango\models\enums\filters\FilterParam;
 use oihana\arango\models\traits\aql\facets\HasFacetArrayComplex;
 use oihana\arango\models\traits\aql\facets\HasFacetEdge;
 use oihana\arango\models\traits\aql\facets\HasFacetEdgeAggregate;
@@ -30,9 +31,13 @@ use oihana\reflect\exceptions\ConstantException;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 
+use function oihana\arango\db\helpers\requestAlt;
+use function oihana\arango\models\helpers\facets\facetRead;
 use function oihana\arango\models\helpers\facets\unknownFacet;
 use function oihana\arango\models\helpers\isAttributeAuthorized;
 use function oihana\arango\models\helpers\isAuthorized;
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
+use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\core\strings\predicates;
 
 /**
@@ -129,11 +134,15 @@ trait FacetTrait
             }
 
             // Permission gate: a facet on a field hidden from the projection
-            // (Field::REQUIRES, inherited from $fields or declared on the facet)
-            // is NEUTRALISED to `false` — a hidden field is not filterable through
-            // a facet (no facet oracle). Never dropped: dropping an ANDed facet
+            // (Field::REQUIRES of the attribute it reads, of its homonym, or declared
+            // on the facet) is NEUTRALISED to `false` — a hidden field is not filterable
+            // through a facet (no facet oracle). Never dropped: dropping an ANDed facet
             // would loosen the result, itself a leak.
-            if ( !isAttributeAuthorized( $key , $this->fields ?? null , $init ) || !isAuthorized( $facet , $init ) )
+            [ $path , $whole ] = facetRead( $key , $facet , $this->fieldFacetAlt( $facet , $value ) ) ;
+
+            if ( !isAuthorized( $facet , $init )
+              || !isAttributeAuthorized( $key , $this->fields ?? null , $init )
+              || !isReadAuthorized( $path , modelProjections( $this ) , $init , $whole ) )
             {
                 $predicates[] = Boolean::FALSE ;
                 continue ;
@@ -162,5 +171,24 @@ trait FacetTrait
         }
 
         return predicates( $predicates , $logicalOperator ) ;
+    }
+
+    /**
+     * The `alt` chain a `Facet::FIELD` applies to its attribute : the one of the request when it carries one, else the
+     * declared one. The other facets apply theirs to each element, and read the attribute whole.
+     *
+     * @param array $facet The declaration of the facet.
+     * @param mixed $value The value asked for.
+     *
+     * @return mixed
+     */
+    private function fieldFacetAlt( array $facet , mixed $value ) :mixed
+    {
+        return match( true )
+        {
+            ( $facet[ Facet::TYPE ] ?? Facet::FIELD ) !== Facet::FIELD          => null ,
+            is_array( $value ) && array_key_exists( FilterParam::ALT , $value ) => requestAlt( $value[ FilterParam::ALT ] ) ,
+            default                                                             => $facet[ Facet::ALT ] ?? null ,
+        } ;
     }
 }

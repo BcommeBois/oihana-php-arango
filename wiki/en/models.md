@@ -105,7 +105,7 @@ Sorting (`?sort=` and `?near=`) has its own **dedicated page**: [Sorting](db/sor
 
 - **Fail-closed** — `AQL::SORTABLE` resolves each `?sort=` key to an AQL field (three mixable notations: indexed shorthand, alias, associative). A key outside the whitelist is **silently dropped**; **`null` (no whitelist) = nothing is sortable** (never "everything"). `AQL::SORT_DEFAULT` goes through the same whitelist and must therefore name declared keys.
 - **Total order** — `AQL::SORT_TIEBREAK` appends, last, the criterion that **closes** the order, to every sort including an explicit `?sort=` (unless it already names it). Without it, paginating on a non-unique key may serve one document twice and another never. `null` by default: the mechanism is opted into model by model.
-- **Permission** — a sort key may be **gated** (`Field::REQUIRES`), inherited from the homonymous projection field or declared explicitly, so a field hidden from reading is not sortable (no sort oracle).
+- **Permission** — a sort key may be **gated** (`Field::REQUIRES`), inherited from the field read or declared explicitly, so a field hidden from reading is not sortable (no sort oracle).
 
 The three notations, the permission gate and distance sorting `?near=` are detailed in [Sorting](db/sort.md).
 

@@ -1376,7 +1376,7 @@ public array $fields  = [ 'name' => true , 'salary' => [ Field::REQUIRES => 'hr:
 public array $filters = [ 'name' => FilterType::STRING , 'salary' => FilterType::NUMBER ] ;
 ```
 
-Le filtre **hérite** de la permission du champ homonyme de `$fields`. Refusé, le prédicat est **neutralisé en `false`** — jamais retiré (retirer une condition d'un `ET` élargirait le résultat, autre fuite). Il compose donc sans risque dans `and`/`or`/`not` :
+Le filtre **hérite** de la permission de l'attribut qu'il lit, quel que soit le nom sous lequel `$fields` le sert ([le champ lu, sous tous ses noms](../projection.md#ce-quun-verrou-ferme--le-champ-lu-sous-tous-ses-noms)). Refusé, le prédicat est **neutralisé en `false`** — jamais retiré (retirer une condition d'un `ET` élargirait le résultat, autre fuite). Il compose donc sans risque dans `and`/`or`/`not` :
 
 | Contexte | Refusé donne | Fuite ? |
 |---|---|---|
@@ -1390,7 +1390,7 @@ Le filtre **hérite** de la permission du champ homonyme de `$fields`. Refusé, 
 
 **Relations.** Une relation verrouillée à sa définition (`AQL::REQUIRES` sur l'edge/join) ne peut pas être filtrée à travers : la traversée entière est neutralisée. Les deux contrôles d'autorisation composent (logique ET).
 
-**Sur la définition du filtre.** Le contrôle d'autorisation ci-dessus *hérite* de la permission de la projection (le champ homonyme de `$fields`). Mais parfois la projection est gardée par un **autre mécanisme** — ou volontairement toujours affichée — et ne porte donc pas de `Field::REQUIRES` : le filtre resterait alors ouvert. On déclare alors la permission **directement sur la définition du filtre**, exactement comme une facette porte la sienne.
+**Sur la définition du filtre.** Le contrôle d'autorisation ci-dessus *hérite* de la permission de la projection. Mais parfois la projection est gardée par un **autre mécanisme** — ou volontairement toujours affichée — et ne porte donc pas de `Field::REQUIRES` : le filtre resterait alors ouvert. On déclare alors la permission **directement sur la définition du filtre**, exactement comme une facette porte la sienne.
 
 **La situation.** `items` est toujours projeté (aucun `Field::REQUIRES` côté `$fields`), mais on ne veut le laisser filtrer qu'aux porteurs de `items:filter`.
 

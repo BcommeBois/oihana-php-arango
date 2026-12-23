@@ -517,6 +517,41 @@ Si `$init[Arango::AUTHORIZER]` n'est pas posé (pas de requête, l'*enforcer* ou
 
 Pour soumettre une projection à permission de manière stricte, le middleware `Authorized` sur la route HTTP (Casbin niveau permission HTTP) doit toujours être l'enveloppe principale — `AQL::REQUIRES` est une **deuxième couche** de contrôle d'accès à l'intérieur de la projection AQL, pas un remplacement.
 
+### Ce qu'un verrou ferme — le champ lu, sous tous ses noms
+
+Un champ réservé (`Field::REQUIRES`) ne quitte pas seulement la réponse : aucun paramètre ne permet de le deviner. Filtre, facette et comptes de facettes, bornes, tri, recherche, groupe et agrégat posent tous la même question : **quel attribut du document vont-ils lire, et l'appelant a-t-il le droit de le lire ?**
+
+```php
+AQL::FIELDS =>
+[
+    'name'    => [] ,
+    'wage'    => [ Field::NAME => 'salary' , Field::REQUIRES => 'hr:read' ] ,
+    'address' => [ Field::FILTER => Filter::DOCUMENT , Field::FIELDS =>
+    [
+        'zip'  => [] ,
+        'city' => [ Field::REQUIRES => 'geo:read' ] ,
+    ]] ,
+] ,
+```
+
+| Sans le droit | Réponse |
+|---|---|
+| un paramètre qui lit `salary` | refusé : c'est l'attribut de `wage` |
+| un paramètre qui lit `address.city` | refusé |
+| un paramètre qui lit `address.zip` | permis |
+| grouper par `address`, comparer l'adresse entière, chercher dans son texte | refusé : la ville est dedans |
+| savoir si `address` existe, compter les éléments d'une liste, `alt: length` | permis : aucune valeur n'est lue |
+| `alt: pluck` sur un sous-champ libre d'une liste | permis |
+
+- **Le verrou compte où qu'il soit** : sous un autre nom (`Field::NAME`), dans un seul skin (`AQL::SKIN_FIELDS`), sur un parent, ou dans un `Filter::WRAP`. Un attribut servi ouvert sous un nom et réservé sous un autre est **réservé**.
+- **Le verrou d'un `Filter::WRAP`** couvre ce que lui seul sert. Un champ servi ailleurs en clair reste utilisable.
+- **Une jointure** ne range que sa référence : ce que contient le document joint n'empêche pas de grouper par cette référence.
+- **Un champ qu'aucune projection ne déclare** n'est pas contrôlé, comme partout ailleurs.
+
+Un refus garde la forme propre à chaque paramètre : un filtre, une facette ou une recherche ne trouvent rien ; un tri, un groupe, un agrégat ou une borne sont laissés de côté.
+
+La fonction est `isReadAuthorized( $path , modelProjections( $model ) , $init )`, dans `oihana\arango\models\helpers\permissions`. Avec `whole : false`, elle ne porte que sur la présence ou la taille de la valeur. Un filtre écrit par vous (un *callable*) n'est contrôlé que sur la présence de son attribut : c'est lui qui sait ce qu'il lit, appelez-la s'il lit une valeur.
+
 ### Fonctions internes — `isAuthorized` et `authorizeRelationFields`
 
 `isAuthorized($definition, $init)` est le juge unique des deux niveaux de verrou : `buildVariables` l'appelle sur l'entrée de champ **et** sur la définition au moment de décider d'émettre chaque `LET` ; `aqlFields` l'appelle sur chaque champ au moment de la projection ; `buildEdgesVariables`/`buildJoinVariables` l'appellent sur chaque définition de la route « document entier ». Sa signature et son comportement :

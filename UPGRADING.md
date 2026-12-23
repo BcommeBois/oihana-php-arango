@@ -232,6 +232,24 @@ They answered for the last query of the connection, whichever model ran it. They
 they are called on. Code that ran a query through one model, or through the façade, and read its statistics on another
 model must read them where the query ran : on that model, or on `getDatabase()`.
 
+#### 18. A locked field answers no parameter, whatever its name
+
+`Field::REQUIRES` was looked up under the name a parameter asked for. It is now looked up on the attribute the parameter
+reads, under every name and in every skin. Nothing opens ; without the right, some requests now find nothing, or leave a
+group, a bound or a sort out. Check these three declarations :
+
+- **an attribute served twice**, open under one name and locked under another : it is locked for every parameter. If the
+  open name is meant, remove the lock ;
+- **an object or a list that holds a locked field** : grouping by it, aggregating it or comparing its value is refused.
+  Declare the open sub-field instead (`address.zip`). Its presence, its number of elements and an `alt` `pluck` of an open
+  sub-field still work ;
+- **a condition (`Field::WHEN`, `Field::ELSE`, `Field::WHERE`) or a relation** that reads the attribute of a field locked
+  under another name : the field that carries it now leaves the answer, as it did under the same name.
+
+In code : `FilterTrait::matchFieldsAuthorized()` takes the projections of the model (`modelProjections()`) in place of its
+fields. A filter written as a callable is gated on the presence of its attribute only : if it reads a value, call
+`isReadAuthorized()`. See `wiki/en/projection.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

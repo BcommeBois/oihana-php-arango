@@ -148,4 +148,19 @@ class IsPathAuthorizedTest extends TestCase
         $fields = [ 'contactPoint' => [ Field::FIELDS => [ 'email' => [ Field::REQUIRES => 'pii:read' ] ] ] ] ;
         $this->assertFalse( isPathAuthorized( 'contactPoint[*].email' , $fields , [ Arango::AUTHORIZER => fn() => false ] ) ) ;
     }
+
+    // ------------------------------------------------------------------ the attribute read, not the name served
+
+    public function testAFieldServedUnderAnotherNameKeepsItsLock(): void
+    {
+        $fields = [ 'wage' => [ Field::NAME => 'salary' , Field::REQUIRES => 'hr:read' ] ] ;
+        $this->assertFalse( isPathAuthorized( 'salary' , $fields , [ Arango::AUTHORIZER => fn() => false ] ) ) ;
+        $this->assertTrue ( isPathAuthorized( 'salary' , $fields , [ Arango::AUTHORIZER => fn( string $s ) => $s === 'hr:read' ] ) ) ;
+    }
+
+    public function testALockedFieldInsideTheValueDoesNotDenyIt(): void
+    {
+        $fields = [ 'address' => [ Field::FIELDS => [ 'city' => [ Field::REQUIRES => 'geo:read' ] ] ] ] ;
+        $this->assertTrue( isPathAuthorized( 'address' , $fields , [ Arango::AUTHORIZER => fn() => false ] ) ) ;
+    }
 }

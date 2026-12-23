@@ -59,7 +59,9 @@ use function oihana\arango\models\helpers\extractNestedRelations;
 use function oihana\arango\models\helpers\joins\joinKeyPaths;
 use function oihana\arango\models\helpers\joins\resolveJoinConditions;
 use function oihana\arango\models\helpers\isAuthorized;
-use function oihana\arango\models\helpers\isPathAuthorized;
+use function oihana\arango\models\helpers\permissions\filterRead;
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
+use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\arango\models\helpers\unknownFilterKey;
 use function oihana\arango\models\helpers\parseFilterSegment;
 use function oihana\core\callables\resolveCallable;
@@ -134,7 +136,7 @@ trait HasHierarchicalFilter
             binds         : $binds               ,
             docRef        : $docRef              ,
             auth          : $auth                ,
-            currentFields : $this->fields ?? null ,
+            projections   : modelProjections( $this ) ,
         );
     }
 
@@ -153,11 +155,11 @@ trait HasHierarchicalFilter
      * @param array      $currentJoins  The joins definitions in scope, empty to fall back to
      *                                  the model's own.
      * @param array      $auth          The caller's permission context.
-     * @param array|null $currentFields The projection of the model being walked — it follows the
+     * @param array      $projections   The projections of the model being walked — it follows the
      *                                  relations, so a leaf is always gated against the fields
-     *                                  of the model that actually holds it. `null` when the
+     *                                  of the model that actually holds it. Empty when the
      *                                  model declares no projection.
-     * @param array      $fieldPath     The path relative to `$currentFields`, extended by each
+     * @param array      $fieldPath     The path relative to `$projections`, extended by each
      *                                  nested object and reset whenever a relation is crossed.
      *
      * @return string|null The AQL condition, or `null` when the segment is not declared
@@ -186,7 +188,7 @@ trait HasHierarchicalFilter
         array  $currentEdges  = []   ,
         array  $currentJoins  = []   ,
         array  $auth          = []   ,
-        ?array $currentFields = null ,
+        array  $projections   = []   ,
         array  $fieldPath     = []   ,
     )
     : ?string
@@ -246,7 +248,7 @@ trait HasHierarchicalFilter
                     availableJoins    : $availableJoins ,
                     auth              : $auth           ,
                 ),
-                default => $this->buildLeafCondition( $segmentInfo , $init , $binds , $docRef , $currentFields , $fieldPath , $auth ),
+                default => $this->buildLeafCondition( $segmentInfo , $init , $binds , $docRef , $projections , $fieldPath , $auth ),
             };
         }
 
@@ -261,7 +263,7 @@ trait HasHierarchicalFilter
                 $binds         ,
                 $docRef        ,
                 $auth          ,
-                $currentFields ,
+                $projections   ,
                 $fieldPath     ,
             ),
             Filter::ARRAY_EXPANSION => $this->buildArrayTraversal
@@ -272,7 +274,7 @@ trait HasHierarchicalFilter
                 $binds         ,
                 $docRef        ,
                 $auth          ,
-                $currentFields ,
+                $projections   ,
                 $fieldPath     ,
             ),
             Filter::EDGE, Filter::EDGES => $this->buildEdgeTraversal
@@ -323,8 +325,8 @@ trait HasHierarchicalFilter
      * @param array      &$binds            The bind variables, populated by reference.
      * @param string     $docRef            The document reference holding the array.
      * @param array      $auth              The caller's permission context.
-     * @param array|null $currentFields     The projection of the model holding the array.
-     * @param array      $fieldPath         The path relative to `$currentFields`.
+     * @param array      $projections       The projections of the model holding the array.
+     * @param array      $fieldPath         The path relative to `$projections`.
      *
      * @return string|null The AQL condition, or `false` when the sub-field is refused by the
      *                     permission gate.
@@ -342,7 +344,7 @@ trait HasHierarchicalFilter
         array      &$binds              ,
         string     $docRef              ,
         array      $auth          = []   ,
-        ?array     $currentFields = null ,
+        array      $projections   = []   ,
         array      $fieldPath     = []   ,
     )
     : ?string
@@ -356,7 +358,11 @@ trait HasHierarchicalFilter
         // (never dropped) — the edge/join short-circuit then sinks the traversal.
         $leafRelative = implode( Char::DOT , [ ...$fieldPath , $cleanKey , ...$remainingSegments ] ) ;
 
-        if ( !isPathAuthorized( $leafRelative , $currentFields , $auth ) )
+        // A list named last asks for its elements, gated on their own below : only its own lock counts here.
+        $isInnerList       = str_ends_with( (string) end( $remainingSegments ) , Operator::ARRAY_EXPANSION ) ;
+        [ $path , $whole ] = $isInnerList ? [ $leafRelative , false ] : filterRead( $leafRelative , $init ) ;
+
+        if ( !isReadAuthorized( $path , $projections , $auth , $whole ) )
         {
             return Boolean::FALSE ;
         }
@@ -376,7 +382,7 @@ trait HasHierarchicalFilter
         // array filter as a plain key, the `match` was left behind and the list was
         // compared to nothing ; it is answered here, as a list of the first level is,
         // on the elements flattened across the outer list.
-        if ( str_ends_with( (string) end( $remainingSegments ) , Operator::ARRAY_EXPANSION ) )
+        if ( $isInnerList )
         {
             return $this->buildInnerListCondition
             (
@@ -385,7 +391,7 @@ trait HasHierarchicalFilter
                 $init ,
                 $binds ,
                 str_replace( Operator::ARRAY_EXPANSION , Char::EMPTY , $leafRelative ) ,
-                $currentFields ,
+                $projections   ,
                 $auth ,
                 implode( Char::DOT , [ ...$segmentInfo->path , ...$remainingSegments ] ) ,
             ) ;
@@ -425,8 +431,8 @@ trait HasHierarchicalFilter
      * @param array      &$binds            The bind variables, populated by reference.
      * @param string     $docRef            The document reference holding the object.
      * @param array      $auth              The caller's permission context.
-     * @param array|null $currentFields     The projection of the model holding the object.
-     * @param array      $fieldPath         The path relative to `$currentFields`, extended with
+     * @param array      $projections       The projections of the model holding the object.
+     * @param array      $fieldPath         The path relative to `$projections`, extended with
      *                                      this object's key before recursing.
      *
      * @return string|null The AQL condition built from the segments below, or `null` when none
@@ -467,7 +473,7 @@ trait HasHierarchicalFilter
      * @param array                  $init          The filter parameters.
      * @param array|null             &$binds        The bind variables, populated by reference.
      * @param string                 $relativeBase  The path of the inner list in the projection (`stops.scans`).
-     * @param array|null             $currentFields The projection the path is resolved against.
+     * @param array                  $projections   The projections the path is resolved against.
      * @param array                  $auth          The caller's permission context.
      * @param string                 $at            The list as the request spelled it, named by a refusal.
      *
@@ -485,7 +491,7 @@ trait HasHierarchicalFilter
         array   $init          ,
         ?array  &$binds        ,
         string  $relativeBase  ,
-        ?array  $currentFields ,
+        array   $projections   ,
         array   $auth          ,
         string  $at            ,
     )
@@ -495,7 +501,7 @@ trait HasHierarchicalFilter
 
         if ( is_array( $match ) )
         {
-            if ( !$this->matchFieldsAuthorized( $match , $relativeBase , $currentFields , $auth ) )
+            if ( !$this->matchFieldsAuthorized( $match , $relativeBase , $projections , $auth , requestAlt( $init[ FilterParam::ALT ] ?? null ) ) )
             {
                 return Boolean::FALSE ;
             }
@@ -625,7 +631,7 @@ trait HasHierarchicalFilter
         array      &$binds              ,
         string     $docRef              ,
         array      $auth          = []   ,
-        ?array     $currentFields = null ,
+        array      $projections   = []   ,
         array      $fieldPath     = []   ,
     )
     : ?string
@@ -633,7 +639,7 @@ trait HasHierarchicalFilter
         $currentKey   = end($segmentInfo->path );
         $nestedDocRef = key( $currentKey , $docRef ) ;
 
-        // A nested document stays in the SAME model: keep $currentFields and extend
+        // A nested document stays in the SAME model: keep $projections and extend
         // the relative field path so the leaf gate sees the exact sub-field
         // (e.g. `address.city`) — not only the root segment.
         $fieldPath[] = str_replace( Operator::ARRAY_EXPANSION , Char::EMPTY , (string) $currentKey ) ;
@@ -647,7 +653,7 @@ trait HasHierarchicalFilter
             docRef        : $nestedDocRef ,
             parentPath    : $segmentInfo->path , // Pass accumulated path
             auth          : $auth ,
-            currentFields : $currentFields ,
+            projections   : $projections   ,
             fieldPath     : $fieldPath ,
         );
     }
@@ -757,7 +763,7 @@ trait HasHierarchicalFilter
                 currentEdges  : $nextLevel[ AQL::EDGES ]          ,
                 currentJoins  : $nextLevel[ AQL::JOINS ]          ,
                 auth          : $auth                             ,
-                currentFields : $targetModel?->fields            , // switch to the target model's projection
+                projections   : modelProjections( $targetModel ) , // switch to the target model's projection
                 fieldPath     : []                               , // relative path resets across the relation
             );
 
@@ -974,7 +980,7 @@ trait HasHierarchicalFilter
                 currentEdges  : $nextLevel[ AQL::EDGES ]          ,
                 currentJoins  : $nextLevel[ AQL::JOINS ]          ,
                 auth          : $auth                             ,
-                currentFields : $documents->fields               , // switch to the joined model's projection
+                projections   : modelProjections( $documents )   , // switch to the joined model's projection
                 fieldPath     : []                               , // relative path resets across the relation
             );
 
@@ -1057,8 +1063,8 @@ trait HasHierarchicalFilter
      * @param array      $init          The original filter parameters.
      * @param array      &$binds        The bind variables, populated by reference.
      * @param string     $docRef        The document reference the leaf belongs to.
-     * @param array|null $currentFields The projection of the model holding the leaf.
-     * @param array      $fieldPath     The path relative to `$currentFields`, completed here
+     * @param array      $projections   The projections of the model holding the leaf.
+     * @param array      $fieldPath     The path relative to `$projections`, completed here
      *                                  with the leaf key to form the gated path.
      * @param array      $auth          The caller's permission context.
      *
@@ -1075,7 +1081,7 @@ trait HasHierarchicalFilter
         array      $init                ,
         array      &$binds              ,
         string     $docRef              ,
-        ?array     $currentFields = null ,
+        array      $projections   = []   ,
         array      $fieldPath     = []   ,
         array      $auth          = []   ,
     )
@@ -1095,7 +1101,12 @@ trait HasHierarchicalFilter
         // sub-field be seen in depth (`address.city`, `employee[*].salary`).
         $relativePath = implode( Char::DOT , [ ...$fieldPath , $fieldKey ] ) ;
 
-        if ( !isPathAuthorized( $relativePath , $currentFields , $auth ) )
+        // What a list holds is gated below, sub-field by sub-field ; a custom filter knows
+        // what it reads. Every other leaf reads the value, and so what the value holds.
+        $readsValue        = $segmentInfo->type === Filter::DOCUMENT || $this->isValueFilter( $segmentInfo->type ) ;
+        [ $path , $whole ] = $readsValue ? filterRead( $relativePath , $init ) : [ $relativePath , false ] ;
+
+        if ( !isReadAuthorized( $path , $projections , $auth , $whole ) )
         {
             return Boolean::FALSE ;
         }
@@ -1154,7 +1165,7 @@ trait HasHierarchicalFilter
             // sub-fields must be resolved against.
             if ( is_array( $match ) )
             {
-                if ( !$this->matchFieldsAuthorized( $match , $relativePath , $currentFields , $auth ) )
+                if ( !$this->matchFieldsAuthorized( $match , $relativePath , $projections , $auth , requestAlt( $init[ FilterParam::ALT ] ?? null ) ) )
                 {
                     return Boolean::FALSE ;
                 }

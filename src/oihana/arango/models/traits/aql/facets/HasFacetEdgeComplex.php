@@ -17,7 +17,7 @@ use oihana\reflect\exceptions\ConstantException;
 use oihana\exceptions\ValidationException;
 
 use function oihana\arango\models\helpers\edges\filterVertexExists;
-use function oihana\arango\models\helpers\facets\facetTargetFields;
+use function oihana\arango\models\helpers\facets\facetTargetProjections;
 use function oihana\arango\models\helpers\facets\resolveFacetDirection;
 use function oihana\arango\db\functions\arrays\length;
 use function oihana\arango\db\operations\aqlFilter;
@@ -112,7 +112,7 @@ trait HasFacetEdgeComplex
         // fields (and any per-value negation) stay inside one existential
         // traversal — see HasFacetComplexConditions, shared with JOIN_COMPLEX.
         // A facet-wide Facet::ALT wraps every sub-field comparison symmetrically.
-        $filters = $this->prepareComplexConditions( $value , $docRef , $key , $binds , $facet , facetTargetFields( $facet , $this->container ) , $init ?? [] ) ;
+        $filters = $this->prepareComplexConditions( $value , $docRef , $key , $binds , $facet , facetTargetProjections( $facet , $this->container ) , $init ?? [] ) ;
 
         if( $filters === [] )
         {

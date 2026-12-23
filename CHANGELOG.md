@@ -166,7 +166,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   request now answers `400`, with a message that names the facet. What chooses nothing (`null`, `""`, `[]`, `{}`, a
   `between` without a bound) still does not filter, and an empty `op` keeps the declared one. A mistake in the
   declaration of a facet raises its exception instead of being logged. New : `unknownFacet()`, `unreadableFacet()`,
-  `assertFacetOperator()`, `readFacetTerm()`, `combineFacetTerms()` and `facetTargetFields()` in
+  `assertFacetOperator()`, `readFacetTerm()`, `combineFacetTerms()` and `facetTargetProjections()` in
   `models/helpers/facets/`, `FilterArrayComparator::supported()`. ⚠️ See `UPGRADING.md`. Documented in
   `wiki/{fr,en}/db/facets.md`.
 - **2026-12-23** — **Wanted and excluded values of a facet work together.** Mixed in one list, they gave an answer that
@@ -233,6 +233,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **2026-12-23** — **A locked field can no longer be guessed through a parameter.** `Field::REQUIRES` was looked up under
+  the name a parameter asked for, and missed a field served under another name, locked in one skin only, or held by an
+  object asked for as a whole. Filters, facets and their counts, bounds, sort, search, groups and aggregates now share one
+  check, which starts from the attribute the query reads. A presence, a number of elements and an open sub-field are still
+  answered. New : `isReadAuthorized()`, `readAccess()`, `modelProjections()`, `alteredRead()`, `filterRead()`,
+  `hasLockedField()`, `subFieldMaps()`, `isRelationFilter()` in `models/helpers/permissions/`, `facetRead()` in
+  `models/helpers/facets/`, and `ReadAccess`. `isPathAuthorized()` follows the same rule on one field map. Every version
+  since 1.0.0 is concerned : upgrade, and see `UPGRADING.md`. Documented in `wiki/{fr,en}/projection.md`.
 - **2026-12-23** — **A complex facet only reads the sub-fields it declares.** `EDGE_COMPLEX`, `JOIN_COMPLEX` and
   `ARRAY_COMPLEX` took the name of a sub-field from the request, whatever it was. They now read those of `AQL::FIELDS`,
   none without it, and a sub-field also follows the `Field::REQUIRES` of its model. ⚠️ See `UPGRADING.md`. Documented in

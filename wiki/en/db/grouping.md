@@ -461,7 +461,7 @@ than guessed at.
 
 `?groupBy=` is **fail-closed**: without a declared `AQL::GROUPABLE`, **nothing is groupable** (like sorting). And a whitelisted dimension on a field **hidden from reading** (`Field::REQUIRES`) is still an **oracle**: `COLLECT` reveals its distinct values and their counts; an aggregate (`MAX/MIN/AVG/SUM`) leaks a **bound**.
 
-The permission **inherits** from the homonymous field in `$fields`; when refused, the **dimension or aggregate is dropped** (removes an output, loosens nothing).
+The permission is **inherited** from the attribute read, whatever name `$fields` serves it under ([the field read, under all its names](../projection.md#what-a-lock-closes--the-field-read-under-all-its-names)); when refused, the **dimension or aggregate is dropped** (removes an output, loosens nothing).
 
 ```php
 public array  $fields       = [ 'category' => true , 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
@@ -474,7 +474,7 @@ public ?array $aggregatable = [ 'salary' => 'salary' ] ;
 | `?group[group_by]=salary` → `COLLECT salary = doc.salary` | dimension **dropped** |
 | `?group[group_agg][m]=max:salary` → `MAX(doc.salary)` | aggregate **dropped** |
 
-> **Migration (BC).** `groupable = null` no longer means "everything groupable" but **nothing**: declare `AQL::GROUPABLE` with the keys a client may group on. **Fail-open**: with no `REQUIRES` / authorizer, a whitelisted field groups normally. **Depth**: a deep path (`address.city`) is gated at the **exact sub-field**, not only the root. See [Field projection](../projection.md) and [Sorting](sort.md#sort-permission).
+> **Migration (BC).** `groupable = null` no longer means "everything groupable" but **nothing**: declare `AQL::GROUPABLE` with the keys a client may group on. **Fail-open**: with no `REQUIRES` / authorizer, a whitelisted field groups normally. **Depth**: a deep path (`address.city`) is gated at the **exact sub-field**, not only the root; and a whole object (`address`) is refused when it holds a locked field. See [Field projection](../projection.md) and [Sorting](sort.md#sort-permission).
 
 ## See also
 

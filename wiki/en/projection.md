@@ -517,6 +517,41 @@ If `$init[Arango::AUTHORIZER]` is not set (no request, the enforcer or the subje
 
 For strict gating, the `Authorized` middleware on the HTTP route (Casbin HTTP-permission level) must remain the primary envelope — `AQL::REQUIRES` is a **second layer** of access control inside the AQL projection, not a replacement.
 
+### What a lock closes — the field read, under all its names
+
+A locked field (`Field::REQUIRES`) does not only leave the answer: no parameter lets anyone guess it. Filter, facet and facet counts, bounds, sort, search, group and aggregate all ask the same question: **which attribute of the document will they read, and may the caller read it?**
+
+```php
+AQL::FIELDS =>
+[
+    'name'    => [] ,
+    'wage'    => [ Field::NAME => 'salary' , Field::REQUIRES => 'hr:read' ] ,
+    'address' => [ Field::FILTER => Filter::DOCUMENT , Field::FIELDS =>
+    [
+        'zip'  => [] ,
+        'city' => [ Field::REQUIRES => 'geo:read' ] ,
+    ]] ,
+] ,
+```
+
+| Without the right | Answer |
+|---|---|
+| a parameter that reads `salary` | refused: it is the attribute of `wage` |
+| a parameter that reads `address.city` | refused |
+| a parameter that reads `address.zip` | allowed |
+| grouping by `address`, comparing the whole address, searching in its text | refused: the city is inside |
+| asking whether `address` exists, counting the elements of a list, `alt: length` | allowed: no value is read |
+| `alt: pluck` on an open sub-field of a list | allowed |
+
+- **A lock counts wherever it is**: under another name (`Field::NAME`), in one skin only (`AQL::SKIN_FIELDS`), on a parent, or inside a `Filter::WRAP`. An attribute served open under one name and locked under another is **locked**.
+- **The lock of a `Filter::WRAP`** covers what it alone serves. A field served in clear elsewhere stays usable.
+- **A join** only stores its reference: what the joined document holds does not prevent grouping by that reference.
+- **A field no projection declares** is not gated, as everywhere else.
+
+A refusal keeps the shape of each parameter: a filter, a facet or a search finds nothing; a sort, a group, an aggregate or a bound is left out.
+
+The function is `isReadAuthorized( $path , modelProjections( $model ) , $init )`, in `oihana\arango\models\helpers\permissions`. With `whole : false`, it only covers the presence or the size of the value. A filter you write (a callable) is only gated on the presence of its attribute: it alone knows what it reads, so call the function if it reads a value.
+
 ### Internal helpers — `isAuthorized` and `authorizeRelationFields`
 
 `isAuthorized($definition, $init)` is the single judge for both lock levels: `buildVariables` calls it on the field entry **and** on the definition when deciding to emit each `LET`; `aqlFields` calls it on each field at projection time; `buildEdgesVariables`/`buildJoinVariables` call it on each definition of the whole-document route. Its signature and behaviour:

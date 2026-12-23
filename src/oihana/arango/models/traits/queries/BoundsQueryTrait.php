@@ -45,8 +45,9 @@ use function oihana\arango\db\operations\aqlLet;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\arango\models\helpers\isAuthorized;
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
+use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\arango\models\helpers\resolveJoinAnchor;
-use function oihana\arango\models\helpers\isPathAuthorized;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
@@ -203,10 +204,10 @@ trait BoundsQueryTrait
             $property   = $definition[ Bound::PROPERTY ] ?? $field ;
 
             // Permission gate: a bound on a field hidden from the projection
-            // (Field::REQUIRES, inherited from $fields at the exact sub-field, or
-            // declared on the bound definition) is dropped — its min/max would
-            // otherwise leak a real value of the hidden field (a bound oracle).
-            if ( !isPathAuthorized( $property , $this->fields ?? null , $init ) || !isAuthorized( $definition , $init ) )
+            // (Field::REQUIRES of the attribute it reads, or declared on the bound
+            // definition) is dropped — its min/max would otherwise leak a real value
+            // of the hidden field (a bound oracle).
+            if ( !isReadAuthorized( $property , modelProjections( $this ) , $init ) || !isAuthorized( $definition , $init ) )
             {
                 continue ;
             }

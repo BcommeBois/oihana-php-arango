@@ -19,7 +19,7 @@ use function oihana\arango\models\helpers\facets\combineFacetTerms;
 use function oihana\arango\models\helpers\facets\readFacetTerm;
 use function oihana\arango\models\helpers\facets\unknownFacet;
 use function oihana\arango\models\helpers\facets\unreadableFacet;
-use function oihana\arango\models\helpers\isPathAuthorized;
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\core\strings\key;
 
 /**
@@ -55,15 +55,15 @@ trait HasFacetComplexConditions
      * each bound value (e.g. `LOWER(v.value) == LOWER(@0)`). Per sub-field `alt`
      * is not (yet) supported.
      *
-     * @param mixed      $value   The object of `field: condition` pairs.
-     * @param string     $docRef  The related-document variable (e.g. `doc_numbers`).
-     * @param string     $key     The facet key, used to namespace the bind names.
-     * @param array      $binds   The bind variables, populated by reference.
-     * @param array      $facet   The facet definition (`AQL::FIELDS`, `Facet::ALT`).
-     * @param array|null $fields  The fields that carry the permissions of the sub-fields, or `null` when none is known.
-     * @param array      $init    The init of the request, which holds the authorizer.
-     * @param string     $path    The path of the sub-fields in `$fields`, with its final dot.
-     * @param bool       $numbers Whether a negative number excludes its absolute value.
+     * @param mixed  $value       The object of `field: condition` pairs.
+     * @param string $docRef      The related-document variable (e.g. `doc_numbers`).
+     * @param string $key         The facet key, used to namespace the bind names.
+     * @param array  $binds       The bind variables, populated by reference.
+     * @param array  $facet       The facet definition (`AQL::FIELDS`, `Facet::ALT`).
+     * @param array  $projections The projections that carry the permissions of the sub-fields, empty when none is known.
+     * @param array  $init        The init of the request, which holds the authorizer.
+     * @param string $path        The path of the sub-fields in these projections, with its final dot.
+     * @param bool   $numbers     Whether a negative number excludes its absolute value.
      *
      * @return array<int,string> The AQL conditions (to AND together), empty when the request chooses nothing.
      *
@@ -78,10 +78,10 @@ trait HasFacetComplexConditions
         string  $key ,
         array   &$binds ,
         array   $facet ,
-        ?array  $fields  = null ,
-        array   $init    = [] ,
-        string  $path    = Char::EMPTY ,
-        bool    $numbers = false
+        array   $projections = [] ,
+        array   $init        = [] ,
+        string  $path        = Char::EMPTY ,
+        bool    $numbers     = false
     )
     :array
     {
@@ -127,7 +127,7 @@ trait HasFacetComplexConditions
                 continue ;
             }
 
-            if( !isPathAuthorized( $path . $subKey , $fields , $init ) )
+            if( !isReadAuthorized( $path . $subKey , $projections , $init ) )
             {
                 $filters[] = Boolean::FALSE ;
                 continue ;

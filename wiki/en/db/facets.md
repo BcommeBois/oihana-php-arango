@@ -556,7 +556,7 @@ The contract is strict: **only bound values (`@bind`) are under user control**.
 
 Like filters, a facet on a field **hidden from reading** (`Field::REQUIRES`) leaks: used as a filter it lets that field narrow the set; via `?facetCounts=` it returns its **distinct values and their counts in clear** (a direct oracle).
 
-The permission resolves by **inheritance** from the homonymous field in `$fields`, **or** from a `Field::REQUIRES` declared on the facet definition itself (it is already an array):
+The permission is **inherited** from the attribute the facet reads — its `Facet::PROPERTY`, or else its name — and from the field that bears the name of the facet ([the field read, under all its names](../projection.md#what-a-lock-closes--the-field-read-under-all-its-names)), **or** from a `Field::REQUIRES` declared on the facet definition itself (it is already an array):
 
 ```php
 public array $fields = [ 'name' => true , 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;

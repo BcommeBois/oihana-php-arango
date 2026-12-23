@@ -425,7 +425,7 @@ public array  $fields   = [ Prop::NAME => true , Prop::SALARY => [ Field::REQUIR
 public ?array $sortable = [ Prop::NAME , Prop::SALARY ] ;   // juste la liste
 ```
 
-Quand `?sort=salary` arrive, le tri **hérite la permission du champ visé dans `$fields`, au chemin résolu** — pas seulement à la racine. Un alias vers un chemin profond (`'salary' => 'address.salary'`) hérite le `Field::REQUIRES` du **sous-champ exact** `address.salary`, exactement comme `?groupBy=` et `?bounds=` (via `isPathAuthorized`, qui descend `Field::FIELDS` et strippe `[*]`). *« Ce que tu ne peux pas lire, tu ne peux pas le trier »* — automatiquement, sans déclaration en double, et sans se tromper de champ (jamais l'homonyme de la clé URL).
+Quand `?sort=salary` arrive, le tri **hérite la permission du champ visé dans `$fields`, au chemin résolu** — pas seulement à la racine. Un alias vers un chemin profond (`'salary' => 'address.salary'`) hérite le `Field::REQUIRES` du **sous-champ exact** `address.salary`, exactement comme `?groupBy=` et `?bounds=`, quel que soit le nom sous lequel la projection le sert ([le champ lu, sous tous ses noms](../projection.md#ce-quun-verrou-ferme--le-champ-lu-sous-tous-ses-noms)). *« Ce que tu ne peux pas lire, tu ne peux pas le trier »* — automatiquement, sans déclaration en double, et sans se tromper de champ (jamais l'homonyme de la clé URL).
 
 | Utilisateur **avec** `hr:read` | Utilisateur **sans** `hr:read` |
 |---|---|

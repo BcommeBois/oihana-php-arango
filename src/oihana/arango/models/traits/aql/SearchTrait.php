@@ -23,7 +23,6 @@ use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 
 use function oihana\arango\models\helpers\isAuthorized;
-use function oihana\arango\models\helpers\isPathAuthorized;
 
 use function oihana\arango\db\helpers\assertAttributeName;
 use function oihana\arango\db\helpers\escapeLike;
@@ -36,6 +35,8 @@ use function oihana\arango\db\functions\search\analyzer;
 use function oihana\arango\db\functions\search\boost;
 use function oihana\arango\db\functions\strings\like;
 use function oihana\arango\db\functions\strings\tokens;
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
+use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\func;
@@ -298,17 +299,17 @@ trait SearchTrait
 
             // Permission gating : a searchable field is kept only when BOTH gates
             // grant it — its own Search::REQUIRES (isAuthorized) AND the
-            // Field::REQUIRES inherited from the projection at the exact (sub-)field
-            // (isPathAuthorized, symmetric with filter/facet/sort/bounds/groupBy).
+            // Field::REQUIRES of the projections that read the exact (sub-)field
+            // (isReadAuthorized, shared with filter/facet/sort/bounds/groupBy).
             // A field carrying no Field::REQUIRES, or absent from the projection,
             // stays ungated (fail-open, same as filter). Denying every field yields
             // `false` (zero rows) — it must NEVER drop the search silently (that
             // would return everything).
-            $fieldsDef = property_exists( $this , AQL::FIELDS ) ? $this->fields : null ;
-            $specs     = array_filter
+            $projections = modelProjections( $this ) ;
+            $specs       = array_filter
             (
                 $specs ,
-                static fn( array $spec , $field ) => isAuthorized( $spec , $init ) && isPathAuthorized( (string) $field , $fieldsDef , $init ) ,
+                static fn( array $spec , $field ) => isAuthorized( $spec , $init ) && isReadAuthorized( (string) $field , $projections , $init ) ,
                 ARRAY_FILTER_USE_BOTH
             ) ;
 
@@ -494,18 +495,18 @@ trait SearchTrait
 
         // Per-field permission gating : a field joins the SEARCH only when BOTH
         // gates grant it — its own Search::REQUIRES (isAuthorized) AND the
-        // Field::REQUIRES inherited from the projection at the exact (sub-)field
-        // (isPathAuthorized, which strips the `[*]` marker and descends, so
+        // Field::REQUIRES of the projections that read the exact (sub-)field
+        // (isReadAuthorized, which strips the `[*]` marker and descends, so
         // `contactPoints[*].email` is gated in depth). This ANDs with the
         // View-level gate above. A field with no Field::REQUIRES, or absent from
         // the projection, stays ungated (fail-open, same as filter). Denying every
         // field yields a SEARCH that matches nothing — it must NEVER fall back to
         // searching everything (that would bypass the gate).
-        $fieldsDef = property_exists( $this , 'fields' ) ? $this->fields : null ;
-        $fields = array_filter
+        $projections = modelProjections( $this ) ;
+        $fields      = array_filter
         (
             $fields ,
-            static fn( array $spec , $field ) => isAuthorized( $spec , $init ) && isPathAuthorized( (string) $field , $fieldsDef , $init ) ,
+            static fn( array $spec , $field ) => isAuthorized( $spec , $init ) && isReadAuthorized( (string) $field , $projections , $init ) ,
             ARRAY_FILTER_USE_BOTH
         ) ;
 

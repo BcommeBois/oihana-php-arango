@@ -19,12 +19,12 @@ use oihana\exceptions\ValidationException;
 use function oihana\arango\db\functions\arrays\length;
 use function oihana\arango\db\helpers\assertAttributeName;
 use function oihana\arango\models\helpers\facets\assertFacetOperator;
-use function oihana\arango\models\helpers\facets\facetTargetFields;
+use function oihana\arango\models\helpers\facets\facetTargetProjections;
 use function oihana\arango\models\helpers\facets\unreadableFacet;
-use function oihana\arango\models\helpers\isPathAuthorized;
 use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operators\greaterThan;
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\func;
@@ -182,7 +182,7 @@ trait HasFacetAggregateConditions
             // aggregated field inherits that model's Field::REQUIRES per request — a
             // refused field neutralises the facet. Absent AQL::MODEL → skipped (the
             // whitelist above already bounds the surface).
-            if( !isPathAuthorized( (string) $field , facetTargetFields( $facet , $this->container ) , $init ) )
+            if( !isReadAuthorized( (string) $field , facetTargetProjections( $facet , $this->container ) , $init ) )
             {
                 return Boolean::FALSE ;
             }

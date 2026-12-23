@@ -42,10 +42,12 @@ use function oihana\arango\db\helpers\alterExpression;
 use function oihana\arango\db\helpers\requestAlt;
 use function oihana\arango\db\helpers\buildBetweenClauses;
 use function oihana\arango\db\helpers\resolveAltSides;
-use function oihana\arango\models\helpers\isAttributeAuthorized;
 use function oihana\arango\models\helpers\isAuthorized;
 use function oihana\arango\models\helpers\isFilterSegment;
-use function oihana\arango\models\helpers\isPathAuthorized;
+use function oihana\arango\models\helpers\permissions\alteredRead;
+use function oihana\arango\models\helpers\permissions\filterRead;
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
+use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\arango\models\helpers\unknownFilterKey;
 use function oihana\arango\models\helpers\unreadableFilter;
 use function oihana\core\arrays\isAssociative;
@@ -579,12 +581,12 @@ trait FilterTrait
             // stays unfilterable (no filter oracle). The refused predicate is
             // NEUTRALISED to `false` — never dropped, which would loosen an AND —
             // so it composes safely in and/or/not (a && false → ∅, a || false → a,
-            // NOT false → true). The subject is inherited from the homonymous root
-            // field; the leaf of a deeper path is gated by its own relation (Gate C)
-            // or left to a later pass. Gates compose (AND) with the relation gate.
+            // NOT false → true). Only the root is gated here, on its presence : what the
+            // filter reads of its value is gated further down, where the kind of filter
+            // is known, and a relation by its own gate. The gates compose (AND).
             $rootSegment = str_replace( Operator::ARRAY_EXPANSION , Char::EMPTY , explode( Char::DOT , $key )[ 0 ] ) ;
 
-            if ( property_exists( $this , 'fields' ) && !isAttributeAuthorized( $rootSegment , $this->fields , $auth ) )
+            if ( !isReadAuthorized( $rootSegment , modelProjections( $this ) , $auth , whole : false ) )
             {
                 return Boolean::FALSE ;
             }
@@ -654,7 +656,7 @@ trait FilterTrait
                     // `false` — never dropped, which would loosen a `none` match into
                     // an existence oracle.
                     if ( is_array( $init[ FilterParam::MATCH ] )
-                      && !$this->matchFieldsAuthorized( $init[ FilterParam::MATCH ] , $baseKey , $this->fields ?? null , $auth ) )
+                      && !$this->matchFieldsAuthorized( $init[ FilterParam::MATCH ] , $baseKey , modelProjections( $this ) , $auth , requestAlt( $init[ FilterParam::ALT ] ?? null ) ) )
                     {
                         return Boolean::FALSE ;
                     }
@@ -667,6 +669,15 @@ trait FilterTrait
 
             if( is_string( $definition ) && FilterType::includes( $definition ) )
             {
+                // The value is read, and so is what it holds : the text of a list, or the
+                // biggest `cost` of its lines, gives a locked sub-field away.
+                [ $path , $whole ] = filterRead( $key , $init ) ;
+
+                if ( $this->isValueFilter( $definition ) && !isReadAuthorized( $path , modelProjections( $this ) , $auth , $whole ) )
+                {
+                    return Boolean::FALSE ;
+                }
+
                 return match( $definition )
                 {
                     FilterType::ARRAY   => $this->prepareFilterArray   ( $init , $binds , $docRef ) ,
@@ -727,30 +738,42 @@ trait FilterTrait
      * has reached, with the path it has accumulated. Same rule, two inputs.
      *
      * @param array      $match        The match payload.
-     * @param string     $relativeBase The array's path relative to `$fields`
+     * @param string     $relativeBase The array's path relative to `$projections`
      *                                 (`attachments`, `resolution.steps`).
-     * @param array|null $fields       The projection to gate against, or null when the
+     * @param array      $projections  The projections to gate against, empty when the
      *                                 model declares none (nothing to inherit).
      * @param array      $auth         The caller's permission context.
+     * @param mixed      $alt          The `alt` chain applied to each sub-field.
      *
      * @return bool False as soon as one named sub-field is refused.
      */
-    protected function matchFieldsAuthorized( array $match , string $relativeBase , ?array $fields , array $auth ) :bool
+    protected function matchFieldsAuthorized( array $match , string $relativeBase , array $projections , array $auth , mixed $alt = null ) :bool
     {
-        if ( !is_array( $fields ) )
-        {
-            return true ;
-        }
-
         foreach ( $this->collectMatchFields( $match ) as $matchField )
         {
-            if ( !isPathAuthorized( $relativeBase . Char::DOT . $matchField , $fields , $auth ) )
+            [ $path , $whole ] = alteredRead( $relativeBase . Char::DOT . $matchField , $alt ) ;
+
+            if ( !isReadAuthorized( $path , $projections , $auth , $whole ) )
             {
                 return false ;
             }
         }
 
         return true ;
+    }
+
+    /**
+     * Whether a declared filter compares the value of its attribute.
+     *
+     * A custom filter is a callable, and `FilterType::VIRTUAL` compiles to nothing : neither reads the attribute here.
+     *
+     * @param mixed $definition The declaration of the filter.
+     *
+     * @return bool
+     */
+    protected function isValueFilter( mixed $definition ) :bool
+    {
+        return is_string( $definition ) && FilterType::includes( $definition ) && $definition !== FilterType::VIRTUAL ;
     }
 
     private function collectMatchFields( array $match ) : array

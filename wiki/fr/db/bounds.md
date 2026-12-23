@@ -244,7 +244,7 @@ traversée visant déjà les bons sommets :
 
 Une borne sur un champ **caché à la lecture** (`Field::REQUIRES`) fuit **plus fort** qu'un compteur : un `{ min, max }` **est** une valeur réelle du champ (le prix le plus bas, la dimension d'un produit confidentiel), pas seulement un dénombrement. La garde n'est donc **pas optionnelle**.
 
-La permission se résout par **héritage** du champ homonyme de `AQL::FIELDS`, **ou** par un `Bound::REQUIRES` posé directement sur la définition de borne :
+La permission est **héritée** de l'attribut que la borne lit, quel que soit le nom sous lequel la projection le sert ([le champ lu, sous tous ses noms](../projection.md#ce-quun-verrou-ferme--le-champ-lu-sous-tous-ses-noms)), **ou** par un `Bound::REQUIRES` posé directement sur la définition de borne :
 
 ```php
 public array $fields = [ 'price' => [ Field::REQUIRES => 'sales:read' ] ] ; // projection
@@ -252,7 +252,7 @@ public array $bounds = [ 'price' ] ; // hérite de $fields
 // ou explicite : 'price' => [ Bound::PROPERTY => 'offers[*].price' , Bound::REQUIRES => 'sales:read' ]
 ```
 
-Une borne refusée est **écartée** de la requête (elle retire une sortie, n'assouplit rien). La résolution marche **au sous-champ exact** (via [`isPathAuthorized`](../projection.md)) : un `dimensions.width` verrouillé profondément est attrapé, pas seulement sa racine.
+Une borne refusée est **écartée** de la requête (elle retire une sortie, n'assouplit rien). La résolution marche **au sous-champ exact** : un `dimensions.width` verrouillé profondément est attrapé, pas seulement sa racine.
 
 > **Fail-open** identique aux facettes : aucun `REQUIRES` ou aucun *authorizer* injecté → borne normale. Voir [La projection des champs](../projection.md), [Permission des facettes](facets.md#permission-requires) et [Permission de tri](sort.md#permission-de-tri).
 

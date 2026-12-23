@@ -31,8 +31,9 @@ use function oihana\arango\db\helpers\assertLanguageCode;
 use function oihana\arango\db\helpers\resolveGeoPoint;
 use function oihana\arango\db\operators\lessThan;
 use function oihana\arango\models\helpers\isAuthorized;
-use function oihana\arango\models\helpers\isPathAuthorized;
 use function oihana\arango\models\helpers\normalizeSortable;
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
+use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\core\strings\betweenDoubleQuotes;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
@@ -814,10 +815,9 @@ trait SortTrait
      * - **explicit (Façon A)** — an entry that declared its own `Field::REQUIRES`
      *   is run through {@see isAuthorized()};
      * - **inherited (Façon B)** — otherwise the `Field::REQUIRES` is inherited from
-     *   the projection at the **resolved `$path`** via {@see isPathAuthorized()},
-     *   which descends `Field::FIELDS` / `AQL::SKIN_FIELDS` and strips `[*]`, so a
-     *   dotted/aliased path (`address.salary`) is gated at its exact sub-field —
-     *   never at the homonym of the URL key.
+     *   the projections that read the **resolved `$path`** via {@see isReadAuthorized()},
+     *   whatever the name or the skin they serve it under — never from the homonym of
+     *   the URL key.
      *
      * Both fail open: no explicit subject with a projection that carries no
      * `Field::REQUIRES` on the path (or no authorizer injected) sorts freely —
@@ -836,9 +836,7 @@ trait SortTrait
             return isAuthorized( [ Field::REQUIRES => $requires ] , $init ) ;
         }
 
-        $fields = property_exists( $this , AQL::FIELDS ) ? $this->fields : null ;
-
-        return isPathAuthorized( $path , $fields , $init ) ;
+        return isReadAuthorized( $path , modelProjections( $this ) , $init ) ;
     }
 
     /**

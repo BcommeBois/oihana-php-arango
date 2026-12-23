@@ -28,6 +28,7 @@ use Psr\Container\NotFoundExceptionInterface;
 use ReflectionException;
 
 use function oihana\arango\models\helpers\edges\filterVertexExists;
+use function oihana\arango\models\helpers\facets\facetRead;
 use function oihana\arango\models\helpers\facets\resolveFacetDirection;
 use function oihana\arango\db\functions\arrays\countDistinct;
 use function oihana\arango\db\helpers\assertAttributeName;
@@ -45,6 +46,8 @@ use function oihana\arango\db\helpers\aqlSafeArray;
 use function oihana\arango\models\helpers\facets\resolveFacetJoin;
 use function oihana\arango\models\helpers\isAttributeAuthorized;
 use function oihana\arango\models\helpers\isAuthorized;
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
+use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
 
@@ -209,10 +212,14 @@ trait FacetCountsQueryTrait
             }
 
             // Permission gate: a dimension on a field hidden from the projection
-            // (Field::REQUIRES, inherited from $fields or declared on the facet) is
-            // dropped — its distinct values and counts would leak the hidden field
-            // in clear (a direct facet-counts oracle).
-            if ( !isAttributeAuthorized( $dimension , $this->fields ?? null , $init ) || !isAuthorized( $facet , $init ) )
+            // (Field::REQUIRES of the attribute it reads, of its homonym, or declared on
+            // the facet) is dropped — its distinct values and counts would leak the hidden
+            // field in clear (a direct facet-counts oracle).
+            [ $path , $whole ] = facetRead( $dimension , $facet ) ;
+
+            if ( !isAuthorized( $facet , $init )
+              || !isAttributeAuthorized( $dimension , $this->fields ?? null , $init )
+              || !isReadAuthorized( $path , modelProjections( $this ) , $init , $whole ) )
             {
                 continue ;
             }

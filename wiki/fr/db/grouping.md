@@ -464,7 +464,7 @@ refusée plutôt que devinée.
 
 `?groupBy=` est **fail-closed** : sans `AQL::GROUPABLE` déclaré, **rien n'est groupable** (comme le tri). Et une dimension whitelistée sur un champ **caché à la lecture** (`Field::REQUIRES`) reste un **oracle** : `COLLECT` révèle ses valeurs distinctes et leurs comptes ; un agrégat (`MAX/MIN/AVG/SUM`) fuit une **borne**.
 
-La permission **hérite** du champ homonyme de `$fields` ; refusée, la **dimension ou l'agrégat est écarté** (retire une sortie, n'assouplit rien).
+La permission est **héritée** de l'attribut lu, quel que soit le nom sous lequel `$fields` le sert ([le champ lu, sous tous ses noms](../projection.md#ce-quun-verrou-ferme--le-champ-lu-sous-tous-ses-noms)) ; refusée, la **dimension ou l'agrégat est écarté** (retire une sortie, n'assouplit rien).
 
 ```php
 public array  $fields       = [ 'category' => true , 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
@@ -477,7 +477,7 @@ public ?array $aggregatable = [ 'salary' => 'salary' ] ;
 | `?group[group_by]=salary` → `COLLECT salary = doc.salary` | dimension **écartée** |
 | `?group[group_agg][m]=max:salary` → `MAX(doc.salary)` | agrégat **écarté** |
 
-> **Migration (BC).** `groupable = null` ne signifie plus « tout groupable » mais **rien** : déclare `AQL::GROUPABLE` avec les clés que le client peut grouper (celles du `SORT_DEFAULT` incluses). **Fail-open** : sans `REQUIRES`/*authorizer*, un champ whitelisté se groupe normalement. **Profondeur** : un chemin profond (`address.city`) est **contrôlé au sous-champ exact**, pas seulement à la racine. Voir [La projection des champs](../projection.md) et [Tri](sort.md#permission-de-tri).
+> **Migration (BC).** `groupable = null` ne signifie plus « tout groupable » mais **rien** : déclare `AQL::GROUPABLE` avec les clés que le client peut grouper (celles du `SORT_DEFAULT` incluses). **Fail-open** : sans `REQUIRES`/*authorizer*, un champ whitelisté se groupe normalement. **Profondeur** : un chemin profond (`address.city`) est **contrôlé au sous-champ exact**, pas seulement à la racine ; et un objet entier (`address`) est refusé quand il contient un champ réservé. Voir [La projection des champs](../projection.md) et [Tri](sort.md#permission-de-tri).
 
 ## Voir aussi
 

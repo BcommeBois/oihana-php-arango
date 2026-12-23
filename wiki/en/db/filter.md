@@ -1376,7 +1376,7 @@ public array $fields  = [ 'name' => true , 'salary' => [ Field::REQUIRES => 'hr:
 public array $filters = [ 'name' => FilterType::STRING , 'salary' => FilterType::NUMBER ] ;
 ```
 
-The filter **inherits** the permission of the homonymous field in `$fields`. When refused, the predicate is **neutralised to `false`** — never dropped (dropping an AND term would loosen the result, another leak). So it composes safely in `and`/`or`/`not`:
+The filter **inherits** the permission of the attribute it reads, whatever name `$fields` serves it under ([the field read, under all its names](../projection.md#what-a-lock-closes--the-field-read-under-all-its-names)). When refused, the predicate is **neutralised to `false`** — never dropped (dropping an AND term would loosen the result, another leak). So it composes safely in `and`/`or`/`not`:
 
 | Context | A refusal yields | Leak? |
 |---|---|---|
@@ -1390,7 +1390,7 @@ The filter **inherits** the permission of the homonymous field in `$fields`. Whe
 
 **Relations.** A relation locked at its definition (`AQL::REQUIRES` on the edge/join) cannot be filtered through: the whole traversal is neutralised. Both gates compose (logical AND).
 
-**On the filter definition itself.** The gate above *inherits* the projection's permission (the homonymous field in `$fields`). But sometimes the projection is guarded by **another mechanism** — or deliberately always displayed — and so carries no `Field::REQUIRES`: the filter would then stay open. You then declare the permission **directly on the filter definition**, exactly as a facet carries its own.
+**On the filter definition itself.** The gate above *inherits* the projection's permission. But sometimes the projection is guarded by **another mechanism** — or deliberately always displayed — and so carries no `Field::REQUIRES`: the filter would then stay open. You then declare the permission **directly on the filter definition**, exactly as a facet carries its own.
 
 **The situation.** `items` is always projected (no `Field::REQUIRES` on the `$fields` side), yet we only want holders of `items:filter` to filter through it.
 

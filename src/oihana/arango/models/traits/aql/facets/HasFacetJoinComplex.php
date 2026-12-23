@@ -15,7 +15,7 @@ use function oihana\arango\db\functions\arrays\length;
 use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operators\greaterThan;
-use function oihana\arango\models\helpers\facets\facetTargetFields;
+use function oihana\arango\models\helpers\facets\facetTargetProjections;
 use function oihana\arango\models\helpers\facets\resolveFacetJoin;
 use function oihana\core\strings\predicates;
 
@@ -100,7 +100,7 @@ trait HasFacetJoinComplex
         [ $docRef , $for , $match ] = resolveFacetJoin( $key , $facet , $doc ) ;
 
         // Sub-field conditions, shared with EDGE_COMPLEX.
-        $filters = $this->prepareComplexConditions( $value , $docRef , $key , $binds , $facet , facetTargetFields( $facet , $this->container ) , $init ?? [] ) ;
+        $filters = $this->prepareComplexConditions( $value , $docRef , $key , $binds , $facet , facetTargetProjections( $facet , $this->container ) , $init ?? [] ) ;
 
         if( $filters === [] )
         {

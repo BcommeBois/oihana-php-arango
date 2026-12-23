@@ -105,7 +105,7 @@ Le tri (`?sort=` et `?near=`) a sa **page dédiée** : [Tri](db/sort.md). L'esse
 
 - **Fail-closed** — `AQL::SORTABLE` résout chaque clé de `?sort=` vers un champ AQL (3 notations mélangeables : raccourci indexé, alias, associatif). Une clé hors *whitelist* est **silencieusement ignorée** ; **`null` (pas de *whitelist*) = rien n'est triable** (jamais « tout »). `AQL::SORT_DEFAULT` traverse la même *whitelist* et doit donc nommer des clés déclarées.
 - **Ordre total** — `AQL::SORT_TIEBREAK` ajoute en dernier le critère qui **ferme** l'ordre, à tout tri, y compris un `?sort=` explicite (sauf s'il y figure déjà). Sans lui, une pagination sur une clé non unique peut servir deux fois le même document et n'en servir jamais un autre. `null` par défaut : le mécanisme s'active modèle par modèle.
-- **Permission** — une clé de tri peut être **soumise à un contrôle d'autorisation** (`Field::REQUIRES`), hérité du champ homonyme de la projection ou déclaré explicitement, pour qu'un champ caché à la lecture ne soit pas triable (pas d'oracle de tri).
+- **Permission** — une clé de tri peut être **soumise à un contrôle d'autorisation** (`Field::REQUIRES`), hérité du champ lu ou déclaré explicitement, pour qu'un champ caché à la lecture ne soit pas triable (pas d'oracle de tri).
 
 Détail des trois notations, du contrôle d'autorisation et du tri par distance `?near=` dans [Tri](db/sort.md).
 

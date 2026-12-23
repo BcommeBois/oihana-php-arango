@@ -18,6 +18,7 @@ use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlFor;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operators\greaterThan;
+use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\core\strings\key;
 use function oihana\core\strings\predicates;
 
@@ -85,7 +86,7 @@ trait HasFacetArrayComplex
         $filters = $this->prepareComplexConditions
         (
             $value , $itemRef , $key , $binds , $facet ,
-            $this->fields ?? null , $init ?? [] , $key . Char::DOT , numbers : true
+            modelProjections( $this ) , $init ?? [] , $key . Char::DOT , numbers : true
         ) ;
 
         if( $filters === [] )

@@ -241,7 +241,7 @@ targeting the right vertices:
 
 A bound on a field **hidden from reading** (`Field::REQUIRES`) leaks **harder** than a count: a `{ min, max }` **is** a real value of the field (the lowest price, the dimension of a confidential product), not merely a tally. The gate is therefore **not optional**.
 
-The permission resolves by **inheritance** from the homonymous field in `AQL::FIELDS`, **or** from a `Bound::REQUIRES` set directly on the bound definition:
+The permission is **inherited** from the attribute the bound reads, whatever name the projection serves it under ([the field read, under all its names](../projection.md#what-a-lock-closes--the-field-read-under-all-its-names)), **or** from a `Bound::REQUIRES` set directly on the bound definition:
 
 ```php
 public array $fields = [ 'price' => [ Field::REQUIRES => 'sales:read' ] ] ; // projection
@@ -249,7 +249,7 @@ public array $bounds = [ 'price' ] ; // inherits from $fields
 // or explicit: 'price' => [ Bound::PROPERTY => 'offers[*].price' , Bound::REQUIRES => 'sales:read' ]
 ```
 
-A refused bound is **dropped** from the query (it removes an output, loosens nothing). Resolution works **at the exact sub-field** (via [`isPathAuthorized`](../projection.md)): a deeply locked `dimensions.width` is caught, not just its root.
+A refused bound is **dropped** from the query (it removes an output, loosens nothing). Resolution works **at the exact sub-field**: a deeply locked `dimensions.width` is caught, not just its root.
 
 > **Fail-open** identical to facets: no `REQUIRES` or no injected authorizer → normal bound. See [Field projection](../projection.md), [Facet permission](facets.md#permission-requires) and [Sort permission](sort.md#sort-permission).
 
