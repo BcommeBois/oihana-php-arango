@@ -22,9 +22,19 @@ L'adaptateur implémente **toutes les interfaces de persistance** de Casbin :
 | `Casbin\Persist\Adapter` | API de base : `loadPolicy`, `savePolicy`, `addPolicy`, `removePolicy`, `removeFilteredPolicy`. |
 | `Casbin\Persist\BatchAdapter` | `addPolicies`, `removePolicies` en lot (insertion / suppression bulk). |
 | `Casbin\Persist\FilteredAdapter` | `loadFilteredPolicy` — charge un sous-ensemble de *policies* via filtre (utile en multi-tenant). |
-| `Casbin\Persist\UpdatableAdapter` | `updatePolicy`, `updateFilteredPolicies` — mises à jour atomiques. |
+| `Casbin\Persist\UpdatableAdapter` | `updatePolicy`, `updatePolicies`, `updateFilteredPolicies` — remplacement de règles existantes. |
 
 Concrètement, n'importe quel `Enforcer` Casbin standard peut s'adosser à cet adaptateur sans adaptation.
+
+### Un retrait qui échoue lève une exception
+
+`removePolicy()`, `removePolicies()` et `removeFilteredPolicy()` lèvent une `CasbinException` quand la base refuse ou ne
+répond pas. Casbin garde alors la règle en mémoire, comme la collection : le droit s'applique encore, et l'appelant le
+sait. `removePolicies()` essaie toutes les règles avant de lever la première erreur.
+
+### Une règle est lue telle qu'elle est écrite
+
+Une virgule, un guillemet ou un champ vide reste à sa place. Un champ absent à la fin d'une règle vaut un champ vide.
 
 ## Composition
 
@@ -149,7 +159,8 @@ Avantage : un seul *source of truth* (les *edges*), une vue dénormalisée (les 
 `CasbinPolicySync` tient la vue à jour à chaque ajout ou retrait d'*edge*, sans reconstruction complète. Casbin ne garde
 qu'**une** *policy* par `(sujet, domaine, objet, action, effet)`, quel que soit le chemin qui la donne. Or un rôle peut
 tenir la même permission en direct (`role_has_permissions`) et par une ou plusieurs politiques (`role_has_policies` →
-`policy_has_permissions`) ; un service aussi (`service_has_permissions`, `service_has_policies`).
+`policy_has_permissions`) ; un service aussi (`service_has_permissions`, `service_has_policies`). Un utilisateur peut
+tenir deux permissions qui écrivent la même règle.
 
 Un retrait ne retire donc la *policy* que si **aucun autre chemin** ne la donne encore au sujet
 (`CasbinPolicySyncGrantTrait`) : détacher une politique d'un rôle qui tient aussi ses permissions en direct lui laisse
@@ -159,6 +170,16 @@ du signal. La suppression d'une **permission**, elle, la retire de tous les suje
 Si le graphe ne peut pas être lu pendant la vérification, la *policy* est retirée quand même, et un avertissement est
 écrit dans le journal : un droit perdu revient à la prochaine reconstruction, un droit gardé par erreur resterait
 accordé.
+
+Quand le retrait lui-même échoue, l'exception remonte jusqu'à l'appelant, une fois toutes les autres règles essayées :
+
+| Ce qu'on supprime | Ce qui reste | Que faire |
+|---|---|---|
+| Une permission, une politique | Rien n'est supprimé : les règles sont retirées avant | Recommencer |
+| Un *edge*, un rôle, un utilisateur, un service | Il est supprimé, mais des règles s'appliquent encore | Reconstruire les règles depuis le graphe |
+
+Ces retraits passent après les autres écouteurs du signal (`CasbinPolicySync::REMOVAL_PRIORITY`) : une erreur n'empêche
+ni la suppression des *edges*, ni le vidage des caches.
 
 ### Un rôle de base, dont héritent tous les autres
 
@@ -180,7 +201,7 @@ $sync->inheritBaseRole( '74150077' ) ; // g, role_74150077, guest, my-api
 
 `inheritBaseRole()` s'appelle **une fois le rôle créé et son identifiant posé** — pas sur le signal `afterInsert`, émis
 avant. Il n'écrit rien sans rôle de base, pour le rôle de base lui-même, ni pour un rôle absent ; quand aucun rôle ne
-porte le nom du rôle de base, il l'écrit au journal. Un rôle supprimé perd sa ligne avec les autres (`deleteRole()`).
+porte le nom du rôle de base, il l'écrit au journal. Un rôle supprimé perd sa ligne avec les autres.
 La reconstruction doit écrire la même ligne pour chaque rôle.
 
 ## Pièges connus

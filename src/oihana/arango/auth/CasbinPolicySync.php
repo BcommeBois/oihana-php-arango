@@ -45,6 +45,12 @@ use Psr\Container\NotFoundExceptionInterface;
  * ({@see CasbinPolicySyncGrantTrait}) : detaching a policy from a role that
  * also holds its permissions directly leaves the role its rights.
  *
+ * 🚨 A removal that fails throws, once every other rule was tried : the right
+ * may still apply, and the caller must know it. The deletion of a permission or
+ * of a policy is then given up, and can be tried again. For an edge, a role, a
+ * user or a service, the deletion is already done : only a full rebuild of the
+ * rules removes what is left.
+ *
  * @package oihana\arango\auth
  * @author  Marc Alcaraz
  */
@@ -112,6 +118,14 @@ class CasbinPolicySync
      * by the per-domain sync traits.
      */
     public const string DOMAIN = 'domain' ;
+
+    /**
+     * The priority of the listeners that remove rules once a document or an edge is deleted : after every other one.
+     *
+     * A removal that fails throws, and a signal stops at the first listener that throws. Run last, it leaves the other
+     * listeners — the purge of the edges, the caches — do their work.
+     */
+    public const int REMOVAL_PRIORITY = -100 ;
 
     /**
      * The name of the base role every other role inherits from ; empty, none.

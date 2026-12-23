@@ -14,7 +14,9 @@ use org\schema\constants\Schema;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 use ReflectionException;
+use Throwable;
 
+use function oihana\arango\helpers\attemptAll;
 use function oihana\auth\helpers\casbinSafeSubject;
 
 /**
@@ -124,7 +126,8 @@ trait CasbinPolicySyncRoleTrait
      * This listener subscribes to the role model's `afterDelete` signal and
      * calls `Enforcer::deleteRole($name)` for every deleted role — which wipes
      * both the `p, <roleName>, ...` policies and the `g, <userId>, <roleName>, ...`
-     * groupings in one shot.
+     * groupings in one shot — then `Enforcer::deleteUser($name)`, for the
+     * `g, <roleName>, <baseRole>, ...` grouping {@see self::inheritBaseRole()} wrote.
      *
      * @param Documents $rolesModel The roles vertex model.
      */
@@ -135,7 +138,7 @@ trait CasbinPolicySyncRoleTrait
             return ;
         }
 
-        $rolesModel->afterDelete?->connect( fn( Payload $p ) => $this->onRoleDelete( $p ) ) ;
+        $rolesModel->afterDelete?->connect( fn( Payload $p ) => $this->onRoleDelete( $p ) , self::REMOVAL_PRIORITY ) ;
     }
 
     /**
@@ -242,6 +245,8 @@ trait CasbinPolicySyncRoleTrait
      * @param Payload $payload
      *
      * @return void
+     *
+     * @throws Throwable The first removal that failed, once every role was tried.
      */
     protected function onRoleDelete( Payload $payload ) :void
     {
@@ -254,7 +259,7 @@ trait CasbinPolicySyncRoleTrait
 
         $roles = is_array( $data ) ? $data : [ $data ] ;
 
-        foreach( $roles as $role )
+        attemptAll( $roles , function( mixed $role ) :void
         {
             // Mirror the add/remove convention: policies + groupings are keyed
             // on the role's stable identifier. Fall back to `name` for the
@@ -265,15 +270,26 @@ trait CasbinPolicySyncRoleTrait
 
             if( !$subject )
             {
-                continue ;
+                return ;
             }
 
             // Normalise to a non-purely-numeric string — PHP would otherwise
             // coerce numeric keys and break Casbin's in-memory role manager.
-            $this->enforcer->deleteRole( casbinSafeSubject( (string) $subject ) ) ;
+            $subject = casbinSafeSubject( (string) $subject ) ;
+
+            // `deleteRole()` removes the rules of the role and its holders. `deleteUser()` removes the groupings the
+            // role is the subject of : the role inherits from the base role as a user holds a role.
+            attemptAll
+            (
+                [
+                    fn() :bool => $this->enforcer->deleteRole( $subject ) ,
+                    fn() :bool => $this->enforcer->deleteUser( $subject ) ,
+                ] ,
+                fn( callable $removal ) => $removal()
+            ) ;
 
             $this->logger?->info( "CasbinSync: deleted role '$subject' (purged policies + groupings)" ) ;
-        }
+        }) ;
     }
 
     /**

@@ -284,7 +284,7 @@ class CasbinPolicySyncServiceTraitTest extends CasbinSyncTestCase
         $this->assertSame( [] , $sync->invoke( 'resolveServicesForPolicy' , 'p1' ) ) ;
     }
 
-    public function testResolveServicesForPolicySwallowsListFailure() :void
+    public function testResolveServicesForPolicyThrowsWhenTheEdgesCannotBeRead() :void
     {
         $serviceHasPolicies = $this->edges( 'service_has_policies' ) ;
         $serviceHasPolicies->listThrows = new \RuntimeException( 'boom' ) ;
@@ -295,7 +295,7 @@ class CasbinPolicySyncServiceTraitTest extends CasbinSyncTestCase
             'serviceHasPolicies' => $serviceHasPolicies ,
         ]) ;
 
-        $this->assertSame( [] , $sync->invoke( 'resolveServicesForPolicy' , 'p1' ) ) ;
+        $this->assertFails( 'boom' , fn() => $sync->invoke( 'resolveServicesForPolicy' , 'p1' ) ) ;
     }
 
     public function testResolveServicesForPolicyDeduplicatesAndSkipsUnparsable() :void

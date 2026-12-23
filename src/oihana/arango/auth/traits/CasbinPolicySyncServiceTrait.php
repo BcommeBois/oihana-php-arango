@@ -17,6 +17,7 @@ use Psr\Container\NotFoundExceptionInterface;
 use ReflectionException;
 use Throwable;
 
+use function oihana\arango\helpers\attemptAll;
 use function oihana\arango\helpers\edgeEndKeys;
 use function oihana\auth\helpers\casbinSafeSubject;
 
@@ -76,7 +77,7 @@ trait CasbinPolicySyncServiceTrait
             return ;
         }
 
-        $servicesModel->afterDelete?->connect( fn( Payload $p ) => $this->onServiceDelete( $p ) ) ;
+        $servicesModel->afterDelete?->connect( fn( Payload $p ) => $this->onServiceDelete( $p ) , self::REMOVAL_PRIORITY ) ;
     }
 
     /**
@@ -176,6 +177,8 @@ trait CasbinPolicySyncServiceTrait
      * policies in a single call.
      *
      * @param Payload $payload
+     *
+     * @throws Throwable The first removal that failed, once every service was tried.
      */
     protected function onServiceDelete( Payload $payload ) :void
     {
@@ -188,7 +191,7 @@ trait CasbinPolicySyncServiceTrait
 
         $services = is_array( $data ) ? $data : [ $data ] ;
 
-        foreach( $services as $service )
+        attemptAll( $services , function( mixed $service ) :void
         {
             $key = is_object( $service )
                 ? ( $service->_key ?? null )
@@ -196,7 +199,7 @@ trait CasbinPolicySyncServiceTrait
 
             if( !$key )
             {
-                continue ;
+                return ;
             }
 
             $subject = $this->resolveServiceSubject( (string) $key ) ;
@@ -204,7 +207,7 @@ trait CasbinPolicySyncServiceTrait
             $this->enforcer->deleteUser( $subject ) ;
 
             $this->logger?->info( "CasbinSync: deleted service '$subject' (purged direct + policy-derived policies)" ) ;
-        }
+        }) ;
     }
 
     /**
@@ -302,6 +305,8 @@ trait CasbinPolicySyncServiceTrait
      * @param string $policyKey The policy ArangoDB `_key`.
      *
      * @return string[] Deduplicated service `_key`s.
+     *
+     * @throws Throwable When the edges cannot be read : taking the policy for unattached would leave its rules.
      */
     protected function resolveServicesForPolicy( string $policyKey ) :array
     {
@@ -310,20 +315,11 @@ trait CasbinPolicySyncServiceTrait
             return [] ;
         }
 
-        try
-        {
-            $edges = $this->serviceHasPolicies->list
-            ([
-                Arango::CONDITIONS => [ 'doc._to == @policyId' ] ,
-                Arango::BINDS      => [ 'policyId' => "policies/$policyKey" ] ,
-                Arango::LIMIT      => 1000 ,
-            ]) ;
-        }
-        catch( Throwable $e )
-        {
-            $this->logger?->warning( "CasbinSync: failed to list services for policy '$policyKey': " . $e->getMessage() ) ;
-            return [] ;
-        }
+        $edges = $this->serviceHasPolicies->list
+        ([
+            Arango::CONDITIONS => [ 'doc._to == @policyId' ] ,
+            Arango::BINDS      => [ 'policyId' => "policies/$policyKey" ] ,
+        ]) ;
 
         return edgeEndKeys( $edges , Schema::_FROM ) ;
     }

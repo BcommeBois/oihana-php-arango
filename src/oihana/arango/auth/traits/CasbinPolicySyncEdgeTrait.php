@@ -4,6 +4,7 @@ namespace oihana\arango\auth\traits;
 
 
 use ReflectionException;
+use Throwable;
 
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\models\Edges;
@@ -16,6 +17,7 @@ use org\schema\constants\Schema;
 
 use Psr\Container\NotFoundExceptionInterface;
 
+use function oihana\arango\helpers\attemptAll;
 use function oihana\arango\helpers\edgeEndKey;
 
 /**
@@ -55,7 +57,7 @@ trait CasbinPolicySyncEdgeTrait
         }
 
         $edges->afterInsert?->connect( fn( Payload $p ) => $this->onEdgeInsert( $p , $type ) ) ;
-        $edges->afterDelete?->connect( fn( Payload $p ) => $this->onEdgeDelete( $p , $type ) ) ;
+        $edges->afterDelete?->connect( fn( Payload $p ) => $this->onEdgeDelete( $p , $type ) , self::REMOVAL_PRIORITY ) ;
     }
 
     /**
@@ -71,6 +73,7 @@ trait CasbinPolicySyncEdgeTrait
      * @throws ArangoException
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
+     * @throws Throwable The first removal that failed, once every edge was tried.
      */
     protected function onEdgeDelete( Payload $payload , string $type ) :void
     {
@@ -81,16 +84,14 @@ trait CasbinPolicySyncEdgeTrait
             return ;
         }
 
-        $edges = is_array( $data ) ? $data : [ $data ] ;
-
-        foreach( $edges as $edge )
+        attemptAll( is_array( $data ) ? $data : [ $data ] , function( mixed $edge ) use ( $type ) :void
         {
             $from = edgeEndKey( $edge , Schema::_FROM ) ;
             $to   = edgeEndKey( $edge , Schema::_TO   ) ;
 
             if( !$from || !$to )
             {
-                continue ;
+                return ;
             }
 
             match( $type )
@@ -104,7 +105,7 @@ trait CasbinPolicySyncEdgeTrait
                 EdgeSyncType::USER_PERMISSION    => $this->removeUserPermissionPolicy    ( $from , $to ) ,
                 default                          => null
             } ;
-        }
+        }) ;
     }
 
     /**

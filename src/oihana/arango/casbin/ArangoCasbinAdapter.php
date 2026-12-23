@@ -5,14 +5,15 @@ namespace oihana\arango\casbin;
 use Closure;
 use DateInvalidTimeZoneException;
 use DateMalformedStringException;
-use Exception;
 use ReflectionException;
 use Throwable;
 
 use DI\DependencyException;
 use DI\NotFoundException;
 
+use Casbin\Exceptions\CasbinException;
 use Casbin\Exceptions\InvalidFilterTypeException;
+use Casbin\Model\Assertion;
 use Casbin\Model\Model;
 use Casbin\Persist\Adapter;
 use Casbin\Persist\AdapterHelper;
@@ -33,6 +34,8 @@ use oihana\reflect\exceptions\ConstantException;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 use Psr\Log\LoggerInterface;
+
+use function oihana\arango\helpers\attemptAll;
 
 /**
  * ArangoDB adapter for Casbin using composition with a Documents model.
@@ -113,6 +116,8 @@ class ArangoCasbinAdapter implements Adapter, BatchAdapter, FilteredAdapter, Upd
         {
             $this->loadPolicyFromRow( (array) $row , $model ) ;
         }
+
+        $this->setFiltered( false ) ;
     }
 
     /**
@@ -201,45 +206,13 @@ class ArangoCasbinAdapter implements Adapter, BatchAdapter, FilteredAdapter, Upd
     {
         $this->logger?->debug( __METHOD__ . ' sec:' . $sec . ' ptype:' . $ptype . ' rule:' . json_encode( $rule ) ) ;
 
-        $conditions = $this->buildConditions( $ptype , $rule ) ;
-
         try
         {
-            // `Documents::delete()` requires `Arango::VALUE` to be non-empty —
-            // passing only `Arango::CONDITIONS` no-ops silently because the
-            // AQL builder exits early. We use the same "list then delete by
-            // _key" pattern as `_removeFilteredPolicy`: resolve the matching
-            // rows first, then delete them by their `_key`.
-            $rows = $this->model->list
-            ([
-                Arango::RAW        => true ,
-                Arango::CONDITIONS => $conditions ,
-            ]) ;
-
-            $keysToDelete = [] ;
-
-            foreach ( $rows as $row )
-            {
-                $row = (array) $row ;
-                $key = $row[ '_key' ] ?? null ;
-
-                if( $key !== null )
-                {
-                    $keysToDelete[] = (string) $key ;
-                }
-            }
-
-            if( !empty( $keysToDelete ) )
-            {
-                $this->model->delete
-                ([
-                    Arango::VALUE => $keysToDelete ,
-                ]) ;
-            }
+            $this->deleteRows( $this->ruleKeys( $ptype , $rule ) ) ;
         }
-        catch ( Exception $e )
+        catch ( Throwable $exception )
         {
-            $this->logger?->warning( __METHOD__ . ' failed: ' . $e->getMessage() ) ;
+            throw $this->removalFailure( __METHOD__ , [ $ptype , ...$rule ] , $exception ) ;
         }
     }
 
@@ -266,7 +239,14 @@ class ArangoCasbinAdapter implements Adapter, BatchAdapter, FilteredAdapter, Upd
      */
     public function removeFilteredPolicy( string $sec , string $ptype , int $fieldIndex , string ...$fieldValues ): void
     {
-        $this->_removeFilteredPolicy( $sec , $ptype , $fieldIndex , ...$fieldValues ) ;
+        try
+        {
+            $this->_removeFilteredPolicy( $sec , $ptype , $fieldIndex , ...$fieldValues ) ;
+        }
+        catch ( Throwable $exception )
+        {
+            throw $this->removalFailure( __METHOD__ , [ $ptype , ...$fieldValues ] , $exception ) ;
+        }
     }
 
     // ----------- BatchAdapter
@@ -316,10 +296,7 @@ class ArangoCasbinAdapter implements Adapter, BatchAdapter, FilteredAdapter, Upd
      */
     public function removePolicies( string $sec , string $ptype , array $rules ): void
     {
-        foreach ( $rules as $rule )
-        {
-            $this->removePolicy( $sec , $ptype , $rule ) ;
-        }
+        attemptAll( $rules , fn( array $rule ) => $this->removePolicy( $sec , $ptype , $rule ) ) ;
     }
 
     // ----------- FilteredAdapter
@@ -440,20 +417,33 @@ class ArangoCasbinAdapter implements Adapter, BatchAdapter, FilteredAdapter, Upd
      */
     public function updatePolicy( string $sec , string $ptype , array $oldRule , array $newPolicy ): void
     {
-        $conditions = $this->buildConditions( $ptype , $oldRule ) ;
+        $keys = $this->ruleKeys( $ptype , $oldRule ) ;
+
+        if ( empty( $keys ) )
+        {
+            $this->logger?->warning( __METHOD__ . ' nothing updated, the collection does not hold the rule ' . $this->describeRule( [ $ptype , ...$oldRule ] ) ) ;
+            return ;
+        }
+
+        // A shorter rule empties the fields it no longer has.
+        $values = array_pad( array_values( $newPolicy ) , count( $oldRule ) , '' ) ;
 
         $doc = [ 'ptype' => $ptype ] ;
 
-        foreach ( $newPolicy as $key => $value )
+        foreach ( $values as $index => $value )
         {
-            $doc[ 'v' . $key ] = $value ;
+            $doc[ 'v' . $index ] = $value ;
         }
 
-        $this->model->update
-        ([
-            Arango::DOC        => $doc        ,
-            Arango::CONDITIONS => $conditions ,
-        ]) ;
+        // `Documents::update()` needs the `_key` in `Arango::VALUE` : with conditions alone, it writes nothing.
+        foreach ( $keys as $key )
+        {
+            $this->model->update
+            ([
+                Arango::DOC   => $doc ,
+                Arango::VALUE => $key ,
+            ]) ;
+        }
     }
 
     /**
@@ -528,6 +518,38 @@ class ArangoCasbinAdapter implements Adapter, BatchAdapter, FilteredAdapter, Upd
     // ----------- Protected / Private
 
     /**
+     * Deletes rows by their `_key`.
+     *
+     * `Documents::delete()` needs the keys in `Arango::VALUE` : with conditions alone, it deletes nothing and says
+     * nothing. The rows are therefore always listed first ({@see self::ruleKeys()}), then deleted here.
+     *
+     * @param array<string> $keys The `_key` of the rows, none to do nothing.
+     *
+     * @return void
+     *
+     * @throws Throwable When a row cannot be deleted.
+     */
+    protected function deleteRows( array $keys ): void
+    {
+        if ( !empty( $keys ) )
+        {
+            $this->model->delete([ Arango::VALUE => $keys ]) ;
+        }
+    }
+
+    /**
+     * Writes a rule on one line, for the messages.
+     *
+     * @param array<string> $rule The policy type, then the values.
+     *
+     * @return string
+     */
+    protected function describeRule( array $rule ): string
+    {
+        return '"' . implode( ', ' , $rule ) . '"' ;
+    }
+
+    /**
      * Inserts a single policy line as a document in the rbac collection.
      * @param string $ptype
      * @param array $rule
@@ -558,23 +580,27 @@ class ArangoCasbinAdapter implements Adapter, BatchAdapter, FilteredAdapter, Upd
     }
 
     /**
-     * Loads a policy line from a raw document row into the Casbin model.
+     * Loads a rule from a raw document row into the Casbin model.
+     *
+     * The values are handed over as they are stored : a comma, a quote or an empty field stays in its place. The fields
+     * the row does not have, at the end of the rule, are completed with empty ones up to the size the model declares —
+     * a single rule too short would make every enforcement fail.
      */
     protected function loadPolicyFromRow( array $row , Model $model ): void
     {
-        $filtered = array_filter
-        (
-            $row ,
-            fn ( $val , $key ) => in_array( $key , self::KEYS ) && $val !== '' && $val !== null ,
-            ARRAY_FILTER_USE_BOTH
-        ) ;
+        [ $ptype , $values ] = $this->splitRow( $row ) ;
 
-        $line = implode( ', ' , $filtered ) ;
+        $rule = $this->filterRule( $values ) ;
 
-        if ( $line !== '' )
+        if ( $ptype === '' || empty( $rule ) )
         {
-            $this->loadPolicyLine( trim( $line ) , $model ) ;
+            return ;
         }
+
+        $assertion = $model[ $ptype[ 0 ] ][ $ptype ] ?? null ;
+        $size      = $assertion instanceof Assertion ? count( $assertion->tokens ) : 0 ;
+
+        $this->loadPolicyArray( [ $ptype , ...array_pad( $rule , $size , '' ) ] , $model ) ;
     }
 
     /**
@@ -594,7 +620,10 @@ class ArangoCasbinAdapter implements Adapter, BatchAdapter, FilteredAdapter, Upd
 
         foreach ( $rule as $key => $value )
         {
-            $conditions[] = 'doc.v' . $key . ' == "' . addslashes( $value ) . '"' ;
+            // An empty field may be stored empty, or not stored at all.
+            $conditions[] = $value === ''
+                          ? 'doc.v' . $key . ' IN ["",null]'
+                          : 'doc.v' . $key . ' == "' . addslashes( $value ) . '"' ;
         }
 
         return $conditions ;
@@ -637,6 +666,77 @@ class ArangoCasbinAdapter implements Adapter, BatchAdapter, FilteredAdapter, Upd
     }
 
     /**
+     * Logs a removal that failed, and builds the exception that tells it.
+     *
+     * 🚨 A removal must never fail in silence : Casbin forgets the rule in memory as soon as the adapter returns, while
+     * the collection still holds it — the right comes back with the next enforcer. Thrown, the exception stops Casbin
+     * before it forgets the rule, and the caller knows the right was not taken away.
+     *
+     * @param string        $method    The method that failed.
+     * @param array<string> $rule      The policy type, then the values to remove.
+     * @param Throwable     $exception The failure.
+     *
+     * @return CasbinException
+     */
+    protected function removalFailure( string $method , array $rule , Throwable $exception ): CasbinException
+    {
+        $rule = $this->describeRule( $rule ) ;
+
+        $this->logger?->error( $method . ' failed for ' . $rule . ' : ' . $exception->getMessage() ) ;
+
+        return new CasbinException( 'The authorization rule ' . $rule . ' could not be removed, it may still apply.' , 0 , $exception ) ;
+    }
+
+    /**
+     * Lists the `_key` of the rows that hold a rule.
+     *
+     * @param string        $ptype The policy type (p, g, etc.)
+     * @param array<string> $rule  The rule values [v0, v1, ...]
+     *
+     * @return array<string>
+     *
+     * @throws Throwable When the collection cannot be read.
+     */
+    protected function ruleKeys( string $ptype , array $rule ): array
+    {
+        $rows = $this->model->list
+        ([
+            Arango::RAW        => true ,
+            Arango::CONDITIONS => $this->buildConditions( $ptype , $rule ) ,
+        ]) ;
+
+        $keys = [] ;
+
+        foreach ( $rows as $row )
+        {
+            $key = ( (array) $row )[ '_key' ] ?? null ;
+
+            if ( $key !== null )
+            {
+                $keys[] = (string) $key ;
+            }
+        }
+
+        return $keys ;
+    }
+
+    /**
+     * Splits a raw document row into its policy type and its values, in the order of {@see self::KEYS} whatever the
+     * order of the attributes in the row. A missing value is an empty one.
+     *
+     * @param array<string, mixed> $row The raw row.
+     *
+     * @return array{0:string, 1:array<string>} The policy type, then the values.
+     */
+    protected function splitRow( array $row ): array
+    {
+        $values = array_map( static fn( string $key ): string => (string) ( $row[ $key ] ?? '' ) , self::KEYS ) ;
+        $ptype  = array_shift( $values ) ;
+
+        return [ $ptype , $values ] ;
+    }
+
+    /**
      * Removes filtered policies and returns the removed rules.
      *
      * @param string $sec
@@ -675,7 +775,7 @@ class ArangoCasbinAdapter implements Adapter, BatchAdapter, FilteredAdapter, Upd
             }
         }
 
-        // List the matching rules before deleting them
+        // The matching rules are listed first : they are returned, and deleted by their `_key`.
         $rows = $this->model->list
         ([
             Arango::RAW        => true ,
@@ -695,28 +795,12 @@ class ArangoCasbinAdapter implements Adapter, BatchAdapter, FilteredAdapter, Upd
                 $keysToDelete[] = (string) $key ;
             }
 
-            // Keep only the v* slots and drop ptype + Arango system fields
-            // (_key/_rev/_id) — otherwise filterRule() would leak _key into
-            // the returned rule and break callers that compare against the
-            // canonical [v0..v5] shape (notably updateFilteredPolicies).
-            $rule = array_intersect_key( $row , array_flip( self::KEYS ) ) ;
-            unset( $rule['ptype'] ) ;
+            [ , $values ] = $this->splitRow( $row ) ;
 
-            $removedRules[] = $this->filterRule( $rule ) ;
+            $removedRules[] = $this->filterRule( $values ) ;
         }
 
-        // Delete matching documents by _key. `Documents::delete()` requires
-        // `Arango::VALUE` to be non-empty — passing only `Arango::CONDITIONS`
-        // no-ops silently because the AQL builder exits early. The correct
-        // pattern is "list then delete by _key": we resolved the matching
-        // keys above, feed them in here.
-        if( !empty( $keysToDelete ) )
-        {
-            $this->model->delete
-            ([
-                Arango::VALUE => $keysToDelete ,
-            ]) ;
-        }
+        $this->deleteRows( $keysToDelete ) ;
 
         return $removedRules ;
     }

@@ -9,6 +9,8 @@ use oihana\auth\enums\PermissionEffect;
 use oihana\signals\Signal;
 use oihana\signals\notices\Payload;
 
+use Psr\Log\LogLevel;
+
 use stdClass;
 
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -18,6 +20,7 @@ use tests\oihana\arango\auth\mocks\FakeDocuments;
 use tests\oihana\arango\auth\mocks\FakeEdges;
 use tests\oihana\arango\auth\mocks\MockCasbinPolicySync;
 use tests\oihana\arango\auth\mocks\SpyEnforcer;
+use tests\oihana\arango\auth\mocks\SpyLogger;
 
 /**
  * Characterization coverage for {@see CasbinPolicySyncPolicyTrait} — the policy
@@ -36,6 +39,7 @@ use tests\oihana\arango\auth\mocks\SpyEnforcer;
 #[CoversClass( CasbinPolicySync::class )]
 class CasbinPolicySyncPolicyTraitTest extends TestCase
 {
+    use AssertFailsTrait ;
     use GraphFixturesTrait ;
 
     // ---- cleanupPermissionDerivedPolicies -------------------------------
@@ -74,7 +78,7 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
         $this->assertSame( [] , $enforcer->calls ) ;
     }
 
-    public function testCleanupPermissionSwallowsGetFailure() :void
+    public function testCleanupPermissionThrowsWhenThePermissionCannotBeRead() :void
     {
         $enforcer    = new SpyEnforcer() ;
         $permissions = $this->permissions() ;
@@ -86,8 +90,7 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
             'permissionsModel' => $permissions ,
         ]) ;
 
-        // must not bubble — the originating delete must not break
-        $sync->cleanupPermissionDerivedPolicies( 'perm1' ) ;
+        $this->assertFails( 'boom' , fn() => $sync->cleanupPermissionDerivedPolicies( 'perm1' ) ) ;
 
         $this->assertSame( [] , $enforcer->calls ) ;
     }
@@ -211,7 +214,7 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
         $this->assertSame( [] , $enforcer->calls ) ;
     }
 
-    public function testCleanupPermissionSwallowsEdgeListFailure() :void
+    public function testCleanupPermissionTriesEveryRelationThenThrowsWhenOneCannotBeRead() :void
     {
         $enforcer = new SpyEnforcer() ;
 
@@ -221,17 +224,21 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
         $roleHasPermissions = $this->edges( 'role_has_permissions' ) ;
         $roleHasPermissions->listThrows = new \RuntimeException( 'list boom' ) ;
 
+        $serviceHasPermissions = $this->edges( 'service_has_permissions' ) ;
+        $serviceHasPermissions->listResult = [ $this->edgeFrom( 'services/s1' ) ] ;
+
         $sync = new MockCasbinPolicySync
         ([
-            'enforcer'           => $enforcer ,
-            'permissionsModel'   => $permissions ,
-            'rolesModel'         => $this->documents( 'roles' ) ,
-            'roleHasPermissions' => $roleHasPermissions ,
+            'enforcer'              => $enforcer ,
+            'permissionsModel'      => $permissions ,
+            'rolesModel'            => $this->documents( 'roles' ) ,
+            'roleHasPermissions'    => $roleHasPermissions ,
+            'serviceHasPermissions' => $serviceHasPermissions ,
         ]) ;
 
-        $sync->cleanupPermissionDerivedPolicies( 'perm1' ) ;
+        $this->assertFails( 'list boom' , fn() => $sync->cleanupPermissionDerivedPolicies( 'perm1' ) ) ;
 
-        $this->assertSame( [] , $enforcer->calls ) ;
+        $this->assertSame( [ [ 'service:s1' , 'd' , 'o' , 'a' , 'allow' ] ] , $enforcer->callsFor( 'removePolicy' ) ) ;
     }
 
     public function testCleanupPermissionPurgesIndirectPolicyMaterializedSubjects() :void
@@ -346,7 +353,7 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
         ) ;
     }
 
-    public function testCleanupPolicySwallowsRoleEdgeListFailure() :void
+    public function testCleanupPolicyThrowsWhenItsRolesCannotBeRead() :void
     {
         $enforcer = new SpyEnforcer() ;
 
@@ -361,8 +368,7 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
             'roleHasPolicies' => $roleHasPolicies ,
         ]) ;
 
-        // must not bubble
-        $sync->cleanupPolicyDerivedPolicies( 'p1' ) ;
+        $this->assertFails( 'roles boom' , fn() => $sync->cleanupPolicyDerivedPolicies( 'p1' ) ) ;
 
         $this->assertSame( [] , $enforcer->calls ) ;
     }
@@ -750,9 +756,10 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
         ) ;
     }
 
-    public function testOnPermissionDeleteSwallowsCleanupFailure() :void
+    public function testOnPermissionDeleteLogsAndThrowsACleanupFailure() :void
     {
         $enforcer = new SpyEnforcer() ;
+        $logger   = new SpyLogger() ;
 
         $permissions = $this->permissions() ;
         $permissions->getResults[ 'perm1' ] = $this->permission( 'd' , 'o' , 'a' ) ;
@@ -768,19 +775,20 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
         $sync = new MockCasbinPolicySync
         ([
             'enforcer'           => $enforcer ,
+            'logger'             => $logger ,
             'permissionsModel'   => $permissions ,
             'rolesModel'         => $roles ,
             'roleHasPermissions' => $roleHasPermissions ,
         ]) ;
 
-        // must not bubble — caught + logged per key
-        $sync->invoke( 'onPermissionDelete' , new Payload
+        $this->assertFails( 'role boom' , fn() => $sync->invoke( 'onPermissionDelete' , new Payload
         (
             type: 'beforeDelete' ,
             context: [ Arango::VALUE => 'perm1' ]
-        ) ) ;
+        ) ) ) ;
 
         $this->assertSame( [] , $enforcer->calls ) ;
+        $this->assertStringContainsString( "'perm1', it is not deleted" , $logger->messages( LogLevel::ERROR )[ 0 ] ) ;
     }
 
     // ---- registerPolicyDelete / onPolicyDelete --------------------------
@@ -848,9 +856,10 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
         $this->assertSame( [] , $enforcer->calls ) ;
     }
 
-    public function testOnPolicyDeleteSwallowsCleanupFailure() :void
+    public function testOnPolicyDeleteLogsAndThrowsACleanupFailure() :void
     {
         $enforcer = new SpyEnforcer() ;
+        $logger   = new SpyLogger() ;
 
         // policiesModel->get throws inside removeServicePolicyPolicies →
         // bubbles up to onPolicyDelete's per-key catch.
@@ -863,17 +872,19 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
         $sync = new MockCasbinPolicySync
         ([
             'enforcer'           => $enforcer ,
+            'logger'             => $logger ,
             'policiesModel'      => $policies ,
             'serviceHasPolicies' => $serviceHasPolicies ,
         ]) ;
 
-        $sync->invoke( 'onPolicyDelete' , new Payload
+        $this->assertFails( 'policy boom' , fn() => $sync->invoke( 'onPolicyDelete' , new Payload
         (
             type: 'beforeDelete' ,
             context: [ Arango::VALUE => 'p1' ]
-        ) ) ;
+        ) ) ) ;
 
         $this->assertSame( [] , $enforcer->calls ) ;
+        $this->assertStringContainsString( "'p1', it is not deleted" , $logger->messages( LogLevel::ERROR )[ 0 ] ) ;
     }
 
     // ---- remove/load context edge branches ------------------------------
@@ -942,7 +953,7 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
 
     // ---- purgePoliciesViaPolicy edge branches ---------------------------
 
-    public function testCleanupPermissionSwallowsPolicyHasPermissionsListFailure() :void
+    public function testCleanupPermissionThrowsWhenThePoliciesOfThePermissionCannotBeRead() :void
     {
         $enforcer = new SpyEnforcer() ;
 
@@ -960,7 +971,7 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
             'roleHasPolicies'      => $this->edges( 'role_has_policies' ) ,
         ]) ;
 
-        $sync->cleanupPermissionDerivedPolicies( 'perm1' ) ;
+        $this->assertFails( 'pol boom' , fn() => $sync->cleanupPermissionDerivedPolicies( 'perm1' ) ) ;
 
         $this->assertSame( [] , $enforcer->calls ) ;
     }
@@ -998,24 +1009,26 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
         $this->assertSame( [] , $enforcer->calls ) ;
     }
 
-    public function testCleanupPermissionViaPolicySwallowsRoleListFailureAndSkipsBadRoles() :void
+    public function testCleanupPermissionViaPolicyTriesEveryPolicyThenThrowsWhenOneCannotBeRead() :void
     {
         $enforcer = new SpyEnforcer() ;
 
         $permissions = $this->permissions() ;
         $permissions->getResults[ 'perm1' ] = $this->permission( 'd' , 'o' , 'a' ) ;
 
-        // perm1 lives on three policies — one whose role listing throws,
-        // one with an unparsable role _from, one with an unresolved role.
+        // perm1 lives on four policies — one whose role listing throws, one with
+        // an unparsable role _from, one with an unresolved role, one with a role.
         $policyHasPermissions = $this->edges( 'policy_has_permissions' ) ;
         $policyHasPermissions->listResult =
         [
             $this->edgeFrom( 'policies/pThrow' ) ,
             $this->edgeFrom( 'policies/pBadKey' ) ,
             $this->edgeFrom( 'policies/pUnresolved' ) ,
+            $this->edgeFrom( 'policies/pGood' ) ,
         ] ;
 
         $roles = $this->documents( 'roles' ) ; // rUnknown unmapped
+        $roles->getResults[ 'rGood' ] = $this->role( 'good' ) ;
 
         $roleHasPolicies = $this->edges( 'role_has_policies' ) ;
         $roleHasPolicies->listResolver = function( array $init )
@@ -1026,6 +1039,7 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
             {
                 'policies/pThrow'  => throw new \RuntimeException( 'roles boom' ) ,
                 'policies/pBadKey' => [ $this->edgeFrom( null ) ] ,            // parseKey null → skip
+                'policies/pGood'   => [ $this->edgeFrom( 'roles/rGood' ) ] ,
                 default            => [ $this->edgeFrom( 'roles/rUnknown' ) ], // null subject → skip
             } ;
         } ;
@@ -1039,23 +1053,21 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
             'roleHasPolicies'      => $roleHasPolicies ,
         ]) ;
 
-        $sync->cleanupPermissionDerivedPolicies( 'perm1' ) ;
+        $this->assertFails( 'roles boom' , fn() => $sync->cleanupPermissionDerivedPolicies( 'perm1' ) ) ;
 
-        // every role branch was skipped/swallowed → no enforcer write
-        $this->assertSame( [] , $enforcer->calls ) ;
+        $this->assertSame( [ [ 'good' , 'd' , 'o' , 'a' , 'allow' ] ] , $enforcer->callsFor( 'removePolicy' ) ) ;
     }
 
     // ---- resolveRolesForPolicy (via loadPolicyPermissionContext) --------
 
-    public function testAddPolicyPermissionSwallowsRolesForPolicyListFailure() :void
+    public function testAddPolicyPermissionThrowsWhenTheRolesOfThePolicyCannotBeRead() :void
     {
         $enforcer = new SpyEnforcer() ;
 
         $permissions = $this->permissions() ;
         $permissions->getResults[ 'perm1' ] = $this->permission( 'my-api' , 'r' , 'read' ) ;
 
-        // a service keeps the context non-null while the role listing throws
-        // inside resolveRolesForPolicy → caught, role set becomes empty.
+        // a service holds the policy, and the roles that hold it cannot be listed.
         $serviceHasPolicies = $this->edges( 'service_has_policies' ) ;
         $serviceHasPolicies->listResult = [ $this->edgeFrom( 'services/s1' ) ] ;
 
@@ -1070,14 +1082,9 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
             'roleHasPolicies'    => $roleHasPolicies ,
         ]) ;
 
-        $sync->invoke( 'addPolicyPermissionPolicy' , 'p1' , 'perm1' ) ;
+        $this->assertFails( 'roles boom' , fn() => $sync->invoke( 'addPolicyPermissionPolicy' , 'p1' , 'perm1' ) ) ;
 
-        // only the service add survives; the failed role listing is swallowed
-        $this->assertSame
-        (
-            [ [ 'service:s1' , 'my-api' , 'r' , 'read' , 'allow' ] ] ,
-            $enforcer->callsFor( 'addPolicy' )
-        ) ;
+        $this->assertSame( [] , $enforcer->calls ) ;
     }
 
     // ---- helpers --------------------------------------------------------

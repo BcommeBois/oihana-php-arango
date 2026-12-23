@@ -21,6 +21,7 @@ use tests\oihana\arango\auth\mocks\FakeEdges;
  */
 abstract class CasbinSyncTestCase extends TestCase
 {
+    use AssertFailsTrait ;
     use GraphFixturesTrait ;
 
     /**

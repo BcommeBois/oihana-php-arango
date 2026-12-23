@@ -35,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `g, <role>, <base role>, <domain>`, and Casbin, which follows groupings step by step, gives the role every permission
   of the base role, now and later. It is called once the role holds its identifier — the `afterInsert` signal fires
   before — and writes nothing without an enforcer or a base role, for the base role itself, for a missing role, or when
-  no role bears the base name (logged). A deleted role loses the row with the others (`deleteRole()`). Without
+  no role bears the base name (logged). A deleted role loses the row with the others. Without
   `BASE_ROLE`, nothing changes. Documented in `wiki/{fr,en}/casbin.md`.
 - **`updateMany()` updates several documents in one AQL query, all or none** (2026-12-19). A change spread over several
   documents — the order of a list, a renumbering — had to loop over `update()`, and a failure midway left it half
@@ -76,6 +76,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-23** — **Casbin : a removal that fails is no longer announced as done.** `ArangoCasbinAdapter::removePolicy()`
+  only logged the failure : Casbin forgot the rule in memory while the collection kept it, and the right came back with
+  the next enforcer. It now throws a `CasbinException`, like `removePolicies()` and `removeFilteredPolicy()`, once every
+  rule was tried. The live sync follows : the deletion of a permission or of a policy whose rules cannot be removed is
+  given up, and can be tried again. The listeners that remove rules run after the others
+  (`CasbinPolicySync::REMOVAL_PRIORITY`). New : `attemptAll()`. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/casbin.md`.
+- **2026-12-23** — **Casbin : `updatePolicy()` and `updatePolicies()` write.** They answered `true`, changed the memory of
+  the enforcer, and left the collection as it was.
+- **2026-12-23** — **Casbin : a rule that holds a comma or an empty field no longer makes every check fail.** The rows were
+  joined into a text, then split again : one such rule, and any enforcer that started afterwards threw. Each field is now
+  loaded as it is stored.
+- **2026-12-23** — **Casbin : four smaller defects.** A deleted role left the row that made it inherit from the base role. A
+  user lost a right a second permission still gave. The deletion of a permission or of a policy left the rules beyond the
+  first 1,000 holders. `isFiltered()` stayed `true` after a full `loadPolicy()`.
 - **2026-12-23** — **A search ignores the empty words, and reads `%`, `_` and `\` as they are written.** A final comma
   (`?search=wood,`) answered every document that holds a text. An empty term now asks nothing, the spaces around a term
   are dropped, and a search without any word is no search. `_` and `%` stood for other characters : they are ordinary

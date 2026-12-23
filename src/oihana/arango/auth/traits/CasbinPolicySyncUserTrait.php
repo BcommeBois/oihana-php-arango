@@ -12,7 +12,9 @@ use org\schema\constants\Schema;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 use ReflectionException;
+use Throwable;
 
+use function oihana\arango\helpers\attemptAll;
 use function oihana\auth\helpers\casbinSafeSubject;
 
 /**
@@ -77,7 +79,7 @@ trait CasbinPolicySyncUserTrait
             return ;
         }
 
-        $usersModel->afterDelete?->connect( fn( Payload $p ) => $this->onUserDelete( $p ) ) ;
+        $usersModel->afterDelete?->connect( fn( Payload $p ) => $this->onUserDelete( $p ) , self::REMOVAL_PRIORITY ) ;
     }
 
     /**
@@ -157,6 +159,8 @@ trait CasbinPolicySyncUserTrait
      * @param Payload $payload
      *
      * @return void
+     *
+     * @throws Throwable The first removal that failed, once every user was tried.
      */
     protected function onUserDelete( Payload $payload ) :void
     {
@@ -169,7 +173,7 @@ trait CasbinPolicySyncUserTrait
 
         $users = is_array( $data ) ? $data : [ $data ] ;
 
-        foreach( $users as $user )
+        attemptAll( $users , function( mixed $user ) :void
         {
             // Mirror the user-edge convention: every Casbin row keyed on a user
             // uses the Zitadel identifier (stable, never reassigned). No `_key`
@@ -181,13 +185,13 @@ trait CasbinPolicySyncUserTrait
 
             if( !$subject )
             {
-                continue ;
+                return ;
             }
 
             $this->enforcer->deleteUser( casbinSafeSubject( (string) $subject ) ) ;
 
             $this->logger?->info( "CasbinSync: deleted user '$subject' (purged groupings + direct policies)" ) ;
-        }
+        }) ;
     }
 
     /**
@@ -213,6 +217,12 @@ trait CasbinPolicySyncUserTrait
 
         if( !$permission )
         {
+            return ;
+        }
+
+        if( isset( $this->userHeldRules( $userKey )[ $this->ruleKey( $permission ) ] ) )
+        {
+            $this->logger?->info( "CasbinSync: =direct perm user '$userId' → '$permissionKey' kept, still granted by another permission" ) ;
             return ;
         }
 

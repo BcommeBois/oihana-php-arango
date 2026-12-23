@@ -164,9 +164,8 @@ class ArangoCasbinAdapterTest extends TestCase
             ->method( 'update' )
             ->willReturnCallback( function ( array $init = [] )
             {
-                $doc        = $init[ Arango::DOC ]        ?? [] ;
-                $conditions = $init[ Arango::CONDITIONS ] ?? [] ;
-                $this->calls['update'][] = [ 'doc' => $doc , 'conditions' => $conditions ] ;
+                $doc = $init[ Arango::DOC ] ?? [] ;
+                $this->calls['update'][] = [ 'doc' => $doc , 'value' => $init[ Arango::VALUE ] ?? null ] ;
                 return (object) $doc ;
             }) ;
 
@@ -420,6 +419,9 @@ class ArangoCasbinAdapterTest extends TestCase
 
     public function testUpdatePolicy(): void
     {
+        $this->adapter->addPolicy( 'p' , 'p' , [ 'role:editor' , 'api' , '/products' , 'GET' , 'allow' ] ) ;
+        $this->adapter->addPolicy( 'p' , 'p' , [ 'role:admin'  , 'api' , '/products' , 'GET' , 'allow' ] ) ;
+
         $this->adapter->updatePolicy
         (
             'p' , 'p' ,
@@ -433,14 +435,36 @@ class ArangoCasbinAdapterTest extends TestCase
 
         $this->assertSame( 'p'             , $updateCall['doc']['ptype'] ) ;
         $this->assertSame( 'GET|POST'      , $updateCall['doc']['v3'] ) ;
-        $this->assertStringContainsString( 'doc.ptype == "p"'           , $updateCall['conditions'][0] ) ;
-        $this->assertStringContainsString( 'doc.v0 == "role:admin"'     , $updateCall['conditions'][1] ) ;
+        $this->assertSame( '2'             , $updateCall['value'] ) ; // the `_key` of the rule, never conditions alone
+    }
+
+    public function testUpdatePolicyEmptiesTheFieldsAShorterRuleNoLongerHas(): void
+    {
+        $this->adapter->addPolicy( 'p' , 'p' , [ 'role:admin' , 'api' , '/products' , 'GET' , 'allow' ] ) ;
+
+        $this->adapter->updatePolicy( 'p' , 'p' , [ 'role:admin' , 'api' , '/products' , 'GET' , 'allow' ] , [ 'role:admin' , 'api' ] ) ;
+
+        $this->assertSame( [ 'ptype' => 'p' , 'v0' => 'role:admin' , 'v1' => 'api' , 'v2' => '' , 'v3' => '' , 'v4' => '' ] , $this->calls['update'][0]['doc'] ) ;
+    }
+
+    public function testUpdatePolicyLogsARuleTheCollectionDoesNotHold(): void
+    {
+        $logger = $this->createMock( LoggerInterface::class ) ;
+        $logger->expects( $this->once() )->method( 'warning' )->with( $this->stringContains( 'role:admin' ) ) ;
+
+        $adapter = new ArangoCasbinAdapter( $this->model , $logger ) ;
+        $adapter->updatePolicy( 'p' , 'p' , [ 'role:admin' , 'api' , '/x' , 'GET' , 'allow' ] , [ 'role:admin' , 'api' , '/x' , 'PUT' , 'allow' ] ) ;
+
+        $this->assertArrayNotHasKey( 'update' , $this->calls ) ;
     }
 
     // ========== updatePolicies ==========
 
     public function testUpdatePolicies(): void
     {
+        $this->adapter->addPolicy( 'p' , 'p' , [ 'role:admin'  , 'api' , '/a' , 'GET'  , 'allow' ] ) ;
+        $this->adapter->addPolicy( 'p' , 'p' , [ 'role:editor' , 'api' , '/b' , 'POST' , 'allow' ] ) ;
+
         $this->adapter->updatePolicies
         (
             'p' , 'p' ,
@@ -600,22 +624,30 @@ class ArangoCasbinAdapterTest extends TestCase
 
     // ========== removePolicy — failure path ==========
 
-    public function testRemovePolicyLogsAWarningWhenTheModelThrows(): void
+    public function testRemovePolicyLogsAndThrowsWhenTheModelThrows(): void
     {
+        $failure = new RuntimeException( 'database unavailable' ) ;
+
         $throwingModel = $this->createStub( DocumentsModel::class ) ;
-        $throwingModel
-            ->method( 'list' )
-            ->willThrowException( new RuntimeException( 'database unavailable' ) ) ;
+        $throwingModel->method( 'list' )->willThrowException( $failure ) ;
 
         $logger = $this->createMock( LoggerInterface::class ) ;
         $logger
             ->expects( $this->once() )
-            ->method( 'warning' )
-            ->with( $this->stringContains( 'failed' ) ) ;
+            ->method( 'error' )
+            ->with( $this->stringContains( 'database unavailable' ) ) ;
 
         $adapter = new ArangoCasbinAdapter( $throwingModel , $logger ) ;
 
-        // Must swallow the exception (logged, not rethrown).
-        $adapter->removePolicy( 'p' , 'p' , [ 'role:admin' , 'api' , '/products' , 'GET' , 'allow' ] ) ;
+        try
+        {
+            $adapter->removePolicy( 'p' , 'p' , [ 'role:admin' , 'api' , '/products' , 'GET' , 'allow' ] ) ;
+            $this->fail( 'A removal that fails must throw.' ) ;
+        }
+        catch ( CasbinException $exception )
+        {
+            $this->assertSame( 'The authorization rule "p, role:admin, api, /products, GET, allow" could not be removed, it may still apply.' , $exception->getMessage() ) ;
+            $this->assertSame( $failure , $exception->getPrevious() ) ;
+        }
     }
 }

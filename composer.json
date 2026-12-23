@@ -415,6 +415,7 @@
             "src/oihana/arango/db/operators/rangeOperator.php",
             "src/oihana/arango/db/operators/ternary.php",
             "src/oihana/arango/helpers/ascKey.php",
+            "src/oihana/arango/helpers/attemptAll.php",
             "src/oihana/arango/helpers/decodeRevision.php",
             "src/oihana/arango/helpers/descKey.php",
             "src/oihana/arango/helpers/edgeEndKey.php",

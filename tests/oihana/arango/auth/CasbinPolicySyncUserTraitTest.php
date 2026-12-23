@@ -174,6 +174,26 @@ class CasbinPolicySyncUserTraitTest extends CasbinSyncTestCase
         ) ;
     }
 
+    public function testRemoveUserPermissionKeepsARuleAnotherPermissionOfTheUserStillGrants() :void
+    {
+        $enforcer = new SpyEnforcer() ;
+
+        $users = $this->documents( 'users' ) ;
+        $users->getResults[ 'u1' ] = $this->withIdentifier( 'user-id' ) ;
+
+        $sync = new MockCasbinPolicySync
+        ([
+            'enforcer'           => $enforcer ,
+            'usersModel'         => $users ,
+            'permissionsModel'   => $this->permissionsByKey([ 'perm1' => $this->permission( 'my-api' , 'x' , 'read' ) , 'twin' => $this->permission( 'my-api' , 'x' , 'read' ) ]) ,
+            'userHasPermissions' => $this->edgesFrom( 'user_has_permissions' , [ 'users/u1' => [ 'permissions/twin' ] ] ) ,
+        ]) ;
+
+        $sync->invoke( 'removeUserPermissionPolicy' , 'u1' , 'perm1' ) ;
+
+        $this->assertSame( [] , $enforcer->calls ) ;
+    }
+
     public function testRemoveUserPermissionIsNoOpWhenIdentifierOrPermissionMissing() :void
     {
         $enforcer = new SpyEnforcer() ;

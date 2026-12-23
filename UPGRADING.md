@@ -165,6 +165,19 @@ Two answers change without an error : a search with an empty word, or with `%` o
 `count` of a bound that declares `Bound::MAX` or `Bound::IGNORE` alone is smaller. A test that compares the AQL of a
 `distance` filter, or of the count of a bound, word for word has to follow.
 
+#### 11. A Casbin rule that cannot be removed throws
+
+`removePolicy()`, `removePolicies()` and `removeFilteredPolicy()` throw a `Casbin\Exceptions\CasbinException` when the
+database refuses or does not answer. With `CasbinPolicySync`, the exception leaves the `delete()` that started it, and a
+controller answers `500` :
+
+- **a permission or a policy** : nothing is deleted, the same request can be sent again ;
+- **an edge, a role, a user or a service** : it is already deleted, only its rules remain. Rebuild the rules from the graph.
+
+Check the code that calls these methods outside a controller, a command for example : it has to catch the exception, or to
+stop. A field is also loaded as it is stored, with its spaces : a rule written by hand with a space around a value no
+longer matches.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

@@ -16,7 +16,7 @@ use Psr\Container\NotFoundExceptionInterface;
 use ReflectionException;
 use Throwable;
 
-use function oihana\arango\helpers\edgeEndKey;
+use function oihana\arango\helpers\attemptAll;
 use function oihana\arango\helpers\edgeEndKeys;
 
 /**
@@ -117,9 +117,14 @@ trait CasbinPolicySyncPolicyTrait
      * (always normalised to an array by `DocumentsControllerDeleteTrait`).
      * Each key triggers the existing edge-walk + Enforcer purge.
      *
+     * A rule that cannot be removed throws : the permission is then not deleted,
+     * and its deletion can be tried again.
+     *
      * @param Payload $payload
      *
      * @return void
+     *
+     * @throws Throwable The first cleanup that failed, once every permission was tried.
      */
     protected function onPermissionDelete( Payload $payload ) :void
     {
@@ -127,11 +132,11 @@ trait CasbinPolicySyncPolicyTrait
         $values  = $context[ Arango::VALUE ] ?? [] ;
         $keys    = is_array( $values ) ? $values : [ $values ] ;
 
-        foreach( $keys as $key )
+        attemptAll( $keys , function( mixed $key ) :void
         {
             if( !$key )
             {
-                continue ;
+                return ;
             }
 
             try
@@ -140,9 +145,10 @@ trait CasbinPolicySyncPolicyTrait
             }
             catch( Throwable $e )
             {
-                $this->logger?->warning( "CasbinSync: permission cleanup failed for '$key': " . $e->getMessage() ) ;
+                $this->logger?->error( "CasbinSync: permission cleanup failed for '$key', it is not deleted: " . $e->getMessage() ) ;
+                throw $e ;
             }
-        }
+        }) ;
     }
 
     /**
@@ -150,11 +156,13 @@ trait CasbinPolicySyncPolicyTrait
      *
      * Same payload contract as {@see onPermissionDelete}: keys come from
      * `context[Arango::VALUE]`. Each key triggers the existing
-     * service / role attached-subjects purge.
+     * service / role attached-subjects purge, and a failure throws the same way.
      *
      * @param Payload $payload
      *
      * @return void
+     *
+     * @throws Throwable The first cleanup that failed, once every policy was tried.
      */
     protected function onPolicyDelete( Payload $payload ) :void
     {
@@ -162,11 +170,11 @@ trait CasbinPolicySyncPolicyTrait
         $values  = $context[ Arango::VALUE ] ?? [] ;
         $keys    = is_array( $values ) ? $values : [ $values ] ;
 
-        foreach( $keys as $key )
+        attemptAll( $keys , function( mixed $key ) :void
         {
             if( !$key )
             {
-                continue ;
+                return ;
             }
 
             try
@@ -175,9 +183,10 @@ trait CasbinPolicySyncPolicyTrait
             }
             catch( Throwable $e )
             {
-                $this->logger?->warning( "CasbinSync: policy cleanup failed for '$key': " . $e->getMessage() ) ;
+                $this->logger?->error( "CasbinSync: policy cleanup failed for '$key', it is not deleted: " . $e->getMessage() ) ;
+                throw $e ;
             }
-        }
+        }) ;
     }
 
     /**
@@ -228,15 +237,7 @@ trait CasbinPolicySyncPolicyTrait
             return ;
         }
 
-        try
-        {
-            $permission = $this->permissionsModel->get([ Arango::KEY => '_key' , Arango::VALUE => $permissionKey ]) ;
-        }
-        catch( Throwable $e )
-        {
-            $this->logger?->warning( "CasbinSync: failed to load permission '$permissionKey': " . $e->getMessage() ) ;
-            return ;
-        }
+        $permission = $this->permissionsModel->get([ Arango::KEY => Schema::_KEY , Arango::VALUE => $permissionKey ]) ;
 
         if( !$permission )
         {
@@ -250,12 +251,13 @@ trait CasbinPolicySyncPolicyTrait
         [ $domain , $object , $action , $effect ] = $this->ruleOf( $permission ) ;
 
         $permissionId = "permissions/$permissionKey" ;
+        $purges       = [] ;
         $purged       = 0 ;
 
         // Direct subjects: role, user, service
         if( $this->roleHasPermissions )
         {
-            $purged += $this->purgePoliciesByEdges
+            $purges[] = fn() :int => $this->purgePoliciesByEdges
             (
                 $this->roleHasPermissions ,
                 $permissionId ,
@@ -266,7 +268,7 @@ trait CasbinPolicySyncPolicyTrait
 
         if( $this->userHasPermissions )
         {
-            $purged += $this->purgePoliciesByEdges
+            $purges[] = fn() :int => $this->purgePoliciesByEdges
             (
                 $this->userHasPermissions ,
                 $permissionId ,
@@ -277,7 +279,7 @@ trait CasbinPolicySyncPolicyTrait
 
         if( $this->serviceHasPermissions )
         {
-            $purged += $this->purgePoliciesByEdges
+            $purges[] = fn() :int => $this->purgePoliciesByEdges
             (
                 $this->serviceHasPermissions ,
                 $permissionId ,
@@ -289,8 +291,10 @@ trait CasbinPolicySyncPolicyTrait
         // Indirect subjects: policy_has_permissions → (service_has_policies | role_has_policies)
         if( $this->policyHasPermissions && ( $this->serviceHasPolicies || $this->roleHasPolicies ) )
         {
-            $purged += $this->purgePoliciesViaPolicy( $permissionId , $domain , $object , $action , $effect ) ;
+            $purges[] = fn() :int => $this->purgePoliciesViaPolicy( $permissionId , $domain , $object , $action , $effect ) ;
         }
+
+        attemptAll( $purges , function( callable $purge ) use ( &$purged ) :void { $purged += $purge() ; } ) ;
 
         $this->logger?->info( "CasbinSync: permission '$permissionKey' derived policies cleaned ($purged purged)" ) ;
     }
@@ -339,18 +343,16 @@ trait CasbinPolicySyncPolicyTrait
         }
 
         $serviceKeys = $this->resolveServicesForPolicy( $policyKey ) ;
+        $roleKeys    = $this->resolveRolesForPolicy   ( $policyKey ) ;
 
-        foreach( $serviceKeys as $serviceKey )
-        {
-            $this->removeServicePolicyPolicies( $serviceKey , $policyKey ) ;
-        }
-
-        $roleKeys = $this->resolveRolesForPolicy( $policyKey ) ;
-
-        foreach( $roleKeys as $roleKey )
-        {
-            $this->removeRolePolicyPolicies( $roleKey , $policyKey ) ;
-        }
+        attemptAll
+        (
+            [
+                ...array_map( fn( string $serviceKey ) => fn() => $this->removeServicePolicyPolicies( $serviceKey , $policyKey ) , $serviceKeys ) ,
+                ...array_map( fn( string $roleKey    ) => fn() => $this->removeRolePolicyPolicies   ( $roleKey    , $policyKey ) , $roleKeys    ) ,
+            ] ,
+            fn( callable $removal ) => $removal()
+        ) ;
 
         $this->logger?->info( "CasbinSync: policy '$policyKey' derived policies cleaned for " . count( $serviceKeys ) . ' service(s) + ' . count( $roleKeys ) . ' role(s)' ) ;
     }
@@ -433,12 +435,8 @@ trait CasbinPolicySyncPolicyTrait
      * Symmetric to {@see addPolicyPermissionPolicy}: removes the
      * `(subject, domain, object, action, effect)` row keyed on each
      * attached subject (the service's namespaced `service:{_key}` or
-     * the role identifier). Subjects that grant the same permission
-     * via a sibling policy or a direct `*_has_permissions` edge will
-     * lose the row here — this is a known limitation shared with the
-     * existing `removeService*` / `removeRole*` handlers (no overlap
-     * audit). A full reseed (`php bin/console.php auth:materialize`) restores the
-     * rows from any remaining source.
+     * the role identifier). A subject that still holds the same rule by
+     * another path keeps it ({@see CasbinPolicySyncGrantTrait}).
      *
      * @param string $policyKey The policy ArangoDB `_key`.
      * @param string $permissionKey The permission ArangoDB `_key`.
@@ -459,38 +457,25 @@ trait CasbinPolicySyncPolicyTrait
             return ;
         }
 
-        $count = 0 ;
+        $count   = 0 ;
         $ruleKey = $this->ruleKey( $ctx[ 'permission' ] ) ;
 
-        foreach( $ctx[ 'serviceKeys' ] as $serviceKey )
+        $remove = function( ?string $subject , ?array $held ) use ( $ctx , $ruleKey , &$count ) :void
         {
-            $subject = $this->resolveServiceSubject( $serviceKey ) ;
-
-            if( isset( $this->serviceHeldRules( $serviceKey )[ $ruleKey ] ) )
-            {
-                continue ;
-            }
-
-            if( $this->enforcer->removePolicy( $subject , ...$ctx[ 'rule' ] ) )
+            if( $subject && !isset( $held[ $ruleKey ] ) && $this->enforcer->removePolicy( $subject , ...$ctx[ 'rule' ] ) )
             {
                 $count++ ;
             }
-        }
+        } ;
 
-        foreach( $ctx[ 'roleKeys' ] as $roleKey )
-        {
-            $subject = $this->resolveRoleSubject( $roleKey ) ;
-
-            if( !$subject || isset( $this->roleHeldRules( $roleKey )[ $ruleKey ] ) )
-            {
-                continue ;
-            }
-
-            if( $this->enforcer->removePolicy( $subject , ...$ctx[ 'rule' ] ) )
-            {
-                $count++ ;
-            }
-        }
+        attemptAll
+        (
+            [
+                ...array_map( fn( string $key ) => fn() => $remove( $this->resolveServiceSubject( $key ) , $this->serviceHeldRules( $key ) ) , $ctx[ 'serviceKeys' ] ) ,
+                ...array_map( fn( string $key ) => fn() => $remove( $this->resolveRoleSubject   ( $key ) , $this->roleHeldRules   ( $key ) ) , $ctx[ 'roleKeys'    ] ) ,
+            ] ,
+            fn( callable $removal ) => $removal()
+        ) ;
 
         $this->logger?->info( "CasbinSync: -perm '$permissionKey' on $count subject(s) via policy '$policyKey'" ) ;
     }
@@ -593,42 +578,26 @@ trait CasbinPolicySyncPolicyTrait
     )
     :int
     {
-        try
-        {
-            $rows = $edges->list
-            ([
-                Arango::CONDITIONS => [ 'doc._to == @permId' ] ,
-                Arango::BINDS      => [ 'permId' => $permissionId ] ,
-                Arango::LIMIT      => 1000 ,
-            ]) ;
-        }
-        catch( Throwable $e )
-        {
-            $this->logger?->warning( "CasbinSync: failed to list edges for '$permissionId': " . $e->getMessage() ) ;
-            return 0 ;
-        }
+        $rows = $edges->list
+        ([
+            Arango::CONDITIONS => [ 'doc._to == @permId' ] ,
+            Arango::BINDS      => [ 'permId' => $permissionId ] ,
+        ]) ;
 
         $purged = 0 ;
 
-        foreach( $rows as $edge )
+        attemptAll( edgeEndKeys( $rows , Schema::_FROM ) , function( string $key ) use ( $resolver , $domain , $object , $action , $effect , &$purged ) :void
         {
-            $key = edgeEndKey( $edge , Schema::_FROM ) ;
-
-            if( !$key )
-            {
-                continue ;
-            }
-
             $subject = $resolver( $key ) ;
 
             if( !$subject )
             {
-                continue ;
+                return ;
             }
 
             $this->enforcer->removePolicy( $subject , $domain , $object , $action , $effect ) ;
             $purged++ ;
-        }
+        }) ;
 
         return $purged ;
     }
@@ -673,61 +642,32 @@ trait CasbinPolicySyncPolicyTrait
     )
     :int
     {
-        try
-        {
-            $policyRows = $this->policyHasPermissions->list
-            ([
-                Arango::CONDITIONS => [ 'doc._to == @permId' ] ,
-                Arango::BINDS      => [ 'permId' => $permissionId ] ,
-                Arango::LIMIT      => 1000 ,
-            ]) ;
-        }
-        catch( Throwable $e )
-        {
-            $this->logger?->warning( "CasbinSync: failed to list policies for '$permissionId': " . $e->getMessage() ) ;
-            return 0 ;
-        }
+        $policyRows = $this->policyHasPermissions->list
+        ([
+            Arango::CONDITIONS => [ 'doc._to == @permId' ] ,
+            Arango::BINDS      => [ 'permId' => $permissionId ] ,
+        ]) ;
 
         $purged = 0 ;
 
-        foreach( $policyRows as $policyEdge )
+        $purge = function( ?string $subject ) use ( $domain , $object , $action , $effect , &$purged ) :void
         {
-            $policyKey = edgeEndKey( $policyEdge , Schema::_FROM ) ;
-
-            if( !$policyKey )
+            if( $subject )
             {
-                continue ;
+                $this->enforcer->removePolicy( $subject , $domain , $object , $action , $effect ) ;
+                $purged++ ;
             }
+        } ;
 
-            // Services attached to this policy — namespaced subject.
-            if( $this->serviceHasPolicies )
-            {
-                foreach( $this->resolveServicesForPolicy( $policyKey ) as $serviceKey )
-                {
-                    $subject = $this->resolveServiceSubject( $serviceKey ) ;
-                    $this->enforcer->removePolicy( $subject , $domain , $object , $action , $effect ) ;
-                    $purged++ ;
-                }
-            }
-
-            // Roles attached to this policy — keyed on the role's stable
-            // identifier (mirror of the M2M paths above).
-            if( $this->roleHasPolicies )
-            {
-                foreach( $this->resolveRolesForPolicy( $policyKey ) as $roleKey )
-                {
-                    $roleSubject = $this->resolveRoleSubject( $roleKey ) ;
-
-                    if( !$roleSubject )
-                    {
-                        continue ;
-                    }
-
-                    $this->enforcer->removePolicy( $roleSubject , $domain , $object , $action , $effect ) ;
-                    $purged++ ;
-                }
-            }
-        }
+        // The subjects of a policy are its services, by their namespaced subject, and its roles, by their stable identifier.
+        attemptAll( edgeEndKeys( $policyRows , Schema::_FROM ) , fn( string $policyKey ) => attemptAll
+        (
+            [
+                fn() => attemptAll( $this->resolveServicesForPolicy( $policyKey ) , fn( string $key ) => $purge( $this->resolveServiceSubject( $key ) ) ) ,
+                fn() => attemptAll( $this->resolveRolesForPolicy   ( $policyKey ) , fn( string $key ) => $purge( $this->resolveRoleSubject   ( $key ) ) ) ,
+            ] ,
+            fn( callable $removal ) => $removal()
+        )) ;
 
         return $purged ;
     }
@@ -738,8 +678,9 @@ trait CasbinPolicySyncPolicyTrait
      *
      * @param string $policyKey The policy ArangoDB `_key`.
      *
-     * @return string[] Distinct role `_key`s — empty array on failure or
-     *                  when no role is attached.
+     * @return string[] Distinct role `_key`s — empty array when no role is attached.
+     *
+     * @throws Throwable When the edges cannot be read : taking the policy for unattached would leave its rules.
      */
     private function resolveRolesForPolicy( string $policyKey ) :array
     {
@@ -748,20 +689,11 @@ trait CasbinPolicySyncPolicyTrait
             return [] ;
         }
 
-        try
-        {
-            $edges = $this->roleHasPolicies->list
-            ([
-                Arango::CONDITIONS => [ 'doc._to == @policyId' ] ,
-                Arango::BINDS      => [ 'policyId' => "policies/$policyKey" ] ,
-                Arango::LIMIT      => 1000 ,
-            ]) ;
-        }
-        catch( Throwable $e )
-        {
-            $this->logger?->warning( "CasbinSync: failed to list roles for policy '$policyKey': " . $e->getMessage() ) ;
-            return [] ;
-        }
+        $edges = $this->roleHasPolicies->list
+        ([
+            Arango::CONDITIONS => [ 'doc._to == @policyId' ] ,
+            Arango::BINDS      => [ 'policyId' => "policies/$policyKey" ] ,
+        ]) ;
 
         return edgeEndKeys( $edges , Schema::_FROM ) ;
     }

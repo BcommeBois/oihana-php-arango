@@ -19,17 +19,19 @@ use Psr\Container\NotFoundExceptionInterface;
 use ReflectionException;
 use Throwable;
 
+use function oihana\arango\helpers\attemptAll;
 use function oihana\arango\helpers\edgeEndKeys;
 
 /**
- * Tells which Casbin rules a role or a service still holds, read from the
- * authorization graph.
+ * Tells which Casbin rules a role, a service or a user still holds, read from
+ * the authorization graph.
  *
  * Casbin keeps **one** rule per `(subject, domain, object, action, effect)`,
  * whatever path of the graph grants it. A role can hold the same permission
  * directly (`role_has_permissions`) and through one or more policies
  * (`role_has_policies` → `policy_has_permissions`) ; a service the same way
- * (`service_has_permissions`, `service_has_policies`). When one of those paths
+ * (`service_has_permissions`, `service_has_policies`). Two permissions can also
+ * write the same rule, which is all a user can hold twice. When one of those paths
  * is removed, the live sync must remove the rule **only** when no other path
  * still grants it — otherwise the subject loses a right the graph still gives.
  *
@@ -51,6 +53,7 @@ use function oihana\arango\helpers\edgeEndKeys;
  *  - `?Edges $roleHasPolicies`
  *  - `?Edges $serviceHasPermissions`
  *  - `?Edges $serviceHasPolicies`
+ *  - `?Edges $userHasPermissions`
  *  - `?LoggerInterface $logger`
  *
  * @package oihana\arango\auth\traits
@@ -72,22 +75,24 @@ trait CasbinPolicySyncGrantTrait
      *                                              `null` when they cannot be read : every rule goes.
      *
      * @return int The number of rules removed.
+     *
+     * @throws Throwable The first removal that failed, once every rule was tried.
      */
     protected function removeUnheldRules( string $subject , iterable $permissions , ?array $held ) :int
     {
         $removed = 0 ;
 
-        foreach( $permissions as $permission )
+        attemptAll( $permissions , function( object $permission ) use ( $held , $subject , &$removed ) :void
         {
             if( isset( $held[ $this->ruleKey( $permission ) ] ) )
             {
-                continue ;
+                return ;
             }
 
             $this->enforcer->removePolicy( $subject , ...$this->ruleOf( $permission ) ) ;
 
             $removed++ ;
-        }
+        }) ;
 
         return $removed ;
     }
@@ -119,6 +124,19 @@ trait CasbinPolicySyncGrantTrait
     }
 
     /**
+     * Lists the rules a user still holds directly : two permissions can write the same one. The rules of its roles do
+     * not count, they belong to the roles.
+     *
+     * @param string $userKey The user ArangoDB `_key`.
+     *
+     * @return array<string, true>|null The keys of the held rules (see {@see CasbinPolicySyncRuleTrait::ruleKey()}), or `null` when the graph cannot be read.
+     */
+    protected function userHeldRules( string $userKey ) :?array
+    {
+        return $this->heldRules( "users/$userKey" , $this->userHasPermissions , null , null ) ;
+    }
+
+    /**
      * Reads the permissions a subject reaches directly and through its policies,
      * and returns the keys of their rules.
      *
@@ -126,7 +144,7 @@ trait CasbinPolicySyncGrantTrait
      * the policy edges, the permissions of those policies, then the permission
      * documents themselves.
      *
-     * @param string      $subjectId        The subject `_id` (`roles/…`, `services/…`).
+     * @param string      $subjectId        The subject `_id` (`roles/…`, `services/…`, `users/…`).
      * @param Edges|null  $direct           The direct subject → permission edges.
      * @param Edges|null  $viaPolicies      The subject → policy edges.
      * @param string|null $ignoredPolicyKey A policy whose permissions do not count.

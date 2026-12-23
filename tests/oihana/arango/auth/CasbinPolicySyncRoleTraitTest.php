@@ -496,7 +496,7 @@ class CasbinPolicySyncRoleTraitTest extends CasbinSyncTestCase
         $this->assertTrue( true ) ;
     }
 
-    public function testRegisterRoleDeleteWiresAfterDeleteToDeleteRole() :void
+    public function testRegisterRoleDeleteRemovesTheRulesOfTheRoleAndWhatItInherits() :void
     {
         $enforcer = new SpyEnforcer() ;
 
@@ -508,7 +508,26 @@ class CasbinPolicySyncRoleTraitTest extends CasbinSyncTestCase
 
         $roles->afterDelete->emit( new Payload( type: 'afterDelete' , data: $this->role( 'role-del' ) ) ) ;
 
-        $this->assertSame( [ [ 'deleteRole' , [ 'role-del' ] ] ] , $enforcer->calls ) ;
+        $this->assertSame( [ [ 'deleteRole' , [ 'role-del' ] ] , [ 'deleteUser' , [ 'role-del' ] ] ] , $enforcer->calls ) ;
+    }
+
+    public function testTheRulesOfADeletedRoleAreRemovedAfterEveryOtherListener() :void
+    {
+        $enforcer = new SpyEnforcer() ;
+
+        $roles = $this->documents( 'roles' ) ;
+        $roles->afterDelete = new Signal() ;
+
+        $sync = new MockCasbinPolicySync([ 'enforcer' => $enforcer , 'rolesModel' => $roles ]) ;
+        $sync->registerRoleDelete( $roles ) ;
+
+        $before = null ;
+        $roles->afterDelete->connect( function() use ( $enforcer , &$before ) :void { $before = $enforcer->calls ; } ) ;
+
+        $roles->afterDelete->emit( new Payload( type: 'afterDelete' , data: $this->role( 'role-del' ) ) ) ;
+
+        $this->assertSame( [] , $before ) ;
+        $this->assertNotSame( [] , $enforcer->calls ) ;
     }
 
     public function testOnRoleDeleteUsesIdentifierThenNameFallbackAndSkipsKeyless() :void
@@ -540,9 +559,13 @@ class CasbinPolicySyncRoleTraitTest extends CasbinSyncTestCase
         (
             [
                 [ 'deleteRole' , [ 'id-role' ] ] ,
+                [ 'deleteUser' , [ 'id-role' ] ] ,
                 [ 'deleteRole' , [ 'legacy-role' ] ] ,
+                [ 'deleteUser' , [ 'legacy-role' ] ] ,
                 [ 'deleteRole' , [ 'arr-role' ] ] ,
+                [ 'deleteUser' , [ 'arr-role' ] ] ,
                 [ 'deleteRole' , [ 'n_12345' ] ] ,
+                [ 'deleteUser' , [ 'n_12345' ] ] ,
             ] ,
             $enforcer->calls
         ) ;

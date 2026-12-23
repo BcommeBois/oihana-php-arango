@@ -22,9 +22,19 @@ The adapter implements **all the Casbin persistence interfaces**:
 | `Casbin\Persist\Adapter` | Base API: `loadPolicy`, `savePolicy`, `addPolicy`, `removePolicy`, `removeFilteredPolicy`. |
 | `Casbin\Persist\BatchAdapter` | `addPolicies`, `removePolicies` in batch (bulk insert / delete). |
 | `Casbin\Persist\FilteredAdapter` | `loadFilteredPolicy` — loads a *policy* subset through a filter (useful in multi-tenant). |
-| `Casbin\Persist\UpdatableAdapter` | `updatePolicy`, `updateFilteredPolicies` — atomic updates. |
+| `Casbin\Persist\UpdatableAdapter` | `updatePolicy`, `updatePolicies`, `updateFilteredPolicies` — replacement of existing rules. |
 
 Concretely, any standard Casbin `Enforcer` can use this adapter without modification.
+
+### A removal that fails throws
+
+`removePolicy()`, `removePolicies()` and `removeFilteredPolicy()` throw a `CasbinException` when the database refuses or
+does not answer. Casbin then keeps the rule in memory, as the collection does: the right still applies, and the caller
+knows it. `removePolicies()` tries every rule before it throws the first error.
+
+### A rule is read as it is written
+
+A comma, a quote or an empty field stays in its place. A field missing at the end of a rule counts as an empty one.
 
 ## Composition
 
@@ -149,7 +159,8 @@ Advantage: a single *source of truth* (the *edges*), a denormalized view (the Ca
 `CasbinPolicySync` keeps the view up to date at each *edge* insertion or removal, without a full rebuild. Casbin keeps
 **one** *policy* per `(subject, domain, object, action, effect)`, whatever path grants it. Yet a role can hold the same
 permission directly (`role_has_permissions`) and through one or more policies (`role_has_policies` →
-`policy_has_permissions`); so can a service (`service_has_permissions`, `service_has_policies`).
+`policy_has_permissions`); so can a service (`service_has_permissions`, `service_has_policies`). A user can hold
+two permissions that write the same rule.
 
 A removal therefore removes the *policy* only when **no other path** still grants it to the subject
 (`CasbinPolicySyncGrantTrait`): detaching a policy from a role that also holds its permissions directly leaves the role
@@ -158,6 +169,16 @@ its rights. Deleting a policy ignores the deleted policy, whose *edges* are stil
 
 When the graph cannot be read during the check, the *policy* is removed anyway and a warning is logged: a lost right
 comes back at the next rebuild, while a right kept by mistake would stay granted.
+
+When the removal itself fails, the exception goes up to the caller, once every other rule was tried:
+
+| What is deleted | What is left | What to do |
+|---|---|---|
+| A permission, a policy | Nothing is deleted: the rules are removed first | Try again |
+| An *edge*, a role, a user, a service | It is deleted, but some rules still apply | Rebuild the rules from the graph |
+
+These removals run after the other listeners of the signal (`CasbinPolicySync::REMOVAL_PRIORITY`): an error prevents
+neither the purge of the *edges* nor the invalidation of the caches.
 
 ### A base role, every other role inherits from
 
@@ -179,8 +200,8 @@ $sync->inheritBaseRole( '74150077' ) ; // g, role_74150077, guest, my-api
 
 `inheritBaseRole()` is called **once the role is created and its identifier pinned** — not on the `afterInsert` signal,
 which fires before. It writes nothing without a base role, for the base role itself, nor for a missing role ; when no
-role bears the name of the base role, it says so in the log. A role deleted loses its row with the others
-(`deleteRole()`). The rebuild must write the same row for every role.
+role bears the name of the base role, it says so in the log. A role deleted loses its row with the
+others. The rebuild must write the same row for every role.
 
 ## Known pitfalls
 
