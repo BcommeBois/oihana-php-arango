@@ -96,8 +96,7 @@ class PrepareDocumentTraitStub
 }
 
 /**
- * Characterization coverage for {@see PrepareDocumentTrait}: initializeFillable,
- * prepareDocument (key:@bind pairs with fillable gating) and
+ * Characterization coverage for {@see PrepareDocumentTrait}: resolveOmitWhen and
  * prepareDocumentClause (the INSERT/UPDATE/REPLACE write clause, with the
  * automatic created/modified stamping).
  *
@@ -310,98 +309,6 @@ class PrepareDocumentTraitTest extends TestCase
         $predicate = static fn( mixed $value ) :bool => true ;
 
         $this->assertSame( [ $predicate ] , $stub->callResolveOmitWhen( [ Arango::CONDITIONS => [ $predicate ] ] ) ) ;
-    }
-
-    // ---------------------------------------------------------------- initializeFillable
-
-    public function testInitializeFillableSetsAndReturnsSelf() :void
-    {
-        $stub = $this->stub() ;
-        $result = $stub->initializeFillable( [ 'fillable' => [ 'a' ] ] ) ;
-
-        $this->assertSame( $stub , $result ) ;
-        $this->assertSame( [ 'a' ] , $stub->fillable ) ;
-    }
-
-    public function testInitializeFillableKeepsExistingWhenKeyMissing() :void
-    {
-        $stub = $this->stub() ;
-        $stub->fillable = [ 'a' ] ;
-        $stub->initializeFillable( [] ) ;
-
-        $this->assertSame( [ 'a' ] , $stub->fillable ) ;
-    }
-
-    // ---------------------------------------------------------------- prepareDocument
-
-    public function testPrepareDocumentBuildsKeyBindPairs() :void
-    {
-        $binds = [] ;
-        $this->assertSame
-        (
-            [ 'name:@name' , 'age:@age' ] ,
-            $this->stub()->prepareDocument( [ 'name' => 'Marc' , 'age' => 40 ] , $binds ) ,
-        ) ;
-        $this->assertSame( [ 'name' => 'Marc' , 'age' => 40 ] , $binds ) ;
-    }
-
-    public function testPrepareDocumentDecodesJsonString() :void
-    {
-        $binds = [] ;
-        $this->assertSame( [ 'a:@a' ] , $this->stub()->prepareDocument( '{"a":1}' , $binds ) ) ;
-        $this->assertSame( [ 'a' => 1 ] , $binds ) ;
-    }
-
-    public function testPrepareDocumentAppliesExcludes() :void
-    {
-        $binds = [] ;
-        $this->assertSame
-        (
-            [ 'a:@a' ] ,
-            $this->stub()->prepareDocument( [ 'a' => 1 , 'b' => 2 ] , $binds , [] , [ 'b' ] ) ,
-        ) ;
-    }
-
-    public function testPrepareDocumentPrependsProvidedDocumentEntries() :void
-    {
-        $binds = [] ;
-        $this->assertSame
-        (
-            [ 'pre:doc.x' , 'a:@a' ] ,
-            $this->stub()->prepareDocument( [ 'a' => 1 ] , $binds , [ 'pre:doc.x' ] ) ,
-        ) ;
-    }
-
-    public function testPrepareDocumentNullDefinitionReturnsProvidedDocument() :void
-    {
-        $binds = [] ;
-        $this->assertSame( [] , $this->stub()->prepareDocument( null , $binds ) ) ;
-    }
-
-    public function testPrepareDocumentJsonScalarYieldsNumericKeyAndThrowsBindException() :void
-    {
-        // A JSON string decoding to a non-object (here the scalar 5) is cast to an
-        // array with a numeric key (0), which is not a valid bind variable name.
-        $this->expectException( BindException::class ) ;
-        $binds = [] ;
-        $this->stub()->prepareDocument( '5' , $binds ) ;
-    }
-
-    public function testPrepareDocumentFiltersNonFillableAndLogsWarning() :void
-    {
-        $stub = $this->stub() ;
-        $stub->logger   = new PrepareDocumentSpyLogger() ;
-        $stub->fillable = [ 'name' ] ;
-
-        $binds = [] ;
-        $this->assertSame
-        (
-            [ 'name:@name' ] ,
-            $stub->prepareDocument( [ 'name' => 'M' , 'secret' => 'x' ] , $binds ) ,
-        ) ;
-        $this->assertSame( [ 'name' => 'M' ] , $binds ) ;
-        $this->assertCount( 1 , $stub->logger->messages ) ;
-        $this->assertStringContainsString( 'secret attribute is not a fillable property' , $stub->logger->messages[ 0 ] ) ;
     }
 
     // ---------------------------------------------------------------- prepareDocumentClause : string path

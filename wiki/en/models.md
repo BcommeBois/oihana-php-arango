@@ -67,7 +67,6 @@ The container is used to resolve dependencies declared by service identifier: `D
 | `AQL::RESOLVE` | `array` | Internal *edges* not exposed (used for cascade). |
 | `AQL::REQUIRES` | `string\|array` | Permission required to expose an *edge*/*join*. |
 | `AQL::FACETS` | `array` | Facet definitions (`?facet=`). |
-| `AQL::FILLABLE` | `array` | Fields mass-assignable on insert/update. |
 | `AQL::ARRAYS` | `array` | Embedded array fields and their mode/counter (see [arrays.md](db/arrays.md)). |
 | `AQL::ALTERS` | `array` | Post-query transformations on returned documents. |
 | `AQL::INDEXES` | `array` | Indexes to create on first instantiation (lazy). |

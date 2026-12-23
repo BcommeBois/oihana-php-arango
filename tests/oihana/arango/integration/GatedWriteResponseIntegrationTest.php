@@ -179,7 +179,6 @@ final class GatedWriteResponseIntegrationTest extends IntegrationTestCase
             Arango::DATABASE => $arangodb ,
             AQL::COLLECTION  => self::DOCUMENTS ,
             AQL::LAZY        => false ,
-            'fillable'       => [ 'name' ] , // PrepareDocumentTrait::FILLABLE, a trait constant
         ]) ;
 
         $model->fields = [ 'name' => [] , 'secret' => [ Field::REQUIRES => self::PERMISSION ] ] ;

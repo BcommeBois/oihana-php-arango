@@ -77,6 +77,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DATE_TIMEZONE()` gives the timezone of the server and reads no field : the filter compared that name with its value,
   whatever the document. A request that names it answers `400`, like any unknown function. The helper `dateTimezone()`
   stays. ⚠️ See `UPGRADING.md`.
+- **2026-12-23** — **BREAKING — `fillable` and `prepareDocument()`, of `PrepareDocumentTrait`.** The list said which fields
+  a write could store, and no write read it : a model that relied on it was not protected. `Arango::PAYLOAD`, on the
+  controller, is what filters the fields. ⚠️ See `UPGRADING.md`.
 
 ### Fixed
 
@@ -276,6 +279,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   list, the elements without their locked fields otherwise. A list targeted by key only depends on the lock of that key
   for `hasItem()`. `reloadProperty()` is now `protected`. Every version since 1.0.0 is concerned : upgrade, and see
   `UPGRADING.md`. Documented in `wiki/{fr,en}/controllers/README.md`.
+- **2026-12-23** — **BREAKING — A link only stores the fields its controller declares.** `EdgesController::post()` stored the
+  whole body, whatever it held. It now takes the fields of `Arango::PAYLOAD`, with its types and the `RULES` of the
+  controller, and **ignores the body when no payload is declared**. The answers of `post()` and `delete()` keep their
+  shape, without the fields the edges model locks for the caller. New : `withoutLockedAttributes()` in
+  `models/helpers/permissions/`. Every version since 1.0.0 is concerned : upgrade, and see `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/controllers/README.md`.
+- **2026-12-23** — **BREAKING — A verb the payload does not cover is refused.** When `Arango::PAYLOAD` declared some verbs
+  only, the others took the whole body. They now answer `405`, and nothing is written. A verb declared with an empty
+  list is open and takes no field : it took the whole body too. A documents controller without any payload does not
+  change. New : `hasPayload()`. Every version since 1.0.0 is concerned : upgrade, and see `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/controllers/payloads.md`.
 - **2026-12-23** — **A complex facet only reads the sub-fields it declares.** `EDGE_COMPLEX`, `JOIN_COMPLEX` and
   `ARRAY_COMPLEX` took the name of a sub-field from the request, whatever it was. They now read those of `AQL::FIELDS`,
   none without it, and a sub-field also follows the `Field::REQUIRES` of its model. ⚠️ See `UPGRADING.md`. Documented in

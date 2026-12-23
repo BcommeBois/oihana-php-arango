@@ -129,7 +129,7 @@ trait DocumentsReplaceTrait
      * ```aql
      * FOR doc IN @@collection
      *   FILTER doc._key == @key
-     *   REPLACE { ...fillableDocument, modified: DATE_ISO8601(DATE_NOW()) } IN @@collection
+     *   REPLACE { ...document, modified: DATE_ISO8601(DATE_NOW()) } IN @@collection
      *   RETURN NEW
      * ```
      *

@@ -19,6 +19,7 @@ use oihana\enums\FilterOption;
 use oihana\enums\Output;
 use oihana\enums\http\HttpMethod;
 use oihana\enums\http\HttpStatusCode;
+use oihana\exceptions\http\Error405;
 use oihana\logging\LoggerTrait;
 
 use function oihana\controllers\helpers\filterLanguages;
@@ -236,6 +237,19 @@ trait PayloadsTrait
     }
 
     /**
+     * Indicates whether the controller, or the `$init` of the call, declares the fields it takes. The compression alone
+     * ({@see Arango::COMPRESS}) names no field, and does not count.
+     *
+     * @param array $init Optional override of the payload definitions.
+     *
+     * @return bool
+     */
+    public function hasPayload( array $init = [] ) :bool
+    {
+        return array_diff_key( $this->payloadOf( $init ) , [ Arango::COMPRESS => true ] ) !== [] ;
+    }
+
+    /**
      * Initialize the 'payload' definition used to prepare a document for insertion or replace/update.
      *
      * This method sets the `$payload` property based on the provided associative array.
@@ -294,6 +308,11 @@ trait PayloadsTrait
      *
      * It can optionally "compress" the document structure depending on the `compress` configuration.
      *
+     * Only the declared fields are taken :
+     * - a verb the payload does not cover, neither by itself nor through `HttpMethod::ALL`, is refused (`405`) ;
+     * - a verb declared with an empty list is open, and takes no field ;
+     * - without any payload, the whole body is taken ({@see hasPayload()}).
+     *
      * @param ?Request $request The current HTTP request instance (may be null).
      * @param ?string  $method  The current HTTP method (e.g. HttpMethod::POST, HttpMethod::PATCH, HttpMethod::PUT).
      * @param array    $init    Initialization options to customize behavior:
@@ -306,6 +325,7 @@ trait PayloadsTrait
      * @return array The prepared document ready for insertion or modification.
      *
      * @throws DependencyException If a required dependency cannot be resolved.
+     * @throws Error405            If the payload does not cover the method.
      * @throws NotFoundException   If a required payload or service is not found.
      */
     public function preparePayload
@@ -317,13 +337,22 @@ trait PayloadsTrait
     )
     : array
     {
-        $definitions = $init[ Arango::PAYLOAD ] ?? $this->payload ?? [] ;
-        $compress    = $definitions[ Arango::COMPRESS ] ?? $init[ Arango::COMPRESS ] ?? false ;
-        $definitions = array_merge( $definitions[ HttpMethod::ALL ] ?? [] , $definitions[ $method ] ?? [] ) ;
-
-        if( empty( $definitions ) )
+        if ( !$this->hasPayload( $init ) )
         {
             return (array) ( $request?->getParsedBody() ?? [] ) ;
+        }
+
+        $compress    = $this->payloadOf( $init )[ Arango::COMPRESS ] ?? $init[ Arango::COMPRESS ] ?? false ;
+        $definitions = $this->payloadDefinitions( $method , $init ) ;
+
+        if ( $definitions === null )
+        {
+            throw new Error405( sprintf( 'The method "%s" is not allowed : no payload is declared for it' , $method ?? Char::EMPTY ) ) ;
+        }
+
+        if ( $definitions === [] )
+        {
+            return [] ;
         }
 
         $payload = $this->generatePayload( $request , $definitions , $init , $relations ) ;
@@ -585,23 +614,9 @@ trait PayloadsTrait
             return [] ;
         }
 
-        $definitions = $init[ Arango::PAYLOAD ] ?? $this->payload ?? [] ;
-
-        if ( !is_array( $definitions ) )
-        {
-            return [] ;
-        }
-
-        $definitions = array_merge( $definitions[ HttpMethod::ALL ] ?? [] , $definitions[ $method ] ?? [] ) ;
-
-        if ( empty( $definitions ) )
-        {
-            return [] ;
-        }
-
         $errors = [] ;
 
-        foreach ( $definitions as $key => $options )
+        foreach ( $this->payloadDefinitions( $method , $init ) ?? [] as $key => $options )
         {
             if ( is_string( $options ) && AQLType::includes( $options ) )
             {
@@ -828,6 +843,37 @@ trait PayloadsTrait
         }
 
         return is_array( $definition ) && isAssociative( $definition ) && ( isset( $definition[ Arango::TYPE ] ) || isset( $definition[ Arango::VALUE ] ) );
+    }
+
+    /**
+     * The definitions of the fields a method takes : the shared ones (`HttpMethod::ALL`), then its own.
+     *
+     * @param ?string $method The HTTP method (POST, PATCH, PUT).
+     * @param array   $init   Optional override of the payload definitions.
+     *
+     * @return array|null `null` when the payload says nothing of the method, which is not an empty list.
+     */
+    private function payloadDefinitions( ?string $method , array $init = [] ) :?array
+    {
+        $payload = $this->payloadOf( $init ) ;
+        $shared  = $payload[ HttpMethod::ALL        ] ?? null ;
+        $own     = $payload[ $method ?? Char::EMPTY ] ?? null ;
+
+        return $shared === null && $own === null ? null : array_merge( $shared ?? [] , $own ?? [] ) ;
+    }
+
+    /**
+     * The payload of a call : the one of its `$init`, or the one of the controller.
+     *
+     * @param array $init Optional override of the payload definitions.
+     *
+     * @return array Empty when none is declared by method (a property controller may declare a single type).
+     */
+    private function payloadOf( array $init = [] ) :array
+    {
+        $payload = $init[ Arango::PAYLOAD ] ?? $this->payload ;
+
+        return is_array( $payload ) ? $payload : [] ;
     }
 
     /**

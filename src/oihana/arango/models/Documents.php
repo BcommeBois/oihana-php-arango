@@ -100,7 +100,6 @@ class Documents implements ArangoDocumentsModel
      *   <li>'edges'      - All the edges definitions of the collection</li>
      *   <li>'facets'     - The facet definitions to register</li>
      *   <li>'fields'     - The optional fields definitions to returns in the get/list methods.</li>
-     *   <li>'fillable'   - The fillable definitions to register</li>
      *   <li>'filters'    - The filter definitions to register</li>
      *   <li>'groupable'  - The optional whitelist/mapping (`urlKey => fieldPath`) of groupable dimensions for `?groupBy=` / `?group=`.</li>
      *   <li>'indexes'    - The definition of the indexes to auto-register when the collection is created (if not exist)</li>
@@ -146,7 +145,6 @@ class Documents implements ArangoDocumentsModel
              ->initializeDefaultLang      ( $init , $container )
              ->initializeEdges            ( $init )
              ->initializeFacets           ( $init )
-             ->initializeFillable         ( $init )
              ->initializeFilters          ( $init )
              ->initializeGroupable        ( $init )
              ->initializeHydration        ( $init )

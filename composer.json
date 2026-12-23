@@ -513,6 +513,7 @@
             "src/oihana/arango/models/helpers/permissions/modelProjections.php",
             "src/oihana/arango/models/helpers/permissions/readAccess.php",
             "src/oihana/arango/models/helpers/permissions/subFieldMaps.php",
+            "src/oihana/arango/models/helpers/permissions/withoutLockedAttributes.php",
             "src/oihana/arango/models/helpers/unknownFilterKey.php",
             "src/oihana/arango/models/helpers/unreadableFilter.php",
             "src/oihana/arango/models/helpers/relations/updateEdgeRelation.php",

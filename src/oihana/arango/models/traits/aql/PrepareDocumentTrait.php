@@ -20,7 +20,6 @@ use function oihana\arango\db\functions\documents\merge;
 use function oihana\core\accessors\ensureKeyValue;
 use function oihana\core\arrays\compress;
 use function oihana\core\date\now;
-use function oihana\core\json\deepJsonSerialize;
 use function oihana\core\objects\toAssociativeArray;
 use function oihana\core\strings\keyValue;
 use function oihana\core\strings\lower;
@@ -33,95 +32,10 @@ trait PrepareDocumentTrait
     use BindTrait ;
 
     /**
-     * The optional enumeration of all the fillable fields.
-     * If the fillable property is null, all attributes can be inserted or updated.
-     */
-    public ?array $fillable = null ;
-
-    /**
-     * The 'fillable' parameter key.
-     */
-    public const string FILLABLE = 'fillable' ;
-
-    /**
      * The deprecation logged when a write still carries its compression predicates
      * under the shared `Arango::CONDITIONS` key.
      */
     public const string OMIT_WHEN_DEPRECATION = 'Arango::CONDITIONS carrying callables on a write is deprecated, use Arango::OMIT_WHEN — the key means AQL predicates everywhere else.' ;
-
-    /**
-     * Initialize the 'fillable' property.
-     *
-     * @param array $init
-     *
-     * @return static
-     */
-    public function initializeFillable( array $init = [] ):static
-    {
-        $this->fillable = $init[ self::FILLABLE ] ?? $this->fillable ;
-        return $this ;
-    }
-
-    /**
-     * Prepare a document before an insert, update, replace or upsert methods.
-     *
-     * Filter the document attributes if the fillable property definition exist.
-     *
-     * @param string|array|object|null $definition The document definition to prepare.
-     * @param array $binds The binding variable container.
-     * @param array $document The optional key/value pairs to insert in the final document.
-     * @param ?array $excludes The optional properties to excludes in the final document definition.
-     *
-     * @return array
-     *
-     * @throws BindException
-     */
-    public function prepareDocument
-    (
-        string|array|object|null $definition ,
-        array                    &$binds ,
-        array                    $document = [] ,
-        ?array                   $excludes = null
-    )
-    :array
-    {
-        if( isset( $definition ) )
-        {
-            if( is_string( $definition ) )
-            {
-                $definition = json_decode( $definition , true ) ;
-            }
-
-            $definition = deepJsonSerialize( $definition );
-
-            if( !is_array( $definition ) )
-            {
-                $definition = (array) $definition ;
-            }
-
-            if( is_array( $definition ) )
-            {
-                if( is_array( $excludes ) && count( $excludes ) > 0 )
-                {
-                    $definition = compress( $definition, [ CompressOption::REMOVE_KEYS => $excludes , CompressOption::RECURSIVE => true ] ) ;
-                }
-
-                foreach( $definition as $key => $value )
-                {
-                    if( !is_array( $this->fillable ) || in_array( $key , $this->fillable ) )
-                    {
-                        $document[] = keyValue( $key , $this->bind( $value , $binds , $key ) ) ;
-                    }
-                    else
-                    {
-                        $this->logger->warning( __METHOD__ . ' failed, the ' . $key . ' attribute is not a fillable property' ) ;
-                    }
-                }
-            }
-        }
-
-        return $document ;
-    }
 
     /**
      * Prepares the document clause for a write operation (INSERT, UPDATE, REPLACE, UPSERT).
@@ -291,8 +205,7 @@ trait PrepareDocumentTrait
                 return $default ;
             }
 
-            // Reached the same way prepareDocument() reports a non-fillable attribute,
-            // nullsafe so a model wired without a logger still writes.
+            // Nullsafe : a model wired without a logger still writes.
             $this->logger?->warning( self::OMIT_WHEN_DEPRECATION ) ;
 
             // Only the callables — any string alongside them is a FILTER predicate.

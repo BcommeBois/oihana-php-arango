@@ -297,6 +297,34 @@ For a caller who may not read the whole list, `ArrayPropertyController` no longe
 it answers `null`, or the elements without their locked fields. `hasItem()` answers `404`. The write itself does not
 change. A client that shows the list after a write needs the right to read it. See `wiki/en/controllers/README.md`.
 
+#### 23. `EdgesController` ignores a body nothing declares
+
+`POST` stored the whole body on the link. It now stores the fields of `Arango::PAYLOAD`, and none without it. For each
+edges controller whose clients send fields, declare them :
+
+```php
+new EdgesController( $container ,
+[
+    EdgesController::EDGES => Models::USER_HAS_ROLES ,
+    Arango::PAYLOAD        => [ HttpMethod::POST => [ 'since' => AQLType::STRING ] ] ,
+]) ;
+```
+
+A controller whose clients send no body has nothing to do. `insertEdge()`, called in code, does not change. See
+`wiki/en/controllers/README.md`.
+
+#### 24. A verb `Arango::PAYLOAD` does not cover answers `405`
+
+It took the whole body. For each controller that declares a payload, check that every write verb of its routes is covered,
+by itself or through `HttpMethod::ALL`. An empty list (`HttpMethod::PATCH => []`) opens the verb without taking any
+field. A documents controller without any payload does not change. See `wiki/en/controllers/payloads.md`.
+
+#### 25. `fillable` is removed
+
+The list was never applied to a write. Remove `'fillable'` from the models : left there, it is ignored. **If you relied on
+it, your routes accept more than you think** : declare the fields in the `Arango::PAYLOAD` of the controller. The unused
+`prepareDocument()` leaves with it.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

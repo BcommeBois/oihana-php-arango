@@ -126,6 +126,34 @@ class DocumentsControllerWriteTest extends ControllerTestCase
         $this->assertSame( [] , $model->methods() , 'the model was reached despite the malformed i18n field' ) ;
     }
 
+    /**
+     * A verb the payload does not cover is refused, and nothing is written : a PUT would replace the document with
+     * whatever the client sent.
+     */
+    public function testAVerbThePayloadDoesNotCoverIsRefusedWithoutWriting() :void
+    {
+        $handlers = [ HttpMethod::POST => 'post' , HttpMethod::PATCH => 'patch' , HttpMethod::PUT => 'put' ] ;
+
+        foreach ( $handlers as $method => $handler )
+        {
+            $model = new RecordingDocuments( 'books' ) ;
+            $model->firstResult  = 1 ; // the document exists
+            $model->objectResult = (object) [ '_key' => 'b1' ] ;
+
+            $others     = array_diff_key( $handlers , [ $method => true ] ) ;
+            $controller = $this->makeDocumentsController( $model ,
+            [
+                ControllerParam::PAYLOAD => array_fill_keys( array_keys( $others ) , [ 'title' => AQLType::STRING ] ) ,
+            ] ) ;
+
+            $request  = $this->makeRequest( [] , $method )->withParsedBody( [ 'title' => 'A' , 'price' => 1 ] ) ;
+            $response = $controller->$handler( $request , $this->makeResponse() , [ Arango::ID => 'b1' ] ) ;
+
+            $this->assertSame( HttpStatusCode::METHOD_NOT_ALLOWED , $response->getStatusCode() , $method ) ;
+            $this->assertSame( [] , array_intersect( [ 'insert' , 'update' , 'replace' ] , $model->methods() ) , $method ) ;
+        }
+    }
+
     public function testPostReturnsNullOnModelFailure() :void
     {
         $controller = $this->makeDocumentsController( new ThrowingDocuments( 'users' ) ) ;

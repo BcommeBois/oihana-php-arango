@@ -150,7 +150,6 @@ final class ScopedPropertyPatchIntegrationTest extends IntegrationTestCase
             Arango::DATABASE => $arangodb ,
             AQL::COLLECTION  => self::DOCUMENTS ,
             AQL::LAZY        => false ,
-            'fillable'       => [ 'emails' ] , // PrepareDocumentTrait::FILLABLE — a trait constant, fatal as Trait::CONST on PHP 8.4
         ]) ;
 
         return new ScopedPropertyController( $container ,

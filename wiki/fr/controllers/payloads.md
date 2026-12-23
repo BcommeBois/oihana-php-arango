@@ -77,6 +77,21 @@ Arango::PAYLOAD =>
 
 **Règle de fusion** : pour une requête `POST`, le framework concatène `ALL` et `POST` via `array_merge` — les clés définies dans `POST` **remplacent** celles définies dans `ALL`. Idem pour `PATCH` et `PUT`.
 
+### Un verbe non déclaré est refusé
+
+Seuls les champs déclarés sont pris. Ce qui se passe quand le payload ne dit rien, ou presque :
+
+| `Arango::PAYLOAD` | `DocumentsController` | `EdgesController` |
+|---|---|---|
+| déclare le verbe, ou `HttpMethod::ALL` | les champs déclarés, et eux seuls | idem |
+| déclare le verbe avec une liste vide (`HttpMethod::PATCH => []`) | le verbe est ouvert, aucun champ n'est pris | idem |
+| déclare d'autres verbes, mais pas celui de la requête | **`405`**, rien n'est écrit | idem |
+| absent, vide, ou réduit à `Arango::COMPRESS` | **tout le corps est pris** | **le corps est ignoré** |
+
+Le `405` évite deux pièges : prendre tout le corps enregistrerait des champs que les autres verbes filtrent, et ne rien prendre viderait le document d'un `PUT`.
+
+> ⚠ Un `DocumentsController` sans payload enregistre tout ce que le client envoie. Déclarez toujours `Arango::PAYLOAD` sur une route d'écriture.
+
 ### Forme courte vs forme étendue
 
 Pour un champ qui se contente d'un type, on écrit le type AQL directement :
@@ -319,6 +334,7 @@ Pour les cas avancés (extension, hook custom, tests), les méthodes publiques e
 
 | Méthode | Rôle |
 |---|---|
+| `hasPayload( array $init ) : bool` | Dit si des champs sont déclarés. `Arango::COMPRESS` seul ne compte pas. |
 | `initializePayload( array $init ) : static` | Stocke la définition `Arango::PAYLOAD` dans `$this->payload`. Appelée au constructeur du contrôleur. |
 | `preparePayload( ?Request , ?string $method , array $init , array &$relations ) : array` | Construit le payload depuis le body HTTP selon la définition. |
 | `enforceI18nShape( ?Request , ?Response , ?string $method , array $init ) : ?Response` | Pré-validation : retourne une 422 si un champ i18n a une forme plate. |

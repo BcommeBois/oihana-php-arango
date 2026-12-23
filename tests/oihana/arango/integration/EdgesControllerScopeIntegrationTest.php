@@ -10,6 +10,7 @@ use DI\Container;
 use oihana\arango\clients\Database;
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\controllers\EdgesController;
+use oihana\arango\controllers\enums\AQLType;
 use oihana\arango\db\ArangoDB;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\ArangoConfig;
@@ -18,6 +19,7 @@ use oihana\arango\models\Documents;
 use oihana\arango\models\Edges;
 
 use oihana\controllers\enums\ControllerParam;
+use oihana\enums\http\HttpMethod;
 use oihana\enums\http\HttpStatusCode;
 
 use PHPUnit\Framework\Attributes\Group;
@@ -229,11 +231,12 @@ final class EdgesControllerScopeIntegrationTest extends IntegrationTestCase
 
         $init =
         [
-            ControllerParam::APP    => $app ,
-            ControllerParam::ROUTER => $app->getRouteCollector()->getRouteParser() ,
-            EdgesController::EDGES  => 'edges.service' ,
-            EdgesController::FROM   => 'from.service' ,
-            EdgesController::TO     => 'to.service' ,
+            ControllerParam::APP     => $app ,
+            ControllerParam::ROUTER  => $app->getRouteCollector()->getRouteParser() ,
+            ControllerParam::PAYLOAD => [ HttpMethod::POST => [ '__scope' => AQLType::STRING ] ] ,
+            EdgesController::EDGES   => 'edges.service' ,
+            EdgesController::FROM    => 'from.service' ,
+            EdgesController::TO      => 'to.service' ,
         ] ;
 
         return $scoped ? new ScopedEdgesController( $container , $init ) : new EdgesController( $container , $init ) ;

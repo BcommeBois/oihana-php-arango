@@ -77,6 +77,21 @@ Arango::PAYLOAD =>
 
 **Merge rule**: for a `POST` request, the framework concatenates `ALL` and `POST` via `array_merge` — keys defined in `POST` **replace** those defined in `ALL`. Same for `PATCH` and `PUT`.
 
+### An undeclared verb is refused
+
+Only the declared fields are taken. What happens when the payload says nothing, or little:
+
+| `Arango::PAYLOAD` | `DocumentsController` | `EdgesController` |
+|---|---|---|
+| declares the verb, or `HttpMethod::ALL` | the declared fields, and only them | same |
+| declares the verb with an empty list (`HttpMethod::PATCH => []`) | the verb is open, no field is taken | same |
+| declares other verbs, not the one of the request | **`405`**, nothing is written | same |
+| missing, empty, or `Arango::COMPRESS` alone | **the whole body is taken** | **the body is ignored** |
+
+The `405` avoids two traps: taking the whole body would store fields the other verbs filter, and taking none would empty the document of a `PUT`.
+
+> ⚠ A `DocumentsController` without a payload stores all the client sends. Always declare `Arango::PAYLOAD` on a write route.
+
 ### Short form vs extended form
 
 For a field that just needs a type, the AQL type is written directly:
@@ -319,6 +334,7 @@ For advanced cases (extension, custom hook, tests), the exposed public methods:
 
 | Method | Role |
 |---|---|
+| `hasPayload( array $init ) : bool` | Whether fields are declared. `Arango::COMPRESS` alone does not count. |
 | `initializePayload( array $init ) : static` | Stores the `Arango::PAYLOAD` definition in `$this->payload`. Called in the controller constructor. |
 | `preparePayload( ?Request , ?string $method , array $init , array &$relations ) : array` | Builds the payload from the HTTP body according to the definition. |
 | `enforceI18nShape( ?Request , ?Response , ?string $method , array $init ) : ?Response` | Pre-validation: returns a 422 if an i18n field has a flat shape. |

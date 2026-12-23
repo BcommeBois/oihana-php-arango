@@ -443,9 +443,9 @@ Pour le pattern *request-scoped* avec Casbin (le plus courant en production), ri
 
 ## `EdgesController`
 
-Variante de `DocumentsController` adossée à un modèle [`Edges`](../models.md#la-classe-edges). Mêmes 8 verbes, sémantique adaptée :
+Variante de `DocumentsController` adossée à un modèle [`Edges`](../models.md#la-classe-edges). Deux verbes, `post()` et `delete()` :
 
-- `post()` valide les `_from`/`_to` avant insertion.
+- `post()` valide les `_from`/`_to` avant insertion, et n'enregistre que les champs du lien déclarés dans `Arango::PAYLOAD`.
 - `delete()` déclenche la cascade *signal* `afterDelete`.
 - Routes paramétrées différentes : `/users/{from}/has-roles/{to}` pour cibler une arête précise.
 
@@ -454,10 +454,19 @@ return
 [
     Controllers::USER_HAS_ROLES => fn( Container $c ) => new EdgesController( $c ,
     [
-        Arango::MODEL => Models::USER_HAS_ROLES ,
+        EdgesController::EDGES => Models::USER_HAS_ROLES ,
+        EdgesController::FROM  => Models::USERS ,
+        EdgesController::TO    => Models::ROLES ,
+
+        // Ce que le client peut écrire sur le lien. Sans payload, le corps est ignoré.
+        Arango::PAYLOAD => [ HttpMethod::POST => [ 'since' => AQLType::STRING ] ] ,
     ]) ,
 ] ;
 ```
+
+**Les champs du lien.** Le corps d'un `POST` suit les mêmes règles que pour un document : [`Arango::PAYLOAD`](payloads.md) dit quels champs sont pris, et les [règles](rules.md) les contrôlent. **Sans payload, le corps est ignoré** : le client ne peut choisir ni la `_key` du lien, ni aucun autre champ. `_from` et `_to` viennent toujours de la route.
+
+**La réponse** des deux verbes est le lien tel qu'il est enregistré (`_key`, `_from`, `_to`…), sans les champs que `Field::REQUIRES` du modèle `Edges` refuse à l'appelant.
 
 ### Périmétrer les liens
 
@@ -491,7 +500,7 @@ final class ScopedLinksController extends EdgesController
 | `existEdge()` puis `deleteEdge()` (`CALL = EDGES`) | ✅ | **un seul init partagé**, donc la sonde et la suppression ne peuvent pas diverger |
 | la création elle-même | ❌ | voir ci-dessous |
 
-**Pourquoi la création n'est pas encadrée.** Un `INSERT` n'a ni `FOR` ni `FILTER`, il n'y a rien à restreindre — et `Edges::insertEdge()` repasse son init au contrôle d'unicité `existEdge()` : un périmètre posé là rendrait le `409` aveugle et laisserait passer un doublon. Une création se refuse en amont, par les deux sondes de sommet. L'autorisateur de requête y est tout de même posé, donc l'arête renvoyée est projetée sous les mêmes verrous `Field::REQUIRES` qu'une lecture.
+**Pourquoi la création n'est pas encadrée.** Un `INSERT` n'a ni `FOR` ni `FILTER`, il n'y a rien à restreindre — et `Edges::insertEdge()` repasse son init au contrôle d'unicité `existEdge()` : un périmètre posé là rendrait le `409` aveugle et laisserait passer un doublon. Une création se refuse en amont, par les deux sondes de sommet. L'autorisateur de requête y est tout de même posé : l'arête renvoyée ne porte aucun champ que `Field::REQUIRES` refuse à l'appelant.
 
 **Les conditions qui ne dépendent pas de la requête n'ont besoin d'aucune sous-classe** : déclarez-les une fois dans le `$init` du contrôleur, elles atteignent les deux sondes — `post()` et `delete()` ignoraient jusqu'ici totalement cet init.
 
@@ -952,7 +961,7 @@ L'enveloppe de réponse porte aussi `count` **et** `total`, tous deux égaux au 
 
 **Namespace** : `oihana\arango\controllers\traits\PayloadsTrait`
 
-Trait transverse consommé par tous les contrôleurs. Centralise la normalisation des payloads HTTP entrants (body JSON, *form-urlencoded*) et la validation contre les `AQL::FILLABLE` du modèle. Documenté en détail dans [Modèles](../models.md) (clé `AQL::FILLABLE`).
+Trait transverse consommé par tous les contrôleurs. Ne prend dans le corps de la requête que les champs déclarés dans `Arango::PAYLOAD`, avec leur type. Documenté en détail dans [Payloads](payloads.md).
 
 ## Catalogue récapitulatif des traits
 

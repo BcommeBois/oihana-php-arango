@@ -67,7 +67,6 @@ Le conteneur est utilisé pour résoudre les dépendances déclarées par identi
 | `AQL::RESOLVE`      | `array`         | *Edges* internes non exposés (utilisés pour la cascade).                                               |
 | `AQL::REQUIRES`     | `string\|array` | Permission requise pour exposer un *edge*/*join*.                                                      |
 | `AQL::FACETS`       | `array`         | Définitions de facettes (`?facet=`).                                                                   |
-| `AQL::FILLABLE`     | `array`         | Champs assignables en masse à l'insertion/mise à jour.                                                 |
 | `AQL::ARRAYS`       | `array`         | Champs-tableaux embarqués et leur mode/compteur (cf. [arrays.md](db/arrays.md)).                       |
 | `AQL::ALTERS`       | `array`         | Transformations post-requête sur les documents renvoyés.                                               |
 | `AQL::INDEXES`      | `array`         | Index à créer à la première instanciation (lazy).                                                      |

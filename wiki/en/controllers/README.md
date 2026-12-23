@@ -441,9 +441,9 @@ For the *request-scoped* pattern with Casbin (the most common in production), no
 
 ## `EdgesController`
 
-Variant of `DocumentsController` backed by an [`Edges`](../models.md#the-edges-class) model. Same 8 verbs, adapted semantics:
+Variant of `DocumentsController` backed by an [`Edges`](../models.md#the-edges-class) model. Two verbs, `post()` and `delete()`:
 
-- `post()` validates `_from`/`_to` before insertion.
+- `post()` validates `_from`/`_to` before insertion, and only stores the fields of the link declared in `Arango::PAYLOAD`.
 - `delete()` triggers the `afterDelete` *signal* cascade.
 - Different parameterized routes: `/users/{from}/has-roles/{to}` to target a specific edge.
 
@@ -452,10 +452,19 @@ return
 [
     Controllers::USER_HAS_ROLES => fn( Container $c ) => new EdgesController( $c ,
     [
-        Arango::MODEL => Models::USER_HAS_ROLES ,
+        EdgesController::EDGES => Models::USER_HAS_ROLES ,
+        EdgesController::FROM  => Models::USERS ,
+        EdgesController::TO    => Models::ROLES ,
+
+        // What the client may write on the link. Without a payload, the body is ignored.
+        Arango::PAYLOAD => [ HttpMethod::POST => [ 'since' => AQLType::STRING ] ] ,
     ]) ,
 ] ;
 ```
+
+**The fields of the link.** The body of a `POST` follows the same rules as for a document: [`Arango::PAYLOAD`](payloads.md) says which fields are taken, and the [rules](rules.md) check them. **Without a payload, the body is ignored**: the client can choose neither the `_key` of the link nor any other field. `_from` and `_to` always come from the route.
+
+**The answer** of both verbs is the link as it is stored (`_key`, `_from`, `_to`…), without the fields a `Field::REQUIRES` of the `Edges` model refuses to the caller.
 
 ### Scoping the links
 
@@ -489,7 +498,7 @@ final class ScopedLinksController extends EdgesController
 | `existEdge()` then `deleteEdge()` (`CALL = EDGES`) | ✅ | **one shared init**, so the probe and the deletion cannot disagree |
 | the creation itself | ❌ | see below |
 
-**Why the creation is left unhooked.** An `INSERT` has no `FOR` and no `FILTER`, so there is nothing to narrow — and `Edges::insertEdge()` forwards its init to the `existEdge()` uniqueness check, so a scope posed there would blind the `409` and let a duplicate through. A creation is refused upstream, by the two vertex probes. The request-scoped authorizer is still posed on it, so the edge it returns is projected under the same `Field::REQUIRES` gates as a read.
+**Why the creation is left unhooked.** An `INSERT` has no `FOR` and no `FILTER`, so there is nothing to narrow — and `Edges::insertEdge()` forwards its init to the `existEdge()` uniqueness check, so a scope posed there would blind the `409` and let a duplicate through. A creation is refused upstream, by the two vertex probes. The request-scoped authorizer is still posed on it: the edge it returns holds no field a `Field::REQUIRES` refuses to the caller.
 
 **Conditions that do not depend on the request need no subclass**: declare them once in the controller's `$init` and they reach both probes — `post()` and `delete()` used to drop that init entirely.
 
@@ -950,7 +959,7 @@ The response envelope also carries `count` **and** `total`, both equal to the nu
 
 **Namespace**: `oihana\arango\controllers\traits\PayloadsTrait`
 
-Cross-cutting trait consumed by all controllers. Centralizes the normalization of incoming HTTP payloads (JSON body, *form-urlencoded*) and validation against the model's `AQL::FILLABLE`. Documented in detail in [Models](../models.md) (key `AQL::FILLABLE`).
+Cross-cutting trait consumed by all controllers. Only takes from the body of the request the fields declared in `Arango::PAYLOAD`, with their type. Documented in detail in [Payloads](payloads.md).
 
 ## Trait summary catalog
 

@@ -16,6 +16,7 @@ use oihana\arango\controllers\traits\PayloadsTrait;
 use oihana\arango\enums\Arango;
 use oihana\enums\FilterOption;
 use oihana\enums\http\HttpMethod;
+use oihana\exceptions\http\Error405;
 
 use org\schema\constants\Prop;
 
@@ -349,6 +350,46 @@ class PayloadsTraitTest extends TestCase
 
         $doc = $subject->preparePayload($request, HttpMethod::POST, [ Arango::PAYLOAD => [] ] );
         $this->assertSame(['x' => 1, 'y' => 'z'], $doc);
+
+        // The compression alone names no field : nothing is declared.
+        $doc = $subject->preparePayload($request, HttpMethod::POST, [ Arango::PAYLOAD => [ Arango::COMPRESS => true ] ] );
+        $this->assertSame(['x' => 1, 'y' => 'z'], $doc);
+    }
+
+    /**
+     * A payload that says nothing of the verb refuses it : taking the whole body would write the fields the other verbs
+     * filter, and taking none would empty the document of a PUT.
+     *
+     * @throws DependencyException
+     * @throws NotFoundException
+     */
+    public function testPreparePayloadRefusesAVerbThePayloadDoesNotCover(): void
+    {
+        $subject = new PayloadsTraitSub();
+        $request = $this->stubRequest([ 'title' => 'A' , 'price' => 1 ]);
+        $payload = [ HttpMethod::POST => [ 'title' => AQLType::STRING ] ];
+
+        $this->assertSame([ 'title' => 'A' ], $subject->preparePayload($request, HttpMethod::POST, [ Arango::PAYLOAD => $payload ]));
+
+        $this->expectException( Error405::class ) ;
+        $this->expectExceptionMessage( 'PATCH' ) ;
+        $subject->preparePayload($request, HttpMethod::PATCH, [ Arango::PAYLOAD => $payload ]);
+    }
+
+    /**
+     * An empty list is an answer : the verb is open, and takes no field.
+     *
+     * @throws DependencyException
+     * @throws NotFoundException
+     */
+    public function testPreparePayloadTakesNoFieldFromAnEmptyList(): void
+    {
+        $subject = new PayloadsTraitSub();
+        $request = $this->stubRequest([ 'price' => 1 ]);
+
+        $this->assertSame([], $subject->preparePayload($request, HttpMethod::PATCH, [ Arango::PAYLOAD => [ HttpMethod::PATCH => [] ] ]));
+        $this->assertSame([], $subject->preparePayload($request, HttpMethod::PATCH, [ Arango::PAYLOAD => [ HttpMethod::ALL   => [] ] ]));
+        $this->assertSame([], $subject->preparePayload(null    , HttpMethod::PATCH, [ Arango::PAYLOAD => [ HttpMethod::ALL   => [] ] ]));
     }
 
     /**

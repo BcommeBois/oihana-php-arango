@@ -9,6 +9,7 @@ use DI\NotFoundException;
 use Exception;
 
 use oihana\arango\controllers\traits\AuthorizationContextTrait;
+use oihana\arango\controllers\traits\PayloadsTrait;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\Documents;
 use oihana\arango\models\Edges;
@@ -34,6 +35,8 @@ use ReflectionException;
 
 use Throwable;
 
+use function oihana\arango\models\helpers\permissions\modelProjections;
+use function oihana\arango\models\helpers\permissions\withoutLockedAttributes;
 use function oihana\core\container\resolveDependency;
 
 /**
@@ -46,7 +49,8 @@ use function oihana\core\container\resolveDependency;
  * - `{id}` for the source vertex (Schema::ID)
  * - `{targetId}` for the target vertex
  *
- * POST also accepts an optional body for edge properties.
+ * POST also takes the properties of the edge from the body, when `Arango::PAYLOAD` declares them : it works as for a
+ * {@see DocumentsController}, rules included. **Without a payload, the body is ignored.**
  *
  * Like the other controllers, it carries an **authorization seat**: the model
  * calls are wrapped by the {@see ModelCallTrait} hooks, so a consumer can refuse
@@ -80,8 +84,10 @@ use function oihana\core\container\resolveDependency;
  * {@see Edges::insertEdge()} forwards its `$init` to the `existEdge()` uniqueness
  * check: a scope posed there would blind the `409` and let a duplicate through.
  * A creation is refused upstream, by the two vertex probes, which **are** hooked.
- * The request-scoped authorizer is still posed on it, so the returned edge is
- * projected under the same `Field::REQUIRES` gates as a read.
+ * The request-scoped authorizer is still posed on it.
+ *
+ * Both verbs answer the edge as it is stored, without the attributes a
+ * `Field::REQUIRES` of the edges model refuses to the caller.
  *
  * @package oihana\arango\controllers
  * @author  Marc Alcaraz
@@ -96,6 +102,8 @@ class EdgesController extends Controller
      *                             - {@see self::EDGES}: Edges model service ID or instance
      *                             - {@see self::FROM}: Documents model for the source vertex
      *                             - {@see self::TO}: Documents model for the target vertex
+     *                             - `Arango::PAYLOAD`: the properties of the edge a `POST` takes from the body
+     *                             - `ControllerParam::RULES`: the validation rules of these properties
      *
      * @throws ContainerExceptionInterface
      * @throws DependencyException
@@ -111,6 +119,9 @@ class EdgesController extends Controller
         $this->from  = resolveDependency( $init[ self::FROM  ] ?? null , $container ) ;
         $this->to    = resolveDependency( $init[ self::TO    ] ?? null , $container ) ;
 
+        $this->initializeLanguages( $init , $container )
+             ->initializePayload  ( $init ) ;
+
         // Resolve the capability enforcer and permission-subject resolver from the
         // container so the vertex probes can be scoped and the projection gated
         // (fail-open when no authorization stack is wired).
@@ -120,6 +131,7 @@ class EdgesController extends Controller
     use AuthorizationContextTrait ,
         CapabilityContextTrait    ,
         ModelCallTrait            ,
+        PayloadsTrait             ,
         PermissionAuthorizerTrait ;
 
     /**
@@ -170,14 +182,16 @@ class EdgesController extends Controller
      * - `{id}` for the source vertex
      * - `{targetId}` for the target vertex
      *
-     * The request body is optional and can contain additional edge properties.
+     * The request body is optional. Only the properties the payload declares are stored ; without a payload, the body
+     * is ignored.
      *
      * @param Request|null $request The PSR-7 request object.
      * @param Response|null $response The PSR-7 response object.
      * @param array $args Route placeholders (expects Schema::ID and self::TARGET_ID).
      * @param array $init Optional settings.
      *
-     * @return mixed 201 on success, 400 if missing data, 404 if vertex not found, 409 if edge exists.
+     * @return mixed 201 on success, 400 if missing data, 404 if vertex not found, 405 if the payload does not cover the
+     *               verb, 409 if edge exists.
      *
      * @throws ContainerExceptionInterface
      * @throws NotFoundExceptionInterface
@@ -234,18 +248,27 @@ class EdgesController extends Controller
                 ) ;
             }
 
-            // Optional edge properties from the request body
-            $doc = $request?->getParsedBody() ;
-            $doc = is_array( $doc ) ? $doc : [] ;
+            // The properties of the edge : the declared ones only. A body nothing declares could name any attribute, the
+            // key of the edge included.
+            $doc       = [] ;
+            $failure   = null ;
+            $relations = [] ;
+
+            if ( $request !== null && $this->hasPayload( $init )
+              && !$this->prepareWritePayload( $request , $response , $request->getMethod() , $init , $relations , $doc , $failure ) )
+            {
+                return $failure ;
+            }
 
             // Create the edge. Deliberately NOT hooked: an INSERT has nothing to
             // narrow, and insertEdge() forwards this init to its existEdge()
             // uniqueness check — a scope posed here would blind the 409 and let a
-            // duplicate through. Only the authorizer is posed, so the returned edge
-            // is projected under the same gates as a read.
-            $edge = $this->edges->insertEdge( $id , $targetKey , $doc , $this->authorized( $request , $init ) ) ;
+            // duplicate through. Only the authorizer is posed : the answer follows it.
+            $edgeInit = $this->authorized( $request , $init ) ;
 
-            return $this->success( $request , $response , $edge , [ Output::STATUS => HttpStatusCode::CREATED ] ) ;
+            $edge = $this->edges->insertEdge( $id , $targetKey , $doc , $edgeInit ) ;
+
+            return $this->success( $request , $response , $this->served( $edge , $edgeInit ) , [ Output::STATUS => HttpStatusCode::CREATED ] ) ;
         }
         catch( Error409 )
         {
@@ -351,7 +374,7 @@ class EdgesController extends Controller
 
             $this->afterModelCall( $request , $edgeInit , $result ) ;
 
-            return $this->success( $request , $response , $result ) ;
+            return $this->success( $request , $response , $this->served( $result , $edgeInit ) ) ;
         }
         catch( Exception $e )
         {
@@ -409,6 +432,21 @@ class EdgesController extends Controller
         }
 
         return $init ;
+    }
+
+    /**
+     * What a write answers : the edge — or the edges — as stored, without what the caller may not read.
+     *
+     * @param array|object|null   $result The result of the model.
+     * @param array<string,mixed> $init   The init of the call. Reads `Arango::AUTHORIZER`.
+     *
+     * @return array|object|null
+     */
+    private function served( array|object|null $result , array $init ) :array|object|null
+    {
+        $serve = fn( mixed $edge ) :mixed => is_object( $edge ) ? withoutLockedAttributes( $edge , modelProjections( $this->edges ) , $init ) : $edge ;
+
+        return is_array( $result ) ? array_map( $serve , $result ) : $serve( $result ) ;
     }
 
     /**

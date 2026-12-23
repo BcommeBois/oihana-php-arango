@@ -7,7 +7,8 @@ use tests\oihana\arango\models\traits\edges\mocks\MockEdges;
 /**
  * A test double for {@see \oihana\arango\models\Edges} recording the three calls
  * {@see \oihana\arango\controllers\EdgesController} makes — `existEdge()`,
- * `deleteEdge()` and `insertEdge()` — with the `$init` each one receives.
+ * `deleteEdge()` and `insertEdge()` — with the `$init` each one receives, and the
+ * document of the creation.
  *
  * The controller's whole seat is about **what reaches which call**, so the init is
  * what the tests assert; the canned returns only steer the branch taken.
@@ -35,6 +36,11 @@ class RecordingEdges extends MockEdges
     public bool $edgeExists = true ;
 
     /**
+     * The document handed to {@see insertEdge}, or null when it was never called.
+     */
+    public ?array $doc = null ;
+
+    /**
      * Canned return of {@see insertEdge}.
      */
     public ?object $inserted = null ;
@@ -54,6 +60,7 @@ class RecordingEdges extends MockEdges
     public function insertEdge( string $from , string $to , array $doc = [] , array $init = [] ) :?object
     {
         $this->calls[] = [ 'insertEdge' , $from , $to , $init ] ;
+        $this->doc     = $doc ;
         return $this->inserted ;
     }
 
