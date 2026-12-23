@@ -268,6 +268,22 @@ A parameter that reads a related document follows the `Field::REQUIRES` of its m
 In code : a class that overrides `prepareFacetEdge()`, `prepareFacetJoin()`, `prepareSimpleConditions()` or
 `compileVertexPredicate()` must accept their new optional last argument.
 
+#### 20. A relation no longer serves what the related model locks
+
+The fields a relation declares (`AQL::FIELDS`, `AQL::SKIN_FIELDS`) follow every `Field::REQUIRES` of the related model, at
+any depth and in every skin. Nothing opens ; without the right, some relations now serve less. Check these points :
+
+- **an object or a list that holds a locked field**, served as a whole (`'address' => []`) : it leaves the answer. Declare
+  the open sub-fields (`Filter::DOCUMENT` or `Filter::MAP`, with `Field::FIELDS`) and only the locked ones leave ;
+- **a condition** (`Field::WHEN`, `Field::ELSE`, `Field::WHERE`) that compares a locked field : the field that carries it
+  leaves the answer ;
+- **`AQL::PROPERTY` of an edge** that names a locked field : the relation gives `null`, or an empty list ;
+- **a relation left without any field**, by the permissions or by the skin, gives an empty object when the related model
+  holds a locked field, where it gave the whole document.
+
+To open a field through one relation on purpose, declare `Field::SELF_REQUIRES` on it, or on the relation beside
+`AQL::PROPERTY`. See `wiki/en/edges-joins-projection.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

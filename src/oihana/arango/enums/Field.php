@@ -147,7 +147,8 @@ class Field
      *
      * A field refused by the target model's `Field::REQUIRES` is **kept** when it declares `Field::SELF_REQUIRES`
      * and the request authorizer grants at least one of its subjects — the relation is a legitimately
-     * broader context (e.g. reading a sub-field of a resource the caller owns). It **never** widens a model's direct
+     * broader context (e.g. reading a sub-field of a resource the caller owns). It covers what the field holds, and
+     * works on the definition of an edge too, beside `AQL::PROPERTY`. It **never** widens a model's direct
      * reads: first-level projections do not pass through that helper, so the T6 guard
      * stays intact everywhere else. An empty / malformed list is ignored (no override).
      *

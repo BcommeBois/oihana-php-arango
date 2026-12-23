@@ -249,6 +249,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   receive the authorizer of the caller in a filter, where they received the filter itself. New : `edgeProjections()` in
   `models/helpers/permissions/`, `Arango::PROJECTIONS`. ⚠️ See `UPGRADING.md`. Documented in
   `wiki/{fr,en}/projection.md`.
+- **2026-12-23** — **A relation no longer serves what the related model locks.** The fields a relation declares were only
+  checked by their own name, at their first level. An object that holds a locked field, a sub-field named in the list, a
+  field locked in one skin only and a value served alone (`AQL::PROPERTY`) went out without the right ; so did the whole
+  document, when the permissions left no field. Each field is now checked on the attribute it reads, at any depth, its
+  conditions included ; an object only loses its locked sub-fields when the relation names them. `Field::SELF_REQUIRES`
+  still opens what it names, and works beside `AQL::PROPERTY`. New : `authorizeServedFields()` and `isSelfAuthorized()`
+  in `models/helpers/permissions/`, `linkedFields()` in `models/helpers/`. Every version since 1.0.0 is concerned :
+  upgrade, and see `UPGRADING.md`. Documented in `wiki/{fr,en}/edges-joins-projection.md`.
 - **2026-12-23** — **A complex facet only reads the sub-fields it declares.** `EDGE_COMPLEX`, `JOIN_COMPLEX` and
   `ARRAY_COMPLEX` took the name of a sub-field from the request, whatever it was. They now read those of `AQL::FIELDS`,
   none without it, and a sub-field also follows the `Field::REQUIRES` of its model. ⚠️ See `UPGRADING.md`. Documented in

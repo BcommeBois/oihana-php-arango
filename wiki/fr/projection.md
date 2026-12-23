@@ -563,7 +563,7 @@ AQL::FIELDS =>
 'lead' => [ Facet::TYPE => Facet::EDGE , AQL::EDGE => 'leads' , AQL::FIELDS => 'name,salary' , AQL::MODEL => 'staff.model' ] ,
 ```
 
-Une relation verrouillée sur sa définition (`AQL::REQUIRES`) ne sert ni à grouper ni à trier.
+Une relation verrouillée sur sa définition (`AQL::REQUIRES`) ne sert ni à grouper ni à trier. Et ce qu'une relation **sert** du document lié suit les mêmes verrous : voir [ce qu'une relation sert d'un modèle verrouillé](edges-joins-projection.md#ce-quune-relation-sert-dun-modèle-verrouillé).
 
 Un refus garde la forme propre à chaque paramètre : un filtre, une facette ou une recherche ne trouvent rien ; un tri, un groupe, un agrégat ou une borne sont laissés de côté.
 

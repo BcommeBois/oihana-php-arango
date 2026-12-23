@@ -67,9 +67,43 @@ AQL::EDGES =>
 Important points:
 
 - `AQL::FIELDS` on the edge definition **is read** by `buildEdgeVariable`. This is the effective projection used to hydrate the target document.
-- This ad-hoc projection **inherits the target model's `Field::REQUIRES`**: a field declared here but hidden from reading on the target model stays hidden (dropped from the sub-query when the authorizer denies it), with no need to re-declare its permission on the definition. The gate applies to the **source** attribute (`Field::NAME` when aliased), never the output key. Fail-open: a field with no `Field::REQUIRES` on the target, or no authorizer, stays projected.
+- This ad-hoc projection **inherits the target model's `Field::REQUIRES`**: a field declared here but hidden from reading on the target model stays hidden (dropped from the sub-query when the authorizer denies it), with no need to re-declare its permission on the definition. The gate applies to the **source** attribute (`Field::NAME` when aliased), never the output key, and at any depth: see [what a relation serves of a locked model](#what-a-relation-serves-of-a-locked-model). Fail-open: a field with no `Field::REQUIRES` on the target, or no authorizer, stays projected.
 - `AQL::EDGES` on the edge definition declares the sub-edges referenced by `Filter::EDGE` or `Filter::EDGES` markers in the projection.
 - `Field::FIELDS` placed **inline at the parent field level** is ignored for `Filter::EDGES` (it's only honoured for `Filter::DOCUMENT` and `Filter::MAP`). A common pitfall: declare the projection at the right level (on the edge definition, not on the parent field).
+
+### What a relation serves of a locked model
+
+The list of fields of a relation replaces that of the target model, but not its locks. Take a `people` model that locks the city of the address, and the salary:
+
+```php
+AQL::FIELDS =>
+[
+    'name'    => [] ,
+    'salary'  => [ Field::REQUIRES => 'people:admin' ] ,
+    'address' => [ Field::FILTER => Filter::DOCUMENT , Field::FIELDS =>
+    [
+        'zip'  => [] ,
+        'city' => [ Field::REQUIRES => 'people:admin' ] ,
+    ]] ,
+] ,
+```
+
+Here is what a caller without `people:admin` receives, through an edge or a join:
+
+| The relation declares | They receive |
+|---|---|
+| `'name' => []` , `'salary' => []` | the name |
+| `'address' => []` | nothing: the city is inside the address |
+| `'address'` with its sub-fields `zip` and `city` | the address, with the zip code only |
+| `'town' => [ Field::NAME => 'address.city' ]` | nothing |
+| a field whose condition (`Field::WHEN`, `Field::ELSE`, `Field::WHERE`) compares the salary | nothing: the presence of the field would give it away |
+| `'salary' => []` and nothing else | an empty object, never the whole document |
+| `AQL::PROPERTY => 'salary'` on an edge | `null`, or an empty list for `Filter::EDGES` |
+| `Filter::ARRAY_COUNT` on a list that holds a locked field | the number of elements: no value is read |
+
+- **To serve the open part of an object**, name its sub-fields. Served as a whole, it leaves as soon as it holds a locked field.
+- **A lock counts wherever it is in the target model**: under another name, or in one skin only.
+- **A field read on the edge** (`Field::SCOPE => AQL::EDGE`) does not follow the locks the target model sets under that attribute, unless it bears its name.
 
 ### Overriding the target gate for this relation — `Field::SELF_REQUIRES`
 
@@ -99,7 +133,8 @@ The situation. On the `people` model, `salary` is masked behind `people:admin`. 
 The rules, one at a time:
 
 - **OR, never AND.** The field survives if the target gate passes **or** at least one `Field::SELF_REQUIRES` subject is granted. A list is a logical OR, exactly like `Field::REQUIRES`.
-- **This helper only.** `Field::SELF_REQUIRES` is read by `authorizeTargetFields()` — the relation re-gate — and by nothing else. A model's direct read (`list`, `get`, a root projection) never consults it, so it can never widen a first-level read.
+- **It covers what the field holds.** On an object, it opens the whole object. On the definition of an edge, beside `AQL::PROPERTY`, it opens the value served.
+- **Through a relation only.** `Field::SELF_REQUIRES` is only read when checking what a relation serves. A model's direct read (`list`, `get`, a root projection) never consults it, so it can never widen a first-level read.
 - **An empty or malformed value is ignored.** `Field::SELF_REQUIRES => []` (or any value with no string subject) is **not** an override — the field stays dropped. It cannot borrow the « no subject → allowed » fail-open of a normal gate to silently re-expose a masked field.
 - **Fail-open unchanged.** With no authorizer wired, the field is kept regardless — same as everywhere else.
 

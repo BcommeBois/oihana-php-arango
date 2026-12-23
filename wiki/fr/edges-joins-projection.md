@@ -67,9 +67,43 @@ AQL::EDGES =>
 Points importants :
 
 - `AQL::FIELDS` sur la définition d'edge **est lu** par `buildEdgeVariable`. C'est la projection effective utilisée pour hydrater le document cible.
-- Cette projection ad-hoc **hérite les `Field::REQUIRES` du modèle cible** : un champ déclaré ici mais masqué à la lecture sur le modèle cible reste masqué (retiré de la sous-requête si l'*authorizer* le refuse), sans qu'on ait à redéclarer sa permission sur la définition. Le contrôle porte sur l'attribut **source** (`Field::NAME` si aliasé), jamais sur la clé de sortie. *Fail-open* : un champ sans `Field::REQUIRES` sur le modèle cible, ou sans *authorizer*, reste projeté.
+- Cette projection ad-hoc **hérite les `Field::REQUIRES` du modèle cible** : un champ déclaré ici mais masqué à la lecture sur le modèle cible reste masqué (retiré de la sous-requête si l'*authorizer* le refuse), sans qu'on ait à redéclarer sa permission sur la définition. Le contrôle porte sur l'attribut **source** (`Field::NAME` si aliasé), jamais sur la clé de sortie, et à toute profondeur : voir [ce qu'une relation sert d'un modèle verrouillé](#ce-quune-relation-sert-dun-modèle-verrouillé). *Fail-open* : un champ sans `Field::REQUIRES` sur le modèle cible, ou sans *authorizer*, reste projeté.
 - `AQL::EDGES` sur la définition d'edge déclare les sous-edges référencées par les `Filter::EDGE` ou `Filter::EDGES` dans la projection.
 - `Field::FIELDS` posé **inline au niveau du champ parent** est ignoré pour `Filter::EDGES` (il n'est respecté que pour `Filter::DOCUMENT` et `Filter::MAP`). C'est un piège classique : déclarer la projection au bon niveau (sur la définition d'edge, pas sur le champ parent).
+
+### Ce qu'une relation sert d'un modèle verrouillé
+
+La liste de champs d'une relation remplace celle du modèle cible, mais pas ses verrous. Prenons un modèle `people` qui réserve la ville de l'adresse et le salaire :
+
+```php
+AQL::FIELDS =>
+[
+    'name'    => [] ,
+    'salary'  => [ Field::REQUIRES => 'people:admin' ] ,
+    'address' => [ Field::FILTER => Filter::DOCUMENT , Field::FIELDS =>
+    [
+        'zip'  => [] ,
+        'city' => [ Field::REQUIRES => 'people:admin' ] ,
+    ]] ,
+] ,
+```
+
+Voici ce que reçoit, à travers une arête ou une jointure, un appelant qui n'a pas `people:admin` :
+
+| La relation déclare | Il reçoit |
+|---|---|
+| `'name' => []` , `'salary' => []` | le nom |
+| `'address' => []` | rien : la ville est dans l'adresse |
+| `'address'` avec ses sous-champs `zip` et `city` | l'adresse, avec le seul code postal |
+| `'town' => [ Field::NAME => 'address.city' ]` | rien |
+| un champ dont la condition (`Field::WHEN`, `Field::ELSE`, `Field::WHERE`) compare le salaire | rien : la présence du champ le ferait deviner |
+| `'salary' => []` et rien d'autre | un objet vide, jamais le document entier |
+| `AQL::PROPERTY => 'salary'` sur une arête | `null`, ou une liste vide pour `Filter::EDGES` |
+| `Filter::ARRAY_COUNT` sur une liste qui contient un champ réservé | le nombre d'éléments : aucune valeur n'est lue |
+
+- **Pour servir la partie libre d'un objet**, nommez ses sous-champs. Servi en entier, il disparaît dès qu'il contient un champ réservé.
+- **Le verrou compte où qu'il soit dans le modèle cible** : sous un autre nom, ou dans un seul skin.
+- **Un champ lu sur l'arête** (`Field::SCOPE => AQL::EDGE`) ne suit pas les verrous que le modèle cible pose sous cet attribut, sauf s'il en porte le nom.
 
 ### Lever le contrôle du modèle cible pour cette relation — `Field::SELF_REQUIRES`
 
@@ -99,7 +133,8 @@ La situation. Sur le modèle `people`, `salary` est masqué derrière `people:ad
 Les règles, une par une :
 
 - **OU, jamais ET.** Le champ survit si le contrôle cible passe **ou** si au moins un sujet de `Field::SELF_REQUIRES` est accordé. Une liste est un OU logique, exactement comme `Field::REQUIRES`.
-- **Ce helper uniquement.** `Field::SELF_REQUIRES` est lu par `authorizeTargetFields()` — le re-contrôle de relation — et par rien d'autre. Une lecture directe du modèle (`list`, `get`, une projection racine) ne le consulte jamais : il ne peut donc jamais élargir une lecture de premier niveau.
+- **Il vaut pour ce que le champ contient.** Posé sur un objet, il ouvre l'objet entier. Posé sur la définition d'une arête, à côté d'`AQL::PROPERTY`, il ouvre la valeur servie.
+- **À travers une relation uniquement.** `Field::SELF_REQUIRES` n'est lu que par le contrôle de ce qu'une relation sert. Une lecture directe du modèle (`list`, `get`, une projection racine) ne le consulte jamais : il ne peut donc jamais élargir une lecture de premier niveau.
 - **Une valeur vide ou malformée est ignorée.** `Field::SELF_REQUIRES => []` (ou toute valeur sans sujet chaîne) n'est **pas** un override — le champ reste retiré. Il ne peut pas emprunter le *fail-open* « aucun sujet → autorisé » d'un contrôle normal pour ré-exposer silencieusement un champ masqué.
 - **Fail-open inchangé.** Sans *authorizer* câblé, le champ est conservé de toute façon — comme partout ailleurs.
 

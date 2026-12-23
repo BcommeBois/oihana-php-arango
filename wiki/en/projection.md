@@ -563,7 +563,7 @@ AQL::FIELDS =>
 'lead' => [ Facet::TYPE => Facet::EDGE , AQL::EDGE => 'leads' , AQL::FIELDS => 'name,salary' , AQL::MODEL => 'staff.model' ] ,
 ```
 
-A relation locked on its definition (`AQL::REQUIRES`) can neither be grouped by nor sorted on.
+A relation locked on its definition (`AQL::REQUIRES`) can neither be grouped by nor sorted on. And what a relation **serves** of the related document follows the same locks: see [what a relation serves of a locked model](edges-joins-projection.md#what-a-relation-serves-of-a-locked-model).
 
 A refusal keeps the shape of each parameter: a filter, a facet or a search finds nothing; a sort, a group, an aggregate or a bound is left out.
 

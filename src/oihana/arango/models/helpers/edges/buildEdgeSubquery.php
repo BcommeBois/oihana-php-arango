@@ -6,6 +6,7 @@ use Exception;
 use ReflectionException;
 use UnexpectedValueException;
 
+use oihana\enums\Boolean;
 use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
 
@@ -21,14 +22,16 @@ use org\schema\constants\Schema;
 use function oihana\arango\db\functions\arrays\length;
 use function oihana\arango\db\functions\documents\merge;
 use function oihana\arango\db\helpers\aqlFields;
-use function oihana\arango\db\helpers\resolveSkinFields;
 use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operations\aqlTraversal;
 use function oihana\arango\models\helpers\authorizeRelationFields;
-use function oihana\arango\models\helpers\authorizeTargetFields;
 use function oihana\arango\models\helpers\buildVariables;
 use function oihana\arango\models\helpers\enterRelation;
+use function oihana\arango\models\helpers\linkedFields;
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
+use function oihana\arango\models\helpers\permissions\isSelfAuthorized;
+use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\core\strings\betweenBraces;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
@@ -144,12 +147,6 @@ function buildEdgeSubquery
     // sub-fields opt in via Field::SKINS markers).
     $skin = $definition[ AQL::SKIN   ] ?? $init[ AQL::SKIN ] ?? null ;
 
-    // AQL::SKIN_FIELDS lets a definition declare distinct projections per
-    // skin in a single place, e.g. role() flat for Skin::DEFAULT and a rich
-    // role([...]) for Skin::FULL. Falls back on the '*' bucket then on the
-    // legacy AQL::FIELDS shape — fully retro-compatible.
-    $fields = resolveSkinFields( $definition , $skin ) ;
-
     // Depth range (hierarchies): a self-referential relation (e.g. a thesaurus)
     // can project descendants/ancestors up to AQL::MAX_DEPTH in a single traversal.
     // Resolved through the shared helper the COUNT reads too — the two must not
@@ -215,6 +212,12 @@ function buildEdgeSubquery
         $extraConditions = [ ...$extraConditions , $edgeCondition ] ;
     }
 
+    // A value the target model locks is not served : the relation answers nothing, unless it gives a right of its own.
+    if ( $property !== null && !isSelfAuthorized( $definition , $init ) && !isReadAuthorized( $property , modelProjections( $documents ) , $init ) )
+    {
+        $extraConditions = [ ...$extraConditions , Boolean::FALSE ] ;
+    }
+
     // The discriminator guard, the AQL::WHERE predicate (and any other injected
     // condition) are emitted as a single FILTER, after the one that leaves out the
     // vertices that are gone. Empty → no second FILTER.
@@ -229,14 +232,11 @@ function buildEdgeSubquery
     }
     else
     {
-        $fields = $documents->prepareQueryFields( $fields , $skin , $name ) ;
+        // The fields of the definition for this skin, or those of the target model, without
+        // what the caller may not read. An empty list is an empty object, not the whole vertex.
+        $fields = linkedFields( $definition , $documents , $skin , $name , $init ) ;
 
-        // An ad-hoc AQL::FIELDS on the definition replaces the target's $fields, so
-        // re-apply the target model's own Field::REQUIRES (T6): a field masked from
-        // reading stays masked through the relation.
-        $fields = authorizeTargetFields( $fields , $documents , $init ) ;
-
-        if( is_array( $fields ) && count( $fields ) > 0 )
+        if( $fields !== null )
         {
             $targetEdges = !empty( $definitionEdges ) ? $definitionEdges : ( $documents->edges ?? [] );
             $targetJoins = !empty( $definitionJoins ) ? $definitionJoins : ( $documents->joins ?? [] );
