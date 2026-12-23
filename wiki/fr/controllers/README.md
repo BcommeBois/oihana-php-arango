@@ -254,7 +254,7 @@ ligne — sans écraser le `total` de la réponse. Sans `limit`, le `total` est 
 | Contrôleur | Ce qui est annoncé |
 |---|---|
 | `PropertyController` | `get` ; et sur `patch` : `exist`, `update`, `get` (+ `afterWrite`) |
-| `ArrayPropertyController` | `exist` — les requêtes de tableau construisent leur propre `FILTER` et ne lisent pas cet `$init` : la sonde est le seul appel que le crochet gouverne, et c'est là que le périmètre mord ; plus `get` (+ `afterWrite`) quand `RESPOND_WITH_OWNER` relit le document porteur |
+| `ArrayPropertyController` | `exist` — les requêtes de tableau construisent leur propre `FILTER` et ne lisent pas cet `$init` : la sonde est le seul appel que le crochet gouverne, et c'est là que le périmètre mord ; plus `get` (+ `afterWrite`) quand `RESPOND_WITH_OWNER` relit le document porteur, ou quand l'appelant n'a pas le droit de lire toute la liste |
 | `EdgesController` | `delete` et `exist`, à composer avec `EdgesController::CALL`, qui dit **sur quelle collection** porte l'appel (`from`, `to`, `edges`) |
 | `TraversalController` | `traverse` et `traverseFirst` — ni `list` ni `get` : l'appel part vers le modèle d'arêtes |
 | `ConceptSchemeController` | `list` |
@@ -660,12 +660,36 @@ class InvoiceLinesController extends ArrayPropertyController
 
 Deux choses que l'option laisse tranquilles : `hasItem()` — une lecture, qui ne touche à rien et n'atteint ni le crochet ni la relecture — et tous les échecs. Un `404` sur une clé d'élément qui ne correspond à rien répond son statut ; l'écriture a été neutralisée, il n'y a donc rien à recalculer ni à relire.
 
+### Une liste que l'appelant n'a pas le droit de lire
+
+Les six opérations suivent le verrou de la liste (`Field::REQUIRES`), et ceux de ses éléments. Une écriture se fait toujours : le droit d'écrire est celui de la route. Seule la réponse change.
+
+```php
+AQL::FIELDS =>
+[
+    'labels'  => [ Field::REQUIRES => 'hr:read' ] ,                       // toute la liste est réservée
+    'reviews' => [ Field::FILTER => Filter::MAP , Field::FIELDS =>        // ciblée par son `id`
+    [
+        'id'    => [] ,
+        'title' => [] ,
+        'score' => [ Field::REQUIRES => 'hr:read' ] ,                     // un champ de ses éléments l'est
+    ]] ,
+] ,
+```
+
+| Sans `hr:read` | `labels` | `reviews` |
+|---|---|---|
+| `hasItem()` | `404`, que la valeur y soit ou non | répond : seul l'`id` est lu |
+| une écriture | faite, répond `null` | faite, répond la liste sans le `score` |
+
+La réponse d'une écriture est alors une seconde lecture, celle que fait déjà un `PATCH` de la propriété. Avec le droit, ou sans aucun verrou, rien ne change. Une opération qui cible un élément **par sa clé** (`moveItem()`, `updateItem()`) répond toujours `404` quand aucun élément ne la porte : qui a le droit d'écrire doit savoir que rien n'a été écrit.
+
 ### Codes d'erreur
 
 | Code | Quand |
 |---|---|
 | `400 Bad Request` | la propriété ciblée n'est pas déclarée dans `AQL::ARRAYS` du modèle |
-| `404 Not Found` | le document propriétaire n'existe pas ; ou (`hasItem`) la valeur est absente du tableau ; ou (`moveItem`/`updateItem` par clé) aucun élément ne porte la clé demandée |
+| `404 Not Found` | le document propriétaire n'existe pas ; ou (`hasItem`) la valeur est absente du tableau, ou l'appelant n'a pas le droit de la lire ; ou (`moveItem`/`updateItem` par clé) aucun élément ne porte la clé demandée |
 | `422 Unprocessable Entity` | l'opération **n'existe pas** sur cette propriété : `moveItem`/`reorderItems` sur un champ `sortedSet`, `updateItem`/`reorderItems` sur une propriété sans clé d'élément, ou une propriété déclarée à la fois `sortedSet` et [numérotée](../db/arrays.md#numéroter-les-éléments-arangoposition_key) |
 
 Les six opérations — `hasItem` compris — passent d'abord par la sonde d'existence du document propriétaire. C'est la couture sur laquelle agit un [périmètre](#périmétrer-un-contrôleur-de-propriété) : un propriétaire hors périmètre est déclaré absent, et ni l'écriture ni la réponse d'appartenance ne sont atteintes. Dire « cette valeur est bien dans le tableau » d'un document que l'appelant n'a pas le droit de voir serait déjà une divulgation.

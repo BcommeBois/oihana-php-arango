@@ -19,7 +19,10 @@ use oihana\exceptions\UnsupportedOperationException;
 
 use org\schema\constants\Schema;
 
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
+use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\core\accessors\getKeyValue;
+use function oihana\core\strings\key;
 
 /**
  * Element-level operations on an **embedded array property** of a document, exposed
@@ -127,6 +130,9 @@ trait ArrayPropertyControllerTrait
      * `GET /{collection}/{id}/{property}/{value}` — the value is read from the `{value}`
      * placeholder (or the request body for complex values).
      *
+     * A list the caller may not read answers **404** whatever the value, as for an absent one : saying that a value is
+     * there is reading it. Targeted by key, only the key of the elements is read, so only its lock counts.
+     *
      * @param ?Request $request
      * @param ?Response $response
      * @param array $args Route placeholders (`id`, `value`).
@@ -141,7 +147,10 @@ trait ArrayPropertyControllerTrait
     {
         return $this->runArrayOp( $request , $response , $args , $init , function( mixed $owner , Documents $model , array $init ) use ( $request , $response , $args )
         {
-            $exists = $model->arrayContains
+            $itemKey = $this->resolveItemKey( $model , $init ) ;
+            $read    = $itemKey === null ? $this->property : key( $itemKey , $this->property ) ;
+
+            $exists = isReadAuthorized( $read , modelProjections( $model ) , $init ) && $model->arrayContains
             ([
                 ...$init ,
                 Arango::OWNER => $owner ,
@@ -475,6 +484,7 @@ trait ArrayPropertyControllerTrait
             Arango::KEY         => $init[ Arango::KEY ] ?? Schema::_KEY ,
             Arango::LANG        => $this->prepareLang( $request , $init ) ,
             Arango::SKIN        => $this->prepareSkin( $request , $init , method: HttpMethod::get ) ,
+            ...array_intersect_key( $init , [ Arango::AUTHORIZER => true ] ) , // the rights the write ran under
         ] ;
 
         $this->beforeModelCall( $request , $modelInit ) ;
@@ -496,7 +506,9 @@ trait ArrayPropertyControllerTrait
      *
      * Two shapes, decided once by the route rather than per request :
      *
-     * - by default, **the array property** — what an element write has always answered ;
+     * - by default, **the array property** — what an element write has always answered. To a caller who may not read
+     *   all of it, the property is read again as a `GET` serves it ({@see PropertyControllerPatchTrait::reloadProperty()}) :
+     *   without its locked parts, or `null` when the whole list is locked. The write is done all the same ;
      * - under {@see self::RESPOND_WITH_OWNER}, **the owner document**, re-read through
      *   the projection ({@see self::reloadOwner()}). One rule then holds across the
      *   surface : a write answers the new truth of the whole document, exactly as the
@@ -514,14 +526,15 @@ trait ArrayPropertyControllerTrait
     {
         $this->afterArrayWrite( $request , $args , $init , $document ) ;
 
-        return $this->success
-        (
-            $request ,
-            $response ,
-            $this->respondWithOwner
-                ? $this->reloadOwner( $request , $args , $init )
-                : $document?->{ $this->property } ?? null
-        ) ;
+        $data = match( true )
+        {
+            $this->respondWithOwner                                                        => $this->reloadOwner( $request , $args , $init ) ,
+            $document === null                                                             => null ,
+            isReadAuthorized( $this->property , modelProjections( $this->model ) , $init ) => $document->{ $this->property } ?? null ,
+            default                                                                        => $this->reloadProperty( $request , $args , $init , $document ) ,
+        } ;
+
+        return $this->success( $request , $response , $data ) ;
     }
 
     /**

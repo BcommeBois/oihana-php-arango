@@ -140,7 +140,11 @@ trait PropertyControllerPatchTrait
      * It is a **read**, so it goes through the same hooks and carries the same
      * `Arango::CONDITIONS` as {@see PropertyControllerGetTrait::get()} : a write
      * whose response bypassed the scope would hand back exactly what the scope
-     * is meant to withhold.
+     * is meant to withhold. An authorizer posed in the `$init` is carried too, for
+     * the same reason.
+     *
+     * Also serves the array writes of {@see ArrayPropertyControllerTrait}, for a
+     * caller who may not read the whole list.
      *
      * @param ?Request            $request  The current PSR-7 request.
      * @param array               $args     The route placeholders.
@@ -152,7 +156,7 @@ trait PropertyControllerPatchTrait
      * @throws ContainerExceptionInterface
      * @throws NotFoundExceptionInterface
      */
-    private function reloadProperty( ?Request $request , array $args , array $init , ?object $document ) :mixed
+    protected function reloadProperty( ?Request $request , array $args , array $init , ?object $document ) :mixed
     {
         $modelInit =
         [
@@ -165,6 +169,7 @@ trait PropertyControllerPatchTrait
             Arango::CONDITIONS  => $init[ Arango::CONDITIONS ] ?? [] ,
             Arango::IN          => $this->property , // returns only the specific property field
             Arango::LANG        => $this->prepareLang( $request , $init ) ,
+            ...array_intersect_key( $init , [ Arango::AUTHORIZER => true ] ) ,
         ] ;
 
         $this->beforeModelCall( $request , $modelInit ) ;

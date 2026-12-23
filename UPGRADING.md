@@ -291,6 +291,12 @@ A model that declares no field for the requested skin serves the stored document
 them. Declare the open fields of that skin to serve them. A property route is not concerned, unless the property itself is
 locked. See `wiki/en/projection.md`.
 
+#### 22. The operations on the elements of a list follow its lock
+
+For a caller who may not read the whole list, `ArrayPropertyController` no longer answers the stored one after a write :
+it answers `null`, or the elements without their locked fields. `hasItem()` answers `404`. The write itself does not
+change. A client that shows the list after a write needs the right to read it. See `wiki/en/controllers/README.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

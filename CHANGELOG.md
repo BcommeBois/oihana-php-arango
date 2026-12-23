@@ -266,6 +266,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Arango::IN`, which a property route uses, still gives an attribute that is not locked. The same holds for a list, a
   single document and a traversal ; a model without any lock does not change. Every version since 1.0.0 is concerned :
   upgrade, and see `UPGRADING.md`. Documented in `wiki/{fr,en}/projection.md`.
+- **2026-12-23** — **The element-level operations of a list follow its lock.** `ArrayPropertyController` told whether a
+  value was in a locked list, and answered the whole stored list after a write. Without the right, `hasItem()` now
+  answers `404` whatever the value, and a write is still done but answers what the caller may read : `null` for a locked
+  list, the elements without their locked fields otherwise. A list targeted by key only depends on the lock of that key
+  for `hasItem()`. `reloadProperty()` is now `protected`. Every version since 1.0.0 is concerned : upgrade, and see
+  `UPGRADING.md`. Documented in `wiki/{fr,en}/controllers/README.md`.
 - **2026-12-23** — **A complex facet only reads the sub-fields it declares.** `EDGE_COMPLEX`, `JOIN_COMPLEX` and
   `ARRAY_COMPLEX` took the name of a sub-field from the request, whatever it was. They now read those of `AQL::FIELDS`,
   none without it, and a sub-field also follows the `Field::REQUIRES` of its model. ⚠️ See `UPGRADING.md`. Documented in

@@ -6,6 +6,7 @@ use DI\DependencyException;
 use DI\NotFoundException;
 use oihana\arango\controllers\ArrayPropertyController;
 use oihana\arango\enums\Arango;
+use oihana\arango\enums\Field;
 use oihana\arango\models\enums\ArrayMode;
 use oihana\arango\controllers\enums\ModelOperation;
 
@@ -902,4 +903,48 @@ class ArrayPropertyControllerTest extends ControllerTestCase
         $this->assertSame( ModelOperation::EXIST , $model->initOf( 'exist' )[ Arango::OPERATION ] ?? null ) ;
     }
 
+    /**
+     * A list the caller may not read : a value is not even looked for, and a write answers a second read, which carries
+     * the rights of the caller, never the document it returned.
+     */
+    public function testALockedListIsNeverAnsweredAsItWasStored() :void
+    {
+        $model = new RecordingDocuments( 'Playlist' ) ;
+        $model->arrays       = [ 'tracks' => [ Arango::MODE => ArrayMode::LIST , Arango::COUNTER => null ] ] ;
+        $model->fields       = [ 'tracks' => [ Field::REQUIRES => 'playlist:tracks' ] ] ;
+        $model->firstResult  = 1 ;
+        $model->objectResult = (object) [ '_key' => 'p42' , 'tracks' => [ 'A' ] ] ;
+
+        $controller = $this->makeArrayPropertyController( $model , [ self::PROPERTY => 'tracks' ] ) ;
+        $args       = [ Arango::ID => 'p42' , Arango::VALUE => 'A' ] ;
+        $refused    = [ Arango::AUTHORIZER => static fn() :bool => false ] ;
+
+        $this->assertSame( 404 , $controller->hasItem( null , $this->makeResponse() , $args , $refused )->getStatusCode() ) ;
+        $this->assertStringNotContainsString( 'POSITION' , $model->lastQuery ) ;
+
+        $controller->removeItem( null , null , $args , $refused ) ;
+
+        $this->assertSame( $refused[ Arango::AUTHORIZER ] , $model->lastInitOf( 'get' )[ Arango::AUTHORIZER ] ?? null ) ;
+        $this->assertSame( 'tracks'                       , $model->lastInitOf( 'get' )[ Arango::IN ] ?? null ) ;
+    }
+
+    /**
+     * With the right, or without any lock, the list comes from the write itself : no second read.
+     */
+    public function testAReadableListNeedsNoSecondRead() :void
+    {
+        foreach ( [ [ Arango::AUTHORIZER => static fn() :bool => true ] , [] ] as $init )
+        {
+            $model = new RecordingDocuments( 'Playlist' ) ;
+            $model->arrays       = [ 'tracks' => [ Arango::MODE => ArrayMode::LIST , Arango::COUNTER => null ] ] ;
+            $model->fields       = [ 'tracks' => [ Field::REQUIRES => 'playlist:tracks' ] ] ;
+            $model->firstResult  = 1 ;
+            $model->objectResult = (object) [ '_key' => 'p42' , 'tracks' => [ 'A' ] ] ;
+
+            $controller = $this->makeArrayPropertyController( $model , [ self::PROPERTY => 'tracks' ] ) ;
+
+            $this->assertSame( [ 'A' ] , $controller->removeItem( null , null , [ Arango::ID => 'p42' , Arango::VALUE => 'B' ] , $init ) ) ;
+            $this->assertNotContains( 'get' , $model->methods() ) ;
+        }
+    }
 }

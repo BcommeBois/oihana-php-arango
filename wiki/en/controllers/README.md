@@ -254,7 +254,7 @@ documents **after** the hook: a hook that removes rows from the page still lower
 | Controller | What is announced |
 |---|---|
 | `PropertyController` | `get`; and on `patch`: `exist`, `update`, `get` (+ `afterWrite`) |
-| `ArrayPropertyController` | `exist` — the array queries build their own `FILTER` and never read this `$init`, so the probe is the only call that hook governs, and it is where the scope bites; plus `get` (+ `afterWrite`) when `RESPOND_WITH_OWNER` reads the owner back |
+| `ArrayPropertyController` | `exist` — the array queries build their own `FILTER` and never read this `$init`, so the probe is the only call that hook governs, and it is where the scope bites; plus `get` (+ `afterWrite`) when `RESPOND_WITH_OWNER` reads the owner back, or when the caller may not read the whole list |
 | `EdgesController` | `delete` and `exist`, composed with `EdgesController::CALL`, which says **which collection** the call is about (`from`, `to`, `edges`) |
 | `TraversalController` | `traverse` and `traverseFirst` — neither `list` nor `get`: the call goes to the edges model |
 | `ConceptSchemeController` | `list` |
@@ -658,12 +658,36 @@ class InvoiceLinesController extends ArrayPropertyController
 
 Two things the option leaves alone: `hasItem()` — a read, which touches nothing and reaches neither the hook nor the reload — and every failure. A `404` on an item key matching no element answers its status; the write was guarded into a no-op, so there is nothing to recompute and nothing to read back.
 
+### A list the caller may not read
+
+The six operations follow the lock of the list (`Field::REQUIRES`), and those of its elements. A write is always done: the right to write is the one of the route. Only the answer changes.
+
+```php
+AQL::FIELDS =>
+[
+    'labels'  => [ Field::REQUIRES => 'hr:read' ] ,                       // the whole list is locked
+    'reviews' => [ Field::FILTER => Filter::MAP , Field::FIELDS =>        // targeted by its `id`
+    [
+        'id'    => [] ,
+        'title' => [] ,
+        'score' => [ Field::REQUIRES => 'hr:read' ] ,                     // one field of its elements is
+    ]] ,
+] ,
+```
+
+| Without `hr:read` | `labels` | `reviews` |
+|---|---|---|
+| `hasItem()` | `404`, whether the value is there or not | answers: only the `id` is read |
+| a write | done, answers `null` | done, answers the list without the `score` |
+
+The answer of a write is then a second read, the one a `PATCH` of the property already does. With the right, or without any lock, nothing changes. An operation that targets an element **by key** (`moveItem()`, `updateItem()`) still answers `404` when no element carries it: whoever may write must know that nothing was written.
+
 ### Error codes
 
 | Code | When |
 |---|---|
 | `400 Bad Request` | the targeted property is not declared in the model's `AQL::ARRAYS` |
-| `404 Not Found` | the owner document does not exist; or (`hasItem`) the value is absent from the array; or (`moveItem`/`updateItem` by key) no element carries the requested key |
+| `404 Not Found` | the owner document does not exist; or (`hasItem`) the value is absent from the array, or the caller may not read it; or (`moveItem`/`updateItem` by key) no element carries the requested key |
 | `422 Unprocessable Entity` | the operation **does not exist** on that property: `moveItem`/`reorderItems` on a `sortedSet` field, `updateItem`/`reorderItems` on a property with no item key, or a property declared both `sortedSet` and [numbered](../db/arrays.md#numbering-the-elements-arangoposition_key) |
 
 All six operations — `hasItem` included — run the owner existence probe first. It is the seam a [scope](#scoping-a-property-controller) acts on: an owner outside the scope is reported missing, and neither the write nor the membership answer is reached. A membership answer on a document the caller may not see would be a disclosure of its own.
