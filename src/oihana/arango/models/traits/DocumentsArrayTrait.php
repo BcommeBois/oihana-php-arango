@@ -337,8 +337,8 @@ trait DocumentsArrayTrait
      *
      * Generated AQL:
      * ```
-     * LET __rm  = REMOVE_VALUE(doc.field, @value)
-     * LET __arr = APPEND( PUSH( SLICE(__rm, 0, <pos>), @value, true ), SLICE(__rm, <pos>) )
+     * LET __rm  = REMOVE_VALUE(doc.field, @value, 1)
+     * LET __arr = POSITION(doc.field, @value) ? APPEND( PUSH( SLICE(__rm, 0, <pos>), @value ), SLICE(__rm, <pos>) ) : doc.field
      * UPDATE doc WITH { field: __arr [, counter: LENGTH(__arr)] [, modified: ...] } ...
      * ```
      *
@@ -346,11 +346,12 @@ trait DocumentsArrayTrait
      * element to move; it is looked up first and the reordering is guarded on it:
      * ```
      * LET __el  = FIRST(doc.field[* FILTER CURRENT.<itemKey> == @value])
-     * LET __rm  = doc.field[* FILTER CURRENT.<itemKey> != @value]
-     * LET __arr = __el == null ? doc.field : APPEND( PUSH( SLICE(__rm, 0, <pos>), __el, true ), SLICE(__rm, <pos>) )
+     * LET __rm  = REMOVE_VALUE(doc.field, __el, 1)
+     * LET __arr = __el != null ? APPEND( PUSH( SLICE(__rm, 0, <pos>), __el ), SLICE(__rm, <pos>) ) : doc.field
      * ```
-     * A key matching no element therefore leaves the array untouched, rather than
-     * inserting a `null` at the requested position.
+     *
+     * When the array holds the element several times, the first one moves and the others
+     * stay. A value, or a key, that the array does not hold leaves it untouched.
      *
      * @param array{
      *     owner?   : mixed,    // The value identifying the document.
@@ -403,26 +404,24 @@ trait DocumentsArrayTrait
         {
             // By value: the element re-inserted is the bound value itself.
             $element = $value ;
-            $lets    = [ aqlLet( self::REMAINDER_VAR , removeValue( $fieldExpr , $value ) ) ] ;
+            $found   = position( $fieldExpr , $value ) ;
+            $lets    = [] ;
         }
         else
         {
             // By item key: the element has to be resolved before it can be re-inserted.
-            $itemRef = key( $itemKey , Clause::CURRENT ) ;
             $element = self::ELEMENT_VAR ;
-            $lets    =
-            [
-                aqlLet( self::ELEMENT_VAR   , first( arrayFilter( $fieldExpr , equal( $itemRef , $value ) ) ) ) ,
-                aqlLet( self::REMAINDER_VAR , arrayFilter( $fieldExpr , notEqual( $itemRef , $value ) ) ) ,
-            ] ;
+            $found   = notEqual( $element , AQL::NULL ) ;
+            $lets    = [ aqlLet( $element , first( arrayFilter( $fieldExpr , equal( key( $itemKey , Clause::CURRENT ) , $value ) ) ) ) ] ;
         }
 
-        $reordered = append( push( slice( self::REMAINDER_VAR , 0 , $position ) , $element , true ) , slice( self::REMAINDER_VAR , $position , null ) ) ;
+        // Only the first occurrence leaves its place : a list keeps its duplicates.
+        $lets[] = aqlLet( self::REMAINDER_VAR , removeValue( $fieldExpr , $element , 1 ) ) ;
 
-        // A key matching no element yields a null __el: keep the array as it is instead
-        // of pushing that null at the requested position.
-        $lets[] = aqlLet( self::ARRAY_VAR , $itemKey === null ? $reordered
-                                                              : ternary( equal( self::ELEMENT_VAR , AQL::NULL ) , $fieldExpr , $reordered ) ) ;
+        $reordered = append( push( slice( self::REMAINDER_VAR , 0 , $position ) , $element ) , slice( self::REMAINDER_VAR , $position , null ) ) ;
+
+        // Nothing to move: keep the array as it is, instead of adding an element to it.
+        $lets[] = aqlLet( self::ARRAY_VAR , ternary( $found , $reordered , $fieldExpr ) ) ;
 
         $filter = equal( key( $init[ Arango::KEY ] ?? Schema::_KEY , $prefix ) , $owner ) ;
 

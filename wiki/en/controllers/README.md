@@ -600,6 +600,7 @@ When the model declares an [`Arango::ITEM_KEY`](../db/arrays.md#targeting-an-ele
 Two consequences on the HTTP side:
 
 - `moveItem` and `updateItem` answer **`404`** when no element carries the requested key. The model turns both cases into a no-op (nothing merged, nothing reordered), so the document it returns is enough to notice: **no extra query**.
+- Without an item key, `moveItem` answers **`404`** too when the list does not hold the value: it asks the server first, and writes nothing.
 - The comparison is **strict**, like AQL's `==` on a document attribute. A numeric key requested from a URL (hence a string) matches nothing — neither in the database nor in the controller. Both say "not found" at the same moment.
 
 ### `updateItem`: the body IS the patch
@@ -689,14 +690,14 @@ AQL::FIELDS =>
 | `hasItem()` | `404`, whether the value is there or not | answers: only the `id` is read |
 | a write | done, answers `null` | done, answers the list without the `score` |
 
-The answer of a write is then a second read, the one a `PATCH` of the property already does. With the right, or without any lock, nothing changes. An operation that targets an element **by key** (`moveItem()`, `updateItem()`) still answers `404` when no element carries it: whoever may write must know that nothing was written.
+The answer of a write is then a second read, the one a `PATCH` of the property already does. With the right, or without any lock, nothing changes. An operation that targets an **existing** element (`moveItem()`, `updateItem()`) still answers `404` when there is none: whoever may write must know that nothing was written.
 
 ### Error codes
 
 | Code | When |
 |---|---|
 | `400 Bad Request` | the targeted property is not declared in the model's `AQL::ARRAYS` |
-| `404 Not Found` | the owner document does not exist; or (`hasItem`) the value is absent from the array, or the caller may not read it; or (`moveItem`/`updateItem` by key) no element carries the requested key |
+| `404 Not Found` | the owner document does not exist; or (`hasItem`) the value is absent from the array, or the caller may not read it; or (`moveItem`) the value is absent from the array; or (`moveItem`/`updateItem` by key) no element carries the requested key |
 | `422 Unprocessable Entity` | the operation **does not exist** on that property: `moveItem`/`reorderItems` on a `sortedSet` field, `updateItem`/`reorderItems` on a property with no item key, or a property declared both `sortedSet` and [numbered](../db/arrays.md#numbering-the-elements-arangoposition_key) |
 
 All six operations — `hasItem` included — run the owner existence probe first. It is the seam a [scope](#scoping-a-property-controller) acts on: an owner outside the scope is reported missing, and neither the write nor the membership answer is reached. A membership answer on a document the caller may not see would be a disclosure of its own.

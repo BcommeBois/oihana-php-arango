@@ -1,0 +1,177 @@
+<?php
+
+namespace tests\oihana\arango\integration;
+
+use DI\Container;
+
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
+
+use Slim\Factory\AppFactory;
+use Slim\Psr7\Factory\ResponseFactory;
+use Slim\Psr7\Factory\ServerRequestFactory;
+
+use Throwable;
+
+use oihana\arango\clients\Database;
+use oihana\arango\clients\exceptions\ArangoException;
+use oihana\arango\controllers\DocumentsController;
+use oihana\arango\controllers\enums\AQLType;
+use oihana\arango\db\ArangoDB;
+use oihana\arango\db\enums\AQL;
+use oihana\arango\db\enums\ArangoConfig;
+use oihana\arango\enums\Arango;
+use oihana\arango\models\Documents;
+
+use oihana\controllers\enums\ControllerParam;
+use oihana\enums\http\HttpMethod;
+use oihana\enums\http\HttpStatusCode;
+
+use org\schema\constants\Schema;
+
+use PHPUnit\Framework\Attributes\Group;
+
+use function oihana\init\initConfig;
+
+/**
+ * Live proof that a document replaced keeps the date of its creation : it is the same document, with other values.
+ *
+ * Skipped when no ArangoDB is reachable (see {@see IntegrationTestCase}).
+ *
+ * @group integration
+ */
+#[Group( 'integration' )]
+final class CreationDateIntegrationTest extends IntegrationTestCase
+{
+    protected static string $database = 'oihana_creation_date_it' ;
+
+    private const string BOOKS = 'books' ;
+    private const string GIVEN = '2024-05-12T00:00:00.000Z' ;
+    private const string OLD   = '2020-01-01T00:00:00.000Z' ;
+
+    /**
+     * @throws ArangoException
+     */
+    protected static function seed( Database $db ) :void
+    {
+        $db->collection( self::BOOKS )->create() ;
+    }
+
+    /**
+     * Each case writes : `b1` has a creation date, `b2` never had one.
+     *
+     * @throws ArangoException
+     */
+    protected function setUp() :void
+    {
+        parent::setUp() ;
+
+        self::$db->query( 'FOR doc IN books REMOVE doc IN books' ) ;
+
+        self::$db->collection( self::BOOKS )->insert( [ '_key' => 'b1' , 'title' => 'Dune' , 'pages' => 1 , 'created' => self::OLD , 'modified' => self::OLD ] ) ;
+        self::$db->collection( self::BOOKS )->insert( [ '_key' => 'b2' , 'title' => 'Emma' ] ) ;
+    }
+
+    /**
+     * @throws Throwable
+     */
+    public function testAReplacementKeepsTheCreationDate() :void
+    {
+        $new = $this->books()->replace( [ Arango::VALUE => 'b1' , Arango::DOC => [ 'title' => 'Dune II' ] ] ) ;
+
+        $this->assertSame   ( self::OLD , $new->created ?? null ) ;
+        $this->assertNotSame( self::OLD , $new->modified ) ;
+        $this->assertObjectNotHasProperty( 'pages' , $new , 'the rest of the former document is replaced' ) ;
+
+        $new = $this->books()->replace( [ Arango::VALUE => 'b2' , Arango::DOC => [ 'title' => 'Emma II' ] ] ) ;
+
+        $this->assertObjectNotHasProperty( 'created' , $new , 'a date that never existed is not invented' ) ;
+    }
+
+    /**
+     * @throws Throwable
+     */
+    public function testAReplacementTakesTheDateItIsGiven() :void
+    {
+        $new = $this->books()->replace( [ Arango::VALUE => 'b1' , Arango::DOC => [ 'created' => self::GIVEN ] ] ) ;
+
+        $this->assertSame( self::GIVEN , $new->created ) ;
+
+        $new = $this->books()->replace( [ Arango::VALUE => 'b1' , Arango::DOC => [ 'title' => 'Dune' ] , Arango::TOUCH => false ] ) ;
+
+        $this->assertObjectNotHasProperty( 'created'  , $new , 'the write carries its own dates' ) ;
+        $this->assertObjectNotHasProperty( 'modified' , $new ) ;
+    }
+
+    /**
+     * @throws Throwable
+     */
+    public function testARepsertKeepsTheCreationDateOfTheDocumentItFinds() :void
+    {
+        $write = fn( string $key , array $document , array $init = [] ) => $this->books()->repsert
+        ([
+            Arango::SEARCH  => [ Schema::_KEY => $key ] ,
+            Arango::INSERT  => [ Schema::_KEY => $key , ...$document ] ,
+            Arango::REPLACE => $document ,
+            ...$init ,
+        ]) ;
+
+        $this->assertSame( self::OLD   , $write( 'b1' , [ 'title' => 'Dune II' ] )->created ?? null ) ;
+        $this->assertSame( self::GIVEN , $write( 'b1' , [ 'created' => self::GIVEN ] )->created ) ;
+
+        $this->assertObjectNotHasProperty( 'created' , $write( 'b1' , [ 'title' => 'Dune' ] , [ Arango::TOUCH => false ] ) ) ;
+
+        // Created by the write : it is dated by it.
+        $new = $write( 'b3' , [ 'title' => 'Ulysses' ] ) ;
+
+        $this->assertSame( $new->modified , $new->created ) ;
+    }
+
+    /**
+     * @throws Throwable
+     */
+    public function testAPutKeepsTheCreationDate() :void
+    {
+        $container = $this->container() ;
+
+        AppFactory::setContainer( $container ) ;
+        $app = AppFactory::create() ;
+
+        $controller = new DocumentsController( $container ,
+        [
+            ControllerParam::APP     => $app ,
+            ControllerParam::ROUTER  => $app->getRouteCollector()->getRouteParser() ,
+            ControllerParam::MODEL   => $this->books() ,
+            ControllerParam::PAYLOAD => [ HttpMethod::PUT => [ 'title' => AQLType::STRING ] ] ,
+        ]) ;
+
+        $request  = new ServerRequestFactory()->createServerRequest( HttpMethod::PUT , '/' )->withParsedBody( [ 'title' => 'Dune II' ] ) ;
+        $response = $controller->put( $request , new ResponseFactory()->createResponse() , [ Schema::ID => 'b1' ] ) ;
+
+        $this->assertSame( HttpStatusCode::OK , $response->getStatusCode() ) ;
+
+        foreach ( self::$db->query( 'FOR doc IN books FILTER doc._key == "b1" RETURN [ doc.title , doc.created ]' ) as $row )
+        {
+            $this->assertSame( [ 'Dune II' , self::OLD ] , $row ) ;
+        }
+    }
+
+    /**
+     * @throws Throwable
+     */
+    private function books() :Documents
+    {
+        $config   = initConfig( basePath: dirname( __DIR__ , 4 ) . DIRECTORY_SEPARATOR . 'configs' ) ;
+        $arangodb = new ArangoDB( [ ...( $config[ 'arango' ] ?? [] ) , ArangoConfig::DATABASE => static::$database ] , new NullLogger() ) ;
+
+        return new Documents( $this->container() , [ Arango::DATABASE => $arangodb , AQL::LAZY => false , AQL::COLLECTION => self::BOOKS ] ) ;
+    }
+
+    private function container() :Container
+    {
+        $container = new Container() ;
+        $container->set( LoggerInterface::class , new NullLogger() ) ;
+
+        return $container ;
+    }
+}

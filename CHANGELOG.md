@@ -304,6 +304,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `countEdges()` and `existEdge()` wrote `condition && from || to` : the second end escaped the condition.
 - **2026-12-23** — **`insertEdge()` takes conditions for its search of a duplicate.** `AQL::FILTER` and `AQL::BINDS` reached
   the `INSERT` too, which refused a bind it does not use.
+- **2026-12-23** — **BREAKING — Moving an element of a list neither drops its duplicates nor adds it.** `arrayMove()` removed
+  every occurrence and put one back : moving `x` in `[x, y, x]` gave `[y, x]`. The first one moves, the others stay. A
+  value the list does not hold was inserted : the list now stays as it is, and `ArrayPropertyController::moveItem()`
+  answers `404`, as for an unknown key. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/arrays.md`.
+- **2026-12-23** — **BREAKING — Replacing a document keeps its creation date.** `replace()`, `repsert()` and a `PUT` lost
+  `created`. It stays, unless the write gives one, or carries its own dates with `Arango::TOUCH => false`. ⚠️ See
+  `UPGRADING.md`. Documented in `wiki/{fr,en}/models.md`.
 - **2026-12-23** — **A complex facet only reads the sub-fields it declares.** `EDGE_COMPLEX`, `JOIN_COMPLEX` and
   `ARRAY_COMPLEX` took the name of a sub-field from the request, whatever it was. They now read those of `AQL::FIELDS`,
   none without it, and a sub-field also follows the `Field::REQUIRES` of its model. ⚠️ See `UPGRADING.md`. Documented in

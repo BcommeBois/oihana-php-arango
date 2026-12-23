@@ -281,6 +281,10 @@ Chaque écriture tamponne `modified` avec le moment de l'écriture, et une inser
 `created`. **`Arango::TOUCH => false`** sur `upsert()` / `repsert()` désactive les deux tampons, sur
 les deux branches de l'opération : le document soumis est rangé exactement tel quel.
 
+**Remplacer un document garde sa date de création.** `replace()`, `repsert()` et une route `PUT` écrivent de
+nouvelles valeurs dans le même document : il garde son `created`, sauf si l'écriture en donne un, ou porte ses
+propres dates avec `Arango::TOUCH => false`.
+
 C'est ce qu'exigent une réplication ou un import — une fiche copiée d'un autre système n'est pas
 *modifiée* par sa copie, et ses dates appartiennent à la source. Sans le drapeau, chaque passe d'une
 réplication marque tout son périmètre comme changé à la même seconde, et noie les fiches qui ont

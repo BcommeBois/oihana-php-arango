@@ -278,6 +278,10 @@ Every write stamps `modified` with the moment of the write, and an insert stamps
 too. **`Arango::TOUCH => false`** on `upsert()` / `repsert()` disables both stamps, on both branches
 of the operation : the submitted document is stored exactly as it stands.
 
+**Replacing a document keeps its creation date.** `replace()`, `repsert()` and a `PUT` route write new values into the
+same document : it keeps its `created`, unless the write gives one, or carries its own dates with
+`Arango::TOUCH => false`.
+
 That is what a replication or an import needs — a record copied from another system is not
 *modified* by being copied, and its dates belong to the source. Without the flag, every pass of a
 replication marks its whole perimeter as changed at the same second, burying the records that

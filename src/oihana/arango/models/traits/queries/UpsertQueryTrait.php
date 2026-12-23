@@ -12,6 +12,7 @@ use oihana\exceptions\UnsupportedOperationException;
 use ReflectionException;
 
 use oihana\arango\db\enums\AQL;
+use oihana\arango\db\enums\Clause;
 use oihana\arango\enums\Arango;
 
 use function oihana\arango\db\operations\aqlRepsert;
@@ -117,7 +118,8 @@ trait UpsertQueryTrait
             $removeKeys ,
             $conditions ,
             null ,
-            $touch
+            $touch ,
+            Clause::OLD
         );
 
         $init =

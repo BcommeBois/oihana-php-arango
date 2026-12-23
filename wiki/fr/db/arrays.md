@@ -128,7 +128,7 @@ Les deux colonnes, côte à côte :
 |---|---|---|
 | [`arrayContains`](#arraycontains) | `POSITION(doc.f, @value)` | `doc.f[? FILTER CURRENT.id == @value]` |
 | [`arrayRemove`](#arrayremove) | `REMOVE_VALUE(doc.f, @value)` | `doc.f[* FILTER CURRENT.id != @value]` |
-| [`arrayMove`](#arraymove) | `REMOVE_VALUE` puis recomposition | `FIRST(…)` puis recomposition **gardée** |
+| [`arrayMove`](#arraymove) | `POSITION(…)` puis recomposition **gardée** | `FIRST(…)` puis recomposition **gardée** |
 | [`arrayUpdate`](#arrayupdate) | *(refusé — voir plus bas)* | `doc.f[* RETURN CURRENT.id == @value ? MERGE(CURRENT, @patch) : CURRENT]` |
 | [`arrayInsert`](#arrayinsert) | `APPEND(doc.f, @value)` | *identique* — une insertion porte l'élément entier, il n'y a rien à retrouver |
 | [`arrayPurgeRef`](#arraypurgeref) | `REMOVE_VALUE(doc.f, @value)` | *identique* — voir les [limites](#les-limites) |
@@ -327,17 +327,23 @@ $playlists->arrayMove([
 ]);
 ```
 ```aql
-LET __rm  = REMOVE_VALUE(doc.tracks, @value)
-LET __arr = APPEND( PUSH( SLICE(__rm, 0, 2), @value, true ), SLICE(__rm, 2) )
+LET __rm  = REMOVE_VALUE(doc.tracks, @value, 1)
+LET __arr = POSITION(doc.tracks, @value)
+          ? APPEND( PUSH( SLICE(__rm, 0, 2), @value ), SLICE(__rm, 2) )
+          : doc.tracks
 ```
+
+- **Les doublons restent.** Quand la liste contient la valeur plusieurs fois, la première est déplacée, les autres ne bougent pas : `A` en position 1 dans `[A, B, A, C]` donne `[B, A, A, C]`.
+- **Déplacer n'est pas ajouter.** Une valeur absente laisse la liste telle quelle.
 
 Sur un champ à clé d'élément, l'élément doit d'abord être **retrouvé** avant d'être réinséré — et toute la recomposition est gardée sur cette recherche :
 
 ```aql
 LET __el  = FIRST(doc.chapters[* FILTER CURRENT.id == @value])
-LET __rm  = doc.chapters[* FILTER CURRENT.id != @value]
-LET __arr = __el == null ? doc.chapters
-          : APPEND( PUSH( SLICE(__rm, 0, 2), __el, true ), SLICE(__rm, 2) )
+LET __rm  = REMOVE_VALUE(doc.chapters, __el, 1)
+LET __arr = __el != null
+          ? APPEND( PUSH( SLICE(__rm, 0, 2), __el ), SLICE(__rm, 2) )
+          : doc.chapters
 ```
 
 Une clé inconnue laisse donc `__el` à `null`, et le tableau est réécrit **inchangé** — jamais un `null` fantôme à la position demandée.

@@ -333,7 +333,8 @@ trait DocumentsUpdateTrait
             $removeKeys ,
             $conditions ,
             $ensure ,
-            ( $init[ Arango::TOUCH ] ?? true ) !== false
+            ( $init[ Arango::TOUCH ] ?? true ) !== false ,
+            AQL::DOC
         ) ;
 
         $for    = aqlFor    ( [ AQL::IN => [AQL::IN => $this->bindCollection( $binds ) ] ] ) ;

@@ -160,13 +160,7 @@ trait ArrayPropertyControllerTrait
 
             return $exists
                  ? $this->success( $request , $response , true )
-                 : $this->fail
-                   (
-                       request  : $request ,
-                       response : $response ,
-                       code     : HttpStatusCode::NOT_FOUND ,
-                       details  : 'The value is not present in the array.' ,
-                   ) ;
+                 : $this->valueNotFound( $request , $response ) ;
         }) ;
     }
 
@@ -190,8 +184,10 @@ trait ArrayPropertyControllerTrait
      * placeholder (or body), the target index from the request body (key `position`).
      * Unsupported on a `sortedSet` property (the sort order overrides positions) → 422.
      *
+     * A value the array does not hold answers **404**, and nothing is written.
+     *
      * On a property declaring an item key, `{value}` is that key and an unknown one
-     * answers **404** — the model rewrites the array unchanged rather than inserting a
+     * answers **404** too — the model rewrites the array unchanged rather than inserting a
      * null, and the returned document carries the proof.
      *
      * @param ?Request $request
@@ -208,18 +204,23 @@ trait ArrayPropertyControllerTrait
     {
         return $this->runArrayOp( $request , $response , $args , $init , function( mixed $owner , Documents $model , array $init ) use ( $request , $response , $args )
         {
-            $value = $this->resolveItemValue( $request , $args ) ;
+            $itemKey = $this->resolveItemKey( $model , $init ) ;
+            $value   = $this->resolveItemValue( $request , $args ) ;
+            $target  = [ ...$init , Arango::OWNER => $owner , Arango::FIELD => $this->property , Arango::VALUE => $value ] ;
+
+            // Only the server compares two values the way the move does.
+            if ( $itemKey === null && !$model->arrayContains( $target ) )
+            {
+                return $this->valueNotFound( $request , $response ) ;
+            }
 
             $document = $model->arrayMove
             ([
-                ...$init ,
-                Arango::OWNER    => $owner ,
-                Arango::FIELD    => $this->property ,
-                Arango::VALUE    => $value ,
+                ...$target ,
                 Arango::POSITION => (int) ( $init[ Arango::POSITION ] ?? $this->bodyParam( $request , Arango::POSITION ) ?? 0 ) ,
             ]) ;
 
-            return $this->respondWithItem( $request , $response , $args , $init , $document , $this->resolveItemKey( $model , $init ) , $value ) ;
+            return $this->respondWithItem( $request , $response , $args , $init , $document , $itemKey , $value ) ;
         }) ;
     }
 
@@ -674,5 +675,24 @@ trait ArrayPropertyControllerTrait
                 details  : $e->getMessage() ,
             ) ;
         }
+    }
+
+    /**
+     * The answer to an operation on a value the array does not hold.
+     *
+     * @param ?Request $request
+     * @param ?Response $response
+     *
+     * @return mixed The 404 response.
+     */
+    private function valueNotFound( ?Request $request , ?Response $response ) : mixed
+    {
+        return $this->fail
+        (
+            request  : $request ,
+            response : $response ,
+            code     : HttpStatusCode::NOT_FOUND ,
+            details  : 'The value is not present in the array.' ,
+        ) ;
     }
 }

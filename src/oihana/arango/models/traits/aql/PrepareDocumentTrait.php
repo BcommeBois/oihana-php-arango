@@ -16,6 +16,7 @@ use oihana\exceptions\BindException;
 use org\schema\constants\Schema;
 
 use function oihana\arango\db\functions\dates\dateISO8601;
+use function oihana\arango\db\functions\documents\keep;
 use function oihana\arango\db\functions\documents\merge;
 use function oihana\core\accessors\ensureKeyValue;
 use function oihana\core\arrays\compress;
@@ -56,6 +57,8 @@ trait PrepareDocumentTrait
      *                               `created` / `modified` — what a replication or an import needs,
      *                               since a record copied from another system is not *modified* by
      *                               being copied ({@see \oihana\arango\enums\Arango::TOUCH}).
+     * @param string|null $former    The variable of the document a `REPLACE` overwrites. Its `created` is kept, unless the
+     *                               new document gives one or `$touch` is `false`.
      *
      * @return string The AQL document clause as a string.
      *
@@ -72,6 +75,7 @@ trait PrepareDocumentTrait
         ?array   $conditions = null ,
         ?Closure $ensure     = null ,
         bool     $touch      = true ,
+        ?string  $former     = null ,
     )
     : string
     {
@@ -117,7 +121,16 @@ trait PrepareDocumentTrait
                 $doc = $ensure( $doc ) ;
             }
 
-            return $this->bind( $doc , $binds , lower($operation) ) ;
+            $keepsCreated = $touch && $former !== null && $operation === Operation::REPLACE && !isset( $doc[ Schema::CREATED ] ) ;
+
+            if ( $keepsCreated )
+            {
+                unset( $doc[ Schema::CREATED ] ) ; // a null would win over the date kept
+            }
+
+            $clause = $this->bind( $doc , $binds , lower($operation) ) ;
+
+            return $keepsCreated ? merge( [ keep( $former , Schema::CREATED ) , $clause ] ) : $clause ;
         }
         else
         {

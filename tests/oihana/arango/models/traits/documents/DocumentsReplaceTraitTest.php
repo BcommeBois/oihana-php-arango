@@ -27,9 +27,33 @@ final class DocumentsReplaceTraitTest extends TestCase
         $this->assertSame( $model->objectResult , $result ) ;
         $this->assertSame
         (
-            'FOR doc IN @@collection FILTER doc._key == @key REPLACE doc WITH @replace IN @@collection RETURN NEW' ,
+            'FOR doc IN @@collection FILTER doc._key == @key REPLACE doc WITH MERGE(KEEP(doc,"created"),@replace) IN @@collection RETURN NEW' ,
             $model->lastQuery ,
         ) ;
+        $this->assertSame( [ 'name' , 'modified' ] , array_keys( $model->lastBinds[ 'replace' ] ) ) ;
+    }
+
+    /**
+     * A write that gives its date, or its own dates, is written as it is.
+     */
+    public function testReplaceWritesTheDateItIsGiven() :void
+    {
+        $model = new MockDocuments( 'users' ) ;
+        $query = 'FOR doc IN @@collection FILTER doc._key == @key REPLACE doc WITH @replace IN @@collection RETURN NEW' ;
+
+        $model->replace( [ Arango::VALUE => 'k1' , Arango::DOC => [ 'created' => '2020-01-01' ] ] ) ;
+
+        $this->assertSame( $query , $model->lastQuery ) ;
+        $this->assertSame( '2020-01-01' , $model->lastBinds[ 'replace' ][ 'created' ] ) ;
+
+        $model->replace( [ Arango::VALUE => 'k1' , Arango::DOC => [ 'name' => 'Rep' ] , Arango::TOUCH => false ] ) ;
+
+        $this->assertSame( $query , $model->lastQuery ) ;
+
+        // Without a value, a date is not given.
+        $model->replace( [ Arango::VALUE => 'k1' , Arango::DOC => [ 'name' => 'Rep' , 'created' => null ] ] ) ;
+
+        $this->assertStringContainsString( 'MERGE(KEEP(doc,"created"),@replace)' , $model->lastQuery ) ;
         $this->assertSame( [ 'name' , 'modified' ] , array_keys( $model->lastBinds[ 'replace' ] ) ) ;
     }
 

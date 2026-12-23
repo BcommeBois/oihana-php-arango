@@ -30,7 +30,7 @@ final class DocumentsRepsertTraitTest extends TestCase
         ]) ;
 
         $this->assertSame( $model->objectResult , $result ) ;
-        $this->assertSame( 'UPSERT @search INSERT @insert REPLACE @replace IN users RETURN NEW' , $model->lastQuery ) ;
+        $this->assertSame( 'UPSERT @search INSERT @insert REPLACE MERGE(KEEP(OLD,"created"),@replace) IN users RETURN NEW' , $model->lastQuery ) ;
     }
 
     public function testRepsertEmitsItsSignals() :void

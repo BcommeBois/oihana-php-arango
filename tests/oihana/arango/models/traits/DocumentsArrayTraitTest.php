@@ -511,7 +511,7 @@ final class DocumentsArrayTraitTest extends TestCase
 
         $this->assertSame
         (
-            'FOR doc IN @@collection FILTER doc._key == @q_0 LET __rm = REMOVE_VALUE(doc.tracks,@q_1) LET __arr = APPEND(PUSH(SLICE(__rm,0,2),@q_1,true),SLICE(__rm,2)) UPDATE doc WITH { tracks: __arr, numberOfTracks: LENGTH(__arr), modified: DATE_ISO8601(DATE_NOW()) } IN @@collection RETURN NEW' ,
+            'FOR doc IN @@collection FILTER doc._key == @q_0 LET __rm = REMOVE_VALUE(doc.tracks,@q_1,1) LET __arr = POSITION(doc.tracks,@q_1) ? APPEND(PUSH(SLICE(__rm,0,2),@q_1),SLICE(__rm,2)) : doc.tracks UPDATE doc WITH { tracks: __arr, numberOfTracks: LENGTH(__arr), modified: DATE_ISO8601(DATE_NOW()) } IN @@collection RETURN NEW' ,
             $query ,
         ) ;
         // owner + the (single, reused) value bind
@@ -561,8 +561,8 @@ final class DocumentsArrayTraitTest extends TestCase
         (
             'FOR doc IN @@collection FILTER doc._key == @q_0'
           . ' LET __el = FIRST(doc.chapters[* FILTER CURRENT.id == @q_1])'
-          . ' LET __rm = doc.chapters[* FILTER CURRENT.id != @q_1]'
-          . ' LET __arr = __el == null ? doc.chapters : APPEND(PUSH(SLICE(__rm,0,2),__el,true),SLICE(__rm,2))'
+          . ' LET __rm = REMOVE_VALUE(doc.chapters,__el,1)'
+          . ' LET __arr = __el != null ? APPEND(PUSH(SLICE(__rm,0,2),__el),SLICE(__rm,2)) : doc.chapters'
           . ' UPDATE doc WITH { chapters: __arr, numberOfChapters: LENGTH(__arr), modified: DATE_ISO8601(DATE_NOW()) } IN @@collection RETURN NEW' ,
             $query ,
         ) ;
@@ -1618,8 +1618,8 @@ final class DocumentsArrayTraitTest extends TestCase
         (
             'FOR doc IN @@collection FILTER doc._key == @q_0 '
           . 'LET __el = FIRST(doc.lines[* FILTER CURRENT.id == @q_1]) '
-          . 'LET __rm = doc.lines[* FILTER CURRENT.id != @q_1] '
-          . 'LET __arr = __el == null ? doc.lines : APPEND(PUSH(SLICE(__rm,0,1),__el,true),SLICE(__rm,1)) '
+          . 'LET __rm = REMOVE_VALUE(doc.lines,__el,1) '
+          . 'LET __arr = __el != null ? APPEND(PUSH(SLICE(__rm,0,1),__el),SLICE(__rm,1)) : doc.lines '
           . 'LET __pos = LENGTH(__arr) == 0 ? [] : (FOR __i IN 0 .. LENGTH(__arr) - 1 RETURN MERGE(NTH(__arr,__i),{ position: __i })) '
           . 'UPDATE doc WITH { lines: __pos, numberOfLines: LENGTH(__pos), modified: DATE_ISO8601(DATE_NOW()) } IN @@collection RETURN NEW' ,
             $query ,

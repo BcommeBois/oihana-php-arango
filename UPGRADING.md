@@ -340,6 +340,17 @@ It never dated anything there : remove it from the declarations of type `AQLType
 Without `$from`, `$to` nor `AQL::FILTER`, it throws an `InvalidArgumentException`. Call `truncate()` to delete every edge.
 It also reads `AQL::OPERATOR` and `AQL::DOC_REF`, which it ignored : check the calls that give them.
 
+#### 29. `arrayMove()` does not add an absent value
+
+It leaves the list as it is, and `PATCH …/{property}/{value}` answers `404`. To add an element at a given place, add it
+first with `arrayInsert()`, then move it. In a list with duplicates, only the first one moves. See `wiki/en/db/arrays.md`.
+
+#### 30. A replaced document keeps `created`
+
+`replace()`, `repsert()` and `PUT` removed it when the new document had none. It now stays. A write that must leave no
+date passes `Arango::TOUCH => false` : it then stamps no `modified` either. The dates already lost do not come back. See
+`wiki/en/models.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

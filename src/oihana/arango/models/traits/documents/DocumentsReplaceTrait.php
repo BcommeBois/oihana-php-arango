@@ -41,6 +41,9 @@ use function oihana\arango\db\operations\aqlUpdate;
  * except for immutable system attributes (`_key`, `_id`, `_rev`), and replaces them with
  * the attributes from the provided document.
  *
+ * It is still the same document : its `created` date is kept, unless the provided document gives one, or
+ * `Arango::TOUCH => false` lets it carry its own dates.
+ *
  * ---
  *
  * **AQL Syntax**

@@ -314,7 +314,8 @@ class ArrayPropertyControllerTest extends ControllerTestCase
     }
 
     /**
-     * A property targeted by value keeps its 200: the post-check only runs on a keyed one.
+     * A value the list does not hold cannot be moved : nothing is written.
+     *
      * @return void
      * @throws ContainerExceptionInterface
      * @throws DependencyException
@@ -322,16 +323,28 @@ class ArrayPropertyControllerTest extends ControllerTestCase
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
      */
-    public function testMoveItemByValueIsUnaffectedByThePostCheck() :void
+    public function testMoveItemOfAnAbsentValueReturns404() :void
     {
-        $controller = $this->controller( $this->model() ) ;
-        $request    = $this->makeRequest( [] , 'PATCH' )->withParsedBody( [ Arango::POSITION => 1 ] ) ;
+        $model = new class( 'Playlist' ) extends RecordingDocuments
+        {
+            public function arrayContains( array $init = [] ) :bool
+            {
+                parent::arrayContains( $init ) ;
+                return $init[ Arango::VALUE ] !== 'Z' ;
+            }
+        } ;
+        $model->arrays       = [ 'tracks' => [ Arango::MODE => ArrayMode::LIST , Arango::COUNTER => null ] ] ;
+        $model->firstResult  = 1 ; // exist() → true
+        $model->objectResult = (object) [ '_key' => 'p42' , 'tracks' => [ 'A' , 'B' ] ] ;
 
-        $this->assertSame
-        (
-            [ 'A' , 'B' ] ,
-            $controller->moveItem( $request , null , [ Arango::ID => 'p42' , Arango::VALUE => 'Z' ] )
-        ) ;
+        $request = $this->makeRequest( [] , 'PATCH' )->withParsedBody( [ Arango::POSITION => 1 ] ) ;
+        $move    = fn( string $value ) => $this->controller( $model )->moveItem( $request , $this->makeResponse() , [ Arango::ID => 'p42' , Arango::VALUE => $value ] ) ;
+
+        $this->assertSame( 404 , $move( 'Z' )->getStatusCode() ) ;
+        $this->assertNotContains( 'arrayMove' , array_column( $model->calls , 0 ) ) ;
+
+        $this->assertSame( 200 , $move( 'A' )->getStatusCode() ) ;
+        $this->assertContains( 'arrayMove' , array_column( $model->calls , 0 ) ) ;
     }
 
     /**

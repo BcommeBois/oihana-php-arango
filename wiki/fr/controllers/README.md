@@ -602,6 +602,7 @@ Si le modèle déclare un [`Arango::ITEM_KEY`](../db/arrays.md#cibler-un-éléme
 Deux conséquences côté HTTP :
 
 - `moveItem` et `updateItem` répondent **`404`** quand aucun élément ne porte la clé demandée. Le modèle transforme les deux cas en no-op (rien de fusionné, rien de réordonné), donc le document qu'il renvoie suffit à le constater : **aucune requête supplémentaire**.
+- Sans clé d'élément, `moveItem` répond **`404`** aussi quand la liste ne contient pas la valeur : elle le demande d'abord au serveur, et n'écrit rien.
 - La comparaison est **stricte**, comme le `==` d'AQL sur un attribut de document. Une clé numérique demandée depuis une URL (donc une chaîne) ne matche rien — ni côté base, ni côté contrôleur. Les deux disent « introuvable » au même moment.
 
 ### `updateItem` : le corps EST le patch
@@ -691,14 +692,14 @@ AQL::FIELDS =>
 | `hasItem()` | `404`, que la valeur y soit ou non | répond : seul l'`id` est lu |
 | une écriture | faite, répond `null` | faite, répond la liste sans le `score` |
 
-La réponse d'une écriture est alors une seconde lecture, celle que fait déjà un `PATCH` de la propriété. Avec le droit, ou sans aucun verrou, rien ne change. Une opération qui cible un élément **par sa clé** (`moveItem()`, `updateItem()`) répond toujours `404` quand aucun élément ne la porte : qui a le droit d'écrire doit savoir que rien n'a été écrit.
+La réponse d'une écriture est alors une seconde lecture, celle que fait déjà un `PATCH` de la propriété. Avec le droit, ou sans aucun verrou, rien ne change. Une opération qui cible un élément **existant** (`moveItem()`, `updateItem()`) répond toujours `404` quand il n'existe pas : qui a le droit d'écrire doit savoir que rien n'a été écrit.
 
 ### Codes d'erreur
 
 | Code | Quand |
 |---|---|
 | `400 Bad Request` | la propriété ciblée n'est pas déclarée dans `AQL::ARRAYS` du modèle |
-| `404 Not Found` | le document propriétaire n'existe pas ; ou (`hasItem`) la valeur est absente du tableau, ou l'appelant n'a pas le droit de la lire ; ou (`moveItem`/`updateItem` par clé) aucun élément ne porte la clé demandée |
+| `404 Not Found` | le document propriétaire n'existe pas ; ou (`hasItem`) la valeur est absente du tableau, ou l'appelant n'a pas le droit de la lire ; ou (`moveItem`) la valeur est absente du tableau ; ou (`moveItem`/`updateItem` par clé) aucun élément ne porte la clé demandée |
 | `422 Unprocessable Entity` | l'opération **n'existe pas** sur cette propriété : `moveItem`/`reorderItems` sur un champ `sortedSet`, `updateItem`/`reorderItems` sur une propriété sans clé d'élément, ou une propriété déclarée à la fois `sortedSet` et [numérotée](../db/arrays.md#numéroter-les-éléments-arangoposition_key) |
 
 Les six opérations — `hasItem` compris — passent d'abord par la sonde d'existence du document propriétaire. C'est la couture sur laquelle agit un [périmètre](#périmétrer-un-contrôleur-de-propriété) : un propriétaire hors périmètre est déclaré absent, et ni l'écriture ni la réponse d'appartenance ne sont atteintes. Dire « cette valeur est bien dans le tableau » d'un document que l'appelant n'a pas le droit de voir serait déjà une divulgation.

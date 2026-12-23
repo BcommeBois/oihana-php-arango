@@ -295,6 +295,53 @@ final class ArrayIntegrationTest extends IntegrationTestCase
         $this->assertSame( [ 'B' , 'C' , 'A' , 'D' ] , $new->tracks ) ;
     }
 
+    /**
+     * A list may hold a value twice : the first one moves, the other stays where it was.
+     *
+     * @return void
+     *
+     * @throws Throwable
+     */
+    public function testMoveKeepsTheDuplicates() :void
+    {
+        $model = $this->seedDoc( [ '_key' => 'mv2' , 'tracks' => [ 'A' , 'B' , 'A' , 'C' ] , 'chapters' =>
+        [
+            [ 'id' => 'c1' , 'title' => 'First' ] , [ 'id' => 'c2' ] , [ 'id' => 'c1' , 'title' => 'Second' ] ,
+        ] ] ) ;
+
+        $move = fn( string $field , string $value , int $position ) :array => $model->arrayMove
+        ([
+            Arango::OWNER => 'mv2' , Arango::FIELD => $field , Arango::VALUE => $value , Arango::POSITION => $position ,
+        ])->{ $field } ;
+
+        $this->assertSame( [ 'B' , 'A' , 'A' , 'C' ] , $move( 'tracks' , 'A' , 1 ) ) ;
+        $this->assertSame( [ 'B' , 'A' , 'C' , 'A' ] , $move( 'tracks' , 'A' , 3 ) ) ;
+        $this->assertSame( [ 'A' , 'B' , 'C' , 'A' ] , $move( 'tracks' , 'A' , 0 ) ) ;
+
+        $this->assertSame( [ null , 'Second' , 'First' ] , array_map( static fn( mixed $chapter ) => ( (array) $chapter )[ 'title' ] ?? null , $move( 'chapters' , 'c1' , 2 ) ) ) ;
+    }
+
+    /**
+     * Moving is not adding : a value the list does not hold leaves it as it is.
+     *
+     * @return void
+     *
+     * @throws Throwable
+     */
+    public function testMoveOfAnAbsentValueIsANoOp() :void
+    {
+        $model = $this->seedDoc( [ '_key' => 'mv3' , 'tracks' => [ 'A' , 'B' ] , 'members' => [ [ 'id' => 1 ] ] ] ) ;
+
+        $new = $model->arrayMove( [ Arango::OWNER => 'mv3' , Arango::FIELD => 'tracks' , Arango::VALUE => 'Z' ] ) ;
+
+        $this->assertSame( [ 'A' , 'B' ] , $new->tracks ) ;
+        $this->assertSame( 2 , $new->numberOfTracks ) ;
+
+        $new = $model->arrayMove( [ Arango::OWNER => 'mv3' , Arango::FIELD => 'members' , Arango::VALUE => [ 'id' => 2 ] ] ) ;
+
+        $this->assertCount( 1 , $new->members ) ;
+    }
+
     // ---------------------------------------------------------------- contains
 
     /**

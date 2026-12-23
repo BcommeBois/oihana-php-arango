@@ -128,7 +128,7 @@ Both columns, side by side:
 |---|---|---|
 | [`arrayContains`](#arraycontains) | `POSITION(doc.f, @value)` | `doc.f[? FILTER CURRENT.id == @value]` |
 | [`arrayRemove`](#arrayremove) | `REMOVE_VALUE(doc.f, @value)` | `doc.f[* FILTER CURRENT.id != @value]` |
-| [`arrayMove`](#arraymove) | `REMOVE_VALUE` then rebuild | `FIRST(…)` then a **guarded** rebuild |
+| [`arrayMove`](#arraymove) | `POSITION(…)` then a **guarded** rebuild | `FIRST(…)` then a **guarded** rebuild |
 | [`arrayUpdate`](#arrayupdate) | *(refused — see below)* | `doc.f[* RETURN CURRENT.id == @value ? MERGE(CURRENT, @patch) : CURRENT]` |
 | [`arrayInsert`](#arrayinsert) | `APPEND(doc.f, @value)` | *identical* — an insert carries the whole element, there is nothing to look up |
 | [`arrayPurgeRef`](#arraypurgeref) | `REMOVE_VALUE(doc.f, @value)` | *identical* — see the [limits](#the-limits) |
@@ -327,17 +327,23 @@ $playlists->arrayMove([
 ]);
 ```
 ```aql
-LET __rm  = REMOVE_VALUE(doc.tracks, @value)
-LET __arr = APPEND( PUSH( SLICE(__rm, 0, 2), @value, true ), SLICE(__rm, 2) )
+LET __rm  = REMOVE_VALUE(doc.tracks, @value, 1)
+LET __arr = POSITION(doc.tracks, @value)
+          ? APPEND( PUSH( SLICE(__rm, 0, 2), @value ), SLICE(__rm, 2) )
+          : doc.tracks
 ```
+
+- **The duplicates stay.** When the list holds the value several times, the first one moves and the others do not: `A` at position 1 in `[A, B, A, C]` gives `[B, A, A, C]`.
+- **Moving is not adding.** An absent value leaves the list as it is.
 
 On a field with an item key, the element has to be **looked up** before it can be re-inserted — and the whole rebuild is guarded on that lookup:
 
 ```aql
 LET __el  = FIRST(doc.chapters[* FILTER CURRENT.id == @value])
-LET __rm  = doc.chapters[* FILTER CURRENT.id != @value]
-LET __arr = __el == null ? doc.chapters
-          : APPEND( PUSH( SLICE(__rm, 0, 2), __el, true ), SLICE(__rm, 2) )
+LET __rm  = REMOVE_VALUE(doc.chapters, __el, 1)
+LET __arr = __el != null
+          ? APPEND( PUSH( SLICE(__rm, 0, 2), __el ), SLICE(__rm, 2) )
+          : doc.chapters
 ```
 
 An unknown key therefore leaves `__el` at `null`, and the array is rewritten **unchanged** — never a phantom `null` at the requested position.

@@ -194,7 +194,7 @@ class UpsertQueryTraitTest extends TestCase
 
         $this->assertEquals
         (
-            'UPSERT @search INSERT @insert REPLACE @replace IN users_test_collection RETURN NEW',
+            'UPSERT @search INSERT @insert REPLACE MERGE(KEEP(OLD,"created"),@replace) IN users_test_collection RETURN NEW',
             $aql
         );
 
