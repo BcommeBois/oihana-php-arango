@@ -205,6 +205,29 @@ final class DocumentFieldSetResolverTest extends TestCase
         $this->assertSame( [] , $resolver->values() ) ;
     }
 
+    public function testAFailedReadIsNotCached() : void
+    {
+        $calls = 0 ;
+
+        $model = $this->getMockBuilder( Documents::class )
+            ->disableOriginalConstructor()
+            ->onlyMethods([ 'list' ])
+            ->getMock() ;
+
+        $model->method( 'list' )->willReturnCallback( function() use ( &$calls ) : array
+        {
+            $calls ++ ;
+            return $calls === 1 ? throw new RuntimeException( 'arango down' ) : [ $this->makeDocument([ 'id' => '10' ]) ] ;
+        } ) ;
+
+        $resolver = new DocumentFieldSetResolver( $model , $this->makeCacheStub() , self::KEY ) ;
+
+        $this->assertSame( []       , $resolver->values() , 'The failed read answers an empty set.' ) ;
+        $this->assertSame( [ '10' ] , $resolver->values() , 'The next call must read again, not serve the failure until the TTL ends.' ) ;
+        $this->assertSame( [ '10' ] , $resolver->values() ) ;
+        $this->assertSame( 2 , $calls , 'The read that succeeds is cached.' ) ;
+    }
+
     // =========================================================================
     // Value collection
     // =========================================================================

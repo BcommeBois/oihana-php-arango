@@ -27,7 +27,11 @@ final class DocumentsMethodsTraitTest extends TestCase
         $this->assertInstanceOf( Signal::class , $model->afterInsert ) ;
         $this->assertInstanceOf( Signal::class , $model->beforeReplace ) ;
         $this->assertInstanceOf( Signal::class , $model->afterReplace ) ;
+        $this->assertInstanceOf( Signal::class , $model->beforeTruncate ) ;
+        $this->assertInstanceOf( Signal::class , $model->afterTruncate ) ;
         $this->assertInstanceOf( Signal::class , $model->beforeUpdate ) ;
         $this->assertInstanceOf( Signal::class , $model->afterUpdate ) ;
+        $this->assertInstanceOf( Signal::class , $model->beforeUpsert ) ;
+        $this->assertInstanceOf( Signal::class , $model->afterUpsert ) ;
     }
 }

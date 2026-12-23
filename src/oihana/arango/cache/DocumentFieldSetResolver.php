@@ -36,6 +36,7 @@ use oihana\arango\models\Documents;
  *
  * **Fail-open by design**: a read failure yields an empty set. A cache miss or an
  * unreachable collection must never be mistaken for "everything is excluded".
+ * That answer is never cached: the next call reads the collection again.
  *
  * @package oihana\arango\cache
  * @author  Marc Alcaraz
@@ -76,6 +77,12 @@ class DocumentFieldSetResolver implements Invalidable
      * refresh path (the write signals are).
      */
     public const int DEFAULT_TTL = 3600 ;
+
+    /**
+     * Whether the last {@see load()} read everything it had to. {@see load()} lowers it when a read fails: the set it
+     * returns answers the current call, and {@see values()} does not cache it.
+     */
+    protected bool $complete = true ;
 
     /**
      * Reads the documents matching the given filter and collects their field values.
@@ -146,6 +153,8 @@ class DocumentFieldSetResolver implements Invalidable
     /**
      * Resolves the set, failing open on a read error.
      *
+     * A subclass that swallows a failure must set {@see $complete} to `false`, otherwise the set is cached as it is.
+     *
      * @return array<int,int|string>
      */
     protected function load() : array
@@ -156,6 +165,7 @@ class DocumentFieldSetResolver implements Invalidable
         }
         catch ( Throwable $error )
         {
+            $this->complete = false ;
             $this->logger?->error( static::class . ': failed to load ' . $this->cacheKey . ': ' . $error->getMessage() ) ;
             return [] ;
         }
@@ -166,6 +176,8 @@ class DocumentFieldSetResolver implements Invalidable
      *
      * An empty array means "nothing matched": the caller should then pose no
      * predicate at all rather than an always-true `NOT IN []`.
+     *
+     * A set built from a read that failed is returned, never cached.
      *
      * @return array<int,int|string>
      */
@@ -178,9 +190,11 @@ class DocumentFieldSetResolver implements Invalidable
             return $cached ;
         }
 
+        $this->complete = true ;
+
         $values = $this->load() ;
 
-        if ( $this->ttl > 0 )
+        if ( $this->complete && $this->ttl > 0 )
         {
             $this->cache->set( $this->cacheKey , $values , $this->ttl ) ;
         }

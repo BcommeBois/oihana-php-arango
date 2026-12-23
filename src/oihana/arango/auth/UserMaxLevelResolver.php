@@ -24,17 +24,17 @@ use xyz\oihana\schema\auth\User;
  * Persists `users.maxLevel` in real-time when role assignments or role
  * levels change.
  *
- * Wired in DI on three signals :
+ * Wired in DI on these signals :
  * - `userHasRoles.afterInsert` → recompute the user on `_from` of the
  *   newly inserted edge.
  * - `userHasRoles.afterDelete` → recompute the user(s) on `_from` of
  *   the deleted edge(s). Handles both shapes of the payload (`data`
  *   = a single edge object for `deleteEdge` and `data` = an array of
  *   edges for `deleteEdges` cascades).
- * - `roles.afterUpdate`        → recompute every user `INBOUND` from
- *   the updated role. The level field is not diffed against the
- *   previous state — admin role PATCH is rare and the recompute is
- *   idempotent.
+ * - `roles.afterReplace`, `roles.afterUpdate` and `roles.afterUpsert`
+ *   → recompute every user `INBOUND` from the role. The level field is
+ *   not diffed against the previous state — admin role PATCH is rare and
+ *   the recompute is idempotent.
  *
  * The recompute runs as a single AQL `UPDATE` per call ; for the
  * `INBOUND` path the entire user set is updated in one round-trip.
@@ -157,7 +157,7 @@ class UserMaxLevelResolver
     /**
      * Recomputes `maxLevel` on every user `INBOUND` from a given role.
      *
-     * Triggered by the `roles.afterUpdate` listener. The role's `level`
+     * Triggered when a role is replaced, updated or upserted. Its `level`
      * may or may not have changed — recompute is idempotent and the
      * cost is bounded by the number of users carrying the role, which
      * is typically small.
@@ -206,7 +206,8 @@ class UserMaxLevelResolver
     }
 
     /**
-     * Wires this resolver on the three signals it cares about.
+     * Wires this resolver on the signals it cares about : an edge given or
+     * taken away, and a role updated, replaced or upserted.
      * Idempotent — safe to call once per instance.
      */
     public function register() :void
@@ -221,10 +222,11 @@ class UserMaxLevelResolver
             fn( Payload $p ) => $this->onUserHasRolesEdgeDeleted( $p )
         ) ;
 
-        $this->rolesModel?->afterUpdate?->connect
-        (
-            fn( Payload $p ) => $this->onRoleUpdated( $p )
-        ) ;
+        $onRoleUpdated = fn( Payload $p ) => $this->onRoleUpdated( $p ) ;
+
+        $this->rolesModel?->afterReplace?->connect ( $onRoleUpdated ) ;
+        $this->rolesModel?->afterUpdate?->connect  ( $onRoleUpdated ) ;
+        $this->rolesModel?->afterUpsert?->connect  ( $onRoleUpdated ) ;
     }
 
     /**
@@ -249,8 +251,9 @@ class UserMaxLevelResolver
     }
 
     /**
-     * Listener on `roles.afterUpdate` — recomputes every user
-     * `INBOUND` from the updated role. Same visibility rationale as
+     * Listener on `roles.afterReplace`, `roles.afterUpdate` and
+     * `roles.afterUpsert` — recomputes every user `INBOUND` from the
+     * role. Same visibility rationale as
      * {@see onUserHasRolesEdgeInserted()}.
      */
     public function onRoleUpdated( Payload $payload ) :void

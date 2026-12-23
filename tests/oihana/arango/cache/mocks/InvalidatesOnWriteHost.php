@@ -22,9 +22,12 @@ final class InvalidatesOnWriteHost
     {
         if ( $initializeSignals )
         {
-            $this->initializeInsertSignals()
-                 ->initializeUpdateSignals()
-                 ->initializeDeleteSignals() ;
+            $this->initializeDeleteSignals   ()
+                 ->initializeInsertSignals   ()
+                 ->initializeReplaceSignals  ()
+                 ->initializeTruncateSignals ()
+                 ->initializeUpdateSignals   ()
+                 ->initializeUpsertSignals   () ;
         }
     }
 }

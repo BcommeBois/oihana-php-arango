@@ -337,7 +337,8 @@ $shelves->updateMany
 - `Arango::TOUCH` stamps `modified` (default `true`), the same instant for all ; `Arango::OPTIONS` passes the
   options of the `UPDATE`.
 - It emits **no** `beforeUpdate` / `afterUpdate` signal — they carry one document — and so updates no
-  relation (edge) : it writes the fields of the documents, nothing else.
+  relation (edge) : it writes the fields of the documents, nothing else. The services of `Arango::INVALIDATES`
+  are not told either : call their `invalidate()` after the write.
 - In a cluster, a query spread over several shards is not atomic : the promise holds only for a collection on
   one shard.
 

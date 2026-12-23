@@ -76,6 +76,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-23** — **Caches : a read that fails is no longer kept.** `PermissionSubjectResolver`,
+  `DocumentFieldSetResolver` and `InheritedFieldSetResolver` cached the empty answer of a failed read until the end of the
+  TTL, one hour by default : after a cut of a second, every gated field stayed hidden, or every switched-off value stayed
+  served. The call answers as before, and the next one reads again. An empty collection is still cached.
+- **2026-12-23** — **`upsert()`, `repsert()` and `truncate()` emit their signals**, which the documentation announced and
+  the models never created. `afterTruncate` is only emitted when the collection was emptied. ⚠️ See `UPGRADING.md`.
+- **2026-12-23** — **`Arango::INVALIDATES` follows every write that emits a signal** : `replace()`, `upsert()`,
+  `repsert()` and `truncate()` left the declared caches as they were. `UserMaxLevelResolver` also follows a role that is
+  replaced or upserted. Documented in `wiki/{fr,en}/lifecycle-signals-cascade.md`.
 - **2026-12-23** — **Casbin : a removal that fails is no longer announced as done.** `ArangoCasbinAdapter::removePolicy()`
   only logged the failure : Casbin forgot the rule in memory while the collection kept it, and the right came back with
   the next enforcer. It now throws a `CasbinException`, like `removePolicies()` and `removeFilteredPolicy()`, once every

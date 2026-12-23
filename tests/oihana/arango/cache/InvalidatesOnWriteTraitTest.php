@@ -7,6 +7,7 @@ use oihana\arango\enums\Arango;
 
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use Psr\Container\ContainerInterface;
@@ -107,6 +108,39 @@ final class InvalidatesOnWriteTraitTest extends TestCase
 
         $host->afterDelete?->emit() ;
         $this->assertSame( 2 , $spy->calls , 'Expected the delete signal to invalidate.' ) ;
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function writeSignals() : array
+    {
+        return
+        [
+            'delete'   => [ 'afterDelete'   ] ,
+            'insert'   => [ 'afterInsert'   ] ,
+            'replace'  => [ 'afterReplace'  ] ,
+            'truncate' => [ 'afterTruncate' ] ,
+            'update'   => [ 'afterUpdate'   ] ,
+            'upsert'   => [ 'afterUpsert'   ] ,
+        ] ;
+    }
+
+    #[DataProvider( 'writeSignals' )]
+    public function testEveryWriteSignalInvalidates( string $signal ) : void
+    {
+        $spy  = new InvalidableSpy() ;
+        $host = new InvalidatesOnWriteHost() ;
+
+        $host->initializeInvalidations
+        (
+            [ Arango::INVALIDATES => [ 'service.cache' ] ] ,
+            $this->makeContainer([ 'service.cache' => $spy ])
+        ) ;
+
+        $host->{ $signal }?->emit() ;
+
+        $this->assertSame( 1 , $spy->calls ) ;
     }
 
     // =========================================================================

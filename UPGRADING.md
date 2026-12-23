@@ -178,6 +178,14 @@ Check the code that calls these methods outside a controller, a command for exam
 stop. A field is also loaded as it is stored, with its spaces : a rule written by hand with a space around a value no
 longer matches.
 
+#### 12. `upsert()`, `repsert()` and `truncate()` emit their signals
+
+They emit `beforeUpsert` / `afterUpsert` and `beforeTruncate` / `afterTruncate`, and invalidate the services of
+`Arango::INVALIDATES`. Check two things :
+
+- **a listener that throws** now stops these calls, as it stops the other writes ;
+- **a `truncate()` inside a transaction** invalidates the caches before the commit : invalidate them again after it.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

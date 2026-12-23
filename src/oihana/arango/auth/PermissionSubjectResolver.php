@@ -108,6 +108,9 @@ class PermissionSubjectResolver implements PermissionSubjectResolverInterface
      * the per-subject {@see resolve()} should be preferred since the map
      * grows with the seed.
      *
+     * When the collection cannot be read, the map is empty and is not cached :
+     * every gate is closed for this call, and the next one reads again.
+     *
      * @return array<string, array{object: string, action: string}>
      */
     public function getMap() : array
@@ -120,6 +123,11 @@ class PermissionSubjectResolver implements PermissionSubjectResolverInterface
         }
 
         $map = $this->loadFromDatabase() ;
+
+        if ( $map === null )
+        {
+            return [] ;
+        }
 
         if ( $this->ttl > 0 )
         {
@@ -150,18 +158,16 @@ class PermissionSubjectResolver implements PermissionSubjectResolverInterface
     /**
      * Reads the full `permissions` collection and projects it as a map.
      *
-     * On read failure the map is returned empty — every subsequent
-     * `resolve()` falls open (returns `null`), which the caller must
+     * A read failure is told apart from an empty collection : the caller must
+     * not cache it. `resolve()` then returns `null`, which its caller must
      * interpret as "subject unknown" and translate into the safe default
-     * for the caller's policy (typically: deny the projection, since
-     * gating cannot be evaluated).
+     * for its policy (typically: deny the projection, since gating cannot
+     * be evaluated).
      *
-     * @return array<string, array{object: string, action: string}>
+     * @return array<string, array{object: string, action: string}>|null The map, or `null` when the collection cannot be read.
      */
-    private function loadFromDatabase() : array
+    private function loadFromDatabase() : ?array
     {
-        $map = [] ;
-
         try
         {
             $permissions = $this->permissionsModel->list([ Arango::LIMIT => 0 ]) ;
@@ -169,8 +175,10 @@ class PermissionSubjectResolver implements PermissionSubjectResolverInterface
         catch ( Throwable $e )
         {
             $this->logger?->error( 'PermissionSubjectResolver: failed to load permissions catalog: ' . $e->getMessage() ) ;
-            return $map ;
+            return null ;
         }
+
+        $map = [] ;
 
         foreach ( $permissions as $permission )
         {

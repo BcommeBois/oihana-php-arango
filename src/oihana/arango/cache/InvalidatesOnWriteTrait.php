@@ -6,7 +6,10 @@ use oihana\interfaces\Invalidable;
 
 use oihana\models\traits\signals\HasDeleteSignals;
 use oihana\models\traits\signals\HasInsertSignals;
+use oihana\models\traits\signals\HasReplaceSignals;
+use oihana\models\traits\signals\HasTruncateSignals;
 use oihana\models\traits\signals\HasUpdateSignals;
+use oihana\models\traits\signals\HasUpsertSignals;
 
 use Psr\Container\ContainerInterface;
 
@@ -28,12 +31,17 @@ use oihana\arango\enums\Arango;
  */
 trait InvalidatesOnWriteTrait
 {
-    use HasDeleteSignals ,
-        HasInsertSignals ,
-        HasUpdateSignals ;
+    use HasDeleteSignals   ,
+        HasInsertSignals   ,
+        HasReplaceSignals  ,
+        HasTruncateSignals ,
+        HasUpdateSignals   ,
+        HasUpsertSignals   ;
 
     /**
-     * Connects `afterInsert` / `afterUpdate` / `afterDelete` to the declared services.
+     * Connects the `after*` signal of every write to the declared services.
+     *
+     * `updateMany()` and `arrayPurgeRef()` emit no signal : the caller invalidates the services itself.
      *
      * Called at the end of the `Documents` constructor, AFTER the signals exist —
      * `initializeDocumentsMethods()` creates them.
@@ -76,9 +84,12 @@ trait InvalidatesOnWriteTrait
             }
         } ;
 
-        $this->afterInsert?->connect( $invalidate ) ;
-        $this->afterUpdate?->connect( $invalidate ) ;
-        $this->afterDelete?->connect( $invalidate ) ;
+        $this->afterDelete?->connect   ( $invalidate ) ;
+        $this->afterInsert?->connect   ( $invalidate ) ;
+        $this->afterReplace?->connect  ( $invalidate ) ;
+        $this->afterTruncate?->connect ( $invalidate ) ;
+        $this->afterUpdate?->connect   ( $invalidate ) ;
+        $this->afterUpsert?->connect   ( $invalidate ) ;
 
         return $this ;
     }

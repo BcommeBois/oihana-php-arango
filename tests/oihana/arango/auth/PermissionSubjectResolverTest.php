@@ -199,6 +199,51 @@ final class PermissionSubjectResolverTest extends TestCase
         $this->assertNull( $resolver->resolve( 'anything:list' ) ) ;
     }
 
+    public function testAFailedLoadIsNotCached() : void
+    {
+        $calls = 0 ;
+
+        $model = $this->getMockBuilder( Documents::class )
+            ->disableOriginalConstructor()
+            ->onlyMethods([ 'list' ])
+            ->getMock() ;
+
+        $model->method( 'list' )->willReturnCallback( function() use ( &$calls ) : array
+        {
+            $calls ++ ;
+            return $calls === 1 ? throw new \RuntimeException( 'arango down' ) : [ $this->makePermission( 'roles:get' , '/roles/:id' , 'GET' ) ] ;
+        } ) ;
+
+        $resolver = new PermissionSubjectResolver( $model , $this->makeCacheStub() ) ;
+
+        $this->assertNull( $resolver->resolve( 'roles:get' ) , 'Nothing is known while the read fails.' ) ;
+        $this->assertSame( [ 'object' => '/roles/:id' , 'action' => 'GET' ] , $resolver->resolve( 'roles:get' ) , 'The next call must read again, not close every gate until the TTL ends.' ) ;
+        $resolver->getMap() ;
+        $this->assertSame( 2 , $calls , 'The map that is read is cached.' ) ;
+    }
+
+    public function testAnEmptyCatalogIsCached() : void
+    {
+        $calls = 0 ;
+
+        $model = $this->getMockBuilder( Documents::class )
+            ->disableOriginalConstructor()
+            ->onlyMethods([ 'list' ])
+            ->getMock() ;
+
+        $model->method( 'list' )->willReturnCallback( function() use ( &$calls ) : array
+        {
+            $calls ++ ;
+            return [] ;
+        } ) ;
+
+        $resolver = new PermissionSubjectResolver( $model , $this->makeCacheStub() ) ;
+
+        $this->assertSame( [] , $resolver->getMap() ) ;
+        $this->assertSame( [] , $resolver->getMap() ) ;
+        $this->assertSame( 1 , $calls , 'An empty collection is an answer, not a failure.' ) ;
+    }
+
     public function testNonStringSubjectsAreSkipped() : void
     {
         $bogus = new stdClass() ;

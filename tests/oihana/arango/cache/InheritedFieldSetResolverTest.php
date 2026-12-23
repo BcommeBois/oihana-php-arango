@@ -698,6 +698,54 @@ final class InheritedFieldSetResolverTest extends TestCase
         ) ;
     }
 
+    public function testAFailedSeedReadIsNotCached() : void
+    {
+        $model = $this->makeModel
+        (
+            function( array $init ) use ( &$calls ) : array
+            {
+                return match( true )
+                {
+                    $calls === 1                      => throw new RuntimeException( 'arango down' ) ,
+                    isset( $init[ Arango::FILTER ] )  => $this->makeTerms([ '410' ]) ,
+                    default                           => $this->makeTerms([ '410' , '41006' ]) ,
+                } ;
+            } ,
+            $calls
+        ) ;
+
+        $resolver = new InheritedFieldSetResolver( $model , $this->makeCacheStub() , self::KEY , self::FILTER , $this->chunkedParent() ) ;
+
+        $this->assertSame( []                   , $resolver->values() ) ;
+        $this->assertSame( [ '410' , '41006' ]  , $resolver->values() , 'The next call must read again.' ) ;
+        $this->assertSame( [ '410' , '41006' ]  , $resolver->values() ) ;
+        $this->assertSame( 3 , $calls , 'The set that is complete is cached.' ) ;
+    }
+
+    public function testAFailedExpansionIsNotCached() : void
+    {
+        $model = $this->makeModel
+        (
+            function( array $init ) use ( &$calls ) : array
+            {
+                return match( true )
+                {
+                    $calls === 2                      => throw new RuntimeException( 'arango down' ) ,
+                    isset( $init[ Arango::FILTER ] )  => $this->makeTerms([ '410' ]) ,
+                    default                           => $this->makeTerms([ '410' , '41006' ]) ,
+                } ;
+            } ,
+            $calls
+        ) ;
+
+        $resolver = new InheritedFieldSetResolver( $model , $this->makeCacheStub() , self::KEY , self::FILTER , $this->chunkedParent() ) ;
+
+        $this->assertSame( [ '410' ]            , $resolver->values() , 'The seed set alone, while the expansion fails.' ) ;
+        $this->assertSame( [ '410' , '41006' ]  , $resolver->values() , 'The seed set alone must not be served until the TTL ends.' ) ;
+        $this->assertSame( [ '410' , '41006' ]  , $resolver->values() ) ;
+        $this->assertSame( 4 , $calls , 'The set that is complete is cached.' ) ;
+    }
+
     public function testTheCollectedFieldIsConfigurable() : void
     {
         $inits = [] ;

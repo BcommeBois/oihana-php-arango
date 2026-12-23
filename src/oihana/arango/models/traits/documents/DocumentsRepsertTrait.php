@@ -5,6 +5,7 @@ namespace oihana\arango\models\traits\documents;
 use DateInvalidTimeZoneException;
 use DateMalformedStringException;
 use ReflectionException;
+use Throwable;
 
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
@@ -20,9 +21,14 @@ use oihana\arango\models\traits\queries\UpsertQueryTrait;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
 
+use oihana\models\notices\AfterUpsert;
+use oihana\models\notices\BeforeUpsert;
+use oihana\models\traits\signals\HasUpsertSignals;
+
 trait DocumentsRepsertTrait
 {
-    use UpsertQueryTrait;
+    use HasUpsertSignals ,
+        UpsertQueryTrait ;
 
     // UPSERT searchExpression
     // INSERT insertExpression
@@ -33,6 +39,8 @@ trait DocumentsRepsertTrait
 
     /**
      * Repsert a document into the collection (replace or insert).
+     *
+     * Emits `beforeUpsert`, then `afterUpsert` with the document written.
      *
      * @param array<string, mixed> $init The optional parameters to passed-in the function.
      *
@@ -58,12 +66,28 @@ trait DocumentsRepsertTrait
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
      * @throws UnsupportedOperationException
+     * @throws Throwable Whatever a listener throws.
      */
     public function repsert( array $init = [] ) : mixed
     {
+        $this->beforeUpsert?->emit( new BeforeUpsert
+        (
+            target  : $this ,
+            context : $init
+        )) ;
+
         $bindVars = $init[ Arango::BINDS ] ?? [] ;
         $raw      = $init[ Arango::RAW   ] ?? false ;
         $query    = $this->buildUpsertQuery( AQL::REPLACE , $init , $bindVars ) ;
-        return $this->getObject( query: $query , bindVars: $bindVars , raw: $raw ) ;
+        $document = $this->getObject( query: $query , bindVars: $bindVars , raw: $raw ) ;
+
+        $this->afterUpsert?->emit( new AfterUpsert
+        (
+            data    : $document ,
+            target  : $this ,
+            context : $init
+        )) ;
+
+        return $document ;
     }
 }

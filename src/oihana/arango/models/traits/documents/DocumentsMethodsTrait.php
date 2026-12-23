@@ -30,11 +30,13 @@ trait DocumentsMethodsTrait
      */
     public function initializeDocumentsMethods() :static
     {
-        return $this->initializeDeleteSignals  ()
-                    ->initializeInsertSignals  ()
-                    ->initializeReplaceSignals ()
-                    ->initializeUpdateSignals  ()
+        return $this->initializeDeleteSignals   ()
+                    ->initializeInsertSignals   ()
+                    ->initializeReplaceSignals  ()
+                    ->initializeTruncateSignals ()
+                    ->initializeUpdateSignals   ()
+                    ->initializeUpsertSignals   ()
                     // insert/replace/update -> auto update the edges relations
-                    ->registerUpdateRelations  () ;
+                    ->registerUpdateRelations   () ;
     }
 }

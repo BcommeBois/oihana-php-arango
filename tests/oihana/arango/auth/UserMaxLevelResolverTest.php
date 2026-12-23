@@ -263,13 +263,15 @@ class UserMaxLevelResolverTest extends TestCase
         $this->assertCount( 0 , $this->usersCalls ) ;
     }
 
-    public function testRegisterWiresTheThreeSignalsToTheirHandlers() :void
+    public function testRegisterWiresTheSignalsToTheirHandlers() :void
     {
         $resolver = $this->createResolver() ;
 
         $this->userHasRolesModel->afterInsert = new Signal() ;
         $this->userHasRolesModel->afterDelete = new Signal() ;
+        $this->rolesModel->afterReplace       = new Signal() ;
         $this->rolesModel->afterUpdate        = new Signal() ;
+        $this->rolesModel->afterUpsert        = new Signal() ;
 
         $resolver->register() ;
 
@@ -283,12 +285,16 @@ class UserMaxLevelResolverTest extends TestCase
 
         $role       = new stdClass() ;
         $role->_key = 'role-x' ;
-        $this->rolesModel->afterUpdate->emit( new Payload( type: 'afterUpdate' , data: $role ) ) ;
+        $this->rolesModel->afterUpdate->emit  ( new Payload( type: 'afterUpdate'  , data: $role ) ) ;
+        $this->rolesModel->afterReplace->emit ( new Payload( type: 'afterReplace' , data: $role ) ) ;
+        $this->rolesModel->afterUpsert->emit  ( new Payload( type: 'afterUpsert'  , data: $role ) ) ;
 
-        $this->assertCount( 3 , $this->usersCalls ) ;
+        $this->assertCount( 5 , $this->usersCalls ) ;
         $this->assertSame( [ 'u-insert' ] , $this->usersCalls[ 0 ][ 1 ][ 'keys' ] ) ;
         $this->assertSame( [ 'u-delete' ] , $this->usersCalls[ 1 ][ 1 ][ 'keys' ] ) ;
-        $this->assertSame( 'role-x'      , $this->usersCalls[ 2 ][ 1 ][ 'roleKey' ] ) ;
+        $this->assertSame( 'role-x'      , $this->usersCalls[ 2 ][ 1 ][ 'roleKey' ] , 'update()'  ) ;
+        $this->assertSame( 'role-x'      , $this->usersCalls[ 3 ][ 1 ][ 'roleKey' ] , 'replace()' ) ;
+        $this->assertSame( 'role-x'      , $this->usersCalls[ 4 ][ 1 ][ 'roleKey' ] , 'upsert()'  ) ;
     }
 
     public function testRoleUpdatedListenerSwallowsRecomputeFailure() :void

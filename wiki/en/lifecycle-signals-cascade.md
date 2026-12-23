@@ -49,11 +49,11 @@ Each CRUD operation exposes two public `oihana\signals\Signal` properties — a 
 | `insert()`   | `$beforeInsert` → `BeforeInsert`     | `$afterInsert` → `AfterInsert`     |
 | `update()`   | `$beforeUpdate` → `BeforeUpdate`     | `$afterUpdate` → `AfterUpdate`     |
 | `replace()`  | `$beforeReplace` → `BeforeReplace`   | `$afterReplace` → `AfterReplace`   |
-| `upsert()`   | `$beforeUpsert` → `BeforeUpsert`     | `$afterUpsert` → `AfterUpsert`     |
+| `upsert()`, `repsert()` | `$beforeUpsert` → `BeforeUpsert` | `$afterUpsert` → `AfterUpsert` |
 | `delete()`   | `$beforeDelete` → `BeforeDelete`     | `$afterDelete` → `AfterDelete`     |
 | `truncate()` | `$beforeTruncate` → `BeforeTruncate` | `$afterTruncate` → `AfterTruncate` |
 
-> **The `truncate` notices carry no `data`.** A `truncate()` empties an entire collection: there is no single document involved. The constructor only accepts `target` and `context`.
+> **The `truncate` notices carry no `data`.** A `truncate()` empties an entire collection: there is no single document involved. The constructor only accepts `target` and `context`. `afterTruncate` is only emitted when the collection was emptied: a `truncate()` that returns `false` changed nothing.
 
 > **Automatic initialization.** Unlike the upstream lib (where you must call `initialize*Signals()` by hand), the `Documents`/`Edges` models **initialize their six signals in the constructor** (via `initializeDocumentsMethods()`). You can therefore `connect()` right after instantiation, with no preliminary step.
 
@@ -226,7 +226,11 @@ $terms->update( [ Arango::DOC => [ 'disabled' => false ] , Arango::VALUE => 'ter
 
 The wiring is **automatic**: `Documents` composes `InvalidatesOnWriteTrait` and calls `initializeInvalidations()` last in its constructor — after `initializeDocumentsMethods()`, which creates the signals it connects to. `Edges` inherits it. No subclass, no call to place.
 
-**All three** write signals are wired — `afterInsert`, `afterUpdate`, `afterDelete` — to the same closure. An insert, an update and a delete all count as "the collection moved": a derived set has no reason to survive one more than another.
+The **six** `after*` write signals are wired to the same closure: `afterDelete`, `afterInsert`, `afterReplace`, `afterTruncate`, `afterUpdate` and `afterUpsert`. All these writes count as "the collection moved": a derived set has no reason to survive one more than another.
+
+> ⚠️ **Three writes do not empty the cache, it is up to you.** `updateMany()` and `arrayPurgeRef()` emit no signal, and neither does an AQL query you run yourself. Call `invalidate()` on the service after the write.
+
+> ⚠️ **In a transaction, empty the cache a second time, after the commit.** The signal leaves as soon as the write is done, before the others can see it: a read made in between puts the previous data back in the cache.
 
 > **The container is queried at emission time, never at wiring time.** This is deliberate, and not a performance detail: the invalidated service usually depends on the very model invalidating it — `thesaurus.disabledTerms` reads the `terms` collection. Resolving it inside the model constructor would close the loop and blow the container up. By the time a write finally emits the signal, the model is fully built and the resolution is safe.
 
@@ -267,7 +271,7 @@ Three design decisions are worth knowing, because they turn against you if you t
 
 **The native type of each value is preserved, never normalised.** AQL does not coerce across types: `5 NOT IN ["5"]` is **true**. A set whose values were all "cleanly" cast to strings would therefore filter nothing at all — no error, no log, not the faintest sign. A numeric `id` stays an integer, and a leading-zero code (`'0608'`) stays a string.
 
-**A failed read yields an empty set.** An unreachable database must not translate into "everything is excluded". An empty set means "nothing matched", and the caller should then pose **no** predicate at all rather than an always-true `NOT IN []`. The failure is logged when a logger was given, but it does not propagate: a cache outage does not take the request down.
+**A failed read yields an empty set.** An unreachable database must not translate into "everything is excluded". An empty set means "nothing matched", and the caller should then pose **no** predicate at all rather than an always-true `NOT IN []`. The failure is logged when a logger was given, but it does not propagate: a cache outage does not take the request down. **This empty set is not cached**: the next call reads the collection again. Only a read that succeeds is kept, even when it finds nothing.
 
 **The cache key is required, and unique per resolver.** Two resolvers behind one key would serve each other's set. There is no default value, precisely so none can be inherited by accident.
 
@@ -319,6 +323,8 @@ The walk **crosses missing levels**. If `41006` does not exist as a document, `4
 | The seed read | `[]` — like the sibling: an unreachable database does not mean "everything is excluded" | `error` |
 | The expansion read, or a raising closure | the **seed set alone** — the declared exclusions still hold, only the inheritance is missing | distinct `error` |
 | A cyclic closure, or the maximum depth | that document does not join the set | `warning` |
+
+In the first two cases, nothing is cached: the next call reads again.
 
 Finally, both reads are **narrowed to the collected field alone**. The expansion reads the whole collection: without that, it would return every document in full, and with it the sub-query of every join and edge declared on the model.
 

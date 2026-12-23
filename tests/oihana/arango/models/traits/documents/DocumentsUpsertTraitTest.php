@@ -5,6 +5,9 @@ namespace tests\oihana\arango\models\traits\documents;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\ArrayMode;
 
+use oihana\models\notices\AfterUpsert;
+use oihana\models\notices\BeforeUpsert;
+
 use PHPUnit\Framework\TestCase;
 use tests\oihana\arango\models\traits\documents\mocks\MockDocuments;
 
@@ -55,5 +58,29 @@ final class DocumentsUpsertTraitTest extends TestCase
         $this->assertSame( [] , $insert[ 'tracks' ] ) ;
         $this->assertSame( 0 , $insert[ 'numberOfTracks' ] ) ;
         $this->assertArrayNotHasKey( 'tags' , $model->lastBinds[ 'update' ] ) ;
+    }
+
+    public function testUpsertEmitsItsSignals() :void
+    {
+        $model = new MockDocuments( 'users' ) ;
+        $model->objectResult = (object) [ '_key' => 'k1' ] ;
+        $model->initializeUpsertSignals() ;
+
+        $notices = [] ;
+
+        $model->beforeUpsert?->connect( function( BeforeUpsert $notice ) use ( &$notices ) :void { $notices[] = $notice ; } ) ;
+        $model->afterUpsert?->connect ( function( AfterUpsert  $notice ) use ( &$notices ) :void { $notices[] = $notice ; } ) ;
+
+        $init = [ Arango::SEARCH => [ '_key' => '1' ] , Arango::INSERT => [ 'v' => 1 ] , Arango::UPDATE => [ 'v' => 2 ] ] ;
+
+        $model->upsert( $init ) ;
+
+        $this->assertCount( 2 , $notices ) ;
+        $this->assertInstanceOf( BeforeUpsert::class , $notices[ 0 ] ) ;
+        $this->assertInstanceOf( AfterUpsert::class  , $notices[ 1 ] ) ;
+        $this->assertSame( $init                , $notices[ 0 ]->context ) ;
+        $this->assertSame( $model->objectResult , $notices[ 1 ]->data    ) ;
+        $this->assertSame( $model               , $notices[ 1 ]->target  ) ;
+        $this->assertSame( $init                , $notices[ 1 ]->context ) ;
     }
 }

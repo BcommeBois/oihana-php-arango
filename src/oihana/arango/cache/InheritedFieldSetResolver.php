@@ -53,8 +53,8 @@ use oihana\arango\models\Documents;
  *
  * **Fail-open, but graduated**: a failing read must never WIDEN the resolved set.
  * A failing seed read yields an empty set, like the sibling; a failing expansion
- * yields the seed set alone rather than nothing. Both are logged, distinctly, and
- * neither propagates.
+ * yields the seed set alone rather than nothing. Both are logged, distinctly,
+ * neither propagates, and neither is cached: the next call reads again.
  *
  * @package oihana\arango\cache
  * @author  Marc Alcaraz
@@ -121,6 +121,7 @@ class InheritedFieldSetResolver extends DocumentFieldSetResolver
         }
         catch ( Throwable $error )
         {
+            $this->complete = false ;
             $this->logger?->error( static::class . ': failed to expand ' . $this->cacheKey . ', falling back on the seed set: ' . $error->getMessage() ) ;
             return $seed ;
         }
@@ -226,6 +227,7 @@ class InheritedFieldSetResolver extends DocumentFieldSetResolver
         }
         catch ( Throwable $error )
         {
+            $this->complete = false ;
             $this->logger?->error( static::class . ': failed to load the seed set of ' . $this->cacheKey . ': ' . $error->getMessage() ) ;
             return [] ;
         }

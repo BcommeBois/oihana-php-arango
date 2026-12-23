@@ -49,11 +49,11 @@ Chaque opération CRUD expose deux propriétés publiques `oihana\signals\Signal
 | `insert()`   | `$beforeInsert` → `BeforeInsert`     | `$afterInsert` → `AfterInsert`     |
 | `update()`   | `$beforeUpdate` → `BeforeUpdate`     | `$afterUpdate` → `AfterUpdate`     |
 | `replace()`  | `$beforeReplace` → `BeforeReplace`   | `$afterReplace` → `AfterReplace`   |
-| `upsert()`   | `$beforeUpsert` → `BeforeUpsert`     | `$afterUpsert` → `AfterUpsert`     |
+| `upsert()`, `repsert()` | `$beforeUpsert` → `BeforeUpsert` | `$afterUpsert` → `AfterUpsert` |
 | `delete()`   | `$beforeDelete` → `BeforeDelete`     | `$afterDelete` → `AfterDelete`     |
 | `truncate()` | `$beforeTruncate` → `BeforeTruncate` | `$afterTruncate` → `AfterTruncate` |
 
-> **Les notices `truncate` ne portent pas de `data`.** Un `truncate()` vide une collection entière : il n'y a pas de document unique concerné. Le constructeur n'accepte que `target` et `context`.
+> **Les notices `truncate` ne portent pas de `data`.** Un `truncate()` vide une collection entière : il n'y a pas de document unique concerné. Le constructeur n'accepte que `target` et `context`. `afterTruncate` n'est émis que si la collection a été vidée : un `truncate()` qui rend `false` n'a rien changé.
 
 > **Initialisation automatique.** Contrairement à la lib amont (où il faut appeler `initialize*Signals()` à la main), les modèles `Documents`/`Edges` **initialisent leurs six signaux dans le constructeur** (via `initializeDocumentsMethods()`). Vous pouvez donc `connect()` directement après l'instanciation, sans étape préalable.
 
@@ -226,7 +226,11 @@ $terms->update( [ Arango::DOC => [ 'disabled' => false ] , Arango::VALUE => 'ter
 
 Le câblage est **automatique** : `Documents` compose `InvalidatesOnWriteTrait` et appelle `initializeInvalidations()` en dernier dans son constructeur — après `initializeDocumentsMethods()`, qui crée les signaux auxquels il se branche. `Edges` en hérite. Aucune sous-classe, aucun appel à placer.
 
-Les **trois** signaux d'écriture sont branchés — `afterInsert`, `afterUpdate`, `afterDelete` — sur la même closure. Une insertion, une modification et une suppression comptent toutes comme « la collection a bougé » : un ensemble dérivé n'a aucune raison de survivre à l'une plus qu'à l'autre.
+Les **six** signaux `after*` d'écriture sont branchés sur la même closure : `afterDelete`, `afterInsert`, `afterReplace`, `afterTruncate`, `afterUpdate` et `afterUpsert`. Toutes ces écritures comptent comme « la collection a bougé » : un ensemble dérivé n'a aucune raison de survivre à l'une plus qu'à l'autre.
+
+> ⚠️ **Trois écritures ne vident pas le cache, c'est à vous de le faire.** `updateMany()` et `arrayPurgeRef()` n'émettent aucun signal, et une requête AQL lancée à la main non plus. Appelez alors `invalidate()` sur le service après l'écriture.
+
+> ⚠️ **Dans une transaction, videz le cache une seconde fois, après la validation.** Le signal part dès l'écriture, avant que les autres la voient : une lecture faite entre-temps remet en cache les anciennes données.
 
 > **Le conteneur n'est interrogé qu'à l'émission, jamais au câblage.** C'est délibéré, et ce n'est pas un détail de performance : le service invalidé dépend en général du modèle qui l'invalide — `thesaurus.disabledTerms` lit la collection `terms`. Le résoudre dans le constructeur du modèle refermerait la boucle et ferait exploser le conteneur. Quand une écriture émet enfin le signal, le modèle est entièrement construit et la résolution est sûre.
 
@@ -267,7 +271,7 @@ Trois décisions de conception méritent d'être connues, parce qu'elles se reto
 
 **Le type natif de chaque valeur est préservé, jamais normalisé.** AQL ne convertit pas d'un type à l'autre : `5 NOT IN ["5"]` vaut **vrai**. Un ensemble dont on aurait « proprement » casté toutes les valeurs en chaînes ne filtrerait donc plus rien du tout — sans erreur, sans log, sans le moindre signe. Un `id` numérique reste un entier, et un code à zéro initial (`'0608'`) reste une chaîne.
 
-**Une lecture qui échoue rend un ensemble vide.** Une base injoignable ne doit pas se traduire par « tout est exclu ». Un ensemble vide veut dire « rien ne correspond », et l'appelant doit alors ne poser **aucun** prédicat plutôt qu'un `NOT IN []` toujours vrai. L'échec est journalisé si un logger a été fourni, mais il ne remonte pas : une panne de cache ne fait pas tomber la requête.
+**Une lecture qui échoue rend un ensemble vide.** Une base injoignable ne doit pas se traduire par « tout est exclu ». Un ensemble vide veut dire « rien ne correspond », et l'appelant doit alors ne poser **aucun** prédicat plutôt qu'un `NOT IN []` toujours vrai. L'échec est journalisé si un logger a été fourni, mais il ne remonte pas : une panne de cache ne fait pas tomber la requête. **Cet ensemble vide n'est pas mis en cache** : l'appel suivant relit la collection. Seule une lecture réussie est gardée, même quand elle ne trouve rien.
 
 **La clé de cache est requise, et unique par résolveur.** Deux résolveurs derrière une même clé se serviraient l'ensemble l'un de l'autre. Il n'y a pas de valeur par défaut, précisément pour qu'on ne puisse pas en hériter une par mégarde.
 
@@ -319,6 +323,8 @@ La remontée **traverse les paliers absents**. Si `41006` n'existe pas comme doc
 | La lecture d'amorçage | `[]` — comme le frère : une base injoignable ne veut pas dire « tout est exclu » | `error` |
 | La lecture d'expansion, ou la closure qui lève | l'**amorçage seul** — les extinctions déclarées restent honorées, seul l'héritage manque à l'appel | `error` distinct |
 | Une closure cyclique, ou la profondeur maximale | ce document ne rejoint pas l'ensemble | `warning` |
+
+Dans les deux premiers cas, rien n'est mis en cache : l'appel suivant refait les lectures.
 
 Enfin, les deux lectures sont **restreintes au seul champ collecté**. L'expansion lit la collection entière : sans cela, elle ramènerait chaque document en entier, et avec lui la sous-requête de chaque jointure et de chaque arête déclarée sur le modèle.
 
