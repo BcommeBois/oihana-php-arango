@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2026-12-23** — **`doctor` reads the classes and the relations of the models.** A class of `AQL::SCHEMA` that does not
+  exist was silent : the documents were served as plain objects. It is now `invalid`, and fails the command. Two notes
+  join the report of the collection, and never fail (`DiffReport::$notes`) : a field the class does not declare, which
+  every answer loses, and a relation that leads to a model with conditions without declaring any. Every class of a
+  `SchemaResolver` is checked. New : `DiffKind::SCHEMA`, and `schemaClasses()`, `hydratedKeys()`, `servedKeys()`,
+  `unscopedRelations()` in `models/helpers/declarations/`. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/commands/arangodb.md`.
+- **2026-12-23** — **`doctor --edges` counts the edges that lead to a deleted document**, by collection. It removes
+  nothing, never fails, and only runs when asked : it reads every edge. In PHP, `countBrokenEdges()` of an `Edges` model
+  returns a `BrokenEdges`. Documented in `wiki/{fr,en}/commands/arangodb.md`.
 - **A sort key may rank its values, and bring other keys with it : `Field::ORDER`, `Field::THEN`** (2026-12-23). A
   priority or a status has an order its text does not give, and a key with few values leaves many documents level : a
   client had to know both. On an `AQL::SORTABLE` entry, `Field::ORDER` gives the values in their order — `[ 'high' ,

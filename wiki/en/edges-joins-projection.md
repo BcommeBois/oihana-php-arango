@@ -962,6 +962,7 @@ The AQL examples of this page omit it when it is not their subject.
 
 - The walk itself goes on: on several levels, only the vertex that is gone is left out, not its descent.
 - `countEdges()` and `existEdge()` read the edges, not the documents: they do not change.
+- Those edges stay in the database. [`doctor --edges`](commands/arangodb.md#counting-the-broken-edges----edges) counts them.
 - Counting a relation now has to read its documents. From a single vertex, counting 20,000 vertices went from 5 to 75 ms; for a few dozen, the difference does not show.
 
 > Verified **against a real server** (`DanglingEdgeIntegrationTest`).

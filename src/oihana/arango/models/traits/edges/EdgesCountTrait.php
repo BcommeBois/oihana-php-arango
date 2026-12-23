@@ -14,22 +14,36 @@ use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Logic;
 use oihana\arango\db\enums\Traversal;
+use oihana\arango\db\results\BrokenEdges;
 use oihana\arango\models\traits\ArangoTrait;
 use oihana\arango\models\traits\edges\helpers\PrepareTraversalTrait;
 use oihana\arango\models\traits\VerticesTrait;
 
+use oihana\enums\Char;
+
 use oihana\exceptions\BindException;
+use oihana\exceptions\ValidationException;
 
 use oihana\reflect\exceptions\ConstantException;
 
+use org\schema\constants\Schema;
+
 use function oihana\arango\db\functions\arrays\length;
+use function oihana\arango\db\functions\document;
+use function oihana\arango\db\functions\numerics\sum;
+use function oihana\arango\db\helpers\aqlDocument;
 use function oihana\arango\db\operations\aqlCollect;
 use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlFor;
+use function oihana\arango\db\operations\aqlLet;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operations\aqlTraversal;
+use function oihana\arango\db\operators\equal;
+use function oihana\arango\db\operators\logicalOr;
+use function oihana\arango\db\operators\ternary;
 use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\core\strings\compile;
+use function oihana\core\strings\key;
 
 /**
  * Provides utilities for counting relationships (edges) and unique neighbors (vertices)
@@ -108,6 +122,68 @@ trait EdgesCountTrait
     public function countAnyVertices( ?string $vertex = null , array $init = [] ) : int
     {
         return $this->countVertices( Traversal::ANY , $vertex , $init ) ;
+    }
+
+    /**
+     * Counts the edges that lead to a document that is gone.
+     *
+     * The relations leave these edges out of their answers, so nothing else shows them. The whole collection is read,
+     * and both ends of each edge with it : this is a check to run on demand, not on a request.
+     *
+     * @return BrokenEdges The counts.
+     *
+     * @throws ArangoException
+     * @throws BindException
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     * @throws ValidationException
+     *
+     * @example
+     * ```php
+     * $edges->countBrokenEdges()->to ; // how many edges lead to a deleted document
+     * ```
+     */
+    public function countBrokenEdges() :BrokenEdges
+    {
+        $binds = [] ;
+
+        // FOR edge IN @@collection
+        // LET noFrom = DOCUMENT(edge._from) == null LET noTo = DOCUMENT(edge._to) == null
+        // COLLECT AGGREGATE broken = SUM(noFrom || noTo ? 1 : 0), from = …, to = …, total = LENGTH(1)
+        // RETURN { broken, from, to, total }
+        $row = $this->firstRowAsArray
+        (
+            compile
+            ([
+                aqlFor( [ AQL::DOC_REF => AQL::EDGE , AQL::IN => $this->bindCollection( $binds ) ] ) ,
+                aqlLet( 'noFrom' , equal( document( key( Schema::_FROM , AQL::EDGE ) ) , 'null' ) ) ,
+                aqlLet( 'noTo'   , equal( document( key( Schema::_TO   , AQL::EDGE ) ) , 'null' ) ) ,
+                aqlCollect
+                ([
+                    AQL::AGGREGATE =>
+                    [
+                        BrokenEdges::BROKEN => sum( ternary( logicalOr( 'noFrom' , 'noTo' ) , 1 , 0 ) ) ,
+                        BrokenEdges::FROM   => sum( ternary( 'noFrom' , 1 , 0 ) ) ,
+                        BrokenEdges::TO     => sum( ternary( 'noTo'   , 1 , 0 ) ) ,
+                        BrokenEdges::TOTAL  => length( 1 ) ,
+                    ]
+                ]) ,
+                aqlReturn( aqlDocument( compile( [ BrokenEdges::BROKEN , BrokenEdges::FROM , BrokenEdges::TO , BrokenEdges::TOTAL ] , Char::COMMA . Char::SPACE ) ) ) ,
+            ]) ,
+            $binds
+        ) ;
+
+        // The sum of an empty collection is null.
+        return new BrokenEdges
+        (
+            broken : (int) ( $row[ BrokenEdges::BROKEN ] ?? 0 ) ,
+            from   : (int) ( $row[ BrokenEdges::FROM   ] ?? 0 ) ,
+            to     : (int) ( $row[ BrokenEdges::TO     ] ?? 0 ) ,
+            total  : (int) ( $row[ BrokenEdges::TOTAL  ] ?? 0 ) ,
+        ) ;
     }
 
     /**

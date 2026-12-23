@@ -89,7 +89,7 @@ AQL::SCHEMA => new SchemaResolver
 ) ,
 ```
 
-⚠ **A property the class does not declare disappears from the response**, and the class is picked from the document **as read**: a read that does not project the key of the type (`Arango::QUERY_FIELDS`) gets the default class. That one must therefore declare every property those reads expect.
+⚠ **A property the class does not declare disappears from the response**, and the class is picked from the document **as read**: a read that does not project the key of the type (`Arango::QUERY_FIELDS`) gets the default class. That one must therefore declare every property those reads expect. [`doctor`](commands/arangodb.md#the-notes) reports the fields of the model its classes do not declare, and fails when a class does not exist.
 
 ### A vertex is read with its own model
 
@@ -397,7 +397,7 @@ Target the specifics of an edge collection (`_from`/`_to` vertices).
 | Trait | Method exposed |
 |---|---|
 | `EdgesGetTrait` | `get()` adapted to edges |
-| `EdgesCountTrait` | `count()` with `_from`/`_to` filter |
+| `EdgesCountTrait` | `count()` with `_from`/`_to` filter; `countBrokenEdges()`, the edges to a deleted document |
 | `EdgesExistTrait` | `exist()` |
 | `EdgesInsertTrait` | `insert()` with vertex validation |
 | `EdgesDeleteTrait` | `delete()` |

@@ -89,7 +89,7 @@ AQL::SCHEMA => new SchemaResolver
 ) ,
 ```
 
-⚠ **Une propriété que la classe ne déclare pas disparaît de la réponse**, et la classe est choisie sur le document **lu** : une lecture qui ne projette pas la clé du type (`Arango::QUERY_FIELDS`) reçoit la classe par défaut. Celle-ci doit donc déclarer toutes les propriétés que ces lectures attendent.
+⚠ **Une propriété que la classe ne déclare pas disparaît de la réponse**, et la classe est choisie sur le document **lu** : une lecture qui ne projette pas la clé du type (`Arango::QUERY_FIELDS`) reçoit la classe par défaut. Celle-ci doit donc déclarer toutes les propriétés que ces lectures attendent. [`doctor`](commands/arangodb.md#les-notes) signale les champs du modèle que ses classes ne déclarent pas, et échoue quand une classe n'existe pas.
 
 ### Un sommet se lit avec son propre modèle
 
@@ -401,7 +401,7 @@ Ciblent les particularités d'une collection d'arêtes (vertex `_from`/`_to`).
 | Trait | Méthode exposée |
 |---|---|
 | `EdgesGetTrait` | `get()` adapté aux arêtes |
-| `EdgesCountTrait` | `count()` avec filtre sur `_from`/`_to` |
+| `EdgesCountTrait` | `count()` avec filtre sur `_from`/`_to` ; `countBrokenEdges()`, les arêtes vers un document supprimé |
 | `EdgesExistTrait` | `exist()` |
 | `EdgesInsertTrait` | `insert()` avec validation de vertex |
 | `EdgesDeleteTrait` | `delete()` |

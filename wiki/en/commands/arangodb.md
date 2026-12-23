@@ -97,7 +97,7 @@ A few terms used on this page, for a reader new to ArangoDB:
 | `collections` | [`ArangoListCollectionsAction`](../../../src/oihana/arango/commands/actions/ArangoListCollectionsAction.php) | Lists the database collections via the HTTP API. Scopes: user (default), `--system`, `--all`. |
 | `listDumps` (`--list`) | [`ArangoListDumpsAction`](../../../src/oihana/arango/commands/actions/ArangoListDumpsAction.php) | Lists the archive files present in the dumps directory. |
 | `views` | [`ArangoViewsAction`](../../../src/oihana/arango/commands/actions/ArangoViewsAction.php) | ArangoSearch View management via the HTTP API: list (default), `--diff` / `--sync` against the models' `AQL::VIEW` declarations, targeted or interactive `--drop`. |
-| `doctor` | [`ArangoDoctorAction`](../../../src/oihana/arango/commands/actions/ArangoDoctorAction.php) | Declarations ↔ server health check of the whole structure of the configured models (collections, indexes, Views) + orphans. Report by default, `--apply` repairs, interactive `--prune`. |
+| `doctor` | [`ArangoDoctorAction`](../../../src/oihana/arango/commands/actions/ArangoDoctorAction.php) | Declarations ↔ server health check of the whole structure of the configured models (collections, indexes, Views, classes) + orphans. Report by default, `--apply` repairs, interactive `--prune`, `--edges` counts the broken edges. |
 | `migrate` | [`ArangoMigrateAction`](../../../src/oihana/arango/commands/actions/ArangoMigrateAction.php) | Versioned **data** migrations: PHP `up()`/`down()` classes run once per database, tracked in the database. `--status`, `--dry-run`, apply (with confirmation), `--down[=n]`, `--forget`, `--create`. |
 
 ---
@@ -258,6 +258,7 @@ $application->addCommand( $container->get( ArangoCommand::NAME ) ) ;
 | `--dry-run` | — | dump, restore, migrate, preserve, reinject | Report the resolved plan (the pending migrations, the number of documents to set aside or put back) without running anything. |
 | `--apply` | — | doctor | Repair: create what is missing (collections, indexes, Views), resynchronize the Views. |
 | `--force` | — | doctor, restore, reinject, analyzers | doctor: with `--apply`, allow the drop + recreate of drifted indexes. analyzers: with `--sync`, repair a drifted analyzer in place (drop + recreate + rebuild of its dependent Views); with `--prune`, also drop the orphans still used by a View. restore: overwrite **protected** collections (see [Restore guard-rails](#restore-guard-rails)); reinject: write into a protected collection, or let a rule name more than its `maxPercent` of the collection. |
+| `--edges` | — | doctor | Count the edges that lead to a deleted document, by collection, without removing any. |
 | `--fix` | — | analyzers | Generate one ready-to-review repair migration per drifted analyzer (path B, same name) instead of touching the database — needs `migrationsPath`. |
 | `--prune` | — | doctor, analyzers, dump | doctor: interactive selection of the orphans to remove. analyzers: drop the orphan custom analyzers declared by none (used ones need `--force`; confirmation, `--yes` to skip). dump: prune old archives per the retention policy (prune-only run; combine with `--dry-run`) — see [Archive rotation](#archive-rotation). |
 | `--create` | — | migrate | Generate an empty migration shell with this description. |
@@ -1070,6 +1071,7 @@ php bin/console.php command:arangodb doctor                  # report : collecti
 php bin/console.php command:arangodb doctor --apply          # create what is missing, resync the Views
 php bin/console.php command:arangodb doctor --apply --force  # + drop & recreate the drifted indexes
 php bin/console.php command:arangodb doctor --prune          # interactive removal of the orphans
+php bin/console.php command:arangodb doctor --edges          # + count the edges that lead to a deleted document
 ```
 
 Composer shortcut: `composer arango:doctor` (flags after `--`, e.g. `composer arango:doctor -- --apply`).
@@ -1103,6 +1105,7 @@ $ php bin/console.php command:arangodb doctor
 |---|---|---|
 | Collection | existence, type (2 = document, 3 = edge) | creation (with its indexes); a drifted type is **never** repaired (recreating means losing the documents → that is a migration) |
 | Indexes | presence of every declared index, field-by-field definition (**ordered** `fields`, `unique`, `sparse`, …), undeclared server indexes | missing ones created; drifted ones are **announced** and only rebuilt (drop + recreate) with `--force` |
+| Class (`AQL::SCHEMA`) | every class the model can give to a document exists — all those of a `SchemaResolver`; a `Closure` cannot be checked | never: the name is corrected in the code |
 | View | the full `views --diff` report (fields, analyzers, declaration coherence) | `viewSync()` (`updateProperties()`) |
 | Custom analyzers | each declared `AnalyzerDefinition` of the `analyzers` registry: presence + definition (`type` / `properties` / `features`) | **missing** ones created; a **drifted** analyzer is **never** repaired here (immutable → its cascade is reserved for `arango:analyzers --fix` / `--force`), only signalled |
 | Orphans | collections (non-system) and Views on the server declared by no model | never automatic — interactive `--prune` only |
@@ -1111,15 +1114,43 @@ $ php bin/console.php command:arangodb doctor
 
 Why `--force` is separate: an index is **immutable** — repairing it means dropping then recreating it, with a window where queries lose it, and a `unique` index may fail to recreate if duplicates appeared in the meantime. Not something a routine `--apply` should do on its own.
 
+### The notes
+
+A note points at a declaration worth reading again. It may be on purpose: it never fails the command.
+
+```bash
+ models.books
+   ✓ books [collection] — in sync
+       note Acme\Book does not declare shelf : dropped from every document built with this class
+       note joins.editor leads to people, whose model has conditions, and declares none : it may serve documents they leave out
+```
+
+- **A field the class does not declare.** The query reads it, then the class drops it: it never reaches the caller. Declare the property, or remove the field from the model. A skin served raw (`AQL::RAW_SKINS`) goes through no class: its fields are not reported.
+- **A relation without a condition, to a model that has some.** The `AQL::CONDITIONS` of a model hold for its own reads, not for a relation that leads to it: repeat them, in `AQL::WHERE` for an edge, in `AQL::CONDITIONS` for a join. `doctor` sees that a condition is declared, not that it is the right one.
+
+These checks read the declarations, not the database.
+
+### Counting the broken edges — `--edges`
+
+An edge to a deleted document is left out of every answer ([details](../edges-joins-projection.md#an-edge-to-a-deleted-document)): nothing shows it any more. `--edges` counts them, for each edge collection of the configured models:
+
+```bash
+ Edges that lead to a deleted document :
+     · user_likes — 5 of 98 (0 by _from, 5 by _to)
+ 5 of 1204 edge(s), in 12 collection(s). The answers leave them out ; nothing is removed.
+```
+
+The option removes nothing and does not change the exit code. It reads every edge, so it only runs on demand. In PHP: `$edges->countBrokenEdges()` returns a `BrokenEdges`.
+
 ### Health-check exit code
 
-The report mode fails (exit ≠ 0) as soon as something is `missing`, `drifted`, `invalid` or `unreachable` — a green `doctor` guarantees the structure matches the declarations (CI-friendly). **Orphans never fail** (they are a warning). In `--apply` mode the command only fails when something could not be repaired.
+The report mode fails (exit ≠ 0) as soon as something is `missing`, `drifted`, `invalid` or `unreachable` — a green `doctor` guarantees the structure matches the declarations (CI-friendly). A class that does not exist is `invalid`, with `--apply` too. **Orphans and notes never fail** (they are warnings). In `--apply` mode the command only fails when something could not be repaired.
 
 ### Wiring and PHP usage
 
 The wiring is **the same as `views`** ([notice](#wiring---diff----sync-in-a-host-project-notice)): `ArangoAction::DOCTOR` in `ACTIONS`, and the same `ArangoCommandParam::MODELS` key feeds both actions. Typical deployment workflow: `git pull` → `composer install` → `arangodb doctor --apply` → the structure is conform.
 
-The same operations are available straight on the models — `$model->diagnose()` (read-only, a list of `DiffReport`: collection, indexes, View) and `$model->repair( force: bool )` — and on the façade: `$db->collectionDiff()`, `$db->indexesDiff()` / `indexesSync()`, `$db->viewDiff()` / `viewSync()`.
+The same operations are available straight on the models — `$model->diagnose()` (read-only, a list of `DiffReport`: collection with its notes, indexes, View, unknown classes) and `$model->repair( force: bool )` — and on the façade: `$db->collectionDiff()`, `$db->indexesDiff()` / `indexesSync()`, `$db->viewDiff()` / `viewSync()`.
 
 ### Indexes declared per collection (autonomous registry)
 

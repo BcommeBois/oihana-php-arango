@@ -99,7 +99,7 @@ Quelques termes employés dans cette page, pour un lecteur qui découvre ArangoD
 | `listDumps` (`--list`) | [`ArangoListDumpsAction`](../../../src/oihana/arango/commands/actions/ArangoListDumpsAction.php) | Liste les fichiers d'archive présents dans le dossier de dumps. |
 | `views` | [`ArangoViewsAction`](../../../src/oihana/arango/commands/actions/ArangoViewsAction.php) | Gestion des Views ArangoSearch via l'API HTTP : liste (défaut), `--diff` / `--sync` contre les déclarations `AQL::VIEW` des modèles, `--drop` ciblé ou interactif. |
 | `analyzers` | [`ArangoAnalyzersAction`](../../../src/oihana/arango/commands/actions/ArangoAnalyzersAction.php) | Gestion des analyzers **custom** depuis le registre `analyzers` : liste (défaut), `--diff` / `--sync` (crée les manquants, signale les driftés), `--sync --force` (répare un drift en place avec cascade sur les Views). |
-| `doctor` | [`ArangoDoctorAction`](../../../src/oihana/arango/commands/actions/ArangoDoctorAction.php) | Bilan de santé déclarations ↔ serveur pour toute la structure des modèles configurés (collections, index, Views) + orphelins. Rapport par défaut, `--apply` répare, `--prune` interactif. |
+| `doctor` | [`ArangoDoctorAction`](../../../src/oihana/arango/commands/actions/ArangoDoctorAction.php) | Bilan de santé déclarations ↔ serveur pour toute la structure des modèles configurés (collections, index, Views, classes) + orphelins. Rapport par défaut, `--apply` répare, `--prune` interactif, `--edges` compte les arêtes cassées. |
 | `migrate` | [`ArangoMigrateAction`](../../../src/oihana/arango/commands/actions/ArangoMigrateAction.php) | Migrations versionnées des **données** : classes PHP `up()`/`down()` jouées une fois par base, suivi en base. `--status`, `--dry-run`, apply (avec confirmation), `--down[=n]`, `--forget`, `--create`. |
 
 ---
@@ -261,6 +261,7 @@ $application->addCommand( $container->get( ArangoCommand::NAME ) ) ;
 | `--dry-run` | — | dump, restore, migrate, preserve, reinject | Affiche le plan résolu (les migrations en attente, les nombres de documents à mettre de côté ou à remettre) sans rien exécuter. |
 | `--apply` | — | doctor | Répare : crée le manquant (collections, index, Views), resynchronise les Views. |
 | `--force` | — | doctor, restore, reinject, analyzers | doctor : avec `--apply`, autorise le drop + recreate des index driftés. analyzers : avec `--sync`, répare un analyzer drifté en place (drop + recreate + reconstruction des Views dépendantes) ; avec `--prune`, supprime aussi les orphelins encore utilisés par une View. restore : écrase les collections **protégées** (voir [Garde-fous du restore](#garde-fous-du-restore)) ; reinject : écrit dans une collection protégée, ou laisse une règle désigner plus que son `maxPercent` de la collection. |
+| `--edges` | — | doctor | Compte les arêtes qui mènent à un document supprimé, par collection, sans rien supprimer. |
 | `--fix` | — | analyzers | Génère une migration de réparation prête à relire par analyzer drifté (chemin B, même nom) au lieu de toucher la base — nécessite `migrationsPath`. |
 | `--prune` | — | doctor, analyzers, dump | doctor : sélection interactive des orphelins à supprimer. analyzers : supprime les analyzers custom orphelins déclarés par personne (les utilisés nécessitent `--force` ; confirmation, `--yes` pour sauter). dump : élague les vieilles archives selon la politique de rétention (run élagage-seul ; combiner avec `--dry-run`) — voir [Rotation des archives](#rotation-des-archives). |
 | `--create` | — | migrate | Génère la coquille vide d'une migration avec cette description. |
@@ -1087,6 +1088,7 @@ php bin/console.php command:arangodb doctor                  # rapport : collect
 php bin/console.php command:arangodb doctor --apply          # crée le manquant, resynchronise les Views
 php bin/console.php command:arangodb doctor --apply --force  # + drop & recreate des index driftés
 php bin/console.php command:arangodb doctor --prune          # suppression interactive des orphelins
+php bin/console.php command:arangodb doctor --edges          # + compte les arêtes qui mènent à un document supprimé
 ```
 
 Raccourci composer : `composer arango:doctor` (drapeaux après `--`, ex. `composer arango:doctor -- --apply`).
@@ -1120,6 +1122,7 @@ $ php bin/console.php command:arangodb doctor
 |---|---|---|
 | Collection | existence, type (2 = document, 3 = edge) | création (avec ses index) ; un type drifté n'est **jamais** réparé (recréer = perdre les documents → migration) |
 | Index | présence de chaque index déclaré, définition champ à champ (`fields` **ordonnés**, `unique`, `sparse`, …), index serveur non déclarés | création des manquants ; les driftés sont **annoncés** et rebâtis (drop + recreate) seulement avec `--force` |
+| Classe (`AQL::SCHEMA`) | chaque classe que le modèle peut donner à un document existe — toutes celles d'un `SchemaResolver` ; une `Closure` ne peut pas être contrôlée | jamais : le nom se corrige dans le code |
 | View | le rapport `views --diff` complet (champs, analyzers, cohérence de la déclaration) | `viewSync()` (`updateProperties()`) |
 | Analyzers custom | chaque `AnalyzerDefinition` du registre `analyzers` : présence + définition (`type` / `properties` / `features`) | création des **manquants** ; un analyzer **drifté** n'est **jamais** réparé ici (immuable → sa cascade est réservée à `arango:analyzers --fix` / `--force`), seulement signalé |
 | Orphelins | collections (non-système) et Views du serveur déclarées par aucun modèle | jamais automatique — `--prune` interactif uniquement |
@@ -1128,15 +1131,43 @@ $ php bin/console.php command:arangodb doctor
 
 Pourquoi `--force` est séparé : un index est **immuable** — le réparer signifie le supprimer puis le recréer, avec une fenêtre où les requêtes le perdent, et un index `unique` peut échouer à se recréer si des doublons sont apparus entre-temps. On ne fait pas ça d'office dans un `--apply` de routine.
 
+### Les notes
+
+Une note signale une déclaration à relire. Elle peut être voulue : elle ne fait jamais échouer la commande.
+
+```bash
+ models.books
+   ✓ books [collection] — in sync
+       note Acme\Book does not declare shelf : dropped from every document built with this class
+       note joins.editor leads to people, whose model has conditions, and declares none : it may serve documents they leave out
+```
+
+- **Un champ que la classe ne déclare pas.** La requête le lit, puis la classe l'écarte : il n'arrive jamais à l'appelant. On déclare la propriété, ou on retire le champ du modèle. Un skin servi brut (`AQL::RAW_SKINS`) ne passe par aucune classe : ses champs ne sont pas signalés.
+- **Une relation sans condition vers un modèle qui en a.** Les `AQL::CONDITIONS` d'un modèle valent pour ses propres lectures, pas pour une relation qui mène à lui : on les répète, dans `AQL::WHERE` pour une arête, dans `AQL::CONDITIONS` pour une jointure. `doctor` voit qu'une condition est déclarée, pas que c'est la bonne.
+
+Ces contrôles lisent les déclarations, pas la base.
+
+### Compter les arêtes cassées — `--edges`
+
+Une arête vers un document supprimé est écartée de toutes les réponses ([détails](../edges-joins-projection.md#une-arête-vers-un-document-supprimé)) : plus rien ne la montre. `--edges` les compte, pour chaque collection d'arêtes des modèles configurés :
+
+```bash
+ Edges that lead to a deleted document :
+     · user_likes — 5 of 98 (0 by _from, 5 by _to)
+ 5 of 1204 edge(s), in 12 collection(s). The answers leave them out ; nothing is removed.
+```
+
+L'option ne supprime rien et ne change pas le code de sortie. Elle lit toutes les arêtes, donc elle ne tourne que sur demande. En PHP : `$edges->countBrokenEdges()` rend un `BrokenEdges`.
+
 ### Code de sortie « bilan de santé »
 
-Le mode rapport échoue (exit ≠ 0) dès que quelque chose est `missing`, `drifted`, `invalid` ou `unreachable` — `doctor` vert garantit que la structure correspond aux déclarations (intégrable en CI). Les **orphelins ne font pas échouer** (c'est un avertissement). En mode `--apply`, la commande échoue seulement si quelque chose n'a pas pu être réparé.
+Le mode rapport échoue (exit ≠ 0) dès que quelque chose est `missing`, `drifted`, `invalid` ou `unreachable` — `doctor` vert garantit que la structure correspond aux déclarations (intégrable en CI). Une classe qui n'existe pas est `invalid`, y compris avec `--apply`. Les **orphelins et les notes ne font pas échouer** (ce sont des avertissements). En mode `--apply`, la commande échoue seulement si quelque chose n'a pas pu être réparé.
 
 ### Câblage et usage en PHP
 
 Le câblage est **le même que `views`** ([notice](#câbler---diff----sync-dans-un-projet-hôte-notice)) : `ArangoAction::DOCTOR` dans `ACTIONS`, et la même clé `ArangoCommandParam::MODELS` sert aux deux actions. Workflow de déploiement type : `git pull` → `composer install` → `arangodb doctor --apply` → la structure est conforme.
 
-Les mêmes opérations sont disponibles directement sur les modèles — `$model->diagnose()` (lecture seule, liste de `DiffReport` : collection, index, View) et `$model->repair( force: bool )` — et sur la façade : `$db->collectionDiff()`, `$db->indexesDiff()` / `indexesSync()`, `$db->viewDiff()` / `viewSync()`.
+Les mêmes opérations sont disponibles directement sur les modèles — `$model->diagnose()` (lecture seule, liste de `DiffReport` : collection avec ses notes, index, View, classes inconnues) et `$model->repair( force: bool )` — et sur la façade : `$db->collectionDiff()`, `$db->indexesDiff()` / `indexesSync()`, `$db->viewDiff()` / `viewSync()`.
 
 ### Index déclarés par collection (registre autonome)
 

@@ -4,6 +4,7 @@ namespace tests\oihana\arango\models\traits\edges;
 
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Traversal;
+use oihana\arango\db\results\BrokenEdges;
 
 use PHPUnit\Framework\TestCase;
 use tests\oihana\arango\models\traits\documents\mocks\MockDocuments;
@@ -27,6 +28,34 @@ final class EdgesCountTraitTest extends TestCase
     {
         return preg_replace( '/edgeCollection_[0-9a-f]+/' , 'edgeCollection_X' , $query ) ;
     }
+    public function testCountBrokenEdgesReadsBothEndsOfEachEdge() :void
+    {
+        $edges = new MockEdges( 'follows' ) ;
+        $edges->firstResult = (object) [ 'broken' => 3 , 'from' => 1 , 'to' => 2 , 'total' => 9 ] ;
+
+        $this->assertEquals( new BrokenEdges( 3 , 1 , 2 , 9 ) , $edges->countBrokenEdges() ) ;
+        $this->assertSame
+        (
+            'FOR edge IN @@collection'
+            . ' LET noFrom = DOCUMENT(edge._from) == null LET noTo = DOCUMENT(edge._to) == null'
+            . ' COLLECT AGGREGATE broken = SUM(noFrom || noTo ? 1 : 0), from = SUM(noFrom ? 1 : 0), to = SUM(noTo ? 1 : 0), total = LENGTH(1)'
+            . ' RETURN {broken, from, to, total}' ,
+            $edges->lastQuery ,
+        ) ;
+        $this->assertSame( [ '@collection' => 'follows' ] , $edges->lastBinds ) ;
+    }
+
+    /**
+     * The server answers `null` for the sum of nothing.
+     */
+    public function testCountBrokenEdgesOfAnEmptyCollection() :void
+    {
+        $edges = new MockEdges( 'follows' ) ;
+        $edges->firstResult = [ 'broken' => null , 'from' => null , 'to' => null , 'total' => 0 ] ;
+
+        $this->assertEquals( new BrokenEdges() , $edges->countBrokenEdges() ) ;
+    }
+
     public function testCountEdgesWithFromAndTo() :void
     {
         $edges = new MockEdges( 'follows' ) ;

@@ -15,6 +15,7 @@ use oihana\arango\db\ArangoDB;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\ArangoConfig;
 use oihana\arango\db\enums\Traversal;
+use oihana\arango\db\results\BrokenEdges;
 use oihana\arango\enums\Arango;
 use oihana\arango\enums\Field;
 use oihana\arango\enums\Filter;
@@ -333,5 +334,35 @@ final class DanglingEdgeIntegrationTest extends IntegrationTestCase
 
         $this->assertSame( [ 'admins' ] , $this->keys( $note->groups ) ) ;
         $this->assertSame( 1 , $note->numGroups ) ;
+    }
+
+    /**
+     * The edges the answers leave out are the ones `doctor --edges` counts, and an empty collection counts none.
+     *
+     * @throws Throwable
+     */
+    public function testTheBrokenEdgesAreCounted() :void
+    {
+        $container = $this->container() ;
+        $edges     = $container->get( self::USERS_GROUPS ) ;
+
+        $this->assertEquals( new BrokenEdges( broken : 3 , from : 1 , to : 2 , total : 5 ) , $edges->countBrokenEdges() ) ;
+
+        $empty = self::$db->collection( 'empty_edges' ) ;
+        $empty->create( [ 'type' => self::EDGE_TYPE ] ) ;
+
+        try
+        {
+            $edges->collection = 'empty_edges' ;
+            $this->assertEquals( new BrokenEdges() , $edges->countBrokenEdges() ) ;
+
+            // Both ends gone, one of them in a collection that does not exist : one edge, counted by each end.
+            $empty->insert( [ '_from' => 'users/gone' , '_to' => 'nowhere/1' ] ) ;
+            $this->assertEquals( new BrokenEdges( broken : 1 , from : 1 , to : 1 , total : 1 ) , $edges->countBrokenEdges() ) ;
+        }
+        finally
+        {
+            $empty->drop() ;
+        }
     }
 }

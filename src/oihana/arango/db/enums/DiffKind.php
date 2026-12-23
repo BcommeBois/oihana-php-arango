@@ -36,6 +36,12 @@ class DiffKind
     public const string INDEXES = 'indexes' ;
 
     /**
+     * The report is about the class the documents of a model are built with
+     * (`AQL::SCHEMA`) — see {@see \oihana\arango\models\traits\DoctorTrait::diagnose()}.
+     */
+    public const string SCHEMA = 'schema' ;
+
+    /**
      * The report is about an ArangoSearch View — see
      * {@see \oihana\arango\db\traits\ViewManagementTrait::viewDiff()}.
      */

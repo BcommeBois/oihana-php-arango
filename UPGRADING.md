@@ -112,6 +112,14 @@ The AQL of every traversal gains a `FILTER <vertex> != null` : a test that compa
 A join now projects the relations of its target model. Two models whose joins lead to each other are refused with an
 `UnexpectedValueException`, where the server refused the query : pin the `AQL::FIELDS` or the `AQL::SKIN` of one of them.
 
+#### 8. `doctor` fails on a class that does not exist
+
+`doctor`, with or without `--apply`, exits on 1 when an `AQL::SCHEMA` names a class PHP cannot find. A deployment that
+stops on that code stops there. Run `doctor` once before : correct each name it gives, or remove the `AQL::SCHEMA` of a
+model whose documents are plain objects on purpose. The notes it now prints change no exit code.
+
+A script of your own that calls the `doctor` action without `ArangoCommand` declares the `edges` option in its input.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

@@ -23,6 +23,10 @@ use oihana\arango\models\Edges;
 use oihana\arango\models\enums\Search;
 use oihana\arango\models\traits\DoctorTrait;
 
+use org\schema\creativeWork\Article;
+use org\schema\creativeWork\Book;
+use org\schema\helpers\SchemaResolver;
+
 /**
  * Unit coverage for {@see DoctorTrait} — the model-level `diagnose()` /
  * `repair()` pair aggregating the collection / indexes / View reports.
@@ -134,6 +138,58 @@ class DoctorTraitTest extends TestCase
     }
 
     // ---------------------------------------------------------------- repair
+
+    public function testDiagnoseReportsAClassThatDoesNotExist() :void
+    {
+        $model = $this->model( $this->healthyFacade() , [ AQL::SCHEMA => 'acme\\Gone' , AQL::FIELDS => [ 'name' => null ] ] ) ;
+
+        foreach ( [ $model->diagnose() , $model->repair() ] as $reports )
+        {
+            $this->assertCount( 4 , $reports ) ;
+            $this->assertSame( DiffKind::SCHEMA    , $reports[3]->kind   ) ;
+            $this->assertSame( DiffStatus::INVALID , $reports[3]->status ) ;
+            $this->assertSame( 'acme\\Gone'         , $reports[3]->name   ) ;
+            $this->assertFalse( $reports[3]->applied ) ;
+            $this->assertSame( [] , $reports[0]->notes ) ;
+        }
+    }
+
+    public function testDiagnoseNotesTheFieldsTheClassDoesNotDeclare() :void
+    {
+        $model = $this->model( $this->healthyFacade() , [ AQL::SCHEMA => Book::class , AQL::FIELDS => [ '@type' => null , 'name' => null , 'shelf' => null , 'row' => null ] ] ) ;
+
+        foreach ( [ $model->diagnose() , $model->repair() ] as $reports )
+        {
+            $this->assertCount( 3 , $reports ) ;
+            $this->assertTrue( $reports[0]->inSync() , 'A note is not a drift.' ) ;
+            $this->assertSame( [ Book::class . ' does not declare shelf, row : dropped from every document built with this class' ] , $reports[0]->notes ) ;
+        }
+    }
+
+    /**
+     * Each class a document can get is checked on its own : `isbn` belongs to a book, not to an article.
+     */
+    public function testDiagnoseChecksEachClassOfAResolver() :void
+    {
+        $reports = $this->model( $this->healthyFacade() ,
+        [
+            AQL::SCHEMA => new SchemaResolver( 'type' , [ 'book' => Book::class , 'post' => Article::class , 'game' => 'acme\\Gone' ] ) ,
+            AQL::FIELDS => [ 'name' => null , 'isbn' => null ] ,
+        ])->diagnose() ;
+
+        $this->assertSame( [ Article::class . ' does not declare isbn : dropped from every document built with this class' ] , $reports[0]->notes ) ;
+        $this->assertSame( 'acme\\Gone' , $reports[3]->name ) ;
+    }
+
+    public function testDiagnoseNotesARelationThatForgetsTheConditionsOfItsModel() :void
+    {
+        $people = $this->model( null , [ AQL::COLLECTION => 'people' , AQL::CONDITIONS => [ 'doc.active == true' ] ] ) ;
+
+        $reports = $this->model( $this->healthyFacade() , [ AQL::JOINS => [ 'owner' => [ AQL::MODEL => $people ] ] ] )->diagnose() ;
+
+        $this->assertTrue( $reports[0]->inSync() ) ;
+        $this->assertSame( [ 'joins.owner leads to people, whose model has conditions, and declares none : it may serve documents they leave out' ] , $reports[0]->notes ) ;
+    }
 
     public function testRepairFallsBackToDiagnoseWithoutDatabase() :void
     {

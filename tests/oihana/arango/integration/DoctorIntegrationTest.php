@@ -291,6 +291,7 @@ final class DoctorIntegrationTest extends IntegrationTestCase
             new InputOption( ArangoCommandOption::PASSWORD , null , InputOption::VALUE_OPTIONAL ) ,
             new InputOption( ArangoCommandOption::USER     , null , InputOption::VALUE_OPTIONAL ) ,
             new InputOption( ArangoCommandOption::APPLY    , null , InputOption::VALUE_NONE ) ,
+            new InputOption( ArangoCommandOption::EDGES    , null , InputOption::VALUE_NONE ) ,
             new InputOption( ArangoCommandOption::FORCE    , null , InputOption::VALUE_NONE ) ,
             new InputOption( ArangoCommandOption::PRUNE    , null , InputOption::VALUE_NONE ) ,
         ]) ;

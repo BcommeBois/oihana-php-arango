@@ -10,6 +10,11 @@ use oihana\arango\db\enums\DiffStatus;
 use oihana\arango\db\results\DiffReport;
 use oihana\enums\Char;
 
+use function oihana\arango\models\helpers\declarations\hydratedKeys;
+use function oihana\arango\models\helpers\declarations\schemaClasses;
+use function oihana\arango\models\helpers\declarations\servedKeys;
+use function oihana\arango\models\helpers\declarations\unscopedRelations;
+
 /**
  * The model-level structure health check — the `doctor` of a model.
  *
@@ -54,7 +59,15 @@ trait DoctorTrait
      *    server indexes that are no longer declared;
      * 3. the **View** ({@see DiffKind::VIEW}, only when the model declares
      *    an `AQL::VIEW` block) — the {@see SearchTrait::viewDiff()} report
-     *    with its declaration-coherence checks.
+     *    with its declaration-coherence checks ;
+     * 4. each **class that does not exist** ({@see DiffKind::SCHEMA}) — a
+     *    {@see DiffStatus::INVALID} report by name `AQL::SCHEMA` gives and PHP
+     *    cannot find : the documents are then served as plain objects.
+     *
+     * The report of the collection also carries **notes** ({@see DiffReport::$notes}),
+     * read in the declarations alone : the fields the class does not declare, which
+     * every answer loses, and the relations that lead to a model with conditions
+     * without any of their own. Either may be on purpose : a note is not a drift.
      *
      * A model without a collection resolves to a single
      * {@see DiffStatus::INVALID} report; without a database to a single
@@ -76,7 +89,7 @@ trait DoctorTrait
             return [ new DiffReport( $this->collection , DiffStatus::UNREACHABLE , [ 'no database available' ] , kind : DiffKind::COLLECTION ) ] ;
         }
 
-        $reports = [ $this->arangodb->collectionDiff( $this->collection , $this->type ) ] ;
+        $reports = [ $this->withDeclarationNotes( $this->arangodb->collectionDiff( $this->collection , $this->type ) ) ] ;
 
         if( !empty( $this->indexes ) )
         {
@@ -88,7 +101,7 @@ trait DoctorTrait
             $reports[] = $this->viewDiff() ;
         }
 
-        return $reports ;
+        return [ ...$reports , ...$this->unknownClasses() ] ;
     }
 
     /**
@@ -109,7 +122,8 @@ trait DoctorTrait
      * {@see DiffStatus::INVALID} and {@see DiffStatus::UNREACHABLE} reports
      * are never acted on; a drifted collection *type* is never repaired
      * (recreating a collection means losing its documents — that is a
-     * migration, not a repair).
+     * migration, not a repair). A class that does not exist and the notes are
+     * reported as {@see diagnose()} does : they are corrected in the code.
      *
      * @param bool $force Allow the drop + recreate of drifted indexes.
      *
@@ -133,7 +147,7 @@ trait DoctorTrait
             $collection = new DiffReport( $collection->name , $collection->status , $collection->changes , $applied , DiffKind::COLLECTION ) ;
         }
 
-        $reports = [ $collection ] ;
+        $reports = [ $this->withDeclarationNotes( $collection ) ] ;
 
         if( !empty( $this->indexes ) )
         {
@@ -145,6 +159,59 @@ trait DoctorTrait
             $reports[] = $this->viewSync() ;
         }
 
-        return $reports ;
+        return [ ...$reports , ...$this->unknownClasses() ] ;
+    }
+
+    /**
+     * Reports each class of `AQL::SCHEMA` that does not exist.
+     *
+     * @return DiffReport[] One {@see DiffStatus::INVALID} report by missing class.
+     */
+    private function unknownClasses() :array
+    {
+        $missing = array_filter( schemaClasses( $this->schema ) , fn( string $class ) :bool => !class_exists( $class ) ) ;
+
+        return array_map
+        (
+            fn( string $class ) :DiffReport => new DiffReport
+            (
+                $class ,
+                DiffStatus::INVALID ,
+                [ 'the class does not exist : the documents are served as plain objects' ] ,
+                kind : DiffKind::SCHEMA
+            ) ,
+            array_values( $missing )
+        ) ;
+    }
+
+    /**
+     * Adds to the report of the collection what the declarations of the model leave to be checked.
+     *
+     * @param DiffReport $report The report of the collection.
+     *
+     * @return DiffReport The same report, with its notes.
+     *
+     * @throws ReflectionException
+     */
+    private function withDeclarationNotes( DiffReport $report ) :DiffReport
+    {
+        $notes = [] ;
+
+        foreach ( array_filter( schemaClasses( $this->schema ) , class_exists( ... ) ) as $class )
+        {
+            $dropped = array_diff( servedKeys( $this ) , hydratedKeys( $class , $this->hydration ) ) ;
+
+            if ( $dropped !== [] )
+            {
+                $notes[] = sprintf( '%s does not declare %s : dropped from every document built with this class' , $class , implode( ', ' , $dropped ) ) ;
+            }
+        }
+
+        foreach ( unscopedRelations( $this->edges ?? [] , $this->joins ?? [] , $this->container ) as $path => $collection )
+        {
+            $notes[] = sprintf( '%s leads to %s, whose model has conditions, and declares none : it may serve documents they leave out' , $path , $collection ) ;
+        }
+
+        return new DiffReport( $report->name , $report->status , $report->changes , $report->applied , $report->kind , $notes ) ;
     }
 }

@@ -9,6 +9,7 @@ use PHPUnit\Framework\MockObject\Exception;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 use ReflectionException;
+use RuntimeException;
 use stdClass;
 
 use oihana\arango\clients\analyzer\TextAnalyzer;
@@ -26,13 +27,17 @@ use oihana\arango\db\enums\DiffKind;
 use oihana\arango\db\enums\DiffStatus;
 use oihana\arango\db\options\indexes\IndexOptions;
 use oihana\arango\db\options\indexes\PersistentIndexOptions;
+use oihana\arango\db\results\BrokenEdges;
 use oihana\arango\db\results\DiffReport;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\Documents;
+use oihana\arango\models\Edges;
 use oihana\arango\models\enums\Search;
 
 use oihana\commands\enums\ExitCode;
 use oihana\commands\exceptions\ExitException;
+
+use org\schema\Thing;
 
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversTrait;
@@ -148,6 +153,7 @@ class ArangoDoctorActionTest extends TestCase
             new InputOption( ArangoCommandOption::PASSWORD , null , InputOption::VALUE_OPTIONAL ) ,
             new InputOption( ArangoCommandOption::USER     , null , InputOption::VALUE_OPTIONAL ) ,
             new InputOption( ArangoCommandOption::APPLY    , null , InputOption::VALUE_NONE ) ,
+            new InputOption( ArangoCommandOption::EDGES    , null , InputOption::VALUE_NONE ) ,
             new InputOption( ArangoCommandOption::FORCE    , null , InputOption::VALUE_NONE ) ,
             new InputOption( ArangoCommandOption::PRUNE    , null , InputOption::VALUE_NONE ) ,
         ]) ;
@@ -163,7 +169,8 @@ class ArangoDoctorActionTest extends TestCase
     /**
      * A Documents model declaring collection + index + View, bound to the given façade.
      *
-     * @param ArangoDB $facade
+     * @param ArangoDB             $facade
+     * @param array<string, mixed> $init   The options that replace the ones of the fixture.
      *
      * @throws ContainerExceptionInterface
      * @return Documents
@@ -172,7 +179,7 @@ class ArangoDoctorActionTest extends TestCase
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
      */
-    private function model( ArangoDB $facade ) :Documents
+    private function model( ArangoDB $facade , array $init = [] ) :Documents
     {
         $container = new Container() ;
         $container->set( LoggerInterface::class , new NullLogger() ) ;
@@ -184,6 +191,7 @@ class ArangoDoctorActionTest extends TestCase
             AQL::LAZY        => false ,
             AQL::INDEXES     => [ [ 'type' => 'persistent' , 'name' => 'id' , 'fields' => [ 'id' ] , 'unique' => true ] ] ,
             AQL::VIEW        => [ Search::NAME => 'placesView' , Search::ANALYZER => 'text_fr' , Search::FIELDS => [ 'name' => 1 ] ] ,
+            ...$init ,
         ]) ;
     }
 
@@ -276,6 +284,93 @@ class ArangoDoctorActionTest extends TestCase
         $this->assertStringContainsString( '✓ places [indexes] — in sync' , $text ) ;
         $this->assertStringContainsString( '✓ placesView [view] — in sync' , $text ) ;
         $this->assertStringContainsString( '1 model(s) — 3 in sync, 0 missing, 0 drifted, 0 invalid, 0 unreachable ; 0 orphan(s).' , $text ) ;
+    }
+
+    /**
+     * @return void
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws ExitException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     */
+    public function testDoctorFailsOnAClassThatDoesNotExist() :void
+    {
+        foreach ( [ [] , [ '--' . ArangoCommandOption::APPLY => true ] ] as $options )
+        {
+            $host   = $this->host( [ 'models.places' => $this->model( $this->healthyFacade() , [ AQL::SCHEMA => 'acme\\Gone' ] ) ] ) ;
+            $output = new BufferedOutput() ;
+
+            $code = $host->run( $this->input( $options ) , $output ) ;
+            $text = $output->fetch() ;
+
+            $this->assertSame( ExitCode::FAILURE , $code ) ;
+            $this->assertStringContainsString( '! acme\\Gone [schema] — invalid' , $text ) ;
+            $this->assertStringContainsString( 'the class does not exist' , $text ) ;
+        }
+    }
+
+    /**
+     * @return void
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws ExitException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     */
+    public function testDoctorPrintsTheNotesAndStaysGreen() :void
+    {
+        $host   = $this->host( [ 'models.places' => $this->model( $this->healthyFacade() , [ AQL::SCHEMA => Thing::class , AQL::FIELDS => [ 'name' => null , 'shelf' => null ] ] ) ] ) ;
+        $output = new BufferedOutput() ;
+
+        $code = $host->run( $this->input() , $output ) ;
+        $text = $output->fetch() ;
+
+        $this->assertSame( ExitCode::SUCCESS , $code ) ;
+        $this->assertStringContainsString( '✓ places [collection] — in sync' , $text ) ;
+        $this->assertStringContainsString( 'note org\\schema\\Thing does not declare shelf' , $text ) ;
+        $this->assertStringContainsString( '1 note(s)' , $text ) ;
+        $this->assertStringNotContainsString( 'Edges that lead to' , $text , 'The edges are only read when asked.' ) ;
+    }
+
+    /**
+     * Two models share a collection, which is counted once ; the one that cannot be read is said and fails nothing.
+     *
+     * @return void
+     * @throws ExitException
+     * @throws ReflectionException
+     */
+    public function testDoctorCountsTheBrokenEdgesOnDemand() :void
+    {
+        $edges = function( string $collection , ?BrokenEdges $count ) :Edges
+        {
+            $model = $this->getMockBuilder( Edges::class )->disableOriginalConstructor()->onlyMethods( [ '__destruct' , 'countBrokenEdges' , 'diagnose' , 'getViewName' ] )->getMock() ;
+            $model->collection = $collection ;
+            $model->method( 'diagnose' )->willReturn( [ new DiffReport( $collection , DiffStatus::IN_SYNC , kind : DiffKind::COLLECTION ) ] ) ;
+            $count === null ? $model->method( 'countBrokenEdges' )->willThrowException( new RuntimeException( 'no answer' ) ) : $model->method( 'countBrokenEdges' )->willReturn( $count ) ;
+            return $model ;
+        } ;
+
+        $host = $this->host
+        ([
+            'edges.likes'       => $edges( 'likes'   , new BrokenEdges( 3 , 1 , 2 , 9 ) ) ,
+            'edges.likes.again' => $edges( 'likes'   , new BrokenEdges( 3 , 1 , 2 , 9 ) ) ,
+            'edges.follows'     => $edges( 'follows' , new BrokenEdges( total : 4 ) ) ,
+            'edges.mute'        => $edges( 'mute'    , null ) ,
+        ]) ;
+
+        $output = new BufferedOutput() ;
+
+        $code = $host->run( $this->input( [ '--' . ArangoCommandOption::EDGES => true ] ) , $output ) ;
+        $text = $output->fetch() ;
+
+        $this->assertSame( ExitCode::SUCCESS , $code ) ;
+        $this->assertStringContainsString( '· likes — 3 of 9 (1 by _from, 2 by _to)' , $text ) ;
+        $this->assertStringContainsString( '! mute — not counted : no answer' , $text ) ;
+        $this->assertStringNotContainsString( '· follows' , $text ) ;
+        $this->assertStringContainsString( '3 of 13 edge(s), in 3 collection(s).' , $text ) ;
     }
 
     /**

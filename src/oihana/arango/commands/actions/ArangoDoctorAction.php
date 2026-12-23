@@ -29,6 +29,7 @@ use oihana\arango\migrations\enums\MigrationStatus;
 use oihana\arango\migrations\MigrationAction;
 use oihana\arango\migrations\MigrationStore;
 use oihana\arango\models\Documents;
+use oihana\arango\models\Edges;
 
 use oihana\commands\enums\ExitCode;
 use oihana\commands\exceptions\ExitException;
@@ -41,6 +42,7 @@ use oihana\enums\Char;
 // $ php bin/console.php command:arangodb doctor --apply            (create what is missing, resync the views)
 // $ php bin/console.php command:arangodb doctor --apply --force    (+ drop & recreate the drifted indexes)
 // $ php bin/console.php command:arangodb doctor --prune            (interactive removal of the orphans)
+// $ php bin/console.php command:arangodb doctor --edges            (+ count the edges that lead to a deleted document)
 
 /**
  * The structure health check of the ArangoDB database — the global
@@ -51,7 +53,9 @@ use oihana\enums\Char;
  * {@see \oihana\arango\models\traits\DoctorTrait::diagnose()} — the
  * collection (existence, type), the declared `AQL::INDEXES` (the lazy
  * provisioning only creates them with the collection: an index added to an
- * existing model is otherwise never created) and the declared `AQL::VIEW`.
+ * existing model is otherwise never created), the declared `AQL::VIEW` and the
+ * classes of `AQL::SCHEMA`. The notes of a report ({@see DiffReport::$notes}) are
+ * printed and counted, and never fail.
  *
  * Three modes, dry-run first:
  *
@@ -69,6 +73,10 @@ use oihana\enums\Char;
  *                    (collections and views on the server that no
  *                    configured model declares) to remove — never automatic,
  *                    nothing in non-interactive mode.
+ *
+ * `--edges` adds a count to any of them : the edges that lead to a deleted
+ * document, by edge collection. It reads every edge, so it is only done when
+ * asked ; it removes nothing and never fails.
  *
  * Beyond the models, the action also reconciles two database-level registries:
  * the collection-index registry ({@see ArangoIndexesTrait}) and the custom
@@ -112,6 +120,7 @@ trait ArangoDoctorAction
         $apply = (bool) $input->getOption( ArangoCommandOption::APPLY ) ;
         $force = (bool) $input->getOption( ArangoCommandOption::FORCE ) ;
         $prune = (bool) $input->getOption( ArangoCommandOption::PRUNE ) ;
+        $edges = (bool) $input->getOption( ArangoCommandOption::EDGES ) ;
 
         $io->section( $apply ? 'Repair the declared structure' : 'Diagnose the declared structure' ) ;
 
@@ -131,7 +140,9 @@ trait ArangoDoctorAction
         $declaredViews       = [] ;
         $counters            = [] ;
         $applied             = [] ;
+        $edgeModels          = [] ;
         $healthy             = true ;
+        $notes               = 0 ;
 
         foreach( $this->models as $id )
         {
@@ -159,11 +170,18 @@ trait ArangoDoctorAction
             foreach( $reports as $report )
             {
                 $this->doctorAccount( $io , $report , $apply , $counters , $applied , $healthy ) ;
+
+                $notes += count( $report->notes ) ;
             }
 
             if( !empty( $model->collection ) )
             {
                 $declaredCollections[] = $model->collection ;
+
+                if( $model instanceof Edges )
+                {
+                    $edgeModels[ $model->collection ] = $model ;
+                }
             }
             if( $model->getViewName() !== null )
             {
@@ -236,6 +254,11 @@ trait ArangoDoctorAction
 
         $orphans = $this->doctorOrphans( $input , $io , $declaredCollections , $declaredViews ) ;
 
+        if( $edges )
+        {
+            $this->doctorEdges( $io , $edgeModels ) ;
+        }
+
         if( $prune && $orphans !== [] )
         {
             $this->doctorPrune( $input , $output , $io , $orphans ) ;
@@ -253,6 +276,11 @@ trait ArangoDoctorAction
             $counters[ DiffStatus::UNREACHABLE ] ?? 0 ,
             count( $orphans )
         ) ) ;
+
+        if( $notes > 0 )
+        {
+            $io->text( sprintf( '%d note(s) — each one may be on purpose, none fails the run.' , $notes ) ) ;
+        }
 
         $io->newLine() ;
 
@@ -289,6 +317,49 @@ trait ArangoDoctorAction
         {
             $applied[] = $report ;
         }
+    }
+
+    /**
+     * Counts and prints the edges that lead to a deleted document, by edge
+     * collection. Report only : it removes nothing and never fails the run.
+     *
+     * @param SymfonyStyle         $io
+     * @param array<string, Edges> $models The edge models, by collection.
+     *
+     * @return void
+     */
+    private function doctorEdges( SymfonyStyle $io , array $models ) :void
+    {
+        $broken = 0 ;
+        $total  = 0 ;
+
+        ksort( $models ) ;
+
+        $io->newLine() ;
+        $io->text( 'Edges that lead to a deleted document :' ) ;
+
+        foreach( $models as $collection => $model )
+        {
+            try
+            {
+                $count = $model->countBrokenEdges() ;
+            }
+            catch( Throwable $exception )
+            {
+                $io->text( sprintf( '    <error>!</error> %s — not counted : %s' , $collection , $exception->getMessage() ) ) ;
+                continue ;
+            }
+
+            $broken += $count->broken ;
+            $total  += $count->total ;
+
+            if( $count->broken > 0 )
+            {
+                $io->text( sprintf( '    · %s — %d of %d (%d by _from, %d by _to)' , $collection , $count->broken , $count->total , $count->from , $count->to ) ) ;
+            }
+        }
+
+        $io->text( sprintf( '%d of %d edge(s), in %d collection(s). The answers leave them out ; nothing is removed.' , $broken , $total , count( $models ) ) ) ;
     }
 
     /**
@@ -482,7 +553,7 @@ trait ArangoDoctorAction
     /**
      * Prints one {@see DiffReport} as a status line (labelled with its
      * {@see DiffKind}) plus one indented line per
-     * change.
+     * change, then per note.
      *
      * @param SymfonyStyle   $io
      * @param DiffReport     $report The report to render.
@@ -514,6 +585,11 @@ trait ArangoDoctorAction
         foreach( $report->changes as $change )
         {
             $io->text( '      · ' . $change ) ;
+        }
+
+        foreach( $report->notes as $note )
+        {
+            $io->text( '      <comment>note</comment> ' . $note ) ;
         }
     }
 }

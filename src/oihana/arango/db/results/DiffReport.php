@@ -20,6 +20,9 @@ use oihana\arango\db\enums\DiffStatus;
  * (e.g. `places.fields.description : not indexed on the server`), empty
  * when the object is {@see DiffStatus::IN_SYNC}.
  *
+ * `$notes` carries what is worth a look and is no difference : a report keeps
+ * its status, whatever its notes say.
+ *
  * @package oihana\arango\db\results
  * @author  Marc Alcaraz (ekameleon)
  * @since   1.2.0
@@ -32,6 +35,7 @@ readonly class DiffReport
      * @param array<int, string> $changes One line per difference, error or warning — empty when in sync.
      * @param bool               $applied Whether the sync counterpart actually created or updated the object.
      * @param string             $kind    The kind of object — one of the {@see DiffKind} constants.
+     * @param array<int, string> $notes   One line per remark, which changes neither the status nor the exit code.
      */
     public function __construct
     (
@@ -40,6 +44,7 @@ readonly class DiffReport
         public array  $changes = [] ,
         public bool   $applied = false ,
         public string $kind    = DiffKind::VIEW ,
+        public array  $notes   = [] ,
     )
     {
     }

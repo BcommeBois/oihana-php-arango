@@ -113,6 +113,7 @@ class ArangoCommand extends Kernel
         $this->addOption   ( ArangoCommandOption::DOWN              , null  , InputOption::VALUE_OPTIONAL  , 'Roll back the last N applied migrations, default 1 (migrate action).' , false ) ;
         $this->addOption   ( ArangoCommandOption::DROP              , null  , InputOption::VALUE_OPTIONAL  , 'Drop the given Views (comma-separated) or select them interactively (views action).' , false ) ;
         $this->addOption   ( ArangoCommandOption::DRY_RUN           , null  , InputOption::VALUE_NONE      , 'List the pending migrations without running them (migrate action), or show the counts without writing anything (preserve/reinject actions).' ) ;
+        $this->addOption   ( ArangoCommandOption::EDGES             , null  , InputOption::VALUE_NONE      , 'Count the edges that lead to a deleted document, by collection, without removing any (doctor action).' ) ;
         $this->addOption   ( ArangoCommandOption::ENCRYPT           , 'e'   , InputOption::VALUE_NONE      , 'Enabled the encryption to dump/restore the database.' ) ;
         $this->addOption   ( ArangoCommandOption::FILE              , 'f'   , InputOption::VALUE_OPTIONAL  , 'The file to dump/restore.' ) ;
         $this->addOption   ( ArangoCommandOption::FIX               , null  , InputOption::VALUE_NONE      , 'Generate a ready-to-review repair migration for each drifted analyzer (path B, same name) instead of touching the database (analyzers action).' ) ;

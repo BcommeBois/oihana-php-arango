@@ -20,6 +20,7 @@ class ArangoCommandOption
     public const string DOWN              = 'down' ;
     public const string DROP              = 'drop' ;
     public const string DRY_RUN           = 'dry-run' ;
+    public const string EDGES             = 'edges' ;
     public const string FILE              = 'file' ;
     public const string FIX               = 'fix' ;
     public const string FORCE             = 'force' ;

@@ -962,6 +962,7 @@ Les exemples d'AQL de cette page l'omettent quand il n'est pas leur sujet.
 
 - Le parcours, lui, continue : sur plusieurs niveaux, seul le sommet disparu est écarté, pas sa descendance.
 - `countEdges()` et `existEdge()` lisent les arêtes, pas les documents : ils ne changent pas.
+- Ces arêtes restent dans la base. [`doctor --edges`](commands/arangodb.md#compter-les-arêtes-cassées----edges) les compte.
 - Compter une relation oblige maintenant à lire ses documents. Depuis un même point, compter 20 000 sommets est passé de 5 à 75 ms ; pour quelques dizaines, l'écart ne se voit pas.
 
 > Vérifié **sur une vraie base** (`DanglingEdgeIntegrationTest`).

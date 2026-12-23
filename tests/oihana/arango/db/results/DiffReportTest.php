@@ -37,6 +37,17 @@ class DiffReportTest extends TestCase
         $this->assertSame( DiffKind::INDEXES , $report->kind ) ;
     }
 
+    public function testANoteDoesNotChangeTheStatus() :void
+    {
+        $this->assertSame( [] , new DiffReport( 'v' , DiffStatus::IN_SYNC )->notes ) ;
+
+        $report = new DiffReport( 'v' , DiffStatus::IN_SYNC , notes : [ 'worth a look' ] ) ;
+
+        $this->assertSame( [ 'worth a look' ] , $report->notes ) ;
+        $this->assertSame( [] , $report->changes ) ;
+        $this->assertTrue( $report->inSync() ) ;
+    }
+
     public function testInSyncOnlyForTheInSyncStatus() :void
     {
         $this->assertTrue ( new DiffReport( 'v' , DiffStatus::IN_SYNC )->inSync() ) ;
