@@ -21,6 +21,7 @@ use oihana\traits\SortDefaultTrait;
 use org\schema\constants\Schema;
 
 use function oihana\arango\db\functions\arrays\first;
+use function oihana\arango\db\functions\arrays\position;
 use function oihana\arango\db\functions\geo\distance;
 use function oihana\arango\db\functions\isNull;
 use function oihana\arango\db\functions\search\bm25;
@@ -28,6 +29,7 @@ use function oihana\arango\db\functions\notNull;
 use function oihana\arango\db\helpers\assertAttributeName;
 use function oihana\arango\db\helpers\assertLanguageCode;
 use function oihana\arango\db\helpers\resolveGeoPoint;
+use function oihana\arango\db\operators\lessThan;
 use function oihana\arango\models\helpers\isAuthorized;
 use function oihana\arango\models\helpers\isPathAuthorized;
 use function oihana\arango\models\helpers\normalizeSortable;
@@ -96,6 +98,23 @@ use function oihana\core\strings\key;
  * // ?sort=-due → SORT IS_NULL(doc.dueDate) ASC, doc.dueDate DESC
  * ```
  * ⚠ A sort on an expression is served in memory, never by an index.
+ *
+ * ### The values that have an order of their own (`Field::ORDER`)
+ * A status or a priority does not sort by its text. The entry gives its values, in their order ; a value out of the
+ * list, and a document without one, come last in both directions :
+ * ```php
+ * AQL::SORTABLE => [ 'priority' => [ Field::ORDER => [ 'high' , 'normal' , 'low' ] ] ] ,
+ * // ?sort=priority  → SORT POSITION(@list,doc.priority,true) < 0 ASC, POSITION(@list,doc.priority,true) ASC
+ * // ?sort=-priority → SORT POSITION(@list,doc.priority,true) < 0 ASC, POSITION(@list,doc.priority,true) DESC
+ * ```
+ *
+ * ### The keys a key brings with it (`Field::THEN`)
+ * ```php
+ * AQL::SORTABLE => [ 'name' , 'due' , 'priority' => [ Field::ORDER => [ … ] , Field::THEN => 'due,name' ] ] ,
+ * // ?sort=-priority       → SORT <priority> DESC, doc.due ASC, doc.name ASC
+ * // ?sort=priority,-name  → SORT <priority> ASC, doc.due ASC, doc.name DESC
+ * ```
+ * See {@see sortFollowers()}.
  *
  * ### `AQL::SORTABLE` notations
  * The whitelist is normalised by {@see normalizeSortable()} into the canonical
@@ -242,7 +261,7 @@ trait SortTrait
      * @param array $init Per-call parameters. Reads `Arango::SORT` (grammar) and `Arango::NEAR` (geo anchor).
      * @param array|null $sortable URL-key → field-path whitelist. Defaults to `$this->sortable`.
      * @param string $docRef The document variable the fields hang off (default `doc`).
-     * @param array|null $binds Bind variables, populated by reference. Required to enable `distance`/`?near=` sorting.
+     * @param array|null $binds Bind variables, populated by reference. Required to enable `distance`/`?near=` sorting, and by a key that declares `Field::ORDER`.
      *
      * @return string|null The `SORT` body (without the `SORT` keyword), or an empty string when nothing sorts.
      *
@@ -329,6 +348,9 @@ trait SortTrait
         {
             $criteria = explode( Char::COMMA , $sort ) ;
 
+            // The keys the sort names, before any of them is read : a key brings no follower the sort names itself.
+            $asked = array_fill_keys( array_map( static fn( string $token ) :string => ltrim( $token , Char::HYPHEN ) , $criteria ) , true ) ;
+
             foreach( $criteria as $key )
             {
                 if( empty( $key ) )
@@ -369,12 +391,18 @@ trait SortTrait
                     continue ;
                 }
 
-                $criterion = $this->sortCriterion( $key , $order , $sortable , $init , $docRef ) ;
+                $criterion = $this->sortCriterion( $key , $order , $sortable , $init , $docRef , $binds ) ;
 
                 if( $criterion !== null )
                 {
                     $orders[]      = $criterion ;
                     $named[ $key ] = true ;
+
+                    foreach( $this->sortFollowers( $key , $asked + $named , $sortable , $init , $docRef , $binds ) as $follower => $then )
+                    {
+                        $orders[]           = $then ;
+                        $named[ $follower ] = true ;
+                    }
                 }
             }
         }
@@ -405,7 +433,7 @@ trait SortTrait
         // that resolved to nothing must still fall back on the model's default, and a
         // tiebreaker appended before that test would make `$orders` non-empty and cost
         // the default its turn.
-        return compile( [ ...$orders , ...$this->sortTiebreakOrders( $named , $sortable , $init , $docRef ) ] , Char::COMMA . Char::SPACE ) ;
+        return compile( [ ...$orders , ...$this->sortTiebreakOrders( $named , $sortable , $init , $docRef , $binds ) ] , Char::COMMA . Char::SPACE ) ;
     }
 
     /**
@@ -838,12 +866,20 @@ trait SortTrait
      * below `true`, so the valued documents come first whatever the direction, and the
      * criterion orders them. A refused key yields neither.
      *
+     * 🔑 **The values may have an order of their own.** Under `Field::ORDER` the criterion is the place of the value in
+     * the declared list, preceded by `<place> < 0 ASC` : `POSITION()` answers `-1` for a value out of the list and for
+     * `null`, which an ascending sort would otherwise serve first. The list is bound once the key is granted, so that a
+     * refused one leaves no bind variable the query does not read.
+     *
+     * @param array|null $binds Bind variables, populated by reference with the list of `Field::ORDER`.
+     *
      * @return string|null The `<field> <order>` criterion — `IS_NULL(<field>) ASC, <field> <order>`
      *                     under `Field::NULLS_LAST` —, or `null` when either gate refuses it.
      *
+     * @throws BindException       When the list of `Field::ORDER` cannot be bound.
      * @throws ValidationException
      */
-    private function sortCriterion( string $key , string $order , ?array $sortable , array $init , string $docRef ) :?string
+    private function sortCriterion( string $key , string $order , ?array $sortable , array $init , string $docRef , ?array &$binds = null ) :?string
     {
         if( !is_array( $sortable ) || !array_key_exists( $key , $sortable ) )
         {
@@ -858,11 +894,132 @@ trait SortTrait
             return null ;
         }
 
-        $criterion = $field . Char::SPACE . $order ;
+        $ranks     = $this->sortRanks( $key , $entry ) ;
+        $criterion = $ranks === null
+                   ? $field . Char::SPACE . $order
+                   : $this->rankCriterion( $key , $field , $order , $ranks , $binds ) ;
 
         return $this->sortsNullsLast( $entry )
              ? isNull( $field ) . Char::SPACE . Order::ASC . Char::COMMA . Char::SPACE . $criterion
              : $criterion ;
+    }
+
+    /**
+     * Builds the criterion of a key whose values have an order of their own ({@see Field::ORDER}).
+     *
+     * @param string           $key   The URL key, for the message of an error.
+     * @param string           $field The `doc.<field>` expression.
+     * @param string           $order `ASC` or `DESC`.
+     * @param list<int|string> $ranks The values, in their order.
+     * @param array|null       $binds Bind variables, populated by reference.
+     *
+     * @return string `<place> < 0 ASC, <place> <order>`, where the place is `POSITION(@list,<field>,true)`.
+     *
+     * @throws BindException       When the list cannot be bound.
+     * @throws ValidationException When the caller hands no bind variables : dropping the key would hide it.
+     */
+    private function rankCriterion( string $key , string $field , string $order , array $ranks , ?array &$binds ) :string
+    {
+        if( $binds === null )
+        {
+            throw new ValidationException( sprintf( 'Cannot sort on "%s": its Field::ORDER is bound, and prepareSort() was called without the bind variables of the query.' , $key ) ) ;
+        }
+
+        $place = position( $this->bind( $ranks , $binds ) , $field , true ) ;
+
+        return lessThan( $place , 0 ) . Char::SPACE . Order::ASC . Char::COMMA . Char::SPACE . $place . Char::SPACE . $order ;
+    }
+
+    /**
+     * The criteria a key brings with it ({@see Field::THEN}), placed right after its own.
+     *
+     * They order the documents the key leaves level, which is what makes a key with few values useful : files by type,
+     * then by name. Each keeps the direction its declaration gives, whatever the direction asked for the key. A key the
+     * sort names itself is left out — the place and the direction are then those the caller chose.
+     *
+     * A follower is a criterion like any other ({@see sortCriterion()}) : it passes the whitelist and the permission
+     * gate, and it may declare its own `Field::ORDER`. It brings no follower of its own. A follower the whitelist does
+     * not carry is dropped, as the tiebreaker is : declare it in `AQL::SORTABLE`.
+     *
+     * @param string             $key      The key, granted.
+     * @param array<string,bool> $named    The keys the sort names, and those the order already carries.
+     * @param array|null         $sortable The whitelist in force for this call.
+     * @param array              $init     The request-level init.
+     * @param string             $docRef   The document variable the fields hang off.
+     * @param array|null         $binds    Bind variables, populated by reference.
+     *
+     * @return array<string,string> The criteria, by key.
+     *
+     * @throws BindException       When the list of a `Field::ORDER` cannot be bound.
+     * @throws ValidationException When `Field::THEN` is not a text.
+     */
+    private function sortFollowers( string $key , array $named , ?array $sortable , array $init , string $docRef , ?array &$binds ) :array
+    {
+        $entry = $sortable[ $key ] ?? null ;
+        $then  = is_array( $entry ) && !array_is_list( $entry ) ? ( $entry[ Field::THEN ] ?? null ) : null ;
+
+        if( $then === null )
+        {
+            return [] ;
+        }
+
+        if( !is_string( $then ) )
+        {
+            throw new ValidationException( sprintf( 'Cannot sort on "%s": its Field::THEN must be a text in the ?sort= grammar, %s given.' , $key , get_debug_type( $then ) ) ) ;
+        }
+
+        $orders = [] ;
+
+        foreach( explode( Char::COMMA , $then ) as $token )
+        {
+            if( $token === Char::EMPTY )
+            {
+                continue ;
+            }
+
+            [ $follower , $order ] = $this->splitSortToken( $token ) ;
+
+            if( isset( $named[ $follower ] ) || isset( $orders[ $follower ] ) )
+            {
+                continue ;
+            }
+
+            $criterion = $this->sortCriterion( $follower , $order , $sortable , $init , $docRef , $binds ) ;
+
+            if( $criterion !== null )
+            {
+                $orders[ $follower ] = $criterion ;
+            }
+        }
+
+        return $orders ;
+    }
+
+    /**
+     * Reads the values of a sortable entry, in the order they rank ({@see Field::ORDER}).
+     *
+     * @param string $key   The URL key, for the message of an error.
+     * @param mixed  $entry The `$sortable[$key]` value (path or explicit definition).
+     *
+     * @return list<int|string>|null The values, or null when the entry declares none.
+     *
+     * @throws ValidationException When the declaration is not a non-empty list of texts or integers.
+     */
+    private function sortRanks( string $key , mixed $entry ) :?array
+    {
+        $ranks = is_array( $entry ) && !array_is_list( $entry ) ? ( $entry[ Field::ORDER ] ?? null ) : null ;
+
+        if( $ranks === null )
+        {
+            return null ;
+        }
+
+        if( !is_array( $ranks ) || $ranks === [] || !array_is_list( $ranks ) || !array_all( $ranks , static fn( mixed $rank ) :bool => is_string( $rank ) || is_int( $rank ) ) )
+        {
+            throw new ValidationException( sprintf( 'Cannot sort on "%s": its Field::ORDER must be a non-empty list of texts or integers.' , $key ) ) ;
+        }
+
+        return $ranks ;
     }
 
     /**
@@ -914,12 +1071,14 @@ trait SortTrait
      * @param array|null         $sortable The whitelist in force for this call.
      * @param array              $init     The request-level init.
      * @param string             $docRef   The document variable the fields hang off.
+     * @param array|null         $binds    Bind variables, populated by reference.
      *
      * @return array<int,string> The criteria to append, empty when there is nothing to close.
      *
+     * @throws BindException       When the list of a `Field::ORDER` cannot be bound.
      * @throws ValidationException
      */
-    private function sortTiebreakOrders( array $named , ?array $sortable , array $init , string $docRef ) :array
+    private function sortTiebreakOrders( array $named , ?array $sortable , array $init , string $docRef , ?array &$binds = null ) :array
     {
         if( $this->sortTiebreak === null || $this->sortTiebreak === Char::EMPTY )
         {
@@ -942,7 +1101,7 @@ trait SortTrait
                 continue ;
             }
 
-            $criterion = $this->sortCriterion( $key , $order , $sortable , $init , $docRef ) ;
+            $criterion = $this->sortCriterion( $key , $order , $sortable , $init , $docRef , $binds ) ;
 
             if( $criterion !== null )
             {

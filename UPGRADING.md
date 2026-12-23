@@ -33,6 +33,13 @@ A second traversal with another depth, in the same binds, now draws `@minDepth_<
 a `BindException`. Code that read the depth back from `$binds[ 'minDepth' ]` after building two such
 traversals should read the name the AQL carries.
 
+#### 3. A vertex no longer takes the schema of the edge
+
+Only for a project that declares an `AQL::SCHEMA` on an `Edges` model. A vertex read by `getVertices()`
+and its variants was built with that class when it had no schema of its own ; it is now a plain object.
+Code that expected the class declares it where it belongs : on the vertex model (`AQL::FROM`,
+`AQL::TO`), or in the call (`AQL::SCHEMA`).
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

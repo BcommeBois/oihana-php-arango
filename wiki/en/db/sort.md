@@ -358,6 +358,53 @@ The leading criterion is `false` for a document carrying the value and `true` fo
 
 ⚠ **No index serves a sort on an expression**: ArangoDB sorts the filtered set in memory. Do not set the option on a sort an index used to serve — it would lose it. On a field no index sorts, it costs one more comparison.
 
+## The values that have an order of their own — `Field::ORDER`
+
+A priority or a status does not sort by its text: `high`, `low`, `normal` is the alphabetical order, not the order of urgency. The entry gives its values, in their order:
+
+```php
+AQL::SORTABLE =>
+[
+    'priority' => [ Field::ORDER => [ 'high' , 'normal' , 'low' ] ] ,
+] ,
+// ?sort=priority  → SORT POSITION(@list,doc.priority,true) < 0 ASC, POSITION(@list,doc.priority,true) ASC
+// ?sort=-priority → SORT POSITION(@list,doc.priority,true) < 0 ASC, POSITION(@list,doc.priority,true) DESC
+```
+
+`POSITION()` answers the place of the value in the list, and `-1` for a value out of it. The leading criterion therefore sends to the end, **in both directions**, the documents whose value is unknown, null or missing; the second one orders the others.
+
+- **The list is bound** (`@…`), never written in the query. A refused key binds nothing.
+- **The comparison is strict**: `1` is not `"1"`, and a field that holds an array is an unknown value.
+- **It holds wherever the entry serves**: `Field::PATH`, a relation (`AQL::EDGE`), `SORT_DEFAULT`, `SORT_TIEBREAK`.
+- **A declaration that cannot be read throws** a `ValidationException`: an empty list, a map, a value that is neither a text nor an integer. A direct call to `prepareSort()` without the bind variables throws too.
+
+⚠ As with `NULLS_LAST`, the sort is done in memory: no index serves it.
+
+## The keys a key brings with it — `Field::THEN`
+
+A key with few values leaves many documents level: all the urgent tasks, in which order? The entry says it once, instead of asking it of every client:
+
+```php
+AQL::SORTABLE =>
+[
+    'due' ,
+    'name' ,
+    'priority' => [ Field::ORDER => [ 'high' , 'normal' , 'low' ] , Field::THEN => sortKeys( 'due' , 'name' ) ] ,
+] ,
+```
+
+| Request | Resulting order |
+|---|---|
+| `?sort=priority` | the priority, then `due` and `name` ascending |
+| `?sort=-priority` | the priority **flipped**, then `due` and `name` still ascending |
+| `?sort=priority,-name` | the priority, `due` ascending, then `name` **descending**: the caller keeps the last word |
+
+- **The grammar is the one of `?sort=`**: keys separated by commas, a `-` before the descending ones. [`sortKeys()` and `descKey()`](../helpers.md) compose it.
+- **The `-` of the key flips the key alone.** Each key it brings keeps the direction of its declaration.
+- **A key the sort names itself is not brought**: it is sorted in the place, and the direction, the caller chose.
+- **Each key brought passes the whitelist and the permission gate.** A key missing from `SORTABLE` is dropped in silence, as the tiebreaker is: declare it. When the main key is refused, it brings nothing.
+- **One level only**: a key brought does not bring its own. The tiebreaker (`SORT_TIEBREAK`) comes after, unless it is already named.
+
 ## Sort permission
 
 Whitelisting is not always enough. A field may be **hidden from reading** by a permission (`Field::REQUIRES` in the projection): if it stays sortable, the order of the results betrays its value. That is the **sort oracle** — sorting on `salary` without the right to read it, and guessing who earns the most just by looking at the order.

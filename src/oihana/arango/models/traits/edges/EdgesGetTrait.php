@@ -588,7 +588,7 @@ trait EdgesGetTrait
         $for    = aqlTraversal ( $init , $bindVars ) ;
         $filter = aqlFilter    ( $filter ) ;
         $limit  = aqlLimit     ( $init[ AQL::LIMIT ] ?? 0 , $init[ AQL::OFFSET ] ?? 0 )  ;
-        $sort   = aqlSort      (  $sort ?? $target?->prepareSort( $init , docRef : $vertexRef ) ) ;
+        $sort   = aqlSort      (  $sort ?? $target?->prepareSort( [ ...$init , Arango::NEAR => null , Arango::SEARCH => null ] , docRef : $vertexRef , binds : $bindVars ) ) ;
 
         if( !$raw && ( $target instanceof Documents ) )
         {
@@ -635,6 +635,10 @@ trait EdgesGetTrait
 
         // echo 'getOutboundVertices query: ' . $query . PHP_EOL;
         // echo 'getOutboundVertices binds: ' . json_encode( $bindVars , JSON_UNESCAPED_SLASHES ) . PHP_EOL;
+
+        // A null schema makes getDocuments() fall back on the one of this model, which describes the edge : a vertex
+        // built with it would lose every property the edge does not declare. Without a schema of its own it stays untyped.
+        $schema ??= static fn() :?string => null ;
 
         $documents = $this->getDocuments( $query , $bindVars , schema:$schema ) ;
 

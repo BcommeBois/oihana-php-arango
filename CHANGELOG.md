@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A sort key may rank its values, and bring other keys with it : `Field::ORDER`, `Field::THEN`** (2026-12-23). A
+  priority or a status has an order its text does not give, and a key with few values leaves many documents level : a
+  client had to know both. On an `AQL::SORTABLE` entry, `Field::ORDER` gives the values in their order — `[ 'high' ,
+  'normal' , 'low' ]` sorts by `POSITION(@list,doc.priority,true)`, and a value out of the list, null or missing comes
+  last in both directions. `Field::THEN` names the keys that follow, in the `?sort=` grammar : they come right after the
+  key, in their own direction, which its `-` does not flip ; a key the sort names itself is left out. Each one passes the
+  whitelist and the permission gate. A declaration that cannot be read throws a `ValidationException`. Both apply to a
+  requested sort, to `AQL::SORT_DEFAULT`, through a relation, and to the default order of the vertices of a traversal.
+  Without them, the AQL does not change. An integration test reads the rows in the announced order, page after page.
+  Documented in `wiki/{fr,en}/db/sort.md`.
 - **A base role every other role inherits from** (2026-12-20). A role made to hold the permissions every account needs
   could only hand them out by copy : a new role received the permissions it had that day, and none given later.
   `CasbinPolicySync::BASE_ROLE` names that role ; `inheritBaseRole( $roleKey )` writes the grouping
@@ -49,6 +59,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A vertex no longer takes the schema of the edge it is read through** (2026-12-23). `getVertices()` and its variants
+  fell back on the `AQL::SCHEMA` of the `Edges` model when the vertex had none of its own — no vertex model, a model
+  without schema, a traversal in `ANY` direction, a raw read : the vertex was built with the class of the edge, and lost
+  every property that class does not declare. It is now a plain object, unless its own model or the call gives a schema.
+  `wiki/{fr,en}/models.md` says it, and that `AQL::SCHEMA` takes a `SchemaResolver`.
 - **A vertex joined by two edges of different kinds is no longer lost by the relation that keeps one of them.** Every
   reader of a relation walks with `uniqueVertices: global` : a vertex is visited once, through the first edge met, and
   `AQL::EDGE_WHERE` was read on that edge after the walk. A picture that is the cover and in the gallery of one shop

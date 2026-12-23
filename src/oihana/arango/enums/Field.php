@@ -96,6 +96,16 @@ class Field
     public const string NULLS_LAST = 'nullsLast' ;
 
     /**
+     * On an `AQL::SORTABLE` entry : the values of the field, in the order they rank. A field whose values have an order
+     * of their own (a status, a priority) then sorts by the place of its value in this list, not by its text. A value
+     * out of the list, and a document without one, come **last**, in both directions. A non-empty list of texts or
+     * integers ; the sort is served in memory, never by an index.
+     *
+     * @since 1.12.0
+     */
+    public const string ORDER = 'order' ;
+
+    /**
      * Source path the field reads from — a URL route template for `Filter::URL`, and the mandatory fallback route when `Field::PATHS` is set.
      */
     public const string PATH = 'path' ;
@@ -166,6 +176,15 @@ class Field
      * @since 1.12.0
      */
     public const string SUFFIX = 'suffix' ;
+
+    /**
+     * On an `AQL::SORTABLE` entry : the keys that order the documents this one leaves level, in the `?sort=` grammar —
+     * `'format,name'`. They come right after the key, each in its own direction, which the `-` of the key does not
+     * flip ; a key the sort names itself is left out. Each one passes the whitelist and the permission gate.
+     *
+     * @since 1.12.0
+     */
+    public const string THEN = 'then' ;
 
     /**
      * Generated unique `LET` key for an edge / join / unique-name field (assigned during normalization).

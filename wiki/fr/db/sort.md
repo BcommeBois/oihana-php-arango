@@ -363,6 +363,53 @@ Le premier critère vaut `false` pour un document qui a la valeur et `true` pour
 
 ⚠ **Aucun index ne sert un tri sur une expression** : ArangoDB trie en mémoire le jeu filtré. Ne posez pas l'option sur un tri qu'un index servait — il le perdrait. Sur un champ qu'aucun index ne trie, elle ne coûte qu'une comparaison de plus.
 
+## Les valeurs qui ont leur propre ordre — `Field::ORDER`
+
+Une priorité ou un statut ne se trie pas par son texte : `high`, `low`, `normal` est l'ordre alphabétique, pas celui des urgences. L'entrée donne ses valeurs, dans leur ordre :
+
+```php
+AQL::SORTABLE =>
+[
+    'priority' => [ Field::ORDER => [ 'high' , 'normal' , 'low' ] ] ,
+] ,
+// ?sort=priority  → SORT POSITION(@list,doc.priority,true) < 0 ASC, POSITION(@list,doc.priority,true) ASC
+// ?sort=-priority → SORT POSITION(@list,doc.priority,true) < 0 ASC, POSITION(@list,doc.priority,true) DESC
+```
+
+`POSITION()` rend la place de la valeur dans la liste, et `-1` pour une valeur qui n'y est pas. Le premier critère envoie donc à la fin, **dans les deux sens**, les documents dont la valeur est inconnue, vide ou absente ; le second ordonne les autres.
+
+- **La liste est liée** (`@…`), jamais écrite dans la requête. Une clé refusée ne lie rien.
+- **La comparaison est stricte** : `1` n'est pas `"1"`, et un champ qui contient un tableau est une valeur inconnue.
+- **Elle vaut partout où l'entrée sert** : `Field::PATH`, une relation (`AQL::EDGE`), `SORT_DEFAULT`, `SORT_TIEBREAK`.
+- **Une déclaration illisible lève** une `ValidationException` : une liste vide, un tableau associatif, une valeur qui n'est ni un texte ni un entier. Un appel direct à `prepareSort()` sans les variables liées lève aussi.
+
+⚠ Comme pour `NULLS_LAST`, le tri se fait en mémoire : aucun index ne le sert.
+
+## Les clés qu'une clé amène avec elle — `Field::THEN`
+
+Une clé qui a peu de valeurs laisse beaucoup de documents à égalité : toutes les tâches urgentes, dans quel ordre ? L'entrée le dit une fois, au lieu de le demander à chaque client :
+
+```php
+AQL::SORTABLE =>
+[
+    'due' ,
+    'name' ,
+    'priority' => [ Field::ORDER => [ 'high' , 'normal' , 'low' ] , Field::THEN => sortKeys( 'due' , 'name' ) ] ,
+] ,
+```
+
+| Demande | Ordre obtenu |
+|---|---|
+| `?sort=priority` | la priorité, puis `due` et `name` croissants |
+| `?sort=-priority` | la priorité **inversée**, puis `due` et `name` toujours croissants |
+| `?sort=priority,-name` | la priorité, `due` croissant, puis `name` **décroissant** : l'appelant garde le dernier mot |
+
+- **La grammaire est celle de `?sort=`** : des clés séparées par des virgules, un `-` devant celles qui décroissent. [`sortKeys()` et `descKey()`](../helpers.md) la composent.
+- **Le `-` de la clé ne retourne que la clé.** Chaque clé amenée garde le sens de sa déclaration.
+- **Une clé que le tri nomme lui-même n'est pas amenée** : elle est triée à la place, et dans le sens, que l'appelant a choisis.
+- **Chaque clé amenée passe la *whitelist* et le contrôle d'autorisation.** Une clé absente de `SORTABLE` est jetée en silence, comme pour le départage : déclarez-la. Si la clé principale est refusée, elle n'amène rien.
+- **Un seul niveau** : une clé amenée n'amène pas les siennes. Le départage (`SORT_TIEBREAK`) vient après, sauf s'il est déjà nommé.
+
 ## Permission de tri
 
 Whitelister ne suffit pas toujours. Un champ peut être **caché à la lecture** par une permission (`Field::REQUIRES` dans la projection) : s'il reste triable, l'ordre des résultats trahit sa valeur. C'est l'**oracle de tri** — trier sur `salary` sans le droit de le lire, et deviner qui gagne le plus rien qu'en regardant l'ordre.

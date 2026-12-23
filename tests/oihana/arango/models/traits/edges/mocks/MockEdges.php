@@ -36,6 +36,9 @@ class MockEdges extends Edges
     /** The last bind variables passed to a fetch seam. */
     public array $lastBinds = [] ;
 
+    /** The hydration schema {@see getDocuments()} received, before the fallback on the schema of the model. */
+    public null|SchemaResolver|Closure|string $lastSchema = null ;
+
     /** Canned value returned by {@see getObject()}. */
     public ?object $objectResult = null ;
 
@@ -52,7 +55,7 @@ class MockEdges extends Edges
      * @param array                              $bindVars The bind variables the trait built.
      * @param array                              $options  Cursor options (ignored by the double).
      * @param bool                               $raw      Whether to skip hydration (ignored).
-     * @param null|SchemaResolver|Closure|string $schema   Hydration schema (ignored).
+     * @param null|SchemaResolver|Closure|string $schema   Hydration schema, kept in {@see $lastSchema}.
      *
      * @return array The canned documents result.
      */
@@ -67,8 +70,9 @@ class MockEdges extends Edges
     )
     :array
     {
-        $this->lastQuery = $query ;
-        $this->lastBinds = $bindVars ;
+        $this->lastQuery  = $query ;
+        $this->lastBinds  = $bindVars ;
+        $this->lastSchema = $schema ;
         return $this->documentsResult ;
     }
 
@@ -124,5 +128,20 @@ class MockEdges extends Edges
         $this->lastQuery = $query ;
         $this->lastBinds = $bindVars ;
         return $this->objectResult ;
+    }
+
+    /**
+     * Returns the class the last {@see getDocuments()} would build a document with, following the same steps as the
+     * read it replaces : the schema given, otherwise the one of this model, resolved on the document.
+     *
+     * @param array<string,mixed> $document The document read.
+     *
+     * @return string|null The class, or null when the document stays untyped.
+     */
+    public function lastSchemaOf( array $document ) :?string
+    {
+        $schema = $this->lastSchema ?? $this->schema ;
+
+        return $schema instanceof Closure || $schema instanceof SchemaResolver ? $schema( $document ) : $schema ;
     }
 }

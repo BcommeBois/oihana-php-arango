@@ -54,7 +54,7 @@ The container is used to resolve dependencies declared by service identifier: `D
 |---|---|---|
 | `AQL::COLLECTION` | `string` | Target ArangoDB collection name. |
 | `AQL::DATABASE` | `string` | DI identifier of the [`ArangoDB`](db/quickstart.md) service. |
-| `AQL::SCHEMA` | `class-string` | Schema class for hydration (`Thing` or hydratable). |
+| `AQL::SCHEMA` | `class-string\|Closure\|SchemaResolver` | Schema class for hydration (`Thing` or hydratable), or what picks it from the document (see [below](#one-class-per-type-of-document--schemaresolver)). |
 | `AQL::FIELDS` | `array` | Exposed fields and their [`Filter::*`](enums.md#types) (see [Field](getting-started/glossary.md#field)). |
 | `AQL::SKIN_FIELDS` | `array` | Per-skin alternative projections (`skin => fields` table, see [projection.md](projection.md#at-the-model-level--one-projection-per-skin-for-the-root)). |
 | `AQL::FILTERS` | `array` | Fields filterable from URL and their `FilterType::*` (see [filter.md](db/filter.md)). |
@@ -75,6 +75,23 @@ The container is used to resolve dependencies declared by service identifier: `D
 | `AQL::FORCE_INDEX_HINT` | `bool` | Makes the index of `AQL::INDEX_HINT` mandatory — on the **list** alone. |
 | `AQL::CONDITIONS` | `array` | Server-side injected AQL conditions (see [filter-internal.md](db/filter-internal.md)). |
 | `AQL::BINDS` | `array` | Server-side injected *bind variables*. |
+
+### One class per type of document — `SchemaResolver`
+
+A collection may hold documents of several types. A `SchemaResolver` (`oihana/php-schema`) reads the type in the document and gives its class:
+
+```php
+AQL::SCHEMA => new SchemaResolver
+(
+    key     : Prop::ADDITIONAL_TYPE ,
+    map     : [ Book::getSchemaType() => Book::class , Movie::getSchemaType() => Movie::class ] ,
+    default : CreativeWork::class
+) ,
+```
+
+⚠ **A property the class does not declare disappears from the response**, and the class is picked from the document **as read**: a read that does not project the key of the type (`Arango::QUERY_FIELDS`) gets the default class. That one must therefore declare every property those reads expect.
+
+On an `Edges` model, `AQL::SCHEMA` describes **the edge**. A vertex read by `getVertices()` and its variants takes the schema of its own model (`AQL::FROM`, `AQL::TO`, `AQL::TARGET`) or the one of the call (`AQL::SCHEMA`); without either, it stays a plain object.
 
 ### Sorting — `AQL::SORTABLE` / `AQL::SORT_DEFAULT` / `AQL::SORT_TIEBREAK`
 

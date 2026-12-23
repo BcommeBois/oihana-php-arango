@@ -10,6 +10,7 @@ use oihana\arango\models\traits\aql\SortTrait;
 
 use oihana\exceptions\ValidationException;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function oihana\arango\models\helpers\normalizeSortable;
@@ -20,6 +21,11 @@ use function oihana\arango\models\helpers\normalizeSortable;
  */
 class SortTraitStub
 {
+    public function __construct()
+    {
+        $this->queryId = 'q' ;
+    }
+
     use SortTrait ;
 
     public ?array $fields = null ;
@@ -876,5 +882,183 @@ class SortTraitTest extends TestCase
         $stub->initializeSortTiebreak( [] ) ;
 
         $this->assertSame( '_key' , $stub->sortTiebreak ) ;
+    }
+
+    // ---------------- The values that have an order of their own (Field::ORDER)
+
+    /**
+     * The values of a priority, the first one ranking first.
+     */
+    private const array PRIORITIES = [ 'high' , 'normal' , 'low' ] ;
+
+    /**
+     * Sorts, and gives the bind variables a stable name : `@list` for the first one, `@list2` for the second.
+     */
+    private function sorted( SortTraitStub $stub , array $init , ?array &$binds = null ) :string
+    {
+        $binds = [] ;
+        $sort  = (string) $stub->prepareSort( $init , binds: $binds ) ;
+        $names = array_keys( $binds ) ;
+
+        foreach ( $names as $index => $name )
+        {
+            $sort = str_replace( '@' . $name , '@list' . ( $index === 0 ? '' : $index + 1 ) , $sort ) ;
+        }
+
+        return $sort ;
+    }
+
+    public function testAnOrderedKeySortsByThePlaceOfItsValue() :void
+    {
+        $stub = $this->stub( [ 'priority' => [ Field::ORDER => self::PRIORITIES ] ] ) ;
+
+        $this->assertSame
+        (
+            'POSITION(@list,doc.priority,true) < 0 ASC, POSITION(@list,doc.priority,true) ASC' ,
+            $this->sorted( $stub , [ Arango::SORT => 'priority' ] , $binds ) ,
+        ) ;
+
+        $this->assertSame( [ self::PRIORITIES ] , array_values( $binds ) ) ;
+    }
+
+    /**
+     * `POSITION()` answers -1 for a value out of the list : the leading criterion keeps its own direction, so that such
+     * a document comes last whatever the direction asked.
+     */
+    public function testDescendingFlipsThePlaceAndNotTheUnknownValues() :void
+    {
+        $stub = $this->stub( [ 'level' => [ Field::PATH => 'priority' , Field::ORDER => [ 1 , 2 ] ] ] ) ;
+
+        $this->assertSame
+        (
+            'POSITION(@list,doc.priority,true) < 0 ASC, POSITION(@list,doc.priority,true) DESC' ,
+            $this->sorted( $stub , [ Arango::SORT => '-level' ] ) ,
+        ) ;
+    }
+
+    public function testAnOrderedKeyAppliesThroughARelation() :void
+    {
+        $stub = $this->relationStub( sortable: [ 'author' => [ AQL::EDGE => 'author' , Field::PATH => 'rank' , Field::ORDER => self::PRIORITIES ] ] ) ;
+
+        $this->assertSame
+        (
+            'POSITION(@list,FIRST(authorRef).rank,true) < 0 ASC, POSITION(@list,FIRST(authorRef).rank,true) ASC' ,
+            $this->sorted( $stub , [ Arango::SORT => 'author' ] ) ,
+        ) ;
+    }
+
+    /**
+     * A bind variable the query does not read is refused by the server : a refused key binds nothing.
+     */
+    public function testARefusedOrderedKeyBindsNothing() :void
+    {
+        $stub = $this->stub( [ 'priority' => [ Field::ORDER => self::PRIORITIES , Field::REQUIRES => 'tasks:priority' , Field::THEN => 'name' ] , 'name' => 'name' ] ) ;
+
+        $this->assertSame( '' , $this->sorted( $stub , [ Arango::SORT => 'priority' , Arango::AUTHORIZER => fn() :bool => false ] , $binds ) ) ;
+        $this->assertSame( [] , $binds ) ;
+    }
+
+    public function testAnOrderedKeyNeedsTheBindVariables() :void
+    {
+        $this->expectException( ValidationException::class ) ;
+        $this->stub( [ 'priority' => [ Field::ORDER => self::PRIORITIES ] ] )->prepareSort( [ Arango::SORT => 'priority' ] ) ;
+    }
+
+    /**
+     * @return array<string,array{0: mixed}>
+     */
+    public static function unreadableOrders() :array
+    {
+        return
+        [
+            'an empty list'  => [ [] ] ,
+            'a map'          => [ [ 'high' => 1 ] ] ,
+            'a nested list'  => [ [ [ 'high' ] ] ] ,
+            'a null value'   => [ [ 'high' , null ] ] ,
+            'a text'         => [ 'high,low' ] ,
+        ] ;
+    }
+
+    #[DataProvider( 'unreadableOrders' )]
+    public function testAnOrderThatCannotBeReadIsRefused( mixed $order ) :void
+    {
+        $this->expectException( ValidationException::class ) ;
+        $this->sorted( $this->stub( [ 'priority' => [ Field::ORDER => $order ] ] ) , [ Arango::SORT => 'priority' ] ) ;
+    }
+
+    // ---------------- The keys a key brings with it (Field::THEN)
+
+    private function followed( string $then = 'due,-name' , ?string $sortDefault = null , ?string $sortTiebreak = null ) :SortTraitStub
+    {
+        return $this->stub( [ 'priority' => [ Field::THEN => $then ] , 'due' => 'due' , 'name' => 'name' , '_key' => '_key' ] , $sortDefault , $sortTiebreak ) ;
+    }
+
+    public function testAKeyBringsItsFollowersRightAfterIt() :void
+    {
+        $this->assertSame( 'doc.priority ASC, doc.due ASC, doc.name DESC' , $this->followed()->prepareSort( [ Arango::SORT => 'priority' ] ) ) ;
+        $this->assertSame( 'doc.priority ASC, doc.due ASC, doc.name DESC, doc._key ASC' , $this->followed()->prepareSort( [ Arango::SORT => 'priority,_key' ] ) ) ;
+    }
+
+    public function testTheDirectionOfTheKeyDoesNotFlipItsFollowers() :void
+    {
+        $this->assertSame( 'doc.priority DESC, doc.due ASC, doc.name DESC' , $this->followed()->prepareSort( [ Arango::SORT => '-priority' ] ) ) ;
+    }
+
+    /**
+     * The caller keeps the last word : a key it names is sorted where, and in the direction, it says.
+     */
+    public function testAFollowerTheSortNamesItselfIsLeftOut() :void
+    {
+        $this->assertSame( 'doc.priority ASC, doc.due ASC, doc.name ASC' , $this->followed()->prepareSort( [ Arango::SORT => 'priority,name' ] ) ) ;
+        $this->assertSame( 'doc.due DESC, doc.priority ASC, doc.name DESC' , $this->followed()->prepareSort( [ Arango::SORT => '-due,priority' ] ) ) ;
+    }
+
+    public function testTheTiebreakerIsNotRepeatedWhenAFollowerNamesIt() :void
+    {
+        $this->assertSame( 'doc.priority ASC, doc.due ASC, doc._key ASC' , $this->followed( 'due' , null , '_key' )->prepareSort( [ Arango::SORT => 'priority' ] ) ) ;
+        $this->assertSame( 'doc.priority ASC, doc._key DESC' , $this->followed( '-_key' , null , '_key' )->prepareSort( [ Arango::SORT => 'priority' ] ) ) ;
+    }
+
+    public function testTheDefaultSortBringsItsFollowersToo() :void
+    {
+        $this->assertSame( 'doc.priority ASC, doc.due ASC, doc.name DESC' , $this->followed( sortDefault: 'priority' )->prepareSort( [] ) ) ;
+    }
+
+    /**
+     * A follower is a criterion like any other : outside the whitelist, refused by the permission gate, empty or named
+     * twice, it is dropped and the others remain.
+     */
+    public function testAFollowerPassesTheSameGates() :void
+    {
+        $this->assertSame( 'doc.priority ASC, doc.name ASC' , $this->followed( 'secret,,name,-name,priority' )->prepareSort( [ Arango::SORT => 'priority' ] ) ) ;
+
+        $stub = $this->followed() ;
+        $stub->fields = [ 'due' => [ Field::REQUIRES => 'tasks:due' ] ] ;
+
+        $this->assertSame( 'doc.priority ASC, doc.name DESC' , $stub->prepareSort( [ Arango::SORT => 'priority' , Arango::AUTHORIZER => fn() :bool => false ] ) ) ;
+    }
+
+    public function testAFollowerBringsNoFollowerOfItsOwn() :void
+    {
+        $stub = $this->stub( [ 'a' => [ Field::THEN => 'b' ] , 'b' => [ Field::THEN => 'a,c' ] , 'c' => 'c' ] ) ;
+
+        $this->assertSame( 'doc.a ASC, doc.b ASC' , $stub->prepareSort( [ Arango::SORT => 'a' ] ) ) ;
+    }
+
+    public function testAFollowerMayHaveAnOrderOfItsOwn() :void
+    {
+        $stub = $this->stub( [ 'type' => [ Field::ORDER => [ 'x' ] , Field::THEN => 'priority' ] , 'priority' => [ Field::ORDER => self::PRIORITIES ] ] ) ;
+
+        $this->assertSame
+        (
+            'POSITION(@list,doc.type,true) < 0 ASC, POSITION(@list,doc.type,true) DESC, POSITION(@list2,doc.priority,true) < 0 ASC, POSITION(@list2,doc.priority,true) ASC' ,
+            $this->sorted( $stub , [ Arango::SORT => '-type' ] ) ,
+        ) ;
+    }
+
+    public function testFollowersThatAreNotATextAreRefused() :void
+    {
+        $this->expectException( ValidationException::class ) ;
+        $this->stub( [ 'priority' => [ Field::THEN => [ 'name' ] ] , 'name' => 'name' ] )->prepareSort( [ Arango::SORT => 'priority' ] ) ;
     }
 }

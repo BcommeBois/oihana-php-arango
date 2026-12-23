@@ -54,7 +54,7 @@ Le conteneur est utilisé pour résoudre les dépendances déclarées par identi
 |---------------------|-----------------|--------------------------------------------------------------------------------------------------------|
 | `AQL::COLLECTION`   | `string`        | Nom de la collection ArangoDB cible.                                                                   |
 | `AQL::DATABASE`     | `string`        | Identifiant DI du service [`ArangoDB`](db/quickstart.md).                                              |
-| `AQL::SCHEMA`       | `class-string`  | Classe schéma pour l'hydratation (`Thing` ou hydratable).                                              |
+| `AQL::SCHEMA`       | `class-string\|Closure\|SchemaResolver` | Classe schéma pour l'hydratation (`Thing` ou hydratable), ou ce qui la choisit d'après le document (cf. [plus bas](#une-classe-par-type-de-document--schemaresolver)). |
 | `AQL::FIELDS`       | `array`         | Champs exposés et leur [`Filter::*`](enums.md#types) (cf. [Field](getting-started/glossary.md#field)). |
 | `AQL::SKIN_FIELDS`  | `array`         | Projections alternatives par *skin* (table `skin => champs`, cf. [projection.md](projection.md#au-niveau-du-modèle--une-projection-par-skin-pour-la-racine)). |
 | `AQL::FILTERS`      | `array`         | Champs filtrables depuis l'URL et leur `FilterType::*` (cf. [filter.md](db/filter.md)).                |
@@ -75,6 +75,23 @@ Le conteneur est utilisé pour résoudre les dépendances déclarées par identi
 | `AQL::FORCE_INDEX_HINT` | `bool`      | Rend l'index de `AQL::INDEX_HINT` obligatoire — sur la **liste** seulement.                            |
 | `AQL::CONDITIONS`   | `array`         | Conditions AQL injectées côté serveur (cf. [filter-internal.md](db/filter-internal.md)).               |
 | `AQL::BINDS`        | `array`         | *Bind variables* injectées côté serveur.                                                               |
+
+### Une classe par type de document — `SchemaResolver`
+
+Une collection peut contenir des documents de plusieurs types. Un `SchemaResolver` (`oihana/php-schema`) lit le type dans le document et donne sa classe :
+
+```php
+AQL::SCHEMA => new SchemaResolver
+(
+    key     : Prop::ADDITIONAL_TYPE ,
+    map     : [ Book::getSchemaType() => Book::class , Movie::getSchemaType() => Movie::class ] ,
+    default : CreativeWork::class
+) ,
+```
+
+⚠ **Une propriété que la classe ne déclare pas disparaît de la réponse**, et la classe est choisie sur le document **lu** : une lecture qui ne projette pas la clé du type (`Arango::QUERY_FIELDS`) reçoit la classe par défaut. Celle-ci doit donc déclarer toutes les propriétés que ces lectures attendent.
+
+Sur un modèle `Edges`, `AQL::SCHEMA` décrit **l'arête**. Un sommet lu par `getVertices()` et ses variantes prend le schéma de son propre modèle (`AQL::FROM`, `AQL::TO`, `AQL::TARGET`) ou celui de l'appel (`AQL::SCHEMA`) ; sans l'un ni l'autre, il reste un objet simple.
 
 ### Tri — `AQL::SORTABLE` / `AQL::SORT_DEFAULT` / `AQL::SORT_TIEBREAK`
 

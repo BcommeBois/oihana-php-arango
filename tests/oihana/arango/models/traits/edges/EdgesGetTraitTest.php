@@ -9,6 +9,10 @@ use oihana\arango\db\enums\Traversal;
 use oihana\arango\enums\Arango;
 use oihana\arango\enums\Field;
 
+use org\schema\DefinedTerm;
+use org\schema\Place;
+
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use tests\oihana\arango\models\traits\documents\mocks\MockDocuments;
 use tests\oihana\arango\models\traits\edges\mocks\MockEdges;
@@ -318,5 +322,99 @@ final class EdgesGetTraitTest extends TestCase
 
         $this->assertStringStartsWith( 'FOR vertex IN OUTBOUND @startVertex' , $edges->lastQuery ) ;
         $this->assertStringNotContainsString( 'WITH' , $edges->lastQuery ) ;
+    }
+
+    // ---------------- The schema of the edge is not the schema of its vertices
+
+    /**
+     * Where a vertex may come from without a schema of its own : no vertex model at all, a vertex model that declares
+     * no schema, a raw read.
+     *
+     * @return array<string,array{0: string, 1: bool, 2: array<string,mixed>}>
+     */
+    public static function untypedVertices() :array
+    {
+        return
+        [
+            'no vertex model'               => [ Traversal::OUTBOUND , false , [] ] ,
+            'any direction'                 => [ Traversal::ANY      , true  , [] ] ,
+            'a vertex model without schema' => [ Traversal::OUTBOUND , true  , [] ] ,
+            'a raw read'                    => [ Traversal::OUTBOUND , true  , [ AQL::RAW => true ] ] ,
+        ] ;
+    }
+
+    /**
+     * An edge that declares a schema describes itself. A vertex read through it is another document : typed with the
+     * class of the edge, it would lose every property that class does not declare.
+     *
+     * @param array<string,mixed> $init
+     */
+    #[DataProvider( 'untypedVertices' )]
+    public function testAVertexNeverTakesTheSchemaOfTheEdge( string $direction , bool $models , array $init ) :void
+    {
+        $edges = $models ? $this->edgesWithVertexModels() : new MockEdges( 'follows' ) ;
+        $edges->schema = DefinedTerm::class ;
+
+        if ( $models )
+        {
+            $edges->to->schema = null ;
+        }
+
+        $edges->getVertices( $direction , 'users/1' , $init ) ;
+
+        $this->assertNull( $edges->lastSchemaOf( [ '_key' => '1' , 'name' => 'Admins' ] ) ) ;
+    }
+
+    public function testAVertexTakesTheSchemaOfItsOwnModel() :void
+    {
+        $edges = $this->edgesWithVertexModels() ;
+        $edges->schema     = DefinedTerm::class ;
+        $edges->to->schema = Place::class ;
+
+        $edges->getOutboundVertices( 'users/1' ) ;
+
+        $this->assertSame( Place::class , $edges->lastSchemaOf( [ '_key' => '1' ] ) ) ;
+    }
+
+    public function testAVertexTakesTheSchemaTheCallGives() :void
+    {
+        $edges = new MockEdges( 'follows' ) ;
+        $edges->schema = DefinedTerm::class ;
+
+        $edges->getOutboundVertices( 'users/1' , [ AQL::SCHEMA => Place::class ] ) ;
+
+        $this->assertSame( Place::class , $edges->lastSchemaOf( [ '_key' => '1' ] ) ) ;
+    }
+
+    /**
+     * The default order of a vertex model may rank its values (`Field::ORDER`) : the list is bound in the traversal.
+     */
+    public function testTheDefaultOrderOfTheVerticesMayRankItsValues() :void
+    {
+        $edges = $this->edgesWithVertexModels() ;
+        $edges->to->sortable    = [ 'level' => [ Field::ORDER => [ 'admin' , 'member' ] ] ] ;
+        $edges->to->sortDefault = 'level' ;
+
+        $edges->getOutboundVertices( 'users/1' ) ;
+
+        $this->assertMatchesRegularExpression( '/SORT POSITION\(@(\w+),vertex\.level,true\) < 0 ASC, POSITION\(@\1,vertex\.level,true\) ASC/' , $edges->lastQuery ) ;
+        $this->assertContains( [ 'admin' , 'member' ] , $edges->lastBinds ) ;
+    }
+
+    /**
+     * Binding the order of the vertices opens neither the distance nor the relevance to a traversal, which has no
+     * anchor and no View to read them from.
+     */
+    public function testATraversalStillSortsNeitherByDistanceNorByScore() :void
+    {
+        $edges = $this->edgesWithVertexModels() ;
+        $edges->to->sortable    = [ 'name' => 'name' , 'geo' => 'geo' ] ;
+        $edges->to->sortDefault = 'name' ;
+
+        $edges->getOutboundVertices( 'users/1' , [ Arango::SEARCH => 'x' , Arango::NEAR => [ 'key' => 'geo' , 'latitude' => 1 , 'longitude' => 2 ] ] ) ;
+
+        $this->assertStringContainsString( 'SORT vertex.name ASC' , $edges->lastQuery ) ;
+        $this->assertStringNotContainsString( 'DISTANCE' , $edges->lastQuery ) ;
+        $this->assertStringNotContainsString( 'BM25' , $edges->lastQuery ) ;
     }
 }
