@@ -2,6 +2,7 @@
 
 namespace oihana\arango\models\traits\edges;
 
+use Closure;
 use InvalidArgumentException;
 use ReflectionException;
 
@@ -13,6 +14,7 @@ use Psr\Container\NotFoundExceptionInterface;
 
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\enums\AQL;
+use oihana\arango\db\enums\Hydration;
 use oihana\arango\db\enums\Traversal;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\Documents;
@@ -21,6 +23,8 @@ use oihana\arango\models\traits\edges\helpers\PrepareTraversalTrait;
 use oihana\arango\models\traits\VerticesTrait;
 use oihana\exceptions\BindException;
 use oihana\reflect\exceptions\ConstantException;
+
+use org\schema\helpers\SchemaResolver;
 
 use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlLimit;
@@ -458,8 +462,9 @@ trait EdgesGetTrait
      * - AQL::MIN_DEPTH (int)      : Minimum traversal depth (requires `AQL::GRAPH`).
      * - AQL::OFFSET (int)         : Number of vertices to skip (for pagination).
      * - AQL::PRUNE (string|array) : AQL `PRUNE` condition for graph traversals (requires `AQL::GRAPH`).
-     * - AQL::RAW (bool)           : Return raw array data. Defaults to `true` for `ANY` traversals unless `AQL::TARGET` is specified.
+     * - AQL::RAW (bool)           : Return the vertices as stored : no projection, no schema but the one of the call, no alter. So does an `ANY` traversal unless `AQL::TARGET` is specified.
      * - AQL::RETURN (string)      : Manually specify the AQL `RETURN` expression (e.g., `"v.name"`). Overrides model-defined `returnFields`.
+     * - AQL::SCHEMA (string|Closure|SchemaResolver) : The class the vertices are built with. Overrides the schema of their model.
      * - AQL::SORT (string|array)  : Sorting criteria (e.g., `"vertex.name ASC"`). Overrides model-defined `prepareSort`.
      * - AQL::TARGET (Documents)   : Manually specify a Document model for schema mapping, especially useful for `ANY` traversals.
      * - AQL::TO (Documents)       : Override the default `_to` model instance.
@@ -540,6 +545,12 @@ trait EdgesGetTrait
      * );
      * ```
      *
+     * ### The model a vertex belongs to
+     * A vertex is a document of the model at the other end of the edge — `_to` outbound, `_from` inbound, or the
+     * `AQL::TARGET` of the call. That model says how it is read, exactly as its own `get()` would : its schema, its
+     * `AQL::HYDRATION` mode and its `AQL::ALTERS`, which receive this `$init` as their context. The schema, the mode and
+     * the alters of **this** model describe the edges, and never apply to a vertex.
+     *
      * ### Permission
      * When an `AQL::TARGET` (or a resolved `_to`/`_from`) `Documents` model projects
      * the vertices, its `Field::REQUIRES` / `AQL::REQUIRES` gates are enforced: the
@@ -592,7 +603,7 @@ trait EdgesGetTrait
 
         if( !$raw && ( $target instanceof Documents ) )
         {
-            $schema = $target->schema ;
+            $schema ??= $target->schema ;
 
             if( $return )
             {
@@ -636,12 +647,58 @@ trait EdgesGetTrait
         // echo 'getOutboundVertices query: ' . $query . PHP_EOL;
         // echo 'getOutboundVertices binds: ' . json_encode( $bindVars , JSON_UNESCAPED_SLASHES ) . PHP_EOL;
 
-        // A null schema makes getDocuments() fall back on the one of this model, which describes the edge : a vertex
-        // built with it would lose every property the edge does not declare. Without a schema of its own it stays untyped.
-        $schema ??= static fn() :?string => null ;
+        $vertices = $this->readVertices( $query , $bindVars , $raw ? null : $target , $schema , $init ) ;
 
-        $documents = $this->getDocuments( $query , $bindVars , schema:$schema ) ;
+        return ( $init[ AQL::FIRST ] ?? false ) ? ( $vertices[0] ?? null ) : $vertices ;
+    }
 
-        return ( $init[ AQL::FIRST ] ?? false ) ? ( $documents[0] ?? null ) : $documents ;
+    /**
+     * Executes a query that returns vertices, and reads them as documents of their own model.
+     *
+     * {@see ArangoTrait::getDocuments()} would read them as documents of **this** model : without a schema of their own
+     * they would be built with the class of the edge, and lose every property it does not declare ; they would follow
+     * its hydration mode, and go through its alters.
+     *
+     * @param string                             $query    The AQL query string to execute.
+     * @param array                              $bindVars The bind variables of the query.
+     * @param Documents|null                     $model    The model the vertices belong to ; null : they are served as read.
+     * @param null|SchemaResolver|Closure|string $schema   The class to build them with ; null : a plain object.
+     * @param array                              $context  The originating `$init`, forwarded to the alters of the model.
+     *
+     * @return array The vertices.
+     *
+     * @throws ArangoException
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     */
+    protected function readVertices
+    (
+        string                             $query    ,
+        array                              $bindVars ,
+        ?Documents                         $model    ,
+        null|SchemaResolver|Closure|string $schema   ,
+        array                              $context  ,
+    )
+    :array
+    {
+        $this->prepareAndExecute( $query , $bindVars ) ;
+
+        $fullCount = $this->fullCount ;
+        $vertices  = $this->arangodb->getDocuments( $schema , $model?->hydration ?? Hydration::CONSTRUCTOR ) ;
+
+        if ( $model === null )
+        {
+            return $vertices ;
+        }
+
+        $vertices = $model->alter( $vertices , context: $context ) ;
+
+        // An alter may read through this same edge : the count stays the one of this read.
+        $this->fullCount = $fullCount ;
+
+        return $vertices ;
     }
 }

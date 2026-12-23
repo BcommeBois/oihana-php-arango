@@ -33,12 +33,18 @@ A second traversal with another depth, in the same binds, now draws `@minDepth_<
 a `BindException`. Code that read the depth back from `$binds[ 'minDepth' ]` after building two such
 traversals should read the name the AQL carries.
 
-#### 3. A vertex no longer takes the schema of the edge
+#### 3. A vertex read through an edge is read with its own model
 
-Only for a project that declares an `AQL::SCHEMA` on an `Edges` model. A vertex read by `getVertices()`
-and its variants was built with that class when it had no schema of its own ; it is now a plain object.
-Code that expected the class declares it where it belongs : on the vertex model (`AQL::FROM`,
-`AQL::TO`), or in the call (`AQL::SCHEMA`).
+`getVertices()` and its variants applied the schema (when the vertex had none), the hydration mode and
+the alters of the `Edges` model. They now apply those of the vertex model. Check :
+
+- **the vertex models that declare `AQL::ALTERS`** : they now apply to a vertex too. A traversal projects
+  every field of the model, so an alter that reads the database again does it for each vertex ;
+- **the `Edges` models that declare `AQL::SCHEMA`, `AQL::ALTERS` or `AQL::HYDRATION`** : these describe
+  the edges only. What was meant for the vertices moves to the vertex model (`AQL::FROM`, `AQL::TO`) ;
+- **the calls that give an `AQL::SCHEMA`** : it was ignored when the vertex had a model, it now wins ;
+- **the subclasses of `Edges` that override `getDocuments()`** to intercept the vertices : they override
+  `readVertices()` instead.
 
 ## 1.9.0 → 1.10.0 - 2026-10-17
 

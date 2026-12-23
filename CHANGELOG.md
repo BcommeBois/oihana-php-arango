@@ -59,6 +59,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A vertex read through an edge follows the alters and the hydration mode of its own model** (2026-12-23).
+  `getVertices()` and its variants applied those of the `Edges` model : the `AQL::ALTERS` of the vertex model were
+  skipped, those of the edge changed the vertex, and an `AQL::HYDRATION` set on the vertex model had no effect. The
+  vertex is now read as the `get()` of its model reads it, and its alters receive the `$init` of the call as their
+  context. Without a known model, or in a raw read, no alter applies. The `AQL::SCHEMA` of the call, silently ignored
+  when the vertex had a model, now wins over the schema of that model. Documented in `wiki/{fr,en}/models.md`.
 - **A vertex no longer takes the schema of the edge it is read through** (2026-12-23). `getVertices()` and its variants
   fell back on the `AQL::SCHEMA` of the `Edges` model when the vertex had none of its own — no vertex model, a model
   without schema, a traversal in `ANY` direction, a raw read : the vertex was built with the class of the edge, and lost

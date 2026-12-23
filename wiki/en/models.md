@@ -91,7 +91,13 @@ AQL::SCHEMA => new SchemaResolver
 
 ⚠ **A property the class does not declare disappears from the response**, and the class is picked from the document **as read**: a read that does not project the key of the type (`Arango::QUERY_FIELDS`) gets the default class. That one must therefore declare every property those reads expect.
 
-On an `Edges` model, `AQL::SCHEMA` describes **the edge**. A vertex read by `getVertices()` and its variants takes the schema of its own model (`AQL::FROM`, `AQL::TO`, `AQL::TARGET`) or the one of the call (`AQL::SCHEMA`); without either, it stays a plain object.
+### A vertex is read with its own model
+
+On an `Edges` model, `AQL::SCHEMA`, `AQL::HYDRATION` and `AQL::ALTERS` describe **the edge**. A vertex read by `getVertices()` and its variants is a document of the model at the other end — `AQL::TO` outbound, `AQL::FROM` inbound, or the `AQL::TARGET` of the call — and that model says how to read it: its schema, its hydration mode, its alters, as its own `get()` would. The alters receive the `$init` of the call as their context.
+
+- The `AQL::SCHEMA` given to the call wins over the one of the model.
+- Without a known model (`Traversal::ANY` without `AQL::TARGET`), or in a raw read (`AQL::RAW`), the vertex is served as read: a plain object, no alter, unless the call gives a schema.
+- ⚠ A traversal picks no skin: it projects **every** field of the model. An alter that reads the database again for each document therefore does so for each vertex too.
 
 ### Sorting — `AQL::SORTABLE` / `AQL::SORT_DEFAULT` / `AQL::SORT_TIEBREAK`
 

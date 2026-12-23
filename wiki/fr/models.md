@@ -91,7 +91,13 @@ AQL::SCHEMA => new SchemaResolver
 
 ⚠ **Une propriété que la classe ne déclare pas disparaît de la réponse**, et la classe est choisie sur le document **lu** : une lecture qui ne projette pas la clé du type (`Arango::QUERY_FIELDS`) reçoit la classe par défaut. Celle-ci doit donc déclarer toutes les propriétés que ces lectures attendent.
 
-Sur un modèle `Edges`, `AQL::SCHEMA` décrit **l'arête**. Un sommet lu par `getVertices()` et ses variantes prend le schéma de son propre modèle (`AQL::FROM`, `AQL::TO`, `AQL::TARGET`) ou celui de l'appel (`AQL::SCHEMA`) ; sans l'un ni l'autre, il reste un objet simple.
+### Un sommet se lit avec son propre modèle
+
+Sur un modèle `Edges`, `AQL::SCHEMA`, `AQL::HYDRATION` et `AQL::ALTERS` décrivent **l'arête**. Un sommet lu par `getVertices()` et ses variantes est un document du modèle de l'autre bout — `AQL::TO` en sortie, `AQL::FROM` en entrée, ou l'`AQL::TARGET` de l'appel — et c'est ce modèle qui dit comment le lire : son schéma, son mode d'hydratation, ses *alters*, comme le ferait son propre `get()`. Les *alters* reçoivent l'`$init` de l'appel comme contexte.
+
+- L'`AQL::SCHEMA` donné à l'appel passe avant celui du modèle.
+- Sans modèle connu (`Traversal::ANY` sans `AQL::TARGET`) ou en lecture brute (`AQL::RAW`), le sommet est servi tel que lu : un objet simple, sans *alter*, sauf si l'appel donne un schéma.
+- ⚠ Une traversée ne choisit pas de *skin* : elle projette **tous** les champs du modèle. Un *alter* qui relit la base pour chaque document le fait donc aussi pour chaque sommet.
 
 ### Tri — `AQL::SORTABLE` / `AQL::SORT_DEFAULT` / `AQL::SORT_TIEBREAK`
 

@@ -6,6 +6,7 @@ use Closure;
 
 use DI\Container;
 
+use oihana\arango\models\Documents;
 use oihana\arango\models\Edges;
 
 use org\schema\helpers\SchemaResolver;
@@ -36,7 +37,7 @@ class MockEdges extends Edges
     /** The last bind variables passed to a fetch seam. */
     public array $lastBinds = [] ;
 
-    /** The hydration schema {@see getDocuments()} received, before the fallback on the schema of the model. */
+    /** The schema {@see readVertices()} received. */
     public null|SchemaResolver|Closure|string $lastSchema = null ;
 
     /** Canned value returned by {@see getObject()}. */
@@ -55,7 +56,7 @@ class MockEdges extends Edges
      * @param array                              $bindVars The bind variables the trait built.
      * @param array                              $options  Cursor options (ignored by the double).
      * @param bool                               $raw      Whether to skip hydration (ignored).
-     * @param null|SchemaResolver|Closure|string $schema   Hydration schema, kept in {@see $lastSchema}.
+     * @param null|SchemaResolver|Closure|string $schema   Hydration schema (ignored).
      *
      * @return array The canned documents result.
      */
@@ -70,9 +71,8 @@ class MockEdges extends Edges
     )
     :array
     {
-        $this->lastQuery  = $query ;
-        $this->lastBinds  = $bindVars ;
-        $this->lastSchema = $schema ;
+        $this->lastQuery = $query ;
+        $this->lastBinds = $bindVars ;
         return $this->documentsResult ;
     }
 
@@ -131,17 +131,43 @@ class MockEdges extends Edges
     }
 
     /**
-     * Returns the class the last {@see getDocuments()} would build a document with, following the same steps as the
-     * read it replaces : the schema given, otherwise the one of this model, resolved on the document.
+     * Returns the class the last {@see readVertices()} would build a vertex with.
      *
      * @param array<string,mixed> $document The document read.
      *
-     * @return string|null The class, or null when the document stays untyped.
+     * @return string|null The class, or null when the vertex stays untyped.
      */
     public function lastSchemaOf( array $document ) :?string
     {
-        $schema = $this->lastSchema ?? $this->schema ;
+        $schema = $this->lastSchema ;
 
         return $schema instanceof Closure || $schema instanceof SchemaResolver ? $schema( $document ) : $schema ;
+    }
+
+    /**
+     * Captures the executed query/binds/schema and returns the canned {@see $documentsResult}.
+     *
+     * @param string                             $query    The AQL query the trait built.
+     * @param array                              $bindVars The bind variables the trait built.
+     * @param Documents|null                     $model    The model of the vertices (ignored by the double).
+     * @param null|SchemaResolver|Closure|string $schema   Hydration schema, kept in {@see $lastSchema}.
+     * @param array                              $context  The originating init (ignored by the double).
+     *
+     * @return array The canned documents result.
+     */
+    protected function readVertices
+    (
+        string                             $query    ,
+        array                              $bindVars ,
+        ?Documents                         $model    ,
+        null|SchemaResolver|Closure|string $schema   ,
+        array                              $context  ,
+    )
+    :array
+    {
+        $this->lastQuery  = $query ;
+        $this->lastBinds  = $bindVars ;
+        $this->lastSchema = $schema ;
+        return $this->documentsResult ;
     }
 }
