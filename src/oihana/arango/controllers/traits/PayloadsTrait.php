@@ -313,6 +313,9 @@ trait PayloadsTrait
      * - a verb declared with an empty list is open, and takes no field ;
      * - without any payload, the whole body is taken ({@see hasPayload()}).
      *
+     * A `PATCH` only registers the relations the request names : the others keep their edge. `null` names one, and removes
+     * its edge. `POST` and `PUT` write the whole document : a relation they do not name takes its default, or is removed.
+     *
      * @param ?Request $request The current HTTP request instance (may be null).
      * @param ?string  $method  The current HTTP method (e.g. HttpMethod::POST, HttpMethod::PATCH, HttpMethod::PUT).
      * @param array    $init    Initialization options to customize behavior:
@@ -356,6 +359,11 @@ trait PayloadsTrait
         }
 
         $payload = $this->generatePayload( $request , $definitions , $init , $relations ) ;
+
+        if ( $method === HttpMethod::PATCH )
+        {
+            $payload = $this->releaseUnnamedRelations( $request , $payload , $init , $relations ) ;
+        }
 
         if ( is_array( $compress ) )
         {
@@ -920,5 +928,50 @@ trait PayloadsTrait
         return $definitions ;
     }
 
+    /**
+     * Forgets the relations a request does not name, and the attribute each of them left in the payload.
+     *
+     * A relation is named by the request, or by the init the handler received : the two places its value is read from.
+     *
+     * @param Request $request   The current HTTP request.
+     * @param array   $payload   The payload extracted from the request.
+     * @param array   $args      The init the values are read from, after the request.
+     * @param array   $relations The relations registered during the extraction : only the named ones are left.
+     *
+     * @return array The payload without the attributes of the relations not named.
+     */
+    private function releaseUnnamedRelations
+    (
+        Request $request ,
+        array   $payload ,
+        array   $args ,
+        array   &$relations
+    )
+    : array
+    {
+        $unnamed = array_filter( $relations , function( array $options , string $key ) use ( $args , $request ) :bool
+        {
+            $name = $options[ Arango::NAME ] ?? $key ;
 
+            if ( isset( $args[ $name ] ) )
+            {
+                return false ;
+            }
+
+            try
+            {
+                getParam( $request , $name , [] , $this->paramsStrategy , true ) ;
+                return false ;
+            }
+            catch ( NotFoundException )
+            {
+                return true ;
+            }
+        }
+        , ARRAY_FILTER_USE_BOTH ) ;
+
+        $relations = array_diff_key( $relations , $unnamed ) ;
+
+        return $this->stripRelationKeys( $payload , $unnamed ) ;
+    }
 }

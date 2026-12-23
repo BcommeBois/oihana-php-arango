@@ -147,6 +147,7 @@ trait VerticesTrait
             ) ;
         }
 
-        return count( $conditions ) > 0 ? predicates( $conditions , $logicalOperator ) : null ;
+        // "Either end" joins the conditions of the caller as one : without parentheses, they would only hold for the first end.
+        return predicates( $conditions , $logicalOperator , count( $conditions ) > 1 && $logicalOperator === Logic::OR ) ;
     }
 }

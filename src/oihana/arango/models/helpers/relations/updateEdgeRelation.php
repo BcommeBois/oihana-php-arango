@@ -34,6 +34,11 @@ use function oihana\core\accessors\hasKeyValue;
 /**
  * Handles the update of a single EDGE-type relation.
  *
+ * It follows the write of the document, which dates it : a relation has no date to refresh.
+ *
+ * The other vertex is not looked for : an edge to a document that does not exist is accepted. When it matters, declare a
+ * validation rule on the field that names it.
+ *
  * @param string $name The relation property name.
  * @param array $options The relation definition options.
  * @param array|object|null $document The current document instance.
@@ -97,10 +102,7 @@ function updateEdgeRelation
     $documentId = getKeyValue( $document , $key ) ;
     $direction  = ( $options[ Arango::DIRECTION ] ?? Traversal::OUTBOUND ) === Traversal::INBOUND ? Traversal::INBOUND : Traversal::OUTBOUND ;
     $isOutbound = $direction === Traversal::OUTBOUND ;
-    $touch      = (bool) ( $options[ Arango::TOUCH  ] ?? false ) ;
-    $unique     = (bool) ( $options[ Arango::UNIQUE ] ?? true  ) ;
-
-    $updated = false ;
+    $unique     = (bool) ( $options[ Arango::UNIQUE ] ?? true ) ;
 
     if ( $unique )
     {
@@ -108,12 +110,10 @@ function updateEdgeRelation
         if ( $isOutbound && $edges->existEdgeFrom( $documentId ) )
         {
             $edges->deleteEdgeFrom( $documentId ) ;
-            $updated = true ;
         }
         else if ( !$isOutbound && $edges->existEdgeTo( $documentId ) )
         {
             $edges->deleteEdgeTo( $documentId ) ;
-            $updated = true ;
         }
     }
 
@@ -124,19 +124,6 @@ function updateEdgeRelation
     {
         $from = $isOutbound ? $documentId : $payloadId ;
         $to   = $isOutbound ? $payloadId  : $documentId ;
-        $edges->insertEdge( $from ,  $to ) ;
-        $updated = true ;
-    }
-
-    if( $updated && $touch )
-    {
-        if( $isOutbound )
-        {
-            $edges->from->updateDate() ;
-        }
-        else
-        {
-            $edges->to->updateDate() ;
-        }
+        $edges->insertEdge( $from , $to ) ;
     }
 }

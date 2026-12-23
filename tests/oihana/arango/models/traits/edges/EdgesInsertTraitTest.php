@@ -42,6 +42,22 @@ final class EdgesInsertTraitTest extends TestCase
         $edges->insertEdge( 'users/1' , 'roles/2' ) ;
     }
 
+    /**
+     * The condition narrows the search of an existing edge ; an `INSERT` has nothing to filter, and refuses a bind it does
+     * not use.
+     */
+    public function testInsertEdgeKeepsTheConditionForTheProbe() :void
+    {
+        $edges = new MockEdges( 'follows' ) ;
+        $edges->firstResult  = 0 ;
+        $edges->objectResult = (object) [ '_key' => 'edge1' ] ;
+
+        $edges->insertEdge( 'users/1' , 'roles/2' , [] , [ AQL::FILTER => [ 'doc.kind == @kind' ] , AQL::BINDS => [ 'kind' => 'z' ] ] ) ;
+
+        $this->assertSame( 'INSERT @insert INTO @@collection RETURN NEW' , $edges->lastQuery ) ;
+        $this->assertArrayNotHasKey( 'kind' , $edges->lastBinds ) ;
+    }
+
     public function testInsertEdgeRejectsInvalidFromId() :void
     {
         $edges = new MockEdges( 'follows' ) ;

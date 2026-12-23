@@ -59,7 +59,7 @@ class EdgesSpy extends Edges
 /**
  * Coverage for {@see updateEdgeRelation()} — the per-relation edge sync used by
  * the OnUpdateRelations callback: resolve the Edges model, optionally clean the
- * existing edge (unique), insert the new edge, and touch the vertex (touch).
+ * existing edge (unique), and insert the new edge.
  */
 final class UpdateEdgeRelationTest extends TestCase
 {
@@ -140,45 +140,6 @@ final class UpdateEdgeRelationTest extends TestCase
         ) ;
 
         $this->assertSame( [ 'insert:u1->roles/9' ] , $spy->calls ) ;
-    }
-
-    public function testTouchUpdatesTheOriginVertexDate() :void
-    {
-        $from = new MockDocuments( 'users' ) ;
-        $from->objectResult = (object) [ '_key' => 'u1' ] ;
-        $from->initializeDeleteSignals() ; // destructor (releaseVertices) touches from->afterDelete
-
-        $spy = $this->spy() ;
-        $spy->from = $from ;
-
-        \oihana\arango\models\helpers\relations\updateEdgeRelation
-        (
-            'roles' ,
-            [ Arango::EDGES => $spy , Arango::VALUE => 'roles/9' , Arango::TOUCH => true ] ,
-            (object) [ '_key' => 'u1' ] ,
-        ) ;
-
-        // touch → $edges->from->updateDate() runs an UPDATE on the from model.
-        $this->assertStringContainsString( 'UPDATE doc WITH @update' , $from->lastQuery ) ;
-    }
-
-    public function testTouchUpdatesTheTargetVertexDateOnInbound() :void
-    {
-        $to = new MockDocuments( 'roles' ) ;
-        $to->objectResult = (object) [ '_key' => 'r9' ] ;
-        $to->initializeDeleteSignals() ;
-
-        $spy = $this->spy() ;
-        $spy->to = $to ;
-
-        \oihana\arango\models\helpers\relations\updateEdgeRelation
-        (
-            'roles' ,
-            [ Arango::EDGES => $spy , Arango::VALUE => 'roles/9' , Arango::TOUCH => true , Arango::DIRECTION => Traversal::INBOUND ] ,
-            (object) [ '_key' => 'u1' ] ,
-        ) ;
-
-        $this->assertStringContainsString( 'UPDATE doc WITH @update' , $to->lastQuery ) ;
     }
 
     public function testFallsBackToTheModelEdgeDefinitions() :void

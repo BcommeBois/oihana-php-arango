@@ -66,22 +66,25 @@ trait EdgesDeleteTrait
         VerticesTrait ;
 
     /**
-     * Delete an edge document connecting two vertices.
+     * Delete the edges connecting two vertices, or the edges of one of them.
      *
-     * Builds an AQL query to remove the edge between `$from` and `$to`.
-     * By default, checks for existing edges to enforce uniqueness (throws `Error409`) unless disabled via `AQL::UNIQUE`.
+     * It reads the options of {@see EdgesExistTrait::existEdge()} : with the same `$init`, what the probe finds is what
+     * is deleted.
      *
      * @param string|null $from The `_key` or full `_id` of the source vertex.
      *                          If only a key is given, it will be resolved using `$this->from` context.
      * @param string|null $to   The `_key` or full `_id` of the target vertex.
      *                          If only a key is given, it will be resolved using `$this->to` context.
      * @param array       $init Optional array for query options:
-     *                          - `AQL::UNIQUE` (bool) : enforce uniqueness check (default `true`).
-     *                          - `AQL::OPTIONS` (array): additional options for the underlying ArangoDB `INSERT` operation.
-     *                          - `AQL::BINDS`, `AQL::FILTER`, `AQL::FIRST`, and other options accepted by `insert()`.
+     *                          - `AQL::BINDS`    (array)  : the binds of the conditions.
+     *                          - `AQL::DOC_REF`  (string) : the name of the edge in the query (default `doc`).
+     *                          - `AQL::FILTER`   (array)  : the conditions an edge must also meet.
+     *                          - `AQL::FIRST`    (bool)   : return the first removed edge (default), or all of them.
+     *                          - `AQL::OPERATOR` (string) : {@see Logic::AND} (default) or {@see Logic::OR}, between the two ends.
      *
-     * @return array|object|null The removed edge document, the first removed edge if multiple exist, or null if none.
+     * @return array|object|null The first removed edge, or null if none ; all of them with `AQL::FIRST => false`.
      *
+     * @throws InvalidArgumentException       Without any end nor condition : `truncate()` empties a collection.
      * @throws ArangoException                On query execution failure.
      * @throws BindException                  On binding failure.
      * @throws ContainerExceptionInterface    On container-related errors.
@@ -103,19 +106,26 @@ trait EdgesDeleteTrait
         $filter = $init[ AQL::FILTER ] ?? [] ;
         $first  = $init[ AQL::FIRST  ] ?? true ;
 
+        $condition = aqlFilter( [ ...$filter , $this->prepareVertices( $from , $to , $binds , $init ) ] ) ;
+
+        if ( $condition === null )
+        {
+            throw new InvalidArgumentException( 'No vertex nor condition provided : every edge would be deleted. Use truncate() to empty the collection.' ) ;
+        }
+
         $this->beforeDelete?->emit( new BeforeDelete
         (
             target  : $this ,
             context : $init
         )) ;
 
-        $collection = $this->bindCollection( $binds ) ;
+        $collection = $this->bindCollection( $binds , $init ) ;
 
         $query = compile
         ([
             aqlFor    ( [ ...$init   , AQL::IN => $collection ] ) ,
-            aqlFilter ( [ ...$filter , $this->prepareVertices( $from , $to , $binds ) ] ),
-            aqlRemove ( [ AQL::COLLECTION => $collection ] ) ,
+            $condition ,
+            aqlRemove ( [ AQL::COLLECTION => $collection , AQL::PREFIX => $init[ AQL::DOC_REF ] ?? AQL::DOC ] ) ,
             aqlReturn ( Clause::OLD )
         ]);
 
@@ -229,7 +239,7 @@ trait EdgesDeleteTrait
         ([
             aqlFor    ( [ ...$init   , AQL::IN => $collection ] ) ,
             aqlFilter ( [ $conditions , ...$filter ] ),
-            aqlRemove ( [ AQL::COLLECTION => $collection ] ) ,
+            aqlRemove ( [ AQL::COLLECTION => $collection , AQL::PREFIX => $docRef ] ) ,
             aqlReturn ( Clause::OLD )
         ]);
 

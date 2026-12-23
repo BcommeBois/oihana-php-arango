@@ -5,8 +5,11 @@ namespace tests\oihana\arango\models\traits\edges;
 use ArrayObject;
 use Closure;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
+use oihana\arango\db\enums\AQL;
+use oihana\arango\db\enums\Logic;
 use oihana\arango\models\Edges;
 use oihana\models\notices\AfterDelete;
 use oihana\models\notices\BeforeDelete;
@@ -97,6 +100,68 @@ final class EdgesDeleteTraitTest extends TestCase
 
         $this->assertCount( 1 , $events[ 'before' ] , 'deleteEdgeTo must propagate beforeDelete via deleteEdge' ) ;
         $this->assertCount( 1 , $events[ 'after'  ] , 'deleteEdgeTo must propagate afterDelete via deleteEdge'  ) ;
+    }
+
+    /**
+     * The options that find an edge are the ones that remove it : a probe and a deletion of the same `$init` speak of the
+     * same edges.
+     */
+    public function testDeleteEdgeReadsTheOptionsOfTheProbe() :void
+    {
+        $edges = $this->createEdges( returnDocuments: [] ) ;
+
+        $edges->deleteEdge( 'users/u1' , 'roles/r1' , [ AQL::DOC_REF => 'link' ] ) ;
+        $this->assertSame
+        (
+            'FOR link IN @@collection FILTER link._from == @from && link._to == @to REMOVE {_key:link._key} IN @@collection RETURN OLD' ,
+            $edges->lastQuery
+        ) ;
+
+        // The condition of the caller holds for both ends.
+        $edges->deleteEdge( 'users/u1' , 'roles/r1' , [ AQL::OPERATOR => Logic::OR , AQL::FILTER => [ 'doc.kind == 1' ] ] ) ;
+        $this->assertSame
+        (
+            'FOR doc IN @@collection FILTER doc.kind == 1 && (doc._from == @from || doc._to == @to) REMOVE {_key:doc._key} IN @@collection RETURN OLD' ,
+            $edges->lastQuery
+        ) ;
+
+        $edges->deleteEdges( 'users/u1' , [ AQL::DOC_REF => 'link' ] ) ;
+        $this->assertStringContainsString( 'REMOVE {_key:link._key} IN' , $edges->lastQuery ) ;
+    }
+
+    /**
+     * Without any end nor condition, every edge would go : `truncate()` says so by its name.
+     */
+    #[TestWith([ null , null , [] ])]
+    #[TestWith([ '' , '' , [] ])]
+    #[TestWith([ null , null , [ AQL::FILTER => [] ] ])]
+    #[TestWith([ null , null , [ AQL::FILTER => [ null , '' ] ] ])]
+    public function testDeleteEdgeRefusesToEmptyTheCollection( ?string $from , ?string $to , array $init ) :void
+    {
+        $edges  = $this->createEdges( returnDocuments: [] ) ;
+        $events = $this->captureSignals( $edges ) ;
+
+        try
+        {
+            $edges->deleteEdge( $from , $to , $init ) ;
+            $this->fail( 'every edge would be removed' ) ;
+        }
+        catch ( InvalidArgumentException $exception )
+        {
+            $this->assertStringContainsString( 'truncate()' , $exception->getMessage() ) ;
+        }
+
+        $this->assertSame( '' , $edges->lastQuery ) ;
+        $this->assertSame( [] , $events[ 'before' ] , 'nothing is announced' ) ;
+    }
+
+    public function testDeleteEdgeTakesAConditionAlone() :void
+    {
+        $edges = $this->createEdges( returnDocuments: [] ) ;
+
+        $edges->deleteEdge( init: [ AQL::FILTER => [ 'doc.kind == 1' ] ] ) ;
+
+        $this->assertSame( 'FOR doc IN @@collection FILTER doc.kind == 1 REMOVE {_key:doc._key} IN @@collection RETURN OLD' , $edges->lastQuery ) ;
     }
 
     public function testDeleteEdgesThrowsWhenNoValidVertexId() :void

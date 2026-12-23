@@ -250,15 +250,30 @@ C'est un *fail-fast* qui évite la corruption silencieuse de la base. Les contr�
 
 ## Type `EDGE` — relations en sortie séparée
 
-Quand un champ est typé `AQLType::EDGE`, la valeur extraite **n'atterrit pas dans le payload** mais dans un tableau séparé `$relations`, passé par référence :
+Quand un champ est typé `AQLType::EDGE`, il ne nomme pas une valeur du document mais **l'autre bout d'une arête**. La valeur extraite est donc rangée dans un tableau séparé, `$relations`, passé par référence :
 
 ```php
 $payload = $this->preparePayload( $request , HttpMethod::POST , $init , $relations ) ;
-// $payload   = [ name, email, color, ... ]                — champs du document
-// $relations = [ 'roles' => [ 'roles/123', 'roles/456' ] ] — edges à créer après insertion
+// $relations = [ 'shelf' => [ ...sa déclaration , Arango::VALUE => 'shelves/12' ] ] — l'arête à écrire après le document
 ```
 
-Le modèle `Documents::insert($payload, $relations)` insère d'abord le document, puis crée les *edges* en *cascade*. Idem pour `update()` (qui peut ajouter des *edges* sans modifier le document) et `delete()` (qui purge les *edges* via le signal `afterDelete`).
+Le contrôleur retire ces champs du document, l'écrit, puis pose les arêtes. Une relation tient **une** arête : la nouvelle remplace l'ancienne, sauf avec `Arango::UNIQUE => false`, qui l'ajoute. À la suppression du document, ses arêtes partent avec lui, par le signal `afterDelete`.
+
+### Ce que chaque verbe fait d'une relation
+
+Un livre est rangé sur l'étagère `s1` :
+
+| Corps envoyé | `PATCH` | `PUT` |
+|---|---|---|
+| `{ "title": "Dune" }` | le livre reste sur `s1` | le livre n'a plus d'étagère |
+| `{ "title": "Dune" , "shelf": "s2" }` | il passe sur `s2` | il passe sur `s2` |
+| `{ "title": "Dune" , "shelf": null }` | il n'a plus d'étagère | il n'a plus d'étagère |
+
+Un `PATCH` ne touche que les relations que la requête nomme. `POST` et `PUT` écrivent le document entier : une relation qu'ils ne nomment pas prend son `Arango::DEFAULT`, ou n'a pas d'arête.
+
+La date `modified` du document suit l'écriture, même quand seule la relation change : il n'y a rien à déclarer pour cela.
+
+⚠ **L'autre bout n'est pas vérifié** : ArangoDB accepte une arête vers un document qui n'existe pas. Si ce cas compte, déclarez une [règle de validation](rules.md) sur le champ.
 
 Types apparentés : `JOIN` (référence simple sans collection d'arêtes), `JOINS` (plusieurs références).
 

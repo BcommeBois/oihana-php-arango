@@ -296,9 +296,9 @@ $model->repsert
 ]) ;
 ```
 
-The same key governs whether the array verbs refresh `modified` (default `true`), whether
-`updateEdgeRelation()` does (default `false`), and whether `update()` / `replace()` do (default
-`true`). A field moved by a maintenance task — a file stored elsewhere, an index computed again —
+The same key governs whether the array verbs and `update()` / `replace()` refresh `modified` (default
+`true`). An `EDGE` relation does not read it : the write of the document, which carries the relation,
+already dates it. A field moved by a maintenance task — a file stored elsewhere, an index computed again —
 does not change the document for those who read it : it keeps its `modified`.
 
 ```php
@@ -364,6 +364,27 @@ $userHasRoles = new Edges( $container ,
     AQL::TO         => Models::ROLES      ,
 ]) ;
 ```
+
+### Finding, counting and deleting edges
+
+`countEdges()`, `existEdge()` and `deleteEdge()` read the same options: with the same `$init`, what one finds is what the other deletes.
+
+```php
+$old = [ AQL::FILTER => [ 'doc.since < @date' ] , AQL::BINDS => [ 'date' => '2020-01-01' ] ] ;
+
+$userHasRoles->countEdges( 'ann' , null , $old ) ;                              // how many old roles Ann has
+$userHasRoles->deleteEdge( 'ann' , null , [ ...$old , AQL::FIRST => false ] ) ; // deletes them, and returns them all
+```
+
+| Option | Role |
+|---|---|
+| `AQL::FILTER` / `AQL::BINDS` | The conditions the edge must also meet, and their values. |
+| `AQL::OPERATOR` | `Logic::AND` (default): the edge joins both ends. `Logic::OR`: it touches either of them. The conditions hold in both cases. |
+| `AQL::DOC_REF` | The name of the edge in the query, `doc` by default. |
+
+- `deleteEdge()` without any end nor condition throws an `InvalidArgumentException`: it would empty the collection. `truncate()` does it, and says so.
+- `insertEdge()` reads `AQL::FILTER` and `AQL::BINDS` to know which existing edge is a duplicate (`409`).
+- `insertEdge()` does not check that both documents exist.
 
 ## Trait architecture
 

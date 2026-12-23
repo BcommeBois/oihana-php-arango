@@ -325,6 +325,21 @@ The list was never applied to a write. Remove `'fillable'` from the models : lef
 it, your routes accept more than you think** : declare the fields in the `Arango::PAYLOAD` of the controller. The unused
 `prepareDocument()` leaves with it.
 
+#### 26. A `PATCH` keeps the relations it does not name
+
+A field of type `AQLType::EDGE` absent from the body removed its edge. It now leaves it, and its `Arango::DEFAULT` only
+applies to `POST` and `PUT`. A client that relied on the absence to remove an edge sends `null`. See
+`wiki/en/controllers/payloads.md`.
+
+#### 27. `Arango::TOUCH` leaves the `EDGE` relations
+
+It never dated anything there : remove it from the declarations of type `AQLType::EDGE`. Left there, it is ignored.
+
+#### 28. `deleteEdge()` refuses to empty a collection
+
+Without `$from`, `$to` nor `AQL::FILTER`, it throws an `InvalidArgumentException`. Call `truncate()` to delete every edge.
+It also reads `AQL::OPERATOR` and `AQL::DOC_REF`, which it ignored : check the calls that give them.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

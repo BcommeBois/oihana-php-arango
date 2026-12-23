@@ -299,9 +299,9 @@ $model->repsert
 ]) ;
 ```
 
-La même clé gouverne le rafraîchissement de `modified` par les verbes de tableau (défaut `true`),
-par `updateEdgeRelation()` (défaut `false`), et par `update()` / `replace()` (défaut `true`). Un
-champ déplacé par une tâche de maintenance — un fichier rangé ailleurs, un index recalculé — ne
+La même clé gouverne le rafraîchissement de `modified` par les verbes de tableau et par `update()` /
+`replace()` (défaut `true`). Une relation de type `EDGE` ne la lit pas : l'écriture du document, qui
+porte la relation, le date déjà. Un champ déplacé par une tâche de maintenance — un fichier rangé ailleurs, un index recalculé — ne
 change pas le document pour ceux qui le lisent : il garde son `modified`.
 
 ```php
@@ -368,6 +368,27 @@ $userHasRoles = new Edges( $container ,
     AQL::TO         => Models::ROLES      ,
 ]) ;
 ```
+
+### Chercher, compter et supprimer des arêtes
+
+`countEdges()`, `existEdge()` et `deleteEdge()` lisent les mêmes options : avec le même `$init`, ce que l'un trouve est ce que l'autre supprime.
+
+```php
+$old = [ AQL::FILTER => [ 'doc.since < @date' ] , AQL::BINDS => [ 'date' => '2020-01-01' ] ] ;
+
+$userHasRoles->countEdges( 'ann' , null , $old ) ;                              // combien Ann a de rôles anciens
+$userHasRoles->deleteEdge( 'ann' , null , [ ...$old , AQL::FIRST => false ] ) ; // les supprime, et les rend tous
+```
+
+| Option | Rôle |
+|---|---|
+| `AQL::FILTER` / `AQL::BINDS` | Les conditions que l'arête doit aussi remplir, et leurs valeurs. |
+| `AQL::OPERATOR` | `Logic::AND` (défaut) : l'arête relie les deux bouts. `Logic::OR` : elle touche l'un ou l'autre. Les conditions valent dans les deux cas. |
+| `AQL::DOC_REF` | Le nom de l'arête dans la requête, `doc` par défaut. |
+
+- `deleteEdge()` sans bout ni condition lève une `InvalidArgumentException` : elle viderait la collection. `truncate()` le fait, et le dit.
+- `insertEdge()` lit `AQL::FILTER` et `AQL::BINDS` pour savoir quelle arête existante compte comme un doublon (`409`).
+- `insertEdge()` ne vérifie pas que les deux documents existent.
 
 ## Architecture des traits
 

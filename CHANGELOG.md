@@ -80,6 +80,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **2026-12-23** — **BREAKING — `fillable` and `prepareDocument()`, of `PrepareDocumentTrait`.** The list said which fields
   a write could store, and no write read it : a model that relied on it was not protected. `Arango::PAYLOAD`, on the
   controller, is what filters the fields. ⚠️ See `UPGRADING.md`.
+- **2026-12-23** — **BREAKING — `Arango::TOUCH` on an `EDGE` relation.** It called the date update without saying which
+  document, and never dated anything. The write of the document that carries the relation already dates it. Left in a
+  declaration, the key is ignored. `Arango::TOUCH` does not change elsewhere. ⚠️ See `UPGRADING.md`.
 
 ### Fixed
 
@@ -290,6 +293,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   list is open and takes no field : it took the whole body too. A documents controller without any payload does not
   change. New : `hasPayload()`. Every version since 1.0.0 is concerned : upgrade, and see `UPGRADING.md`. Documented in
   `wiki/{fr,en}/controllers/payloads.md`.
+- **2026-12-23** — **BREAKING — A `PATCH` only touches the relations it names.** A field of type `AQLType::EDGE` absent from
+  the request was read as an empty one : changing the title of a document removed its edges. The edge now stays ; `null`
+  removes it. `POST` and `PUT` do not change. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/controllers/payloads.md`.
+- **2026-12-23** — **BREAKING — `deleteEdge()` reads the options of `existEdge()`, and never empties a collection.** It
+  ignored `AQL::OPERATOR` and failed with `AQL::DOC_REF`, as `deleteEdges()` did : what the one found, the other did not
+  delete. Without any end nor condition it deleted every edge ; it now throws an `InvalidArgumentException`, and
+  `truncate()` is there for that. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/models.md`.
+- **2026-12-23** — **The conditions of the caller hold for both ends of an edge.** With `AQL::OPERATOR => Logic::OR`,
+  `countEdges()` and `existEdge()` wrote `condition && from || to` : the second end escaped the condition.
+- **2026-12-23** — **`insertEdge()` takes conditions for its search of a duplicate.** `AQL::FILTER` and `AQL::BINDS` reached
+  the `INSERT` too, which refused a bind it does not use.
 - **2026-12-23** — **A complex facet only reads the sub-fields it declares.** `EDGE_COMPLEX`, `JOIN_COMPLEX` and
   `ARRAY_COMPLEX` took the name of a sub-field from the request, whatever it was. They now read those of `AQL::FIELDS`,
   none without it, and a sub-field also follows the `Field::REQUIRES` of its model. ⚠️ See `UPGRADING.md`. Documented in

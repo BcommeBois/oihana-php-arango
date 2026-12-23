@@ -250,15 +250,30 @@ It's a *fail-fast* that prevents silent database corruption. The `DocumentsContr
 
 ## `EDGE` type — relations as separate output
 
-When a field is typed `AQLType::EDGE`, the extracted value **doesn't land in the payload** but in a separate `$relations` array, passed by reference:
+A field typed `AQLType::EDGE` does not name a value of the document but **the other end of an edge**. The extracted value is therefore kept in a separate array, `$relations`, passed by reference:
 
 ```php
 $payload = $this->preparePayload( $request , HttpMethod::POST , $init , $relations ) ;
-// $payload   = [ name, email, color, ... ]                — document fields
-// $relations = [ 'roles' => [ 'roles/123', 'roles/456' ] ] — edges to create after insertion
+// $relations = [ 'shelf' => [ ...its declaration , Arango::VALUE => 'shelves/12' ] ] — the edge to write after the document
 ```
 
-The `Documents::insert($payload, $relations)` model first inserts the document, then creates *edges* via *cascade*. Same for `update()` (which can add *edges* without modifying the document) and `delete()` (which purges *edges* via the `afterDelete` signal).
+The controller takes these fields out of the document, writes it, then writes the edges. A relation holds **one** edge: the new one replaces the former one, except with `Arango::UNIQUE => false`, which adds it. When the document is deleted, its edges go with it, through the `afterDelete` signal.
+
+### What each verb does to a relation
+
+A book stands on the shelf `s1`:
+
+| Body sent | `PATCH` | `PUT` |
+|---|---|---|
+| `{ "title": "Dune" }` | the book stays on `s1` | the book has no shelf left |
+| `{ "title": "Dune" , "shelf": "s2" }` | it moves to `s2` | it moves to `s2` |
+| `{ "title": "Dune" , "shelf": null }` | it has no shelf left | it has no shelf left |
+
+A `PATCH` only touches the relations the request names. `POST` and `PUT` write the whole document: a relation they do not name takes its `Arango::DEFAULT`, or has no edge.
+
+The `modified` date of the document follows the write, even when only the relation changes: there is nothing to declare for it.
+
+⚠ **The other end is not checked**: ArangoDB accepts an edge to a document that does not exist. When it matters, declare a [validation rule](rules.md) on the field.
 
 Related types: `JOIN` (simple reference without an edge collection), `JOINS` (multiple references).
 

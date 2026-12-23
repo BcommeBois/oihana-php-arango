@@ -3,6 +3,7 @@
 namespace tests\oihana\arango\models\traits\edges;
 
 use oihana\arango\db\enums\AQL;
+use oihana\arango\db\enums\Logic;
 use oihana\arango\db\enums\Traversal;
 use oihana\arango\db\results\BrokenEdges;
 
@@ -65,6 +66,23 @@ final class EdgesCountTraitTest extends TestCase
         $this->assertSame
         (
             'RETURN LENGTH(FOR doc IN @@collection FILTER doc._from == @from && doc._to == @to RETURN 1)' ,
+            $edges->lastQuery ,
+        ) ;
+    }
+
+    /**
+     * The condition of the caller holds for both ends : without parentheses, the second one would escape it.
+     */
+    public function testCountEdgesOfEitherEndKeepsTheCondition() :void
+    {
+        $edges = new MockEdges( 'follows' ) ;
+        $edges->firstResult = 0 ;
+
+        $edges->countEdges( 'users/1' , 'roles/2' , [ AQL::OPERATOR => Logic::OR , AQL::FILTER => [ 'doc.kind == 1' ] ] ) ;
+
+        $this->assertSame
+        (
+            'RETURN LENGTH(FOR doc IN @@collection FILTER doc.kind == 1 && (doc._from == @from || doc._to == @to) RETURN 1)' ,
             $edges->lastQuery ,
         ) ;
     }

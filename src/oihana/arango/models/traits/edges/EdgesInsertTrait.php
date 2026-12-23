@@ -71,6 +71,7 @@ trait EdgesInsertTrait
      * @param array  $doc  Optional additional document to complete the edge document (e.g., `['createdAt' => time()]`).
      * @param array  $init Optional array for query options:
      * - AQL::UNIQUE (bool) : If `true` (default), checks for an existing edge between `$from` and `$to` before inserting. Throws `Error409` if found. If `false`, attempts direct insert (faster, relies on DB index or allows duplicates).
+     * - AQL::FILTER, AQL::BINDS (array) : Conditions, and their binds, that an existing edge must meet to be a duplicate. The insertion itself does not read them.
      * - AQL::OPTIONS (array): Options passed to the underlying ArangoDB `INSERT` operation (see {@see \oihana\arango\db\options\InsertOptions}).
      * - Other options accepted by the underlying `insert()` method (e.g., `AQL::EXCLUDES`).
      *
@@ -137,6 +138,9 @@ trait EdgesInsertTrait
         {
             throw new Error409( sprintf( 'An edge already exists between vertices "%s" and "%s".' , $fromId , $toId ) ) ;
         }
+
+        // The conditions narrow the search of an existing edge : an INSERT filters nothing, and refuses a bind it does not use.
+        unset( $init[ AQL::BINDS ] , $init[ AQL::FILTER ] ) ;
 
         return $this->insert
         ([

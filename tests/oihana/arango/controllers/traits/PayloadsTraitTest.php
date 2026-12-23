@@ -20,6 +20,8 @@ use oihana\exceptions\http\Error405;
 
 use org\schema\constants\Prop;
 
+use Slim\Psr7\Factory\ServerRequestFactory;
+
 class PayloadsTraitSub
 {
     use PayloadsTrait;
@@ -458,6 +460,52 @@ class PayloadsTraitTest extends TestCase
         $relations = [];
         $docPut = $subject->preparePayload($request, HttpMethod::PUT, $init, $relations);
         $this->assertSame(['a' => null, 'b' => 'ok'], $docPut, 'PUT should NOT compress');
+    }
+
+    // -------------------- preparePayload : relations --------------------
+
+    /**
+     * A PATCH only touches the relations it names. `null` and an empty text name one : they remove it.
+     *
+     * @throws DependencyException
+     * @throws NotFoundException
+     */
+    public function testAPatchOnlyRegistersTheRelationsItNames(): void
+    {
+        $subject = new PayloadsTraitSub();
+        $init    =
+        [
+            Arango::PAYLOAD => [ HttpMethod::ALL =>
+            [
+                'title' => AQLType::STRING ,
+                'shelf' => AQLType::EDGE ,
+                'owner' => [ Arango::TYPE => AQLType::EDGE , Arango::NAME => 'ownedBy' , Arango::DEFAULT => 'people/staff' ] ,
+            ] ] ,
+        ];
+
+        $prepare = function( array $body , string $method , array $query = [] , array $extra = [] ) use ( $subject , $init ) :array
+        {
+            $request   = new ServerRequestFactory()->createServerRequest( $method , '/' )->withQueryParams( $query )->withParsedBody( $body ) ;
+            $relations = [] ;
+            $payload   = $subject->preparePayload( $request , $method , [ ...$init , ...$extra ] , $relations ) ;
+
+            return [ $payload , array_map( static fn( array $relation ) => $relation[ Arango::VALUE ] , $relations ) ] ;
+        } ;
+
+        // Nothing named : no relation, and no trace of them in the document.
+        $this->assertSame( [ [ 'title' => 'A' ] , [] ] , $prepare( [ 'title' => 'A' ] , HttpMethod::PATCH ) ) ;
+
+        $this->assertSame( [ 'shelf' => null           ] , $prepare( [ 'shelf'   => null       ] , HttpMethod::PATCH )[ 1 ] ) ;
+        $this->assertSame( [ 'shelf' => ''             ] , $prepare( [ 'shelf'   => ''         ] , HttpMethod::PATCH )[ 1 ] ) ;
+        $this->assertSame( [ 'owner' => 'people/ann'   ] , $prepare( [ 'ownedBy' => 'people/ann' ] , HttpMethod::PATCH )[ 1 ] ) ;
+        $this->assertSame( [ 'shelf' => 'shelves/s1'   ] , $prepare( [] , HttpMethod::PATCH , query: [ 'shelf' => 'shelves/s1' ] )[ 1 ] ) ;
+        $this->assertSame( [ 'shelf' => 'shelves/s2'   ] , $prepare( [] , HttpMethod::PATCH , extra: [ 'shelf' => 'shelves/s2' ] )[ 1 ] ) ; // given by the code
+
+        // The other verbs write the whole document : what is not named is removed, or takes its default.
+        foreach ( [ HttpMethod::POST , HttpMethod::PUT ] as $method )
+        {
+            $this->assertSame( [ 'shelf' => null , 'owner' => 'people/staff' ] , $prepare( [ 'title' => 'A' ] , $method )[ 1 ] , $method ) ;
+        }
     }
 
     // -------------------- preparePayload : KEEP_NULL --------------------
