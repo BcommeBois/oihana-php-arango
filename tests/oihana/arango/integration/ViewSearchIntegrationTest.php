@@ -23,6 +23,7 @@ use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\ArangoDB;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\ArangoConfig;
+use oihana\arango\db\enums\Logic;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\Documents;
 use oihana\arango\models\enums\Facet;
@@ -287,6 +288,116 @@ final class ViewSearchIntegrationTest extends IntegrationTestCase
 
         $name = $model->list( [ Arango::SEARCH => 'boi' ] ) ;
         $this->assertNotEmpty( $name , 'A 1-edit typo on the name must still match : fuzzy stays on for `name`.' ) ;
+    }
+
+    /**
+     * The names a search answers, in the alphabetical order.
+     *
+     * @param Documents $model  The model to search.
+     * @param string    $search The `?search=` term.
+     *
+     * @return string[]
+     *
+     * @throws Throwable
+     */
+    private function labelsOf( Documents $model , string $search ) :array
+    {
+        $labels = array_map( fn( $row ) => is_array( $row ) ? $row[ 'label' ] : $row->label , $model->list( [ Arango::SEARCH => $search ] ) ) ;
+
+        sort( $labels ) ;
+
+        return $labels ;
+    }
+
+    /**
+     * The mistyped word is analyzed as the indexed ones : its capitals and its accents are no edit,
+     * and its stem is compared to theirs. A word the Analyzer cuts in pieces, or empties, is not
+     * tolerated — and never fails the query.
+     *
+     * @throws Throwable
+     */
+    public function testFuzzySearchAnalyzesTheMistypedWord() :void
+    {
+        foreach( [ Logic::OR , Logic::AND ] as $operator )
+        {
+            $view  = 'placesTypo' . ( $operator === Logic::AND ? 'And' : 'Or' ) . 'View' ;
+            $model = $this->model(
+            [
+                Search::NAME     => $view ,
+                Search::ANALYZER => 'text_fr' ,
+                Search::OPERATOR => $operator ,
+                Search::FUZZY    => 1 ,
+                Search::FIELDS   => [ 'name' => 1 ] ,
+            ]) ;
+
+            $this->waitForIndexing( 3 , $view ) ;
+
+            foreach
+            (
+                [
+                    'boix'       => [ 'B' ] , // no capital, no stem : the only one that matched
+                    'Boix'       => [ 'B' ] ,
+                    'atalier'    => [ 'B' ] ,
+                    'ATALIER'    => [ 'B' ] ,
+                    'Àtalier'    => [ 'B' ] ,
+                    'ateleir'    => [] ,      // an edit in the ending : text_fr cuts another stem
+                    'Ferronerie' => [ 'C' ] ,
+                    'Scirie'     => [ 'A' ] ,
+                    'zzzzzz'     => [] ,
+                    '!!!'        => [] ,      // no piece
+                    'x.y.z'      => [] ,      // three pieces of one letter
+                ]
+                as $search => $expected
+            )
+            {
+                $this->assertSame( $expected , $this->labelsOf( $model , (string) $search ) , $operator . ' ' . $search ) ;
+            }
+        }
+    }
+
+    /**
+     * An `identity` field is not analyzed : its capitals still count, as they do for an exact match.
+     *
+     * @throws Throwable
+     */
+    public function testFuzzySearchKeepsTheCapitalsOfAnIdentityField() :void
+    {
+        $model = $this->model(
+        [
+            Search::NAME   => 'placesTypoCodeView' ,
+            Search::FUZZY  => 1 ,
+            Search::FIELDS => [ 'code' => 1 ] ,
+        ]) ;
+
+        $this->waitForIndexing( 3 , 'placesTypoCodeView' ) ;
+
+        $this->assertSame( [ 'A' , 'B' , 'C' ] , $this->labelsOf( $model , 'REF00' ) ) ;
+        $this->assertSame( [] , $this->labelsOf( $model , 'ref001' ) ) ;
+    }
+
+    /**
+     * `Search::FUZZY_MIN` : a short word and a number answer what they name, and nothing close to it.
+     *
+     * @throws Throwable
+     */
+    public function testFuzzyMinimumLeavesShortWordsAndNumbersExact() :void
+    {
+        $model = $this->model(
+        [
+            Search::NAME      => 'placesTypoMinView' ,
+            Search::ANALYZER  => 'text_fr' ,
+            Search::FUZZY     => 1 ,
+            Search::FUZZY_MIN => 5 ,
+            Search::FIELDS    => [ 'name' => 1 , 'code' => 1 ] ,
+        ]) ;
+
+        $this->waitForIndexing( 3 , 'placesTypoMinView' ) ;
+
+        $this->assertSame( [ 'B' ] , $this->labelsOf( $model , 'bois' )    ) ;
+        $this->assertSame( []      , $this->labelsOf( $model , 'boix' )    ) ;
+        $this->assertSame( [ 'A' ] , $this->labelsOf( $model , 'REF001' )  ) ;
+        $this->assertSame( []      , $this->labelsOf( $model , 'REF009' )  ) ;
+        $this->assertSame( [ 'B' ] , $this->labelsOf( $model , 'Atalier' ) ) ;
     }
 
     /**

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2026-12-23** — **`Search::FUZZY_MIN` leaves the short words and the numbers exact.** One edit away from a short word or
+  from a number, there is another word or another number : a tolerant search for `100042` also answers `100043`. The option
+  gives the least number of letters a word needs to be tolerated ; a word with a digit never is. It is declared on the View
+  or on a field, and sets no minimum by default. Documented in `wiki/{fr,en}/db/search/per-field-options.md`.
 - **2026-12-23** — **`doctor` reads the classes and the relations of the models.** A class of `AQL::SCHEMA` that does not
   exist was silent : the documents were served as plain objects. It is now `invalid`, and fails the command. Two notes
   join the report of the collection, and never fail (`DiffReport::$notes`) : a field the class does not declare, which
@@ -76,6 +80,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-23** — **`Search::FUZZY` analyzes the word before it compares it.** The word was compared as it was typed to
+  words the Analyzer had lowercased, stripped of their accents and reduced to their stem : with `text_fr`, `boix` found
+  « bois », and `Boix` nothing. A word the Analyzer cuts in several pieces is not tolerated. A field without an Analyzer
+  (`identity`) does not change. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/search/per-field-options.md`.
 - **2026-12-23** — **Caches : a read that fails is no longer kept.** `PermissionSubjectResolver`,
   `DocumentFieldSetResolver` and `InheritedFieldSetResolver` cached the empty answer of a failed read until the end of the
   TTL, one hour by default : after a cut of a second, every gated field stayed hidden, or every switched-off value stayed

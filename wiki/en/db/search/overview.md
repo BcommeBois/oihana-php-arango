@@ -36,6 +36,7 @@ $places = new Documents( $container ,
 | `Search::FIELDS` | `array` | `field => boost` map (or `field => [ Search::BOOST => n, Search::FUZZY => d ]` to carry per-field options). Dotted paths supported, as well as **sub-fields of arrays of objects** via `[*]` ([see](array-fields.md)). Falls back to `AQL::SEARCHABLE` (boost 1). |
 | `Search::PHRASE` | `bool` | Adds an exact-phrase bonus: a `PHRASE()` match weighs `boost × 2`. |
 | `Search::FUZZY` | `int` | View-level typo tolerance: `LEVENSHTEIN_MATCH` with this maximum edit distance (valid value `0`–`4`, `0` = off). Overridable per field — see [Per-field options](per-field-options.md). |
+| `Search::FUZZY_MIN` | `int` | Number of letters from which a word is tolerated; a shorter word, or one with a digit, stays exact (`0` by default: no minimum). Overridable per field — see [Per-field options](per-field-options.md#short-words-and-numbers-searchfuzzy_min). |
 
 > **Configure each field** — beyond the boost, each `Search::FIELDS` entry accepts **per-field** options (typo tolerance, Analyzer, multiple Analyzers/autocomplete, language, exact phrase, permissions). See the dedicated [Per-field options](per-field-options.md) page. To index a sub-field of an array of objects, see [Object-array fields](array-fields.md).
 
@@ -65,10 +66,12 @@ FOR doc IN placesView
   SEARCH ANALYZER(
        BOOST(doc.name IN TOKENS(@search_0, "text_fr"), 3)
     OR BOOST(PHRASE(doc.name, @search_0), 6)
-    OR LEVENSHTEIN_MATCH(doc.name, @search_0, 1)
+    OR (LENGTH(TOKENS(@search_0, "text_fr")) == 1
+        AND LEVENSHTEIN_MATCH(doc.name, NOT_NULL(FIRST(TOKENS(@search_0, "text_fr")), ""), 1))
     OR doc.description IN TOKENS(@search_0, "text_fr")
     OR BOOST(PHRASE(doc.description, @search_0), 2)
-    OR LEVENSHTEIN_MATCH(doc.description, @search_0, 1)
+    OR (LENGTH(TOKENS(@search_0, "text_fr")) == 1
+        AND LEVENSHTEIN_MATCH(doc.description, NOT_NULL(FIRST(TOKENS(@search_0, "text_fr")), ""), 1))
   , "text_fr")
   SORT BM25(doc) DESC
   LIMIT 0, 50

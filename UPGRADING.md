@@ -186,6 +186,15 @@ They emit `beforeUpsert` / `afterUpsert` and `beforeTruncate` / `afterTruncate`,
 - **a listener that throws** now stops these calls, as it stops the other writes ;
 - **a `truncate()` inside a transaction** invalidates the caches before the commit : invalidate them again after it.
 
+#### 13. A tolerant search answers more documents
+
+`Search::FUZZY` compares the analyzed word, no longer the word as it was typed. On a field with a text Analyzer, a
+mistyped word with a capital or an accent now finds its documents, and the stems are compared : more documents answer,
+some of them unrelated, mostly for the short words. Declare `Search::FUZZY_MIN` to leave those exact.
+
+A field searched through an Analyzer that cuts a word in several pieces, such as `ngram`, no longer tolerates an edit
+under this Analyzer. The others of the same field still do.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

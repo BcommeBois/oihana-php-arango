@@ -6,6 +6,7 @@ use DI\Container;
 use DI\DependencyException;
 use DI\NotFoundException;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
@@ -76,6 +77,24 @@ class ViewSearchTest extends TestCase
             ] ,
             ...$init ,
         ]) ;
+    }
+
+    /**
+     * The typo-tolerant branch of a word : the word is analyzed as the field is, and a word the
+     * Analyzer cuts in pieces, or empties, is not tolerated.
+     *
+     * @param string $path     The searched attribute.
+     * @param string $term     The bound word.
+     * @param int    $distance The tolerance.
+     * @param string $analyzer The Analyzer of the field.
+     *
+     * @return string
+     */
+    private static function fuzzy( string $path , string $term , int $distance , string $analyzer = 'text_fr' ) :string
+    {
+        $tokens = 'TOKENS(' . $term . ',"' . $analyzer . '")' ;
+
+        return '(LENGTH(' . $tokens . ') == 1 && LEVENSHTEIN_MATCH(' . $path . ',NOT_NULL(FIRST(' . $tokens . '),""),' . $distance . '))' ;
     }
 
     // ---------------------------------------------------------------- initializeView
@@ -206,10 +225,10 @@ class ViewSearchTest extends TestCase
             'ANALYZER('
             . 'BOOST(doc.name IN TOKENS(@search_0,"text_fr"),3)'
             . ' || BOOST(PHRASE(doc.name,@search_0),6)'
-            . ' || LEVENSHTEIN_MATCH(doc.name,@search_0,1)'
+            . ' || ' . self::fuzzy( 'doc.name' , '@search_0' , 1 )
             . ' || doc.description IN TOKENS(@search_0,"text_fr")'
             . ' || BOOST(PHRASE(doc.description,@search_0),2)'
-            . ' || LEVENSHTEIN_MATCH(doc.description,@search_0,1)'
+            . ' || ' . self::fuzzy( 'doc.description' , '@search_0' , 1 )
             . ',"text_fr")' ,
             $model->prepareViewSearch( 'bois' , $this->binds )
         ) ;
@@ -297,10 +316,10 @@ class ViewSearchTest extends TestCase
         (
             'ANALYZER('
             . 'doc.name IN TOKENS(@search_0,"text_fr")'
-            . ' || LEVENSHTEIN_MATCH(doc.name,@search_0,1)'
+            . ' || ' . self::fuzzy( 'doc.name' , '@search_0' , 1 )
             . ' || doc.code IN TOKENS(@search_0,"text_fr")'
             . ' || doc.tag IN TOKENS(@search_0,"text_fr")'
-            . ' || LEVENSHTEIN_MATCH(doc.tag,@search_0,2)'
+            . ' || ' . self::fuzzy( 'doc.tag' , '@search_0' , 2 )
             . ',"text_fr")' ,
             $model->prepareViewSearch( 'bois' , $this->binds )
         ) ;
@@ -326,7 +345,7 @@ class ViewSearchTest extends TestCase
         (
             'ANALYZER('
             . 'doc.name IN TOKENS(@search_0,"text_fr")'
-            . ' || LEVENSHTEIN_MATCH(doc.name,@search_0,1)'
+            . ' || ' . self::fuzzy( 'doc.name' , '@search_0' , 1 )
             . ' || doc.code IN TOKENS(@search_0,"text_fr")'
             . ',"text_fr")' ,
             $model->prepareViewSearch( 'bois' , $this->binds )
@@ -906,10 +925,82 @@ class ViewSearchTest extends TestCase
         $this->assertSame
         (
             'ANALYZER('
-            . '((doc.name IN TOKENS(@search_0_0,"text_fr") || LEVENSHTEIN_MATCH(doc.name,@search_0_0,1))'
-            . ' && (doc.name IN TOKENS(@search_0_1,"text_fr") || LEVENSHTEIN_MATCH(doc.name,@search_0_1,1)))'
+            . '((doc.name IN TOKENS(@search_0_0,"text_fr") || ' . self::fuzzy( 'doc.name' , '@search_0_0' , 1 ) . ')'
+            . ' && (doc.name IN TOKENS(@search_0_1,"text_fr") || ' . self::fuzzy( 'doc.name' , '@search_0_1' , 1 ) . '))'
             . ',"text_fr")' ,
             $model->prepareViewSearch( 'fourcade marc' , $this->binds )
+        ) ;
+    }
+
+    /**
+     * `Search::FUZZY_MIN` : a word with fewer letters, or with a digit, gets no typo-tolerant branch.
+     */
+    #[DataProvider( 'provideFuzzyMinimum' )]
+    public function testPrepareViewSearchFuzzyMinimum( string $word , array $view , array $field , bool $tolerant ) :void
+    {
+        foreach( [ Logic::OR => '@search_0' , Logic::AND => '@search_0_0' ] as $operator => $term )
+        {
+            $this->binds = [] ;
+
+            $model = $this->viewModel(
+            [
+                Search::OPERATOR => $operator ,
+                Search::FUZZY    => 1 ,
+                Search::FIELDS   => [ 'name' => $field ] ,
+                ...$view ,
+            ]) ;
+
+            $match = 'doc.name IN TOKENS(' . $term . ',"text_fr")' ;
+            $fuzzy = $match . ' || ' . self::fuzzy( 'doc.name' , $term , 1 ) ;
+
+            $this->assertSame
+            (
+                'ANALYZER(' . ( $tolerant ? ( $operator === Logic::AND ? '(' . $fuzzy . ')' : $fuzzy ) : $match ) . ',"text_fr")' ,
+                $model->prepareViewSearch( $word , $this->binds ) ,
+                $operator
+            ) ;
+        }
+    }
+
+    public static function provideFuzzyMinimum() :array
+    {
+        $five = [ Search::FUZZY_MIN => 5 ] ;
+
+        return
+        [
+            'no minimum, a short word'         => [ 'boi'    , []                         , []                         , true  ] ,
+            'no minimum, a number'             => [ '100042' , []                         , []                         , true  ] ,
+            'a minimum of zero is no minimum'  => [ '100042' , [ Search::FUZZY_MIN => 0 ] , []                         , true  ] ,
+            'fewer letters than the minimum'   => [ 'bois'   , $five                      , []                         , false ] ,
+            'as many letters as the minimum'   => [ 'chêne'  , $five                      , []                         , true  ] ,
+            'a number'                         => [ '100042' , $five                      , []                         , false ] ,
+            'enough letters, but a digit'      => [ 'plancher2' , $five                   , []                         , false ] ,
+            'punctuation is no letter'         => [ '"boi"'  , $five                      , []                         , false ] ,
+            'the field opts out'               => [ 'boi'    , $five                      , [ Search::FUZZY_MIN => 0 ] , true  ] ,
+            'the field alone declares it'      => [ 'boi'    , []                         , $five                      , false ] ,
+        ] ;
+    }
+
+    /**
+     * In a term of several words, each word is judged alone.
+     */
+    public function testPrepareViewSearchFuzzyMinimumJudgesEachWord() :void
+    {
+        $model = $this->viewModel(
+        [
+            Search::OPERATOR  => Logic::AND ,
+            Search::FUZZY     => 1 ,
+            Search::FUZZY_MIN => 5 ,
+            Search::FIELDS    => [ 'name' => 1 ] ,
+        ]) ;
+
+        $this->assertSame
+        (
+            'ANALYZER('
+            . '((doc.name IN TOKENS(@search_0_0,"text_fr") || ' . self::fuzzy( 'doc.name' , '@search_0_0' , 1 ) . ')'
+            . ' && doc.name IN TOKENS(@search_0_1,"text_fr"))'
+            . ',"text_fr")' ,
+            $model->prepareViewSearch( 'atelier bois' , $this->binds )
         ) ;
     }
 
@@ -1788,7 +1879,7 @@ class ViewSearchTest extends TestCase
         (
             'ANALYZER('
             . 'doc.contactPoints.email IN TOKENS(@search_0,"text_en")'
-            . ' || LEVENSHTEIN_MATCH(doc.contactPoints.email,@search_0,2)'
+            . ' || ' . self::fuzzy( 'doc.contactPoints.email' , '@search_0' , 2 , 'text_en' )
             . ',"text_en")' ,
             $model->prepareViewSearch( 'bois' , $this->binds )
         ) ;

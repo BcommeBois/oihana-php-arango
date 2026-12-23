@@ -77,8 +77,28 @@ class Search
      * explicit `0` opts a field out (e.g. an identifier) while the rest of the
      * View stays typo-tolerant. A field with no `FUZZY` key inherits the
      * View-level value.
+     *
+     * The mistyped word is analyzed as the field is before it is compared : with
+     * `text_fr`, a capital or an accent is no edit, and the stems are compared. A
+     * word the Analyzer cuts in several pieces is not tolerated.
+     *
+     * @see FUZZY_MIN To leave the short words and the numbers exact.
      */
     public const string FUZZY = 'fuzzy' ;
+
+    /**
+     * The least number of letters a word needs to be typo-tolerant. A word with fewer
+     * letters, or with a digit, is then matched exactly : one edit away from a short
+     * word or from a number, there is another word or another number. `0` (default)
+     * sets no minimum.
+     *
+     * Declared at the View level it applies to every searched field ; declared inside
+     * a {@see FIELDS} entry it overrides that level for the field. It means nothing
+     * without {@see FUZZY}.
+     *
+     * @since 1.12.0
+     */
+    public const string FUZZY_MIN = 'fuzzyMin' ;
 
     /**
      * The searched field name carried by an array entry of the `AQL::SEARCHABLE`

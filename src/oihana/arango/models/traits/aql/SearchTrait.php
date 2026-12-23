@@ -29,6 +29,9 @@ use function oihana\arango\db\helpers\assertAttributeName;
 use function oihana\arango\db\helpers\escapeLike;
 use function oihana\arango\db\helpers\stripArrayExpansion;
 
+use function oihana\arango\db\functions\arrays\first;
+use function oihana\arango\db\functions\arrays\length;
+use function oihana\arango\db\functions\notNull;
 use function oihana\arango\db\functions\search\analyzer;
 use function oihana\arango\db\functions\search\boost;
 use function oihana\arango\db\functions\strings\like;
@@ -37,6 +40,7 @@ use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\func;
 use function oihana\core\strings\key;
+use function oihana\core\strings\predicate;
 
 /**
  * This class is the generic Model class.
@@ -408,9 +412,10 @@ trait SearchTrait
      *   bonus `BOOST(PHRASE(doc.<field>, @search_N), <boost × 2>)`; a field may
      *   override the View-level flag (an explicit `false` opts that field out);
      * - with a per-field or View-level {@see Search::FUZZY} `> 0`, a
-     *   typo-tolerant `LEVENSHTEIN_MATCH(doc.<field>, @search_N, <fuzzy>)`;
+     *   typo-tolerant branch, see {@see fuzzyMatch()};
      *   a field may override the View-level tolerance — an explicit `0`
-     *   opts that field out while the rest stays fuzzy.
+     *   opts that field out while the rest stays fuzzy. {@see Search::FUZZY_MIN}
+     *   keeps the short words and the numbers exact.
      *
      * Field expressions are grouped by their resolved Analyzer (a field may
      * override the View-level {@see Search::ANALYZER}) and each group is wrapped
@@ -802,7 +807,7 @@ trait SearchTrait
             {
                 [ $analyzers , $weight , $fuzzy , $phrase , $path ] = $this->resolveFieldSearchSpec( $spec , $field , $modelAnalyzer , $globalPhrase , $globalFuzzy , $docRef ) ;
 
-                $this->pushWholeTermField( $groups , $spec , $path , $term , $analyzers , $weight , $phrase , $fuzzy ) ;
+                $this->pushWholeTermField( $groups , $spec , $path , $term , $analyzers , $weight , $phrase , $this->wordTolerance( $word , $spec , $fuzzy ) ) ;
             }
         }
 
@@ -819,7 +824,7 @@ trait SearchTrait
      * - `AND` requires every word in the same field
      *   (`( doc.<field> IN TOKENS(@w0, …) && doc.<field> IN TOKENS(@w1, …) )`), the
      *   fuzzy branch (when enabled) widening each word
-     *   (`( … IN TOKENS(@w, …) || LEVENSHTEIN_MATCH(…, @w, …) )`), and the phrase
+     *   (`( … IN TOKENS(@w, …) || <{@see fuzzyMatch()}> )`), and the phrase
      *   bonus (when enabled) kept on the whole term as a ranking boost `OR`-ed on
      *   top — an adjacency match implies the words, so the matched set is unchanged.
      *
@@ -905,7 +910,7 @@ trait SearchTrait
 
                 if( $operator === Logic::OR )
                 {
-                    $this->pushWholeTermField( $groups , $spec , $path , $wholeTerm , $analyzers , $weight , $phrase , $fuzzy ) ;
+                    $this->pushWholeTermField( $groups , $spec , $path , $wholeTerm , $analyzers , $weight , $phrase , $this->wordTolerance( $rawTerm , $spec , $fuzzy ) ) ;
                     continue ;
                 }
 
@@ -915,14 +920,15 @@ trait SearchTrait
                     $groups[ $name ] ??= [] ;
 
                     $perWord = [] ;
-                    foreach( $wordTerms as $wordTerm )
+                    foreach( $wordTerms as $wordIndex => $wordTerm )
                     {
-                        $match = $path . Char::SPACE . Comparator::IN . Char::SPACE . tokens( $wordTerm , json_encode( $name ) ) ;
+                        $match     = $path . Char::SPACE . Comparator::IN . Char::SPACE . tokens( $wordTerm , json_encode( $name ) ) ;
+                        $tolerance = $this->wordTolerance( $words[ $wordIndex ] , $spec , $fuzzy ) ;
 
-                        if( $fuzzy > 0 )
+                        if( $tolerance > 0 )
                         {
                             // Widen the word with its own typo-tolerant branch.
-                            $match = betweenParentheses( [ $match , func( SearchFunction::LEVENSHTEIN_MATCH , [ $path , $wordTerm , $fuzzy ] ) ] , true , Char::SPACE . Logic::OR . Char::SPACE , false ) ;
+                            $match = betweenParentheses( [ $match , $this->fuzzyMatch( $path , $wordTerm , $name , $tolerance ) ] , true , Char::SPACE . Logic::OR . Char::SPACE , false ) ;
                         }
 
                         $perWord[] = $match ;
@@ -965,6 +971,48 @@ trait SearchTrait
         }
 
         return $groups ;
+    }
+
+    /**
+     * Builds the typo-tolerant branch of a word :
+     *
+     * ```aql
+     * (LENGTH(TOKENS(@w,"text_fr")) == 1 && LEVENSHTEIN_MATCH(doc.name,NOT_NULL(FIRST(TOKENS(@w,"text_fr")),""),1))
+     * ```
+     *
+     * The index holds analyzed words, and `LEVENSHTEIN_MATCH` analyzes nothing : compared as it
+     * is typed, « Boix » is two edits away from `bois`, its capital being one. The word is
+     * therefore analyzed as the field is.
+     *
+     * ⚠️ With a stemming Analyzer (`text_fr`), an edit in the ending may leave another stem :
+     * `atelier` is indexed `ateli`, and `ateleir` stays `ateleir`, three edits away.
+     *
+     * 🚨 **Only a word that gives one piece.** An acronym cut in letters (`s.a.r.l`) would match
+     * every word of one or two letters, and a word that gives nothing (`!!!`) a `null` target,
+     * which fails the whole query — hence the `NOT_NULL`, evaluated even when the guard is false.
+     *
+     * @param string $path      The `doc.<field>` accessor.
+     * @param string $term      The bound word (`@search_N` or `@search_N_M`).
+     * @param string $analyzer  The Analyzer of the field.
+     * @param int    $tolerance The maximum edit distance.
+     *
+     * @return string
+     */
+    protected function fuzzyMatch( string $path , string $term , string $analyzer , int $tolerance ) :string
+    {
+        $tokens = tokens( $term , json_encode( $analyzer ) ) ;
+        $target = notNull( first( $tokens ) , json_encode( Char::EMPTY ) ) ;
+
+        return betweenParentheses
+        (
+            [
+                predicate( length( $tokens ) , Comparator::EQUAL , 1 ) ,
+                func( SearchFunction::LEVENSHTEIN_MATCH , [ $path , $target , $tolerance ] ) ,
+            ] ,
+            true ,
+            Char::SPACE . Logic::AND . Char::SPACE ,
+            false
+        ) ;
     }
 
     /**
@@ -1027,7 +1075,7 @@ trait SearchTrait
      *
      * {@see Search::FIELDS} entries accept a numeric boost shorthand or an
      * array carrying {@see Search::BOOST}, {@see Search::FUZZY},
-     * {@see Search::ANALYZER}, {@see Search::LANG}, {@see Search::PHRASE} and
+     * {@see Search::FUZZY_MIN}, {@see Search::ANALYZER}, {@see Search::LANG}, {@see Search::PHRASE} and
      * {@see Search::REQUIRES};
      * when the declaration has no fields, the model's `searchable` list is used with a
      * neutral boost. A per-field option is kept in the spec only when it is
@@ -1064,6 +1112,11 @@ trait SearchTrait
                     if( array_key_exists( Search::FUZZY , $options ) )
                     {
                         $spec[ Search::FUZZY ] = (int) $options[ Search::FUZZY ] ;
+                    }
+
+                    if( array_key_exists( Search::FUZZY_MIN , $options ) )
+                    {
+                        $spec[ Search::FUZZY_MIN ] = (int) $options[ Search::FUZZY_MIN ] ;
                     }
 
                     if( array_key_exists( Search::ANALYZER , $options ) )
@@ -1222,7 +1275,7 @@ trait SearchTrait
 
             if( $fuzzy > 0 )
             {
-                $groups[ $name ][] = func( SearchFunction::LEVENSHTEIN_MATCH , [ $path , $term , $fuzzy ] ) ;
+                $groups[ $name ][] = $this->fuzzyMatch( $path , $term , $name , $fuzzy ) ;
             }
         }
 
@@ -1299,5 +1352,29 @@ trait SearchTrait
         $pattern = '/[\s' . $extra . ']+/u' ;
 
         return preg_split( $pattern , trim( $term ) , -1 , PREG_SPLIT_NO_EMPTY ) ;
+    }
+
+    /**
+     * The edit distance a word is granted in a field : the tolerance of the field, or `0` when
+     * {@see Search::FUZZY_MIN} is declared and the word has fewer letters, or a digit.
+     *
+     * @param string $word  The word, as it was typed.
+     * @param array  $spec  The resolved field spec.
+     * @param int    $fuzzy The tolerance of the field ({@see Search::FUZZY}).
+     *
+     * @return int
+     */
+    protected function wordTolerance( string $word , array $spec , int $fuzzy ) :int
+    {
+        $minimum = $spec[ Search::FUZZY_MIN ] ?? (int) ( $this->view[ Search::FUZZY_MIN ] ?? 0 ) ;
+
+        if( $fuzzy <= 0 || $minimum <= 0 )
+        {
+            return $fuzzy ;
+        }
+
+        $letters = (int) preg_match_all( '/\p{L}/u' , $word ) ;
+
+        return $letters < $minimum || preg_match( '/\p{N}/u' , $word ) === 1 ? 0 : $fuzzy ;
     }
 }

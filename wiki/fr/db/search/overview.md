@@ -36,6 +36,7 @@ $places = new Documents( $container ,
 | `Search::FIELDS` | `array` | Map `champ => boost` (ou `champ => [ Search::BOOST => n, Search::FUZZY => d ]` pour des options par champ). Chemins pointés supportés, ainsi que les **sous-champs de tableaux d'objets** via `[*]` ([voir](array-fields.md)). Fallback sur `AQL::SEARCHABLE` (boost 1). |
 | `Search::PHRASE` | `bool` | Ajoute un bonus d'expression exacte : un match `PHRASE()` pèse `boost × 2`. |
 | `Search::FUZZY` | `int` | Tolérance aux fautes globale : `LEVENSHTEIN_MATCH` avec cette distance d'édition maximale (valeur valide `0`–`4`, `0` = off). Surchargeable par champ — voir [Options par champ](per-field-options.md). |
+| `Search::FUZZY_MIN` | `int` | Nombre de lettres à partir duquel un mot est toléré ; un mot plus court, ou avec un chiffre, reste exact (`0` par défaut : aucun minimum). Surchargeable par champ — voir [Options par champ](per-field-options.md#les-mots-courts-et-les-nombres-searchfuzzy_min). |
 
 > **Configurer chaque champ** — au-delà du boost, chaque entrée de `Search::FIELDS` accepte des options **par champ** (tolérance aux fautes, Analyzer, plusieurs Analyzers/autocomplétion, langue, expression exacte, permissions). Voir la page dédiée [Options par champ](per-field-options.md). Pour indexer un sous-champ de tableau d'objets, voir [Champs de tableaux d'objets](array-fields.md).
 
@@ -65,10 +66,12 @@ FOR doc IN placesView
   SEARCH ANALYZER(
        BOOST(doc.name IN TOKENS(@search_0, "text_fr"), 3)
     OR BOOST(PHRASE(doc.name, @search_0), 6)
-    OR LEVENSHTEIN_MATCH(doc.name, @search_0, 1)
+    OR (LENGTH(TOKENS(@search_0, "text_fr")) == 1
+        AND LEVENSHTEIN_MATCH(doc.name, NOT_NULL(FIRST(TOKENS(@search_0, "text_fr")), ""), 1))
     OR doc.description IN TOKENS(@search_0, "text_fr")
     OR BOOST(PHRASE(doc.description, @search_0), 2)
-    OR LEVENSHTEIN_MATCH(doc.description, @search_0, 1)
+    OR (LENGTH(TOKENS(@search_0, "text_fr")) == 1
+        AND LEVENSHTEIN_MATCH(doc.description, NOT_NULL(FIRST(TOKENS(@search_0, "text_fr")), ""), 1))
   , "text_fr")
   SORT BM25(doc) DESC
   LIMIT 0, 50

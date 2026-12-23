@@ -49,10 +49,36 @@ L'AQL généré pour `name` ajoute la branche tolérante à côté du match par 
 
 ```aql
    BOOST(doc.name IN TOKENS(@search_0, "text_fr"), 3)
-OR LEVENSHTEIN_MATCH(doc.name, @search_0, 1)        // tolère 1 faute d'édition
+OR (LENGTH(TOKENS(@search_0, "text_fr")) == 1
+    AND LEVENSHTEIN_MATCH(doc.name, NOT_NULL(FIRST(TOKENS(@search_0, "text_fr")), ""), 1))   // tolère 1 faute d'édition
 ```
 
 Le champ `code` n'émet **que** `doc.code IN TOKENS(...)` (pas de `LEVENSHTEIN_MATCH`) : une recherche `REF-00` ne ramène jamais le code `REF-001`.
+
+### Ce qui est comparé
+
+Le mot tapé passe par l'Analyzer du champ avant d'être comparé, comme les mots de l'index. Avec `text_fr`, qui met en minuscules, retire les accents et réduit les mots à leur racine :
+
+| Recherche | Mot comparé | Mot de l'index | Résultat |
+|---|---|---|---|
+| `boix` | `boix` | `bois` | ✅ une faute |
+| `Boix` | `boix` | `bois` | ✅ la majuscule n'est pas une faute |
+| `Atalier` | `atali` | `ateli` (« atelier ») | ✅ une faute sur la racine |
+| `ateleir` | `ateleir` | `ateli` (« atelier ») | ❌ la faute touche la terminaison : la racine change |
+| `s.a.r.l` | quatre lettres | — | ❌ un mot coupé en plusieurs morceaux n'est pas toléré |
+
+Un champ `identity` n'est pas analysé : ses majuscules et ses accents comptent, comme pour un match exact. Un Analyzer qui découpe un mot en plusieurs morceaux, comme `ngram`, ne tolère aucune faute.
+
+### Les mots courts et les nombres (`Search::FUZZY_MIN`)
+
+À une faute d'un mot court, il y a beaucoup d'autres mots ; à une faute de « 100042 », il y a « 100043 ». `Search::FUZZY_MIN` donne le nombre de lettres à partir duquel un mot est toléré. Un mot plus court, ou qui contient un chiffre, est cherché exactement :
+
+```php
+Search::FUZZY     => 1 ,
+Search::FUZZY_MIN => 5 , // « boix » et « 100043 » restent exacts, « atalier » est toléré
+```
+
+Seules les lettres comptent, et chaque mot est jugé seul. La règle de résolution est celle de `Search::FUZZY` : un champ peut déclarer sa propre valeur, et `0` retire le minimum pour ce champ. Sans déclaration, il n'y a pas de minimum.
 
 ## Analyzer par champ
 

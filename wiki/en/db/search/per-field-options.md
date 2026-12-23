@@ -49,10 +49,36 @@ The AQL generated for `name` adds the tolerant branch next to the token match:
 
 ```aql
    BOOST(doc.name IN TOKENS(@search_0, "text_fr"), 3)
-OR LEVENSHTEIN_MATCH(doc.name, @search_0, 1)        // tolerates 1 edit
+OR (LENGTH(TOKENS(@search_0, "text_fr")) == 1
+    AND LEVENSHTEIN_MATCH(doc.name, NOT_NULL(FIRST(TOKENS(@search_0, "text_fr")), ""), 1))   // tolerates 1 edit
 ```
 
 The `code` field emits **only** `doc.code IN TOKENS(...)` (no `LEVENSHTEIN_MATCH`): a search for `REF-00` never returns the code `REF-001`.
+
+### What is compared
+
+The typed word goes through the Analyzer of the field before it is compared, as the words of the index did. With `text_fr`, which lowercases, strips the accents and reduces the words to their stem:
+
+| Search | Word compared | Word of the index | Result |
+|---|---|---|---|
+| `boix` | `boix` | `bois` | ✅ one edit |
+| `Boix` | `boix` | `bois` | ✅ the capital is no edit |
+| `Atalier` | `atali` | `ateli` (« atelier ») | ✅ one edit on the stem |
+| `ateleir` | `ateleir` | `ateli` (« atelier ») | ❌ the edit is in the ending: the stem changes |
+| `s.a.r.l` | four letters | — | ❌ a word cut in several pieces is not tolerated |
+
+An `identity` field is not analyzed: its capitals and accents count, as they do for an exact match. An Analyzer that cuts a word in several pieces, such as `ngram`, tolerates no edit.
+
+### Short words and numbers (`Search::FUZZY_MIN`)
+
+One edit away from a short word, there are many other words; one edit away from « 100042 », there is « 100043 ». `Search::FUZZY_MIN` gives the number of letters from which a word is tolerated. A shorter word, or one that holds a digit, is searched exactly:
+
+```php
+Search::FUZZY     => 1 ,
+Search::FUZZY_MIN => 5 , // « boix » and « 100043 » stay exact, « atalier » is tolerated
+```
+
+Only the letters count, and each word is judged alone. The resolution rule is the one of `Search::FUZZY`: a field may declare its own value, and `0` removes the minimum for that field. Without a declaration, there is no minimum.
 
 ## Per-field Analyzer
 
