@@ -386,6 +386,12 @@ class Arango extends AQL
     public const string RELATIONS = 'relations' ;
 
     /**
+     * Internal — the definitions of the relations being projected, one inside the other : the key by which a relation
+     * that leads back to itself is refused. See {@see \oihana\arango\models\helpers\enterRelation()}.
+     */
+    public const string RELATION_TRAIL = 'relationTrail' ;
+
+    /**
      * The 'removeKeys' parameter.
      */
     public const string REMOVE_KEYS = 'removeKeys' ;

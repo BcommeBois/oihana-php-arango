@@ -16,9 +16,10 @@ Cette page décrit la projection des **relations** : suivre une arête (edge), r
 8. [Edge polymorphe — arête cible selon un champ discriminant](#edge-polymorphe--arête-cible-selon-un-champ-discriminant)
 9. [Restreindre les sommets projetés — `AQL::WHERE` / `AQL::PRUNE`](#restreindre-les-sommets-projetés--aqlwhere)
 10. [Choisir les arêtes d'une relation — `AQL::EDGE_WHERE`](#choisir-les-arêtes-dune-relation--aqledge_where)
-11. [Le compteur dit toujours la même chose que la liste — `Filter::EDGES_COUNT`](#le-compteur-dit-toujours-la-même-chose-que-la-liste--filteredges_count)
-12. [Ancrer une relation ailleurs — `Arango::SOURCE`](#ancrer-une-relation-ailleurs--arangosource)
-13. [Couper un cycle INBOUND avec `AQL::SKIN`](#couper-un-cycle-inbound-avec-aqlskin)
+11. [Une arête vers un document supprimé](#une-arête-vers-un-document-supprimé)
+12. [Le compteur dit toujours la même chose que la liste — `Filter::EDGES_COUNT`](#le-compteur-dit-toujours-la-même-chose-que-la-liste--filteredges_count)
+13. [Ancrer une relation ailleurs — `Arango::SOURCE`](#ancrer-une-relation-ailleurs--arangosource)
+14. [Couper un cycle INBOUND avec `AQL::SKIN`](#couper-un-cycle-inbound-avec-aqlskin)
 
 ## Projection composée — `AQL::FIELDS` + `AQL::EDGES` sur la définition d'edge
 
@@ -519,6 +520,8 @@ LET tracks = (
 
 > **Le tri d'un tableau joint se fait DANS la jointure** (`Arango::SORT` sur la définition du join), pas via le `?sort=` externe — qui, lui, trie les **documents parents**, jamais le contenu d'un champ joint. C'est la bonne séparation.
 
+> **Un document joint vient avec ses propres relations.** Les champs du modèle cible qui sont eux-mêmes des relations (`Filter::JOIN`, `Filter::EDGE`…) sont projetés avec les définitions de ce modèle, comme à travers une arête. Une définition de join qui déclare `AQL::EDGES` ou `AQL::JOINS` les remplace.
+
 Options utiles sur la définition de join : `Arango::KEY` (attribut de jointure, défaut `_key`), `Arango::PROPERTY` (pointer une propriété imbriquée du parent comme clé — et, sur une **liste d'objets**, la clé de chaque élément : `'[*]._key'` compare `doc.refs[*]._key`), `Arango::CONDITIONS` (filtres supplémentaires), `AQL::FIELDS` / `AQL::EDGES` / `AQL::JOINS` imbriqués, `AQL::SKIN` / `AQL::SKIN_FIELDS` (la projection jointe varie avec `?skin=`), `AQL::REQUIRES` ([gating par permission](projection.md#restreindre-la-projection-dun-edge-ou-dun-join-à-une-permission--aqlrequires)).
 
 > Combinaison naturelle avec les [champs-tableaux embarqués](db/arrays.md) : un champ `tracks` (tableau d'ids muté élément par élément via `ArrayPropertyController`) peut **en même temps** être projeté en documents joints triés dans le `GET` via `Filter::JOINS` — aucune duplication.
@@ -936,6 +939,33 @@ La projection (`Filter::EDGE` / `EDGES`), le compteur (`Filter::EDGES_COUNT`), l
 
 > Vérifié **sur une vraie base** (`EdgeWhereIntegrationTest`) : la couverture, la galerie dans l'ordre de ses arêtes, son compte, et le filtre sur la relation, lus sur une même collection d'arêtes — et une photo à la fois couverture et dans la galerie, rendue par les deux.
 
+## Une arête vers un document supprimé
+
+Supprimer un document ne supprime pas les arêtes qui mènent à lui, sauf si le modèle les purge. ArangoDB continue de parcourir une telle arête et rend `null` à la place du sommet.
+
+**La situation.** Ann a deux groupes. Le second a été supprimé, mais l'arête qui y mène existe encore — et c'est la dernière créée.
+
+| Ce qu'on demande | Avant | Maintenant |
+|---|---|---|
+| Son groupe (`Filter::EDGE`, la dernière arête créée) | `{ "_key": null , "name": null }` | « Admins » |
+| Ses groupes (`Filter::EDGES`) | « Admins » et un objet vide | « Admins » |
+| Leur nombre (`Filter::EDGES_COUNT`) | 2 | 1 |
+
+Toutes les lectures d'une relation écartent ce sommet : la projection, le compteur, le regroupement, les filtres, les facettes, les bornes, `getVertices()` et `countVertices()`. Chacune porte, juste après son parcours, un `FILTER` à part :
+
+```aql
+FOR vertex, edge IN OUTBOUND doc user_has_groups OPTIONS { … }
+    FILTER vertex != null
+```
+
+Les exemples d'AQL de cette page l'omettent quand il n'est pas leur sujet.
+
+- Le parcours, lui, continue : sur plusieurs niveaux, seul le sommet disparu est écarté, pas sa descendance.
+- `countEdges()` et `existEdge()` lisent les arêtes, pas les documents : ils ne changent pas.
+- Compter une relation oblige maintenant à lire ses documents. Depuis un même point, compter 20 000 sommets est passé de 5 à 75 ms ; pour quelques dizaines, l'écart ne se voit pas.
+
+> Vérifié **sur une vraie base** (`DanglingEdgeIntegrationTest`).
+
 ## Le compteur dit toujours la même chose que la liste — `Filter::EDGES_COUNT`
 
 À côté d'une liste de relations, on affiche souvent un simple **nombre** : « cette catégorie a N sous-catégories ». C'est un compteur (`Filter::EDGES_COUNT`), et son intérêt est de ne pas charger la liste pour connaître sa taille.
@@ -1002,6 +1032,7 @@ Les trois causes, une par une :
 LET descendantsCount = (LENGTH(FOR descendantsCount_v IN 1..5 OUTBOUND doc term_narrower
                                  PRUNE !(descendantsCount_v.id NOT IN @hidden)
                                  OPTIONS { order: "bfs", uniqueVertices: "global" }
+                                 FILTER descendantsCount_v != null
                                  FILTER descendantsCount_v.id NOT IN @hidden
                                  RETURN descendantsCount_v))
 ```
@@ -1021,7 +1052,7 @@ C'est mot pour mot la traversée de la liste, sans la projection ni le tri — q
 
 > Les trois cas sont vérifiés **sur vraie base** (`EdgeCountAgreesWithListIntegrationTest`) : la liste et le compteur sont construits par les vrais constructeurs, exécutés dans la même requête, et comparés l'un à l'autre.
 
-### Sous le capot : trois portes communes
+### Sous le capot : des portes communes
 
 Pour que la divergence ne puisse pas revenir, les deux constructeurs lisent la définition à travers les **mêmes** fonctions plutôt que chacun à sa façon :
 
@@ -1030,6 +1061,7 @@ Pour que la divergence ne puisse pas revenir, les deux constructeurs lisent la d
 | `resolveEdgeDepthRange()` | La plage `MIN_DEPTH` / `MAX_DEPTH`, **et sa règle de refus** (`MIN_DEPTH` seul est interdit) |
 | `resolveEdgeVertexScope()` | `AQL::WHERE` et `AQL::PRUNE`, compilés contre la variable de sommet qu'on lui passe |
 | `resolveEdgeWhere()` | `AQL::EDGE_WHERE`, compilé contre la variable d'arête qu'on lui passe — l'arête n'est nommée que si la clé est déclarée |
+| `filterVertexExists()` | Le `FILTER` qui écarte les sommets disparus |
 | `edgeTraversalOptions()` | Les options de parcours — `uniqueVertices: path` quand la relation déclare `AQL::EDGE_WHERE`, `global` sinon |
 
 Ce n'est pas de la cosmétique : la règle de refus, par exemple, vaut maintenant des deux côtés — le compteur et la liste ne peuvent plus être en désaccord sur ce qui constitue une déclaration valide.
@@ -1106,6 +1138,8 @@ LET supplier = (
 
 > **`SOURCE` se compose avec `PROPERTY`.** `SOURCE` fixe la racine, `PROPERTY` reste un suffixe relatif : `Arango::SOURCE => 'selector.provider'` + `Arango::PROPERTY => 'id'` → `doc.selector.provider.id`. Le patron historique `substitutesSegment` (`PROPERTY` seul, sans `SOURCE`) ne change pas.
 
+> **Le compteur et le regroupement partent du même endroit que la liste.** Un `Filter::EDGES_COUNT` ou une dimension de `?group=` sur une relation qui déclare `SOURCE` part aussi de `doc.<source>`.
+
 > **Sur une relation polymorphe, seule l'ancre bouge.** Pour un edge polymorphe, `SOURCE` déplace le départ du traversal (`OUTBOUND doc.<source>`) tandis que le **discriminateur reste résolu sur le document parent** (`doc.<discriminator>` choisit toujours la collection d'arête) — les deux références sont volontairement distinctes.
 
 ## Couper un cycle INBOUND avec `AQL::SKIN`
@@ -1128,5 +1162,5 @@ AQL::EDGES =>
 ]
 ```
 
-Sans `AQL::SKIN => Skin::MAIN`, Xdebug coupe la requête avec une erreur 500 « infinite loop, aborted your script with a stack depth of '512' frames » sur **toutes les routes** (le conteneur DI compile les modèles `Documents` au démarrage de chaque requête Slim). Le symptôme est trompeur : ce n'est pas la route qui boucle, c'est la définition.
+Sans `AQL::SKIN => Skin::MAIN`, la projection de la relation se contiendrait elle-même sans fin. Elle est refusée avant, par une `UnexpectedValueException` qui nomme la relation : « The relation "services" leads back to itself… ». La même règle vaut pour deux modèles qui se joignent l'un l'autre. Fixer les champs (`AQL::FIELDS`) d'une des relations coupe le cycle aussi bien que fixer son *skin*.
 

@@ -89,7 +89,7 @@ final class EdgesCountTraitTest extends TestCase
         $this->assertSame( 4 , $edges->countVertices( Traversal::INBOUND , 'roles/2' ) ) ;
         $this->assertSame
         (
-            'FOR vertex IN INBOUND @startVertex @@edgeCollection_X COLLECT WITH COUNT INTO length RETURN length' ,
+            'FOR vertex IN INBOUND @startVertex @@edgeCollection_X FILTER vertex != null COLLECT WITH COUNT INTO length RETURN length' ,
             $this->normalize( $edges->lastQuery ) ,
         ) ;
         $this->assertSame( 'roles/2' , $edges->lastBinds[ 'startVertex' ] ) ;
@@ -134,7 +134,7 @@ final class EdgesCountTraitTest extends TestCase
         $this->assertSame( 4 , $edges->countVertices( Traversal::INBOUND , 'roles/2' ) ) ;
         $this->assertSame
         (
-            'WITH users FOR vertex IN INBOUND @startVertex @@edgeCollection_X COLLECT WITH COUNT INTO length RETURN length' ,
+            'WITH users FOR vertex IN INBOUND @startVertex @@edgeCollection_X FILTER vertex != null COLLECT WITH COUNT INTO length RETURN length' ,
             $this->normalize( $edges->lastQuery ) ,
         ) ;
     }

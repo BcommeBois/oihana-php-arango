@@ -59,6 +59,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-23** — **An edge to a deleted document is left out of a relation, everywhere.** ArangoDB yields `null` for
+  its vertex : a list gave an empty object, a count counted it, and a single relation (`Filter::EDGE`, the last edge
+  created) could serve that empty object in place of a document that exists. The projection, the count, the grouping,
+  the filters, the facets, the bounds, `getVertices()` and `countVertices()` now carry a `FILTER <vertex> != null` of
+  its own, given by `filterVertexExists()`. `countEdges()` and `existEdge()` do not change. ⚠️ See `UPGRADING.md`.
+  Documented in `wiki/{fr,en}/edges-joins-projection.md`.
+- **2026-12-23** — **The count and the grouping of a relation start where its list does** : they ignored
+  `Arango::SOURCE`, and a list of three could stand beside a count of 0.
+- **2026-12-23** — **A join to a model that has relations of its own works.** The query named variables it never
+  declared, and the server refused it. A join now projects the relations of its target model, as an edge does, unless
+  its definition declares its own.
+- **2026-12-23** — **A relation that leads back to itself is refused with a message that names it**
+  (`enterRelation()`, `UnexpectedValueException`), through an edge or a join, instead of recursing until PHP stops.
+- **2026-12-23** — **An optional bind of the vertex model no longer stops a traversal.** `getVertices()` and
+  `countVertices()` read the optional binds of the edge model only, and the server refused a bind that belongs to a
+  field the read does not serve. `explainList()` did not drop them at all. Documented in
+  `wiki/{fr,en}/db/conditional-fields.md`.
 - **2026-12-23** — **A failed migration no longer counts as applied.** `migrate` took any row of the tracking collection
   for a migration that was done : after a failure, the next call skipped it, ran the following ones and exited on 0, and
   `--status` showed it as applied. Only a `completed` row counts now : a failed migration runs again, before the next

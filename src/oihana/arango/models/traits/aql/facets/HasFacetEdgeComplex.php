@@ -15,6 +15,7 @@ use oihana\exceptions\BindException;
 use oihana\reflect\exceptions\ConstantException;
 use oihana\exceptions\ValidationException;
 
+use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\arango\models\helpers\facets\resolveFacetDirection;
 use function oihana\arango\db\functions\arrays\length;
 use function oihana\arango\db\operations\aqlFilter;
@@ -104,10 +105,11 @@ trait HasFacetEdgeComplex
         // A facet-wide Facet::ALT wraps every sub-field comparison symmetrically.
         $filters = $this->prepareComplexConditions( $value , $docRef , $key , $binds , $facet[ Facet::ALT ] ?? null ) ;
 
-        // LENGTH( FOR doc_$key IN INBOUND $doc $edge FILTER ...$filters RETURN doc_$key._key ) > 0
+        // LENGTH( FOR doc_$key IN INBOUND $doc $edge FILTER doc_$key != null FILTER ...$filters RETURN doc_$key._key ) > 0
         return greaterThan( length
         ([
             aqlFor    ( [ AQL::DOC_REF => $docRef , AQL::IN => compile( [ resolveFacetDirection( $facet ) , $doc , $edge ] ) ] )    ,
+            filterVertexExists( $docRef ) ,
             aqlFilter ( predicates( $filters ,  Logic::AND ) ) ,
             aqlReturn ( key( Prop::_KEY , $docRef ) )
         ]) , 0 ) ;

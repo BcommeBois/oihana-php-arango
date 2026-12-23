@@ -35,6 +35,7 @@ use function oihana\arango\db\operators\ternary;
 use function oihana\arango\models\helpers\authorizeRelationFields;
 use function oihana\arango\models\helpers\authorizeTargetFields;
 use function oihana\arango\models\helpers\buildVariables;
+use function oihana\arango\models\helpers\enterRelation;
 use function oihana\arango\models\helpers\getDocuments;
 use function oihana\core\strings\betweenBraces;
 use function oihana\core\strings\betweenParentheses;
@@ -140,7 +141,8 @@ use function oihana\core\strings\randomKey;
  * @throws NotFoundExceptionInterface  If the Documents model cannot be found in the container.
  * @throws ReflectionException         If a nested projection or relation fails reflection.
  * @throws UnexpectedValueException    If $name is empty, the model is invalid, collection not set,
- *                                     or CONDITIONS does not return an array.
+ *                                     CONDITIONS does not return an array, or the relation
+ *                                     leads back to itself ({@see enterRelation()}).
  * @throws UnsupportedOperationException If a list join resolved element by element declares a sort, or if its
  *                                       property expands more than one list.
  */
@@ -175,8 +177,11 @@ function buildJoinSubquery
         throw new UnexpectedValueException( __FUNCTION__ . ' failed, the edge collection not must be null or empty.' ) ;
     }
 
-    $edges    = $definition[ AQL::EDGES    ] ?? [] ;
-    $joins    = $definition[ AQL::JOINS    ] ?? [] ;
+    $init = enterRelation( $name , $definition , $init ) ;
+
+    // The relations of the target model, unless the definition declares its own — as an edge does.
+    $edges    = !empty( $definition[ AQL::EDGES ] ) ? $definition[ AQL::EDGES ] : ( $documents->edges ?? [] ) ;
+    $joins    = !empty( $definition[ AQL::JOINS ] ) ? $definition[ AQL::JOINS ] : ( $documents->joins ?? [] ) ;
     $key      = $definition[ AQL::KEY      ] ?? Schema::_KEY ;
     $property = $definition[ AQL::PROPERTY ] ?? null ; // string or array
     $skin     = $definition[ AQL::SKIN     ] ?? $init[ AQL::SKIN ] ?? null ; // Fall back on the request-level skin from $init so a join projection can vary with `?skin=...` (sub-fields opt in via Field::SKINS).

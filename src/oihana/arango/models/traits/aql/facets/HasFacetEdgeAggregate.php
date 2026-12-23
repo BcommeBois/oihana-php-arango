@@ -12,6 +12,7 @@ use oihana\exceptions\BindException;
 use oihana\reflect\exceptions\ConstantException;
 use oihana\exceptions\ValidationException;
 
+use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\arango\models\helpers\facets\resolveFacetDirection;
 use function oihana\arango\db\operations\aqlFor;
 use function oihana\core\strings\compile;
@@ -83,7 +84,7 @@ trait HasFacetEdgeAggregate
         $docRef = AQL::DOC_PREFIX . $key ;
         $edge   = $facet[ AQL::EDGE ] ?? null ;
 
-        $for = aqlFor( [ AQL::DOC_REF => $docRef , AQL::IN => compile( [ resolveFacetDirection( $facet ) , $doc , $edge ] ) ] ) ;
+        $for = compile( [ aqlFor( [ AQL::DOC_REF => $docRef , AQL::IN => compile( [ resolveFacetDirection( $facet ) , $doc , $edge ] ) ] ) , filterVertexExists( $docRef ) ] ) ;
 
         return $this->prepareAggregateConditions( $value , $facet , $for , null , $docRef , $key , $binds , $init ) ;
     }

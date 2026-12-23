@@ -671,6 +671,9 @@ This pruning is **bounded and safe**:
   fails exactly as before. The only thing lost is ArangoDB's protection against "extra" binds —
   pointless for library-built queries.
 
+A vertex read by `getVertices()` or counted by `countVertices()` follows the declarations of **its own** model too: a
+bind only the target model declares does not stop the read. `explainList()` prunes the binds as `list()` does.
+
 Nothing to wire on the host side: the source of truth is the `aqlBindRef` you already wrote in
 the field. The `prepareAndExecute( …, $optionalBinds )` parameter (4th position) remains
 available to **force** the list, or to **disable** the pruning by passing `[]`.

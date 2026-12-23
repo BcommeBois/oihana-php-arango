@@ -43,6 +43,7 @@ use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlFor;
 use function oihana\arango\db\operations\aqlLet;
 use function oihana\arango\db\operations\aqlReturn;
+use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\arango\models\helpers\isAuthorized;
 use function oihana\arango\models\helpers\resolveJoinAnchor;
 use function oihana\arango\models\helpers\isPathAuthorized;
@@ -398,7 +399,7 @@ trait BoundsQueryTrait
             assertAttributeName( $edge ) ;
 
             $relationRef = AQL::DOC_PREFIX . $field ;
-            $fragments   = [ aqlFor( [ AQL::DOC_REF => $relationRef , AQL::IN => compile( [ Traversal::INBOUND , $docRef , $edge ] ) ] ) ] ;
+            $fragments   = [ aqlFor( [ AQL::DOC_REF => $relationRef , AQL::IN => compile( [ Traversal::INBOUND , $docRef , $edge ] ) ] ) , filterVertexExists( $relationRef ) ] ;
         }
         else
         {

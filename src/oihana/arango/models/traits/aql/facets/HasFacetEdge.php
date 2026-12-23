@@ -11,6 +11,7 @@ use oihana\reflect\exceptions\ConstantException;
 use org\schema\constants\Prop;
 use ReflectionException;
 
+use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\arango\models\helpers\facets\resolveFacetDirection;
 use function oihana\arango\db\operations\aqlFor;
 use function oihana\arango\db\operations\aqlReturn;
@@ -92,7 +93,7 @@ trait HasFacetEdge
         $docRef = AQL::DOC_PREFIX . $key ;
         $edge   = $facet[ AQL::EDGE ] ?? null ;
 
-        $for    = aqlFor( [ AQL::DOC_REF => $docRef , AQL::IN => compile( [ resolveFacetDirection( $facet ) , $doc , $edge ] ) ] ) ;
+        $for    = compile( [ aqlFor( [ AQL::DOC_REF => $docRef , AQL::IN => compile( [ resolveFacetDirection( $facet ) , $doc , $edge ] ) ] ) , filterVertexExists( $docRef ) ] ) ;
         $return = aqlReturn( key( Prop::_KEY , $docRef ) ) ;
 
         return $this->prepareSimpleConditions( $value , $facet , $for , null , $docRef , $key , $binds , $return ) ;

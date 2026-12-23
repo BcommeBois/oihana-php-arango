@@ -94,6 +94,24 @@ An empty answer : nothing to do. Otherwise, check the data of each migration it 
   next `migrate` runs it ;
 - the data are right and the migration must not run again : set `actionStatus` to `completed` on its row.
 
+#### 6. An edge to a deleted document leaves the answers
+
+A relation no longer serves, counts, filters on or groups by a document that is gone (see the CHANGELOG). Nothing to
+change in a declaration ; but on a base that holds such edges :
+
+- a single relation answers another document, or `null`, where it answered an object whose fields were all `null` ;
+- a list is shorter, and a count smaller ; a facet no longer has a row for the value `null` because of them ;
+- a filter such as `{"key":"groups[*].name","op":"ne",…}` no longer retains a document by an edge that leads nowhere.
+
+Code that skipped the empty objects by hand still works. The edges themselves stay in the base : purge them there.
+
+The AQL of every traversal gains a `FILTER <vertex> != null` : a test that compares it word for word has to follow.
+
+#### 7. Two models that lead to each other through their joins
+
+A join now projects the relations of its target model. Two models whose joins lead to each other are refused with an
+`UnexpectedValueException`, where the server refused the query : pin the `AQL::FIELDS` or the `AQL::SKIN` of one of them.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

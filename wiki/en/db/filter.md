@@ -15,6 +15,8 @@ This page documents:
 
 For **server-only** filtering (never exposed to the URL — sensitive fields, internal conditions), see [Internal filtering `AQL::CONDITIONS` + `AQL::BINDS`](filter-internal.md).
 
+> Every edge traversal also leaves out the deleted documents (`FILTER <vertex> != null`); the examples of this page omit it. See [An edge to a deleted document](../edges-joins-projection.md#an-edge-to-a-deleted-document).
+
 ## URL syntax
 
 ### Base format

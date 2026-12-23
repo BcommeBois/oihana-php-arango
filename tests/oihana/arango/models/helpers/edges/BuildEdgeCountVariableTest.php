@@ -68,7 +68,7 @@ final class BuildEdgeCountVariableTest extends TestCase
 
         $this->assertSame
         (
-            'LET rolesCount = (LENGTH(FOR rolesCount_v IN OUTBOUND doc user_has_roles OPTIONS {"order":"bfs","uniqueVertices":"global"} RETURN rolesCount_v))' ,
+            'LET rolesCount = (LENGTH(FOR rolesCount_v IN OUTBOUND doc user_has_roles OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER rolesCount_v != null RETURN rolesCount_v))' ,
             buildEdgeCountVariable( 'rolesCount' , [ AQL::MODEL => $edges ] )
         ) ;
     }
@@ -89,7 +89,7 @@ final class BuildEdgeCountVariableTest extends TestCase
 
         $this->assertSame
         (
-            'LET cnt = (LENGTH(FOR cnt_v IN INBOUND v user_has_roles OPTIONS {"order":"bfs","uniqueVertices":"global"} RETURN cnt_v))' ,
+            'LET cnt = (LENGTH(FOR cnt_v IN INBOUND v user_has_roles OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER cnt_v != null RETURN cnt_v))' ,
             buildEdgeCountVariable
             (
                 'rolesCount' ,
@@ -122,7 +122,7 @@ final class BuildEdgeCountVariableTest extends TestCase
 
         $this->assertSame
         (
-            'LET rolesCount = (LENGTH(FOR rolesCount_v IN OUTBOUND vertex user_has_roles OPTIONS {"order":"bfs","uniqueVertices":"global"} RETURN rolesCount_v))' ,
+            'LET rolesCount = (LENGTH(FOR rolesCount_v IN OUTBOUND vertex user_has_roles OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER rolesCount_v != null RETURN rolesCount_v))' ,
             $aql
         ) ;
 
@@ -150,7 +150,7 @@ final class BuildEdgeCountVariableTest extends TestCase
         $this->assertSame
         (
             'LET rolesCount = (LENGTH(FOR rolesCount_v IN OUTBOUND doc user_has_roles ' .
-            self::OPTIONS . ' FILTER rolesCount_v.id NOT IN @hiddenTerms RETURN rolesCount_v))' ,
+            self::OPTIONS . ' FILTER rolesCount_v != null FILTER rolesCount_v.id NOT IN @hiddenTerms RETURN rolesCount_v))' ,
             buildEdgeCountVariable
             (
                 'rolesCount' ,
@@ -180,7 +180,7 @@ final class BuildEdgeCountVariableTest extends TestCase
         $this->assertSame
         (
             'LET rolesCount = (LENGTH(FOR rolesCount_v IN OUTBOUND doc user_has_roles ' .
-            self::OPTIONS . ' ' . "FILTER rolesCount_v.status == 'active' RETURN rolesCount_v))" ,
+            self::OPTIONS . ' FILTER rolesCount_v != null ' . "FILTER rolesCount_v.status == 'active' RETURN rolesCount_v))" ,
             buildEdgeCountVariable
             (
                 'rolesCount' ,
@@ -205,7 +205,7 @@ final class BuildEdgeCountVariableTest extends TestCase
         $this->assertSame
         (
             'LET rolesCount = (LENGTH(FOR rolesCount_v IN OUTBOUND doc user_has_roles ' .
-            self::OPTIONS . ' RETURN rolesCount_v))' ,
+            self::OPTIONS . ' FILTER rolesCount_v != null RETURN rolesCount_v))' ,
             buildEdgeCountVariable
             (
                 'rolesCount' ,
@@ -252,7 +252,7 @@ final class BuildEdgeCountVariableTest extends TestCase
         $this->assertSame
         (
             'LET galleryCount = (LENGTH(FOR galleryCount_v, galleryCount_e IN OUTBOUND doc shop_has_picture ' .
-            self::PATH_OPTIONS . ' ' . "FILTER galleryCount_e.slot == 'gallery' RETURN galleryCount_v))" ,
+            self::PATH_OPTIONS . ' FILTER galleryCount_v != null ' . "FILTER galleryCount_e.slot == 'gallery' RETURN galleryCount_v))" ,
             buildEdgeCountVariable
             (
                 'galleryCount' ,
@@ -279,7 +279,7 @@ final class BuildEdgeCountVariableTest extends TestCase
         $this->assertSame
         (
             'LET galleryCount = (LENGTH(FOR galleryCount_v, galleryCount_e IN OUTBOUND doc shop_has_picture ' .
-            self::PATH_OPTIONS . ' ' . "FILTER galleryCount_v.visible == true && galleryCount_e.slot == 'gallery' RETURN galleryCount_v))" ,
+            self::PATH_OPTIONS . ' FILTER galleryCount_v != null ' . "FILTER galleryCount_v.visible == true && galleryCount_e.slot == 'gallery' RETURN galleryCount_v))" ,
             buildEdgeCountVariable
             (
                 'galleryCount' ,
@@ -313,7 +313,7 @@ final class BuildEdgeCountVariableTest extends TestCase
         $this->assertSame
         (
             'LET descendantsCount = (LENGTH(FOR descendantsCount_v IN 1..5 OUTBOUND doc term_narrower ' .
-            self::OPTIONS . ' RETURN descendantsCount_v))' ,
+            self::OPTIONS . ' FILTER descendantsCount_v != null RETURN descendantsCount_v))' ,
             buildEdgeCountVariable
             (
                 'descendantsCount' ,
@@ -406,7 +406,7 @@ final class BuildEdgeCountVariableTest extends TestCase
         $this->assertSame
         (
             'LET descendantsCount = (LENGTH(FOR descendantsCount_v IN 1..5 OUTBOUND doc term_narrower ' .
-            'PRUNE !(descendantsCount_v.id NOT IN @hidden) ' . self::OPTIONS . ' ' .
+            'PRUNE !(descendantsCount_v.id NOT IN @hidden) ' . self::OPTIONS . ' FILTER descendantsCount_v != null ' .
             'FILTER descendantsCount_v.id NOT IN @hidden RETURN descendantsCount_v))' ,
             buildEdgeCountVariable
             (

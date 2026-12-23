@@ -46,7 +46,7 @@ final class EdgesGetTraitTest extends TestCase
         $this->assertSame( $edges->documentsResult , $result ) ;
         $this->assertSame
         (
-            'FOR vertex IN INBOUND @startVertex @@edgeCollection_X RETURN vertex' ,
+            'FOR vertex IN INBOUND @startVertex @@edgeCollection_X FILTER vertex != null RETURN vertex' ,
             $this->normalize( $edges->lastQuery ) ,
         ) ;
     }
@@ -60,7 +60,7 @@ final class EdgesGetTraitTest extends TestCase
 
         $this->assertSame
         (
-            'FOR vertex IN OUTBOUND @startVertex @@edgeCollection_X RETURN vertex' ,
+            'FOR vertex IN OUTBOUND @startVertex @@edgeCollection_X FILTER vertex != null RETURN vertex' ,
             $this->normalize( $edges->lastQuery ) ,
         ) ;
     }
@@ -122,7 +122,7 @@ final class EdgesGetTraitTest extends TestCase
         $this->assertSame( $edges->documentsResult , $result ) ;
         $this->assertSame
         (
-            'FOR vertex IN INBOUND @startVertex @@edgeCollection_X RETURN vertex' ,
+            'FOR vertex IN INBOUND @startVertex @@edgeCollection_X FILTER vertex != null RETURN vertex' ,
             $this->normalize( $edges->lastQuery ) ,
         ) ;
     }
@@ -232,7 +232,7 @@ final class EdgesGetTraitTest extends TestCase
 
         $this->assertSame
         (
-            'WITH roles FOR vertex IN OUTBOUND @startVertex @@edgeCollection_X RETURN vertex' ,
+            'WITH roles FOR vertex IN OUTBOUND @startVertex @@edgeCollection_X FILTER vertex != null RETURN vertex' ,
             $this->normalize( $edges->lastQuery ) ,
         ) ;
     }
@@ -245,7 +245,7 @@ final class EdgesGetTraitTest extends TestCase
 
         $this->assertSame
         (
-            'WITH users FOR vertex IN INBOUND @startVertex @@edgeCollection_X RETURN vertex' ,
+            'WITH users FOR vertex IN INBOUND @startVertex @@edgeCollection_X FILTER vertex != null RETURN vertex' ,
             $this->normalize( $edges->lastQuery ) ,
         ) ;
     }

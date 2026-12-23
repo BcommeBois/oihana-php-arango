@@ -318,7 +318,7 @@ class FacetCountsQueryTraitTest extends TestCase
         // the traversal is the source, and the bucket defaults to the vertex _key.
         $this->assertSame
         (
-            'LET location = (FOR doc IN @@collection FOR doc_location IN INBOUND doc organizations_places COLLECT value = doc_location._key WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {location}' ,
+            'LET location = (FOR doc IN @@collection FOR doc_location IN INBOUND doc organizations_places FILTER doc_location != null COLLECT value = doc_location._key WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {location}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'location' ] , $binds ) ,
         ) ;
         $this->assertSame( [ '@collection' => 'articles' ] , $binds ) ;
@@ -331,7 +331,7 @@ class FacetCountsQueryTraitTest extends TestCase
         // self-sufficient (a label, not a key the UI must resolve again).
         $this->assertSame
         (
-            'LET locationName = (FOR doc IN @@collection FOR doc_locationName IN INBOUND doc organizations_places COLLECT value = doc_locationName.name WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {locationName}' ,
+            'LET locationName = (FOR doc IN @@collection FOR doc_locationName IN INBOUND doc organizations_places FILTER doc_locationName != null COLLECT value = doc_locationName.name WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {locationName}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'locationName' ] , $binds ) ,
         ) ;
     }
@@ -346,7 +346,7 @@ class FacetCountsQueryTraitTest extends TestCase
         // over exactly the displayed set.
         $this->assertSame
         (
-            'LET location = (FOR doc IN @@collection FILTER doc.active==1 FOR doc_location IN INBOUND doc organizations_places COLLECT value = doc_location._key WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {location}' ,
+            'LET location = (FOR doc IN @@collection FILTER doc.active==1 FOR doc_location IN INBOUND doc organizations_places FILTER doc_location != null COLLECT value = doc_location._key WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {location}' ,
             $stub->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'location' ] , $binds ) ,
         ) ;
     }
@@ -358,7 +358,7 @@ class FacetCountsQueryTraitTest extends TestCase
         // traversal over-counts exactly like an array — DISTINCT applies.
         $this->assertSame
         (
-            'LET locationDistinct = (FOR doc IN @@collection FOR doc_locationDistinct IN INBOUND doc organizations_places COLLECT value = doc_locationDistinct.name AGGREGATE count = COUNT_DISTINCT(doc._key) SORT count DESC, value ASC RETURN {value, count}) RETURN {locationDistinct}' ,
+            'LET locationDistinct = (FOR doc IN @@collection FOR doc_locationDistinct IN INBOUND doc organizations_places FILTER doc_locationDistinct != null COLLECT value = doc_locationDistinct.name AGGREGATE count = COUNT_DISTINCT(doc._key) SORT count DESC, value ASC RETURN {value, count}) RETURN {locationDistinct}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'locationDistinct' ] , $binds ) ,
         ) ;
     }
@@ -431,7 +431,7 @@ class FacetCountsQueryTraitTest extends TestCase
         $this->assertSame
         (
             'LET category = (FOR doc IN @@collection COLLECT value = doc.category WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) '
-            . 'LET location = (FOR doc IN @@collection FOR doc_location IN INBOUND doc organizations_places COLLECT value = doc_location._key WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) '
+            . 'LET location = (FOR doc IN @@collection FOR doc_location IN INBOUND doc organizations_places FILTER doc_location != null COLLECT value = doc_location._key WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) '
             . 'LET author = (FOR doc IN @@collection FOR doc_author IN authors FILTER doc_author._key == doc.authorId COLLECT value = doc_author.name WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) '
             . 'RETURN {category, location, author}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'category,location,author' ] , $binds ) ,
@@ -484,7 +484,7 @@ class FacetCountsQueryTraitTest extends TestCase
         [
             'keywordsTop' => 'LET keywordsTop = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.keywordsTop) ? doc.keywordsTop : []) COLLECT value = item WITH COUNT INTO count SORT count DESC, value ASC LIMIT 5 RETURN {value, count}) RETURN {keywordsTop}' ,
             'currencyTop' => 'LET currencyTop = (FOR doc IN @@collection FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : []) COLLECT value = item.priceCurrency WITH COUNT INTO count SORT count DESC, value ASC LIMIT 3 RETURN {value, count}) RETURN {currencyTop}' ,
-            'locationTop' => 'LET locationTop = (FOR doc IN @@collection FOR doc_locationTop IN INBOUND doc organizations_places COLLECT value = doc_locationTop.name WITH COUNT INTO count SORT count DESC, value ASC LIMIT 2 RETURN {value, count}) RETURN {locationTop}' ,
+            'locationTop' => 'LET locationTop = (FOR doc IN @@collection FOR doc_locationTop IN INBOUND doc organizations_places FILTER doc_locationTop != null COLLECT value = doc_locationTop.name WITH COUNT INTO count SORT count DESC, value ASC LIMIT 2 RETURN {value, count}) RETURN {locationTop}' ,
             'authorTop'   => 'LET authorTop = (FOR doc IN @@collection FOR doc_authorTop IN authors FILTER doc_authorTop._key == doc.authorId COLLECT value = doc_authorTop.name WITH COUNT INTO count SORT count DESC, value ASC LIMIT 4 RETURN {value, count}) RETURN {authorTop}' ,
         ] as $dimension => $expected )
         {
@@ -686,7 +686,7 @@ class FacetCountsQueryTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LET locationOut = (FOR doc IN @@collection FOR doc_locationOut IN OUTBOUND doc organizations_places COLLECT value = doc_locationOut.name WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {locationOut}' ,
+            'LET locationOut = (FOR doc IN @@collection FOR doc_locationOut IN OUTBOUND doc organizations_places FILTER doc_locationOut != null COLLECT value = doc_locationOut.name WITH COUNT INTO count SORT count DESC, value ASC RETURN {value, count}) RETURN {locationOut}' ,
             $this->stub()->buildFacetCountsQuery( [ Arango::FACET_COUNTS => 'locationOut' ] , $binds ) ,
         ) ;
     }

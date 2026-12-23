@@ -14,6 +14,8 @@ Cette page documente :
 6. La [sécurité](#sécurité-et-injection-aql) (anti-injection).
 7. Les [compteurs de facettes `?facetCounts=`](#compteurs-de-facettes-facetcounts) (ventilations à côté de la liste).
 
+> Chaque parcours d'arêtes écarte aussi les documents supprimés (`FILTER <sommet> != null`) ; les exemples de cette page l'omettent. Voir [Une arête vers un document supprimé](../edges-joins-projection.md#une-arête-vers-un-document-supprimé).
+
 ## Facettes vs filtres vs recherche
 
 Les facettes sont l'un des trois leviers de filtrage d'un modèle, aux côtés de [`?filter=`](filter.md) et [`?search=`](search/README.md). Le **tableau comparatif complet** (cible, syntaxe, déclaration, forces, socle commun, « quand utiliser quoi ») vit dans la page-pont [**Recherche & filtrage**](search-and-filtering.md).

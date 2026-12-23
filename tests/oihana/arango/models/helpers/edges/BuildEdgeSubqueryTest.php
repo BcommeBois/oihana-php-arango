@@ -43,7 +43,7 @@ final class BuildEdgeSubqueryTest extends TestCase
         $this->assertSame
         (
             '(FOR vertex, edge IN OUTBOUND doc user_has_roles ' .
-            'OPTIONS {"order":"bfs","uniqueVertices":"global"} SORT edge.created DESC RETURN vertex.name)' ,
+            'OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER vertex != null SORT edge.created DESC RETURN vertex.name)' ,
             $result
         ) ;
     }
@@ -66,7 +66,7 @@ final class BuildEdgeSubqueryTest extends TestCase
         $this->assertSame
         (
             '(FOR vertex, edge IN OUTBOUND doc user_has_friends ' .
-            'OPTIONS {"order":"bfs","uniqueVertices":"global"} SORT edge.rank ASC, vertex.name ASC RETURN vertex.name)' ,
+            'OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER vertex != null SORT edge.rank ASC, vertex.name ASC RETURN vertex.name)' ,
             $result
         ) ;
     }
@@ -89,7 +89,7 @@ final class BuildEdgeSubqueryTest extends TestCase
         $this->assertSame
         (
             '(FOR vertex, edge IN OUTBOUND doc user_has_roles ' .
-            'OPTIONS {"order":"bfs","uniqueVertices":"global"} ' .
+            'OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER vertex != null ' .
             'FILTER doc.kind == "warehouse" SORT edge.created DESC RETURN vertex.name)' ,
             $result
         ) ;
@@ -112,7 +112,7 @@ final class BuildEdgeSubqueryTest extends TestCase
         $this->assertSame
         (
             '(FOR vertex, edge IN OUTBOUND doc user_has_roles ' .
-            'OPTIONS {"order":"bfs","uniqueVertices":"global"} ' .
+            'OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER vertex != null ' .
             "FILTER vertex.status == 'active' SORT edge.created DESC RETURN vertex.name)" ,
             $result
         ) ;
@@ -224,7 +224,7 @@ final class BuildEdgeSubqueryTest extends TestCase
         (
             '(FOR vertex, edge IN 1..5 OUTBOUND doc user_has_roles ' .
             'PRUNE !(vertex.id NOT IN @hidden) ' .
-            'OPTIONS {"order":"bfs","uniqueVertices":"global"} ' .
+            'OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER vertex != null ' .
             'FILTER vertex.id NOT IN @hidden SORT edge.created DESC RETURN vertex.name)' ,
             $result
         ) ;
@@ -258,7 +258,7 @@ final class BuildEdgeSubqueryTest extends TestCase
         ])) ) ;
 
         $this->assertStringContainsString( 'PRUNE vertex.archived == true OPTIONS' , $result ) ;
-        $this->assertStringNotContainsString( 'FILTER' , $result ) ;
+        $this->assertStringContainsString( '} FILTER vertex != null SORT'               , $result ) ;
     }
 
     /**

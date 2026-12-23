@@ -61,7 +61,7 @@ final class BuildEdgeVariableTest extends TestCase
         $this->assertSame
         (
             'LET roles = (FOR vertex, edge IN OUTBOUND doc user_has_roles ' .
-            'OPTIONS {"order":"bfs","uniqueVertices":"global"} SORT edge.created DESC RETURN vertex.name)' ,
+            'OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER vertex != null SORT edge.created DESC RETURN vertex.name)' ,
             $result
         ) ;
     }
@@ -81,7 +81,7 @@ final class BuildEdgeVariableTest extends TestCase
         $this->assertSame
         (
             'LET descendants = (FOR vertex, edge IN 1..5 OUTBOUND doc concept_links ' .
-            'OPTIONS {"order":"bfs","uniqueVertices":"global"} SORT edge.created DESC RETURN vertex.name)' ,
+            'OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER vertex != null SORT edge.created DESC RETURN vertex.name)' ,
             $result
         ) ;
     }
@@ -221,7 +221,7 @@ final class BuildEdgeVariableTest extends TestCase
         $this->assertSame
         (
             'LET roles = (FOR vertex, edge IN OUTBOUND doc user_has_roles ' .
-            'OPTIONS {"order":"bfs","uniqueVertices":"global"} SORT edge.created DESC RETURN vertex)' ,
+            'OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER vertex != null SORT edge.created DESC RETURN vertex)' ,
             $result
         ) ;
     }
@@ -716,7 +716,7 @@ final class BuildEdgeVariableTest extends TestCase
         $this->assertSame
         (
             'LET follows = (FOR vertex, edge IN ANY doc user_follows ' .
-            'OPTIONS {"order":"bfs","uniqueVertices":"global"} SORT edge.created DESC RETURN {name:vertex.name})' ,
+            'OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER vertex != null SORT edge.created DESC RETURN {name:vertex.name})' ,
             $result
         ) ;
     }

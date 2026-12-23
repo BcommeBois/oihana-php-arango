@@ -74,7 +74,7 @@ final class BuildEdgeGroupExpressionTest extends TestCase
     {
         $this->assertSame
         (
-            'FIRST(FOR author_v IN OUTBOUND doc articles_authors ' . self::OPTIONS . ' RETURN author_v.name)' ,
+            'FIRST(FOR author_v IN OUTBOUND doc articles_authors ' . self::OPTIONS . ' FILTER author_v != null RETURN author_v.name)' ,
             buildEdgeGroupExpression( 'author' , [ AQL::MODEL => new MockEdges( 'articles_authors' ) ] , 'name' ) ,
         ) ;
     }
@@ -95,7 +95,7 @@ final class BuildEdgeGroupExpressionTest extends TestCase
     {
         $this->assertSame
         (
-            'FIRST(FOR author_v IN INBOUND vertex articles_authors ' . self::OPTIONS . ' RETURN author_v.name)' ,
+            'FIRST(FOR author_v IN INBOUND vertex articles_authors ' . self::OPTIONS . ' FILTER author_v != null RETURN author_v.name)' ,
             buildEdgeGroupExpression
             (
                 'author' ,
@@ -218,7 +218,7 @@ final class BuildEdgeGroupExpressionTest extends TestCase
         $this->assertSame
         (
             'FIRST(FOR author_v IN OUTBOUND doc articles_authors ' . self::OPTIONS
-            . ' FILTER author_v.id NOT IN @hiddenTerms RETURN author_v.name)' ,
+            . ' FILTER author_v != null FILTER author_v.id NOT IN @hiddenTerms RETURN author_v.name)' ,
             buildEdgeGroupExpression
             (
                 'author' ,
@@ -267,11 +267,11 @@ final class BuildEdgeGroupExpressionTest extends TestCase
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    public function testWithoutWhereNoFilterIsEmitted() :void
+    public function testWithoutWhereOnlyTheGoneVerticesAreLeftOut() :void
     {
-        $this->assertStringNotContainsString
+        $this->assertStringContainsString
         (
-            'FILTER' ,
+            '} FILTER author_v != null RETURN' ,
             buildEdgeGroupExpression( 'author' , [ AQL::MODEL => new MockEdges( 'articles_authors' ) ] , 'name' ) ,
         ) ;
     }
@@ -474,7 +474,7 @@ final class BuildEdgeGroupExpressionTest extends TestCase
     {
         $this->assertSame
         (
-            'FIRST(FOR cover_v, cover_e IN OUTBOUND doc shop_has_picture ' . self::PATH_OPTIONS . " FILTER cover_e.slot == 'cover' RETURN cover_v.name)" ,
+            'FIRST(FOR cover_v, cover_e IN OUTBOUND doc shop_has_picture ' . self::PATH_OPTIONS . " FILTER cover_v != null FILTER cover_e.slot == 'cover' RETURN cover_v.name)" ,
             buildEdgeGroupExpression( 'cover' , [ AQL::MODEL => new MockEdges( 'shop_has_picture' ) , AQL::EDGE_WHERE => [ 'slot' , 'eq' , 'cover' ] ] , 'name' ) ,
         ) ;
     }

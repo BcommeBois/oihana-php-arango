@@ -21,6 +21,8 @@ This page documents:
 6. [Security](#security-and-aql-injection) (injection guard).
 7. [Facet counts `?facetCounts=`](#facet-counts-facetcounts) (breakdowns alongside the list).
 
+> Every edge traversal also leaves out the deleted documents (`FILTER <vertex> != null`); the examples of this page omit it. See [An edge to a deleted document](../edges-joins-projection.md#an-edge-to-a-deleted-document).
+
 ## Facets vs filters vs search
 
 Facets are one of a model's three filtering levers, alongside [`?filter=`](filter.md) and [`?search=`](search/README.md). The **full comparison table** (target, syntax, declaration, strengths, shared foundation, "when to use which") lives in the bridge page [**Search & filtering**](search-and-filtering.md).

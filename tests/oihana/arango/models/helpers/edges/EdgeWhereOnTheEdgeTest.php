@@ -106,13 +106,15 @@ final class EdgeWhereOnTheEdgeTest extends TestCase
     }
 
     /**
-     * Without the key, the relation is the historical one : no `FILTER`, each vertex visited once.
+     * Without the key, the relation is the historical one : no `FILTER` but the one of the vertices that are gone,
+     * each vertex visited once.
      */
-    public function testWithoutTheKeyTheRelationHasNoFilter() :void
+    public function testWithoutTheKeyTheRelationKeepsEveryEdge() :void
     {
         $aql = $this->render( $this->model( cover: [ AQL::EDGE_WHERE => null ] , gallery: [ AQL::EDGE_WHERE => null ] ) ) ;
 
-        $this->assertStringNotContainsString( 'FILTER' , $aql ) ;
+        $this->assertSame( 2 , substr_count( $aql , 'FILTER vertex != null' ) ) ;
+        $this->assertSame( 2 , substr_count( $aql , 'FILTER' ) ) ;
         $this->assertStringNotContainsString( '"uniqueVertices":"path"' , $aql ) ;
     }
 

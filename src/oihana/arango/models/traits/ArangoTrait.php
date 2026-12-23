@@ -746,36 +746,7 @@ trait ArangoTrait
     )
     :static
     {
-        $optionalBinds ??= $this->collectOptionalBindNames
-        (
-            $this->fields     ?? [] ,
-            $this->skinFields ?? [] ,
-            $this->edges      ?? [] ,
-            $this->joins      ?? [] ,
-        ) ;
-
-        if ( $optionalBinds !== [] )
-        {
-            $bindVars = array_filter
-            (
-                $bindVars ,
-                function ( mixed $value , int|string $key ) use ( $query , $optionalBinds ) :bool
-                {
-                    // A bind that is not declared optional is always kept (bounded, opt-in pruning).
-                    if ( !in_array( (string) $key , $optionalBinds , true ) )
-                    {
-                        return true ;
-                    }
-
-                    // An optional bind is kept only when the query really references it. The
-                    // '@key' token is word-boundary matched so '@offers' is not seen inside
-                    // '@offersScope', and the negative lookbehind avoids matching a '@@key'
-                    // collection reference (optional binds are always value binds).
-                    return preg_match( '/(?<!@)@' . preg_quote( (string) $key , '/' ) . '(?![A-Za-z0-9_])/' , $query ) === 1 ;
-                } ,
-                ARRAY_FILTER_USE_BOTH
-            ) ;
-        }
+        $bindVars = $this->pruneOptionalBinds( $query , $bindVars , $optionalBinds ) ;
 
         $this->arangodb->prepare
         ([
@@ -825,6 +796,55 @@ trait ArangoTrait
         }
 
         return array_values( array_unique( $names ) ) ;
+    }
+
+    /**
+     * Leaves out the optional binds a query does not reference : ArangoDB refuses a bind the query never names.
+     *
+     * The names are the ones **this** model declares — its projections and its relations. A query that reads the
+     * documents of another model asks that model : it is the one whose fields the query projects, or not.
+     *
+     * @param string     $query         The AQL query.
+     * @param array      $bindVars      The bind variables of the query.
+     * @param array|null $optionalBinds The names allowed to be absent ; null derives them from the declarations of the
+     *                                  model, `[]` disables the pruning. See {@see prepareAndExecute()}.
+     *
+     * @return array The bind variables the query takes.
+     */
+    protected function pruneOptionalBinds( string $query , array $bindVars = [] , ?array $optionalBinds = null ) :array
+    {
+        $optionalBinds ??= $this->collectOptionalBindNames
+        (
+            $this->fields     ?? [] ,
+            $this->skinFields ?? [] ,
+            $this->edges      ?? [] ,
+            $this->joins      ?? [] ,
+        ) ;
+
+        if ( $optionalBinds === [] )
+        {
+            return $bindVars ;
+        }
+
+        return array_filter
+        (
+            $bindVars ,
+            function ( mixed $value , int|string $key ) use ( $query , $optionalBinds ) :bool
+            {
+                // A bind that is not declared optional is always kept (bounded, opt-in pruning).
+                if ( !in_array( (string) $key , $optionalBinds , true ) )
+                {
+                    return true ;
+                }
+
+                // An optional bind is kept only when the query really references it. The
+                // '@key' token is word-boundary matched so '@offers' is not seen inside
+                // '@offersScope', and the negative lookbehind avoids matching a '@@key'
+                // collection reference (optional binds are always value binds).
+                return preg_match( '/(?<!@)@' . preg_quote( (string) $key , '/' ) . '(?![A-Za-z0-9_])/' , $query ) === 1 ;
+            } ,
+            ARRAY_FILTER_USE_BOTH
+        ) ;
     }
 
     /**

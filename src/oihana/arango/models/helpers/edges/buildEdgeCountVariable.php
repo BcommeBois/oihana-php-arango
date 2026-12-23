@@ -10,6 +10,7 @@ use Psr\Container\ContainerInterface;
 use Psr\Container\NotFoundExceptionInterface;
 
 use oihana\arango\db\enums\AQL;
+use oihana\arango\enums\Arango;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
@@ -21,6 +22,7 @@ use function oihana\arango\db\operations\aqlLet;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operations\aqlTraversal;
 use function oihana\core\strings\compile;
+use function oihana\core\strings\key;
 
 /**
  * Generates a string of multiple AQL 'LET' statements for calculate
@@ -95,19 +97,23 @@ function buildEdgeCountVariable
     [ $condition , $prune ]   = resolveEdgeVertexScope( $definition , $innerVertex ) ;
     $edgeCondition            = resolveEdgeWhere      ( $definition , $innerEdge   ) ;
 
+    // The traversal starts where the one of the list does : Arango::SOURCE moves both.
+    $source = $definition[ Arango::SOURCE ] ?? null ;
+    $start  = $source !== null ? key( $source , $startVertex ) : $startVertex ;
+
     // The edge is named only when a condition reads it : without AQL::EDGE_WHERE the
     // traversal stays the historical one, byte for byte.
     $filter = aqlFilter( [ $condition , $edgeCondition ] ) ;
 
     // LET $name = LENGTH( FOR <name>_v IN [min..max] OUTBOUND startVertex edgeCollection
-    //                       [PRUNE ...] OPTIONS { ... } [FILTER ...] RETURN <name>_v )
+    //                       [PRUNE ...] OPTIONS { ... } FILTER <name>_v != null [FILTER ...] RETURN <name>_v )
     $expression = length( compile(
     [
         aqlTraversal
         ([
             AQL::DIRECTION       => $direction ,
             AQL::EDGE_COLLECTION => $edgeCollection ,
-            AQL::START_VERTEX    => $startVertex ,
+            AQL::START_VERTEX    => $start ,
             AQL::VERTEX_REF      => $innerVertex ,
             AQL::EDGE_REF        => $edgeCondition !== null ? $innerEdge : null ,
             AQL::MIN_DEPTH       => $minDepth ,
@@ -115,6 +121,7 @@ function buildEdgeCountVariable
             AQL::PRUNE           => $prune ,
             AQL::OPTIONS         => edgeTraversalOptions( $edgeCondition !== null ) ,
         ]) ,
+        filterVertexExists( $innerVertex ) ,
         $filter ,
         aqlReturn ( $innerVertex )
     ])) ;

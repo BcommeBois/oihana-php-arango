@@ -28,6 +28,7 @@ use function oihana\arango\db\operations\aqlTraversal;
 use function oihana\arango\models\helpers\authorizeRelationFields;
 use function oihana\arango\models\helpers\authorizeTargetFields;
 use function oihana\arango\models\helpers\buildVariables;
+use function oihana\arango\models\helpers\enterRelation;
 use function oihana\core\strings\betweenBraces;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
@@ -53,8 +54,8 @@ use function oihana\core\strings\randomKey;
  * nested edges / joins, definition-level gating) per branch. The only addition
  * over the historical logic is `$extraConditions`: a list of ready-made AQL
  * predicates (typically the discriminator guard on the start vertex) emitted as a
- * `FILTER` right after the traversal. When empty, **no** `FILTER` is emitted, so
- * the output is byte-for-byte identical to the legacy edge sub-query.
+ * `FILTER`. It comes after the one every reader of a relation carries, which leaves out
+ * the vertices that are gone ({@see filterVertexExists()}).
  *
  * A definition may also declare `AQL::WHERE` — a condition in the `Field::WHEN`
  * grammar, compiled against the **traversed vertex** and appended to
@@ -94,7 +95,7 @@ use function oihana\core\strings\randomKey;
  * @param array                  $init            Optional associative array used for variable initialization.
  * @param array                  $extraConditions Ready-made AQL predicate strings emitted as a `FILTER` after
  *                                                the traversal (e.g. the discriminator guard of a polymorphic
- *                                                edge). Empty → no `FILTER` emitted (byte-identical output).
+ *                                                edge). Empty → no such `FILTER`.
  *
  * @return string The parenthesized traversal sub-query (no leading `LET name =`).
  *
@@ -105,7 +106,8 @@ use function oihana\core\strings\randomKey;
  * @throws UnexpectedValueException      If $name is empty, the model is invalid, the collection is not set,
  *                                       or `AQL::DIRECTION => Traversal::ANY` is declared on a relation whose
  *                                       two ends are different collections (no single model to project),
- *                                       or `AQL::PRUNE => true` has no `AQL::WHERE` condition to negate.
+ *                                       or `AQL::PRUNE => true` has no `AQL::WHERE` condition to negate,
+ *                                       or if the relation leads back to itself ({@see enterRelation()}).
  * @throws UnsupportedOperationException If an `AQL::WHERE` / `AQL::PRUNE` condition descriptor is malformed.
  * @throws ValidationException           If an `AQL::WHERE` / `AQL::PRUNE` condition attribute name is unsafe.
  */
@@ -126,6 +128,8 @@ function buildEdgeSubquery
     }
 
     [ $model , $edgeCollection , $direction ] = resolveEdgeContext( $definition , $container ) ;
+
+    $init = enterRelation( $name , $definition , $init ) ;
 
     $documents = resolveEdgeTarget( $model , $direction ) ;
 
@@ -212,9 +216,8 @@ function buildEdgeSubquery
     }
 
     // The discriminator guard, the AQL::WHERE predicate (and any other injected
-    // condition) are emitted as a single FILTER right after the traversal. Empty →
-    // no FILTER, so the output stays byte-for-byte identical to the legacy edge
-    // sub-query.
+    // condition) are emitted as a single FILTER, after the one that leaves out the
+    // vertices that are gone. Empty → no second FILTER.
     $filter = $extraConditions !== [] ? aqlFilter( $extraConditions ) : null ;
 
     $sort = sortEdgeVariable( $definition , $vertexRef , $edgeRef ) ;
@@ -263,6 +266,6 @@ function buildEdgeSubquery
         }
     }
 
-    // ( FOR $vertex, $edge IN OUTBOUND|INBOUND $startVertex [...variables] $edgeCollection [FILTER ...] [SORT ...] RETURN $vertex|$variables )
-    return betweenParentheses( [ $for , $subVariables , $filter , $sort , $return ] ) ;
+    // ( FOR $vertex, $edge IN OUTBOUND|INBOUND $startVertex $edgeCollection FILTER $vertex != null [...variables] [FILTER ...] [SORT ...] RETURN $vertex|$variables )
+    return betweenParentheses( [ $for , filterVertexExists( $vertexRef ) , $subVariables , $filter , $sort , $return ] ) ;
 }

@@ -15,6 +15,8 @@ Cette page documente :
 
 Pour le filtrage **serveur-only** (jamais exposé à l'URL — champs sensibles, conditions internes), voir [Filtrage interne `AQL::CONDITIONS` + `AQL::BINDS`](filter-internal.md).
 
+> Chaque parcours d'arêtes écarte aussi les documents supprimés (`FILTER <sommet> != null`) ; les exemples de cette page l'omettent. Voir [Une arête vers un document supprimé](../edges-joins-projection.md#une-arête-vers-un-document-supprimé).
+
 ## Syntaxe URL
 
 ### Format de base

@@ -48,6 +48,7 @@ use function oihana\arango\db\operations\aqlTraversal;
 use function oihana\arango\db\helpers\requestAlt;
 use function oihana\arango\db\helpers\resolveTraversalQuantifier;
 use function oihana\arango\models\helpers\edges\edgeTraversalOptions;
+use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\arango\models\helpers\edges\getEdges;
 use function oihana\arango\models\helpers\edges\resolveEdgeDepthRange;
 use function oihana\arango\models\helpers\edges\resolveEdgeDirection;
@@ -839,6 +840,7 @@ trait HasHierarchicalFilter
                     ] ,
                     $binds
                 ),
+                filterVertexExists( $vertexID ) ,
                 $filter ,
                 $limit  ,
                 aqlReturn ( expression : 1 )

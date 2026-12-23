@@ -129,14 +129,14 @@ class FacetAggregateTest extends TestCase
 
         $this->assertSame
         (
-            '(LENGTH(FOR doc_balanceSheets IN INBOUND doc balance_edges RETURN 1) > 0'
-            . ' && AVERAGE(FOR doc_balanceSheets IN INBOUND doc balance_edges RETURN doc_balanceSheets.revenue) >= @balanceSheets_0)' ,
+            '(LENGTH(FOR doc_balanceSheets IN INBOUND doc balance_edges FILTER doc_balanceSheets != null RETURN 1) > 0'
+            . ' && AVERAGE(FOR doc_balanceSheets IN INBOUND doc balance_edges FILTER doc_balanceSheets != null RETURN doc_balanceSheets.revenue) >= @balanceSheets_0)' ,
             $result
         ) ;
         $this->assertSame( 1000000 , $this->binds[ 'balanceSheets_0' ] ) ;
     }
 
-    public function testEdgeAggregateCountIsFieldlessAndHasNoFilter(): void
+    public function testEdgeAggregateCountIsFieldless(): void
     {
         $facet  = [ AQL::EDGE => 'balance_edges' ] ;
         $value  = [ 'agg' => 'count' , 'op' => 'ge' , 'val' => 3 ] ;
@@ -144,11 +144,10 @@ class FacetAggregateTest extends TestCase
 
         $this->assertSame
         (
-            '(LENGTH(FOR doc_balanceSheets IN INBOUND doc balance_edges RETURN 1) > 0'
-            . ' && COUNT(FOR doc_balanceSheets IN INBOUND doc balance_edges RETURN 1) >= @balanceSheets_0)' ,
+            '(LENGTH(FOR doc_balanceSheets IN INBOUND doc balance_edges FILTER doc_balanceSheets != null RETURN 1) > 0'
+            . ' && COUNT(FOR doc_balanceSheets IN INBOUND doc balance_edges FILTER doc_balanceSheets != null RETURN 1) >= @balanceSheets_0)' ,
             $result
         ) ;
-        $this->assertStringNotContainsString( 'FILTER' , $result ) ;
     }
 
     public function testEdgeAggregateSumAndMaxAndLessThan(): void
@@ -156,12 +155,12 @@ class FacetAggregateTest extends TestCase
         $facet = [ AQL::EDGE => 'balance_edges' , AQL::FIELDS => 'revenue' ] ;
 
         $sum = $this->stub->callEdgeAggregate( 'balanceSheets' , [ 'agg' => 'sum' , 'field' => 'revenue' , 'val' => 5000000 ] , $this->binds , $facet , AQL::DOC ) ;
-        $this->assertStringContainsString( 'SUM(FOR doc_balanceSheets IN INBOUND doc balance_edges RETURN doc_balanceSheets.revenue) >= @' , $sum ) ;
-        $this->assertStringStartsWith( '(LENGTH(FOR doc_balanceSheets IN INBOUND doc balance_edges RETURN 1) > 0 &&' , $sum ) ;
+        $this->assertStringContainsString( 'SUM(FOR doc_balanceSheets IN INBOUND doc balance_edges FILTER doc_balanceSheets != null RETURN doc_balanceSheets.revenue) >= @' , $sum ) ;
+        $this->assertStringStartsWith( '(LENGTH(FOR doc_balanceSheets IN INBOUND doc balance_edges FILTER doc_balanceSheets != null RETURN 1) > 0 &&' , $sum ) ;
 
         $this->binds = [] ;
         $max = $this->stub->callEdgeAggregate( 'balanceSheets' , [ 'agg' => 'max' , 'field' => 'revenue' , 'op' => 'lt' , 'val' => 2000000 ] , $this->binds , $facet , AQL::DOC ) ;
-        $this->assertStringContainsString( 'MAX(FOR doc_balanceSheets IN INBOUND doc balance_edges RETURN doc_balanceSheets.revenue) < @' , $max ) ;
+        $this->assertStringContainsString( 'MAX(FOR doc_balanceSheets IN INBOUND doc balance_edges FILTER doc_balanceSheets != null RETURN doc_balanceSheets.revenue) < @' , $max ) ;
     }
 
     // ========================================

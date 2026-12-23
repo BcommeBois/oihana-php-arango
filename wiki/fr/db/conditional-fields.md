@@ -684,6 +684,9 @@ Ce tri est **borné et sûr** :
   toujours comme avant. On ne perd donc que la protection d'ArangoDB contre les binds « en
   trop » — sans intérêt pour des requêtes construites par la librairie.
 
+Un sommet lu par `getVertices()` ou compté par `countVertices()` suit aussi les déclarations de **son** modèle : un bind
+que seul le modèle cible déclare ne bloque pas la lecture. `explainList()` trie les binds comme `list()`.
+
 Rien à câbler côté hôte : la source de vérité est le `aqlBindRef` que tu as déjà écrit dans le
 champ. Le paramètre `prepareAndExecute( …, $optionalBinds )` (4ᵉ position) reste disponible
 pour **forcer** la liste, ou pour **désactiver** le tri en passant `[]`.

@@ -337,7 +337,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_location IN INBOUND doc orgs_places FILTER doc_location._key == @location_0 RETURN doc_location._key) > 0' ,
+            'LENGTH(FOR doc_location IN INBOUND doc orgs_places FILTER doc_location != null FILTER doc_location._key == @location_0 RETURN doc_location._key) > 0' ,
             $this->stub()->callEdge( 'location' , 1234 , $binds , [ AQL::EDGE => 'orgs_places' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'location_0' => '1234' ] , $binds ) ;
@@ -348,7 +348,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_location IN INBOUND doc orgs_places FILTER doc_location._key == @location_0 || doc_location._key == @location_1 RETURN doc_location._key) > 0' ,
+            'LENGTH(FOR doc_location IN INBOUND doc orgs_places FILTER doc_location != null FILTER doc_location._key == @location_0 || doc_location._key == @location_1 RETURN doc_location._key) > 0' ,
             $this->stub()->callEdge( 'location' , '1234,5678' , $binds , [ AQL::EDGE => 'orgs_places' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'location_0' => '1234' , 'location_1' => '5678' ] , $binds ) ;
@@ -359,7 +359,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_location IN INBOUND doc orgs_places FILTER doc_location._key == @location_0 RETURN doc_location._key) == 0' ,
+            'LENGTH(FOR doc_location IN INBOUND doc orgs_places FILTER doc_location != null FILTER doc_location._key == @location_0 RETURN doc_location._key) == 0' ,
             $this->stub()->callEdge( 'location' , '-1234' , $binds , [ AQL::EDGE => 'orgs_places' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'location_0' => '1234' ] , $binds ) ;
@@ -370,7 +370,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            '(LENGTH(FOR doc_location IN INBOUND doc orgs_places FILTER doc_location._key == @location_0 RETURN doc_location._key) > 0 && LENGTH(FOR doc_location IN INBOUND doc orgs_places FILTER doc_location._key == @location_1 RETURN doc_location._key) == 0)' ,
+            '(LENGTH(FOR doc_location IN INBOUND doc orgs_places FILTER doc_location != null FILTER doc_location._key == @location_0 RETURN doc_location._key) > 0 && LENGTH(FOR doc_location IN INBOUND doc orgs_places FILTER doc_location != null FILTER doc_location._key == @location_1 RETURN doc_location._key) == 0)' ,
             $this->stub()->callEdge( 'location' , '5678,-1234' , $binds , [ AQL::EDGE => 'orgs_places' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'location_0' => '5678' , 'location_1' => '1234' ] , $binds ) ;
@@ -384,7 +384,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_location IN OUTBOUND doc orgs_places FILTER doc_location._key == @location_0 RETURN doc_location._key) > 0' ,
+            'LENGTH(FOR doc_location IN OUTBOUND doc orgs_places FILTER doc_location != null FILTER doc_location._key == @location_0 RETURN doc_location._key) > 0' ,
             $this->stub()->callEdge( 'location' , 1234 , $binds , [ AQL::EDGE => 'orgs_places' , AQL::DIRECTION => Traversal::OUTBOUND ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'location_0' => '1234' ] , $binds ) ;
@@ -395,7 +395,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_location IN ANY doc orgs_places FILTER doc_location._key == @location_0 RETURN doc_location._key) > 0' ,
+            'LENGTH(FOR doc_location IN ANY doc orgs_places FILTER doc_location != null FILTER doc_location._key == @location_0 RETURN doc_location._key) > 0' ,
             $this->stub()->callEdge( 'location' , 1234 , $binds , [ AQL::EDGE => 'orgs_places' , AQL::DIRECTION => Traversal::ANY ] , AQL::DOC ) ,
         ) ;
     }
@@ -448,7 +448,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_location IN INBOUND doc orgs_places FILTER doc_location.name == @location_0 RETURN doc_location._key) > 0' ,
+            'LENGTH(FOR doc_location IN INBOUND doc orgs_places FILTER doc_location != null FILTER doc_location.name == @location_0 RETURN doc_location._key) > 0' ,
             $this->stub()->callEdge( 'location' , 'paris' , $binds , [ AQL::EDGE => 'orgs_places' , AQL::FIELDS => 'name' ] , AQL::DOC ) ,
         ) ;
     }
@@ -458,7 +458,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_subjects IN INBOUND doc has_subject FILTER doc_subjects.name LIKE @subjects_0 RETURN doc_subjects._key) > 0' ,
+            'LENGTH(FOR doc_subjects IN INBOUND doc has_subject FILTER doc_subjects != null FILTER doc_subjects.name LIKE @subjects_0 RETURN doc_subjects._key) > 0' ,
             $this->stub()->callEdge( 'subjects' , 'art' , $binds , [ AQL::EDGE => 'has_subject' , AQL::FIELDS => 'name' , Facet::OP => 'like' ] , AQL::DOC ) ,
         ) ;
     }
@@ -469,7 +469,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_subjects IN INBOUND doc has_subject FILTER (doc_subjects._key LIKE @subjects_0 || doc_subjects.name LIKE @subjects_0 || doc_subjects.alternateName LIKE @subjects_0) RETURN doc_subjects._key) > 0' ,
+            'LENGTH(FOR doc_subjects IN INBOUND doc has_subject FILTER doc_subjects != null FILTER (doc_subjects._key LIKE @subjects_0 || doc_subjects.name LIKE @subjects_0 || doc_subjects.alternateName LIKE @subjects_0) RETURN doc_subjects._key) > 0' ,
             $this->stub()->callEdge( 'subjects' , 'art' , $binds , [ AQL::EDGE => 'has_subject' , AQL::FIELDS => '_key,name,alternateName' , Facet::OP => 'like' ] , AQL::DOC ) ,
         ) ;
     }
@@ -479,7 +479,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_subjects IN INBOUND doc has_subject FILTER (doc_subjects._key == @subjects_0 || doc_subjects.name == @subjects_0) || (doc_subjects._key == @subjects_1 || doc_subjects.name == @subjects_1) RETURN doc_subjects._key) > 0' ,
+            'LENGTH(FOR doc_subjects IN INBOUND doc has_subject FILTER doc_subjects != null FILTER (doc_subjects._key == @subjects_0 || doc_subjects.name == @subjects_0) || (doc_subjects._key == @subjects_1 || doc_subjects.name == @subjects_1) RETURN doc_subjects._key) > 0' ,
             $this->stub()->callEdge( 'subjects' , 'art,music' , $binds , [ AQL::EDGE => 'has_subject' , AQL::FIELDS => '_key,name' ] , AQL::DOC ) ,
         ) ;
     }
@@ -491,7 +491,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER doc_numbers.value == @numbers_value RETURN doc_numbers._key) > 0' ,
+            'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER doc_numbers != null FILTER doc_numbers.value == @numbers_value RETURN doc_numbers._key) > 0' ,
             $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '459' ] , $binds , [ AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'numbers_value' => '459' ] , $binds ) ;
@@ -502,7 +502,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER doc_numbers.value == @numbers_value && doc_numbers.kind == @numbers_kind RETURN doc_numbers._key) > 0' ,
+            'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER doc_numbers != null FILTER doc_numbers.value == @numbers_value && doc_numbers.kind == @numbers_kind RETURN doc_numbers._key) > 0' ,
             $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '459' , 'kind' => 'ear' ] , $binds , [ AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'numbers_value' => '459' , 'numbers_kind' => 'ear' ] , $binds ) ;
@@ -513,7 +513,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER (doc_numbers.value == @numbers_value0 || doc_numbers.value == @numbers_value1) RETURN doc_numbers._key) > 0' ,
+            'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER doc_numbers != null FILTER (doc_numbers.value == @numbers_value0 || doc_numbers.value == @numbers_value1) RETURN doc_numbers._key) > 0' ,
             $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => [ '459' , '460' ] ] , $binds , [ AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'numbers_value0' => '459' , 'numbers_value1' => '460' ] , $binds ) ;
@@ -524,7 +524,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER doc_numbers.value != @numbers_value && doc_numbers.kind == @numbers_kind RETURN doc_numbers._key) > 0' ,
+            'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER doc_numbers != null FILTER doc_numbers.value != @numbers_value && doc_numbers.kind == @numbers_kind RETURN doc_numbers._key) > 0' ,
             $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => '-459' , 'kind' => 'ear' ] , $binds , [ AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'numbers_value' => '459' , 'numbers_kind' => 'ear' ] , $binds ) ;
@@ -535,7 +535,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER (doc_numbers.value == @numbers_value0 && doc_numbers.value != @numbers_value1) RETURN doc_numbers._key) > 0' ,
+            'LENGTH(FOR doc_numbers IN INBOUND doc live_numbers FILTER doc_numbers != null FILTER (doc_numbers.value == @numbers_value0 && doc_numbers.value != @numbers_value1) RETURN doc_numbers._key) > 0' ,
             $this->stub()->callEdgeComplex( 'numbers' , [ 'value' => [ '459' , '-460' ] ] , $binds , [ AQL::EDGE => 'live_numbers' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'numbers_value0' => '459' , 'numbers_value1' => '460' ] , $binds ) ;

@@ -2152,7 +2152,7 @@ class HasHierarchicalFilterTest extends TestCase
     }
 
     /**
-     * `quant:none` without a leaf → pure absence (no FILTER on the vertex).
+     * `quant:none` without a leaf → pure absence (no FILTER but the one of the vertices that are gone).
      *
      * @throws BindException
      * @throws ConstantException
@@ -2172,7 +2172,7 @@ class HasHierarchicalFilterTest extends TestCase
         $this->assertStringContainsString( 'OUTBOUND doc' , $result ) ;
         $this->assertStringContainsString( 'LIMIT 1' , $result ) ;
         $this->assertStringContainsString( '== 0' , $result ) ;
-        $this->assertStringNotContainsString( 'FILTER' , $result ) ;
+        $this->assertSame( 1 , preg_match_all( '/FILTER (?=v_\w+ != null LIMIT)|FILTER/' , $result ) ) ;
     }
 
     /**
@@ -2197,7 +2197,7 @@ class HasHierarchicalFilterTest extends TestCase
         $this->assertStringContainsString( 'OUTBOUND doc' , $result ) ;
         $this->assertStringContainsString( 'LIMIT 1' , $result ) ;
         $this->assertStringContainsString( '> 0' , $result ) ;
-        $this->assertStringNotContainsString( 'FILTER' , $result ) ;
+        $this->assertSame( 1 , preg_match_all( '/FILTER (?=v_\w+ != null LIMIT)|FILTER/' , $result ) ) ;
     }
 
     /**

@@ -271,7 +271,7 @@ class BoundsQueryTraitTest extends TestCase
         // nested measure does.
         $this->assertSame
         (
-            'LET rating = FIRST((FOR doc IN @@collection FOR doc_rating IN INBOUND doc product_reviews '
+            'LET rating = FIRST((FOR doc IN @@collection FOR doc_rating IN INBOUND doc product_reviews FILTER doc_rating != null '
             . 'COLLECT AGGREGATE lo = MIN(doc_rating.score), hi = MAX(doc_rating.score), cnt = SUM(doc_rating.score != null ? 1 : 0) '
             . 'RETURN {min: lo, max: hi, count: cnt})) RETURN {rating: rating}' ,
             $this->stub()->buildBoundsQuery( [ Arango::BOUNDS => 'rating' ] , $binds ) ,

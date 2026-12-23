@@ -79,7 +79,7 @@ trait DocumentsListTrait
     {
         $bindVars = $init[ Arango::BINDS ] ?? [] ;
         $query    = $this->buildListQuery( $init , $bindVars ) ;
-        return $this->explain( $query , $bindVars ) ;
+        return $this->explain( $query , $this->pruneOptionalBinds( $query , $bindVars ) ) ;
     }
 
     /**

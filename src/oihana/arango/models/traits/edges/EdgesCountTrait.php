@@ -28,6 +28,7 @@ use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlFor;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operations\aqlTraversal;
+use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\core\strings\compile;
 
 /**
@@ -242,6 +243,7 @@ trait EdgesCountTrait
         ([
             $this->prepareTraversalWith( $direction , $from , $to , $init ) ,
             aqlTraversal ( $init , $bindVars ) ,
+            filterVertexExists( $init[ AQL::VERTEX_REF ] ?? AQL::VERTEX ) ,
             aqlFilter    ( $filter ) ,
             aqlCollect   ( [ AQL::WITH_COUNT => AQL::LENGTH ] ) , // COLLECT WITH COUNT INTO length
             aqlReturn    ( AQL::LENGTH ) ,
@@ -249,6 +251,10 @@ trait EdgesCountTrait
 
         // echo 'countVertices query    : ' . $query . PHP_EOL ;
         // echo 'countVertices bindVars : ' . json_encode( $bindVars , JSON_UNESCAPED_SLASHES ) . PHP_EOL ;
+
+        // The count takes the binds of the read : one only the target declares is not part of this query.
+        $target   = $this->traversalTarget( $direction , $from , $to , $init ) ;
+        $bindVars = $target?->pruneOptionalBinds( $query , $bindVars ) ?? $bindVars ;
 
         return $this->getFirstResult( $query , $bindVars ) ;
     }

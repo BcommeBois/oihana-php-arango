@@ -207,4 +207,39 @@ trait PrepareTraversalTrait
 
         return aqlWith( ...$collections ) ;
     }
+
+    /**
+     * Resolves the model a traversal reaches : the `AQL::TARGET` of the call, otherwise the other end of the edge —
+     * `_to` outbound, `_from` inbound. An `ANY` traversal reaches both, and has none.
+     *
+     * @param string         $direction The traversal direction.
+     * @param Documents|null $from      The `_from` model.
+     * @param Documents|null $to        The `_to` model.
+     * @param array          $init      The init of the call.
+     *
+     * @return Documents|null The model of the vertices, or null.
+     */
+    private function traversalTarget
+    (
+        string     $direction ,
+        ?Documents $from = null ,
+        ?Documents $to   = null ,
+        array      $init = []
+    )
+    :?Documents
+    {
+        $target = $init[ AQL::TARGET ] ?? null ;
+
+        if ( $target instanceof Documents )
+        {
+            return $target ;
+        }
+
+        return match ( $direction )
+        {
+            Traversal::OUTBOUND => $to   ,
+            Traversal::INBOUND  => $from ,
+            default             => null  ,
+        } ;
+    }
 }

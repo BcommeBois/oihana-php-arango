@@ -84,9 +84,9 @@ final class BuildPolymorphicEdgeVariableTest extends TestCase
         $this->assertSame
         (
             'LET area = APPEND(' .
-            '(FOR vertex, edge IN OUTBOUND doc warehouse_edges ' . self::OPTIONS . ' ' .
+            '(FOR vertex, edge IN OUTBOUND doc warehouse_edges ' . self::OPTIONS . ' FILTER vertex != null ' .
             'FILTER doc.kind == "warehouse" SORT edge.created DESC RETURN vertex.name),' .
-            '(FOR vertex, edge IN OUTBOUND doc company_edges ' . self::OPTIONS . ' ' .
+            '(FOR vertex, edge IN OUTBOUND doc company_edges ' . self::OPTIONS . ' FILTER vertex != null ' .
             'FILTER doc.kind == "company" SORT edge.created DESC RETURN vertex.name))' ,
             $result
         ) ;
@@ -102,7 +102,7 @@ final class BuildPolymorphicEdgeVariableTest extends TestCase
 
         $this->assertSame
         (
-            'LET area = (FOR vertex, edge IN OUTBOUND doc warehouse_edges ' . self::OPTIONS . ' ' .
+            'LET area = (FOR vertex, edge IN OUTBOUND doc warehouse_edges ' . self::OPTIONS . ' FILTER vertex != null ' .
             'FILTER doc.kind == "warehouse" SORT edge.created DESC RETURN vertex.name)' ,
             $result
         ) ;
@@ -138,9 +138,9 @@ final class BuildPolymorphicEdgeVariableTest extends TestCase
         $this->assertSame
         (
             'LET area = APPEND(' .
-            '(FOR vertex, edge IN OUTBOUND doc.selector.providerId warehouse_edges ' . self::OPTIONS . ' ' .
+            '(FOR vertex, edge IN OUTBOUND doc.selector.providerId warehouse_edges ' . self::OPTIONS . ' FILTER vertex != null ' .
             'FILTER doc.kind == "warehouse" SORT edge.created DESC RETURN vertex.name),' .
-            '(FOR vertex, edge IN OUTBOUND doc.selector.providerId company_edges ' . self::OPTIONS . ' ' .
+            '(FOR vertex, edge IN OUTBOUND doc.selector.providerId company_edges ' . self::OPTIONS . ' FILTER vertex != null ' .
             'FILTER doc.kind == "company" SORT edge.created DESC RETURN vertex.name))' ,
             $result
         ) ;
@@ -194,7 +194,7 @@ final class BuildPolymorphicEdgeVariableTest extends TestCase
 
         $this->assertSame
         (
-            'LET area = (FOR vertex, edge IN OUTBOUND doc company_edges ' . self::OPTIONS . ' ' .
+            'LET area = (FOR vertex, edge IN OUTBOUND doc company_edges ' . self::OPTIONS . ' FILTER vertex != null ' .
             'FILTER doc.kind == "company" SORT edge.created DESC RETURN vertex.name)' ,
             $result
         ) ;
@@ -290,10 +290,10 @@ final class BuildPolymorphicEdgeVariableTest extends TestCase
         $this->assertSame
         (
             'LET area = APPEND(' .
-            '(FOR vertex, edge IN OUTBOUND doc warehouse_edges ' . self::OPTIONS . ' ' .
+            '(FOR vertex, edge IN OUTBOUND doc warehouse_edges ' . self::OPTIONS . ' FILTER vertex != null ' .
             'FILTER doc.kind == "warehouse" && vertex.id NOT IN @hiddenWarehouses ' .
             'SORT edge.created DESC RETURN vertex.name),' .
-            '(FOR vertex, edge IN OUTBOUND doc company_edges ' . self::OPTIONS . ' ' .
+            '(FOR vertex, edge IN OUTBOUND doc company_edges ' . self::OPTIONS . ' FILTER vertex != null ' .
             'FILTER doc.kind == "company" && ' . "vertex.status == 'active' " .
             'SORT edge.created DESC RETURN vertex.name))' ,
             $result
@@ -370,7 +370,7 @@ final class BuildPolymorphicEdgeVariableTest extends TestCase
         $this->assertSame
         (
             'LET area = (FOR vertex, edge IN 1..3 OUTBOUND doc warehouse_edges ' .
-            'PRUNE !(vertex.id NOT IN @hidden) ' . self::OPTIONS . ' ' .
+            'PRUNE !(vertex.id NOT IN @hidden) ' . self::OPTIONS . ' FILTER vertex != null ' .
             'FILTER doc.kind == "warehouse" && vertex.id NOT IN @hidden ' .
             'SORT edge.created DESC RETURN vertex.name)' ,
             $result

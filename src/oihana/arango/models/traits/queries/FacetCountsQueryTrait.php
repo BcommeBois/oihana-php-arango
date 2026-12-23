@@ -27,6 +27,7 @@ use Psr\Container\NotFoundExceptionInterface;
 
 use ReflectionException;
 
+use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\arango\models\helpers\facets\resolveFacetDirection;
 use function oihana\arango\db\functions\arrays\countDistinct;
 use function oihana\arango\db\helpers\assertAttributeName;
@@ -75,7 +76,7 @@ use function oihana\core\strings\key;
  * a field of the *related* document named by `Facet::VALUE` (default `_key`):
  *
  * ```aql
- * LET location = (FOR doc IN @@coll FILTER <same filters> FOR doc_location IN INBOUND doc places_edges COLLECT value = doc_location.name WITH COUNT INTO count SORT count DESC, value ASC RETURN { value, count })
+ * LET location = (FOR doc IN @@coll FILTER <same filters> FOR doc_location IN INBOUND doc places_edges FILTER doc_location != null COLLECT value = doc_location.name WITH COUNT INTO count SORT count DESC, value ASC RETURN { value, count })
  * ```
  *
  * The unwinding facet types (the `[*]` expansion, the {@see Facet::IN} family
@@ -473,7 +474,7 @@ trait FacetCountsQueryTrait
      * The two types differ only in that reaching, exactly as they do on the
      * filtering side ({@see \oihana\arango\models\traits\aql\facets\HasFacetEdge}
      * vs {@see \oihana\arango\models\traits\aql\facets\HasFacetJoin}): an `INBOUND`
-     * traversal needs no predicate — it already targets the right vertices —
+     * traversal only leaves out the vertices that are gone — it already targets the right ones —
      * while a join opens the whole collection and narrows it with its match.
      * The join anchor is shared with the filtering facets through {@see resolveFacetJoin},
      * so a declaration counts over exactly the relation it filters on.
@@ -489,7 +490,7 @@ trait FacetCountsQueryTrait
      * @param string $docRef The main document reference.
      *
      * @return array{0:string,1:array<int,string>} The related document reference,
-     *         and the AQL fragments reaching it (a `FOR`, plus a `FILTER` for a join).
+     *         and the AQL fragments reaching it (a `FOR` and its `FILTER`).
      *
      * @throws ConstantException
      * @throws ReflectionException
@@ -508,7 +509,7 @@ trait FacetCountsQueryTrait
             return
             [
                 $relationRef ,
-                [ aqlFor( [ AQL::DOC_REF => $relationRef , AQL::IN => compile( [ resolveFacetDirection( $facet ) , $docRef , $edge ] ) ] ) ] ,
+                [ aqlFor( [ AQL::DOC_REF => $relationRef , AQL::IN => compile( [ resolveFacetDirection( $facet ) , $docRef , $edge ] ) ] ) , filterVertexExists( $relationRef ) ] ,
             ] ;
         }
 

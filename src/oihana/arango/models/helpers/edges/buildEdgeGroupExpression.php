@@ -9,6 +9,7 @@ use Psr\Container\ContainerInterface;
 use Psr\Container\NotFoundExceptionInterface;
 
 use oihana\arango\db\enums\AQL;
+use oihana\arango\enums\Arango;
 
 use oihana\exceptions\BindException;
 use oihana\exceptions\ValidationException;
@@ -35,7 +36,7 @@ use function oihana\core\strings\key;
  * therefore carries its own traversal:
  *
  * ```aql
- * COLLECT author = FIRST( FOR author_v IN OUTBOUND doc articles_authors RETURN author_v.name )
+ * COLLECT author = FIRST( FOR author_v IN OUTBOUND doc articles_authors FILTER author_v != null RETURN author_v.name )
  * AGGREGATE total = SUM( doc.amount )
  * ```
  *
@@ -52,8 +53,8 @@ use function oihana\core\strings\key;
  *   twice.
  *
  * The declaration is read through the **same shared doors** as the list — the
- * depth range, the row scope (`AQL::WHERE` / `AQL::PRUNE`) and the traversal
- * options — so a grouped dimension describes exactly the relation the list
+ * start (`Arango::SOURCE`), the depth range, the row scope (`AQL::WHERE` /
+ * `AQL::PRUNE`) and the traversal options — so a grouped dimension describes exactly the relation the list
  * projects. Read differently, it would put a label next to rows that contradict it.
  *
  * @param string $key The dimension key; names the traversal variable (`<key>_v`).
@@ -95,13 +96,17 @@ function buildEdgeGroupExpression
     [ $condition , $prune ]   = resolveEdgeVertexScope( $definition , $vertex ) ;
     $edgeCondition            = resolveEdgeWhere      ( $definition , $edge   ) ;
 
+    // The traversal starts where the one of the list does : Arango::SOURCE moves both.
+    $source = $definition[ Arango::SOURCE ] ?? null ;
+    $start  = $source !== null ? key( $source , $startVertex ) : $startVertex ;
+
     return first( compile
     ([
         aqlTraversal
         ([
             AQL::DIRECTION       => $direction ,
             AQL::EDGE_COLLECTION => $edgeCollection ,
-            AQL::START_VERTEX    => $startVertex ,
+            AQL::START_VERTEX    => $start ,
             AQL::VERTEX_REF      => $vertex ,
             AQL::EDGE_REF        => $edgeCondition !== null ? $edge : null ,
             AQL::MIN_DEPTH       => $minDepth ,
@@ -109,6 +114,7 @@ function buildEdgeGroupExpression
             AQL::PRUNE           => $prune ,
             AQL::OPTIONS         => edgeTraversalOptions( $edgeCondition !== null ) ,
         ]) ,
+        filterVertexExists( $vertex ) ,
         aqlFilter( [ $condition , $edgeCondition ] ) ,
         aqlReturn( key( compile( $path , '.' ) , $vertex ) ) ,
     ]) ) ;

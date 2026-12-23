@@ -62,7 +62,7 @@ class FacetAggregateRequiresGateTest extends TestCase
         $facet  = $this->facet( [ AQL::MODEL => 'BalanceModel' ] ) ;
         $result = $this->stub->callEdgeAggregate( 'balanceSheets' , $this->value( 'revenue' ) , $this->binds , $facet , AQL::DOC , [ Arango::AUTHORIZER => fn( string $s ) => $s === 'finance:read' ] ) ;
 
-        $this->assertStringContainsString( 'AVERAGE(FOR doc_balanceSheets IN INBOUND doc balance_edges RETURN doc_balanceSheets.revenue)' , $result ) ;
+        $this->assertStringContainsString( 'AVERAGE(FOR doc_balanceSheets IN INBOUND doc balance_edges FILTER doc_balanceSheets != null RETURN doc_balanceSheets.revenue)' , $result ) ;
     }
 
     public function testUngatedTargetFieldAggregatesUnderDenyingAuthorizer(): void

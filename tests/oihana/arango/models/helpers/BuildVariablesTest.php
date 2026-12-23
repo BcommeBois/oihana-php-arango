@@ -91,7 +91,7 @@ final class BuildVariablesTest extends TestCase
         (
             [
                 'LET roles = (LENGTH(FOR roles_v IN OUTBOUND doc user_has_roles ' .
-                'OPTIONS {"order":"bfs","uniqueVertices":"global"} RETURN roles_v))'
+                'OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER roles_v != null RETURN roles_v))'
             ] ,
             $this->normalize( $variables )
         ) ;

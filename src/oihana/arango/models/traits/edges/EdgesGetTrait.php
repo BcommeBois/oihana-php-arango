@@ -31,6 +31,7 @@ use function oihana\arango\db\operations\aqlLimit;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operations\aqlSort;
 use function oihana\arango\db\operations\aqlTraversal;
+use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\core\strings\compile;
 
 /**
@@ -572,17 +573,7 @@ trait EdgesGetTrait
     {
         [ $bindVars , $filter, $from , $to ] = $this->prepareTraversal($direction, $vertex, $init);
 
-        $target = $init[ AQL::TARGET  ] ?? null ;
-
-        $target = $target instanceof Documents ? $target : null ;
-        if ( $direction === Traversal::OUTBOUND )
-        {
-            $target = $target ?? $to ;
-        }
-        else if ( $direction === Traversal::INBOUND )
-        {
-            $target = $target ?? $from ;
-        }
+        $target = $this->traversalTarget( $direction , $from , $to , $init ) ;
 
         // SECURITY INVARIANT: `Arango::RETURN`, `Arango::SORT`, `Arango::EDGE_COLLECTION` and `Arango::GRAPH`
         // are inlined verbatim here (a raw SORT bypasses prepareSort()'s whitelist/permission gate).
@@ -642,10 +633,13 @@ trait EdgesGetTrait
         // LIMIT
         // RETURN
 
-        $query = compile( [ $with , $for , $variables , $filter , $sort , $limit , $return ] ) ;
+        $query = compile( [ $with , $for , filterVertexExists( $init[ AQL::VERTEX_REF ] ?? AQL::VERTEX ) , $variables , $filter , $sort , $limit , $return ] ) ;
 
         // echo 'getOutboundVertices query: ' . $query . PHP_EOL;
         // echo 'getOutboundVertices binds: ' . json_encode( $bindVars , JSON_UNESCAPED_SLASHES ) . PHP_EOL;
+
+        // A bind only the target declares may belong to a field this read does not serve.
+        $bindVars = $target?->pruneOptionalBinds( $query , $bindVars ) ?? $bindVars ;
 
         $vertices = $this->readVertices( $query , $bindVars , $raw ? null : $target , $schema , $init ) ;
 

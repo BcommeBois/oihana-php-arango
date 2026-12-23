@@ -723,7 +723,7 @@ class GroupTraitTest extends TestCase
 
         $this->assertSame
         (
-            'COLLECT author = FIRST(FOR author_v IN OUTBOUND doc articles_authors OPTIONS {"order":"bfs","uniqueVertices":"global"} RETURN author_v.name) WITH COUNT INTO count' ,
+            'COLLECT author = FIRST(FOR author_v IN OUTBOUND doc articles_authors OPTIONS {"order":"bfs","uniqueVertices":"global"} FILTER author_v != null RETURN author_v.name) WITH COUNT INTO count' ,
             aqlCollect( $spec ) ,
         ) ;
     }

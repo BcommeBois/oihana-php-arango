@@ -16,9 +16,10 @@ This page describes the projection of the **relations**: following an edge, reso
 8. [Polymorphic edge — target edge from a discriminator field](#polymorphic-edge--target-edge-from-a-discriminator-field)
 9. [Restricting the projected vertices — `AQL::WHERE` / `AQL::PRUNE`](#restricting-the-projected-vertices--aqlwhere)
 10. [Choosing the edges of a relation — `AQL::EDGE_WHERE`](#choosing-the-edges-of-a-relation--aqledge_where)
-11. [The count always says what the list shows — `Filter::EDGES_COUNT`](#the-count-always-says-what-the-list-shows--filteredges_count)
-12. [Anchoring a relation elsewhere — `Arango::SOURCE`](#anchoring-a-relation-elsewhere--arangosource)
-13. [Breaking an INBOUND cycle with `AQL::SKIN`](#breaking-an-inbound-cycle-with-aqlskin)
+11. [An edge to a deleted document](#an-edge-to-a-deleted-document)
+12. [The count always says what the list shows — `Filter::EDGES_COUNT`](#the-count-always-says-what-the-list-shows--filteredges_count)
+13. [Anchoring a relation elsewhere — `Arango::SOURCE`](#anchoring-a-relation-elsewhere--arangosource)
+14. [Breaking an INBOUND cycle with `AQL::SKIN`](#breaking-an-inbound-cycle-with-aqlskin)
 
 ## Composed projection — `AQL::FIELDS` + `AQL::EDGES` on the edge definition
 
@@ -519,6 +520,8 @@ LET tracks = (
 
 > **Sorting a joined array happens INSIDE the join** (`Arango::SORT` on the join definition), not through the outer `?sort=` — which sorts the **parent documents**, never the content of a joined field. That is the correct separation.
 
+> **A joined document comes with its own relations.** The fields of the target model that are relations themselves (`Filter::JOIN`, `Filter::EDGE`…) are projected with the definitions of that model, as they are through an edge. A join definition that declares `AQL::EDGES` or `AQL::JOINS` replaces them.
+
 Useful options on the join definition: `Arango::KEY` (join attribute, default `_key`), `Arango::PROPERTY` (point at a nested parent property as the key — and, on a **list of objects**, the key of each element: `'[*]._key'` compares `doc.refs[*]._key`), `Arango::CONDITIONS` (extra filters), nested `AQL::FIELDS` / `AQL::EDGES` / `AQL::JOINS`, `AQL::SKIN` / `AQL::SKIN_FIELDS` (the joined projection varies with `?skin=`), `AQL::REQUIRES` ([permission gating](projection.md#permission-gated-edges-and-joins--aqlrequires)).
 
 > Natural combination with [embedded array fields](db/arrays.md): a `tracks` field (an array of ids mutated element-by-element via `ArrayPropertyController`) can **at the same time** be projected as sorted joined documents in the `GET` via `Filter::JOINS` — no duplication.
@@ -936,6 +939,33 @@ The projection (`Filter::EDGE` / `EDGES`), the count (`Filter::EDGES_COUNT`), th
 
 > Verified **against a real server** (`EdgeWhereIntegrationTest`): the cover, the gallery in the order of its edges, its count, and the filter on the relation, read on one edge collection — and a picture that is the cover and in the gallery, yielded by both.
 
+## An edge to a deleted document
+
+Deleting a document does not delete the edges that lead to it, unless the model purges them. ArangoDB keeps walking such an edge and yields `null` in place of the vertex.
+
+**The situation.** Ann has two groups. The second one was deleted, but the edge that leads to it still exists — and it is the last created.
+
+| What is asked | Before | Now |
+|---|---|---|
+| Her group (`Filter::EDGE`, the last edge created) | `{ "_key": null , "name": null }` | "Admins" |
+| Her groups (`Filter::EDGES`) | "Admins" and an empty object | "Admins" |
+| Their number (`Filter::EDGES_COUNT`) | 2 | 1 |
+
+Every reader of a relation leaves that vertex out: the projection, the count, the grouping, the filters, the facets, the bounds, `getVertices()` and `countVertices()`. Each one carries, right after its traversal, a `FILTER` of its own:
+
+```aql
+FOR vertex, edge IN OUTBOUND doc user_has_groups OPTIONS { … }
+    FILTER vertex != null
+```
+
+The AQL examples of this page omit it when it is not their subject.
+
+- The walk itself goes on: on several levels, only the vertex that is gone is left out, not its descent.
+- `countEdges()` and `existEdge()` read the edges, not the documents: they do not change.
+- Counting a relation now has to read its documents. From a single vertex, counting 20,000 vertices went from 5 to 75 ms; for a few dozen, the difference does not show.
+
+> Verified **against a real server** (`DanglingEdgeIntegrationTest`).
+
 ## The count always says what the list shows — `Filter::EDGES_COUNT`
 
 Beside a list of relations you often display a plain **number**: "this category has N sub-categories". That is a count (`Filter::EDGES_COUNT`), and its whole point is to know the size without loading the list.
@@ -1002,6 +1032,7 @@ The three causes, one at a time:
 LET descendantsCount = (LENGTH(FOR descendantsCount_v IN 1..5 OUTBOUND doc term_narrower
                                  PRUNE !(descendantsCount_v.id NOT IN @hidden)
                                  OPTIONS { order: "bfs", uniqueVertices: "global" }
+                                 FILTER descendantsCount_v != null
                                  FILTER descendantsCount_v.id NOT IN @hidden
                                  RETURN descendantsCount_v))
 ```
@@ -1021,7 +1052,7 @@ Word for word the list's traversal, minus the projection and the sort — neithe
 
 > All three cases are verified **against a real server** (`EdgeCountAgreesWithListIntegrationTest`): the list and the count are produced by the real builders, executed in the same query, and compared against each other.
 
-### Under the hood: three shared doors
+### Under the hood: shared doors
 
 So the divergence cannot come back, both builders read the definition through the **same** functions rather than each in its own way:
 
@@ -1030,6 +1061,7 @@ So the divergence cannot come back, both builders read the definition through th
 | `resolveEdgeDepthRange()` | The `MIN_DEPTH` / `MAX_DEPTH` pair, **and its refusal rule** (`MIN_DEPTH` alone is forbidden) |
 | `resolveEdgeVertexScope()` | `AQL::WHERE` and `AQL::PRUNE`, compiled against the vertex variable it is handed |
 | `resolveEdgeWhere()` | `AQL::EDGE_WHERE`, compiled against the edge variable it is handed — the edge is named only when the key is declared |
+| `filterVertexExists()` | The `FILTER` that leaves out the vertices that are gone |
 | `edgeTraversalOptions()` | The traversal options — `uniqueVertices: path` when the relation declares `AQL::EDGE_WHERE`, `global` otherwise |
 
 Not cosmetic: the refusal rule, for instance, now holds on both sides — the count and the list can no longer disagree about what counts as a valid declaration.
@@ -1106,6 +1138,8 @@ LET supplier = (
 
 > **`SOURCE` composes with `PROPERTY`.** `SOURCE` fixes the root, `PROPERTY` stays a relative suffix: `Arango::SOURCE => 'selector.provider'` + `Arango::PROPERTY => 'id'` → `doc.selector.provider.id`. The historical `substitutesSegment` pattern (`PROPERTY` alone, no `SOURCE`) is unchanged.
 
+> **The count and the grouping start where the list does.** A `Filter::EDGES_COUNT` or a `?group=` dimension on a relation that declares `SOURCE` starts from `doc.<source>` too.
+
 > **On a polymorphic relation, only the anchor moves.** For a polymorphic edge, `SOURCE` moves the traversal start (`OUTBOUND doc.<source>`) while the **discriminator stays resolved on the parent document** (`doc.<discriminator>` still selects the edge collection) — the two references are intentionally distinct.
 
 ## Breaking an INBOUND cycle with `AQL::SKIN`
@@ -1128,5 +1162,5 @@ AQL::EDGES =>
 ]
 ```
 
-Without `AQL::SKIN => Skin::MAIN`, Xdebug aborts the request with a 500 error "infinite loop, aborted your script with a stack depth of '512' frames" on **every route** (the DI container compiles the `Documents` models when each Slim request boots). The symptom is misleading: it isn't the route that loops, it's the definition.
+Without `AQL::SKIN => Skin::MAIN`, the projection of the relation would contain itself without end. It is refused first, by an `UnexpectedValueException` that names the relation: "The relation "services" leads back to itself…". The same rule holds for two models that join each other. Pinning the fields (`AQL::FIELDS`) of one of the relations breaks the cycle just as well as pinning its skin.
 

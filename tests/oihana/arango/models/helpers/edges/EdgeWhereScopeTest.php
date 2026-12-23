@@ -191,7 +191,7 @@ final class EdgeWhereScopeTest extends TestCase
 
     // ---------------------------------------------------------------- non-regression
 
-    /** Without the key, the rendered query is strictly the historical one. */
+    /** Without the key, the only filter is the one of the vertices that are gone. */
     public function testWithoutTheKeyTheRenderedQueryIsUnchanged() :void
     {
         $this->assertSame
@@ -200,7 +200,7 @@ final class EdgeWhereScopeTest extends TestCase
             $this->render( $this->model( where: null ) )
         ) ;
 
-        $this->assertStringNotContainsString( 'FILTER' , $this->render( $this->model( where: null ) ) ) ;
+        $this->assertSame( 1 , substr_count( $this->render( $this->model( where: null ) ) , 'FILTER' ) ) ;
     }
 
     // ---------------------------------------------------------------- the orphan bind
