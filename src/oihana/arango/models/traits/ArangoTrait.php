@@ -62,6 +62,16 @@ trait ArangoTrait
     public ?string $collection ;
 
     /**
+     * What the server measured of the last query this model ran — its statistics, its warnings
+     * and, for a profiled read, its profile and its plan —, or null before its first query.
+     *
+     * Kept for the reason {@see $fullCount} is : the connection only knows the last query of all
+     * the models. The measures alone are kept, never the rows.
+     * @var array<string,mixed>|null
+     */
+    protected ?array $extra = null ;
+
+    /**
      * The full count of the last query this model ran — the rows it would have
      * returned without its `LIMIT` —, or null before its first query.
      *
@@ -222,35 +232,41 @@ trait ArangoTrait
     }
 
     /**
-     * Returns the AQL current extra datas.
+     * Returns what the server measured of the last query of **this** model : its statistics, its
+     * warnings and, for a profiled read, its profile and its plan.
+     *
+     * As {@see foundRows()}, the queries the `alter()` of a read runs do not change it, and the
+     * connection's last cursor answers before the model's first query.
+     *
      * @return array
      */
     public function getExtra():array
     {
-        return $this->arangodb->getExtra() ;
+        return $this->extra ?? $this->arangodb->getExtra() ;
     }
 
     /**
-     * Returns the typed execution statistics of the last query (scanned / filtered
-     * / time / memory …). Most meaningful right after a profiled read
-     * (see {@see Arango::PROFILE}).
+     * Returns the typed execution statistics of the last query of this model (scanned /
+     * filtered / time / memory …), see {@see getExtra()}. Most meaningful right after a
+     * profiled read (see {@see Arango::PROFILE}).
      *
      * @return ExecutionStats
      */
     public function getStats():ExecutionStats
     {
-        return $this->arangodb->getStats() ;
+        return $this->getProfile()->stats() ;
     }
 
     /**
-     * Returns the typed profile of the last profiled query run (per-phase timings,
-     * {@see ExecutionStats}, warnings).
+     * Returns the typed profile of the last query of this model (per-phase timings,
+     * {@see ExecutionStats}, warnings), see {@see getExtra()}. The timings are there for a
+     * profiled read only (see {@see Arango::PROFILE}).
      *
      * @return ProfileResult
      */
     public function getProfile():ProfileResult
     {
-        return $this->arangodb->getProfile() ;
+        return new ProfileResult( $this->getExtra() ) ;
     }
 
     /**
@@ -415,22 +431,8 @@ trait ArangoTrait
     :array
     {
         $this->prepareAndExecute( $query , $bindVars , $options ) ;
-
-        $fullCount = $this->fullCount ;
-
         $docs = $this->arangodb->getDocuments($raw ? null : ( $schema ?? $this->schema ) , $this->hydration );
-
-        if ( $raw )
-        {
-            return $docs ;
-        }
-
-        $docs = $this->alter( $docs , context: $context ) ;
-
-        // An alter may read this same model again : the count stays the list's.
-        $this->fullCount = $fullCount ;
-
-        return $docs ;
+        return $this->keepMeasures( fn() => $raw ? $docs : $this->alter( $docs , context: $context ) ) ;
     }
 
     /**
@@ -465,7 +467,7 @@ trait ArangoTrait
     {
         $this->prepareAndExecute( $query , $bindVars , $options ) ;
         $result = $this->arangodb->getFirstResult($raw ? null : ( $schema ?? $this->schema ) , $this->hydration ) ;
-        return $raw ? $result : $this->alter( $result , context: $context ) ;
+        return $this->keepMeasures( fn() => $raw ? $result : $this->alter( $result , context: $context ) ) ;
     }
 
     /**
@@ -500,7 +502,7 @@ trait ArangoTrait
     {
         $this->prepareAndExecute( $query , $bindVars , $options ) ;
         $obj = $this->arangodb->getObject($raw ? null : ( $schema ?? $this->schema ) , $this->hydration ) ;
-        return $raw ? $obj : $this->alter( $obj , context: $context );
+        return $this->keepMeasures( fn() => $raw ? $obj : $this->alter( $obj , context: $context ) ) ;
     }
 
     /**
@@ -535,7 +537,7 @@ trait ArangoTrait
     {
         $this->prepareAndExecute( $query , $bindVars , $options ) ;
         $res = $this->arangodb->getResult($raw ? null : ( $schema ?? $this->schema ) , $this->hydration ) ;
-        return $raw ? $res : $this->alter( $res , context: $context ) ;
+        return $this->keepMeasures( fn() => $raw ? $res : $this->alter( $res , context: $context ) ) ;
     }
 
     /**
@@ -690,6 +692,31 @@ trait ArangoTrait
     }
 
     /**
+     * Runs what follows a read — the `alter()` of its documents — and gives the model back what
+     * that read measured : an alter may query this same model again, and the count and the
+     * statistics stay the ones of the read.
+     *
+     * Called once the rows are fetched : a streaming cursor receives its statistics with its
+     * last batch.
+     *
+     * @param Closure():mixed $alter What follows the read.
+     *
+     * @return mixed What `$alter` returns.
+     */
+    protected function keepMeasures( Closure $alter ) :mixed
+    {
+        $extra     = $this->arangodb->getExtra() ;
+        $fullCount = $this->fullCount ;
+
+        $result = $alter() ;
+
+        $this->extra     = $extra ;
+        $this->fullCount = $fullCount ;
+
+        return $result ;
+    }
+
+    /**
      * Prepare and execute an ArangoDB AQL query.
      *
      * A bind variable may be *optional* : supplied by the caller (through
@@ -723,8 +750,8 @@ trait ArangoTrait
      * runs at the single execution chokepoint, it protects every query method
      * (`get()`, `list()`, `count()`, `exist()`, edges…) uniformly.
      *
-     * Once the query has run, its full count is recorded on the model : it is what
-     * {@see foundRows()} answers, whatever other models run afterwards.
+     * Once the query has run, its full count and its measures are recorded on the model : they
+     * are what {@see foundRows()} and {@see getExtra()} answer, whatever other models run afterwards.
      *
      * @param string     $query         The AQL query string to execute.
      * @param array      $bindVars      Optional bind variables for the query.
@@ -756,6 +783,7 @@ trait ArangoTrait
             ...$options
         ])->execute() ;
 
+        $this->extra     = $this->arangodb->getExtra() ;
         $this->fullCount = $this->arangodb->getFoundRows() ;
 
         return $this ;
@@ -901,6 +929,8 @@ trait ArangoTrait
     {
         $this->prepareAndExecute( $query , $bindVars , $options ) ;
 
+        $cursor    = $this->arangodb->getCursor() ;
+        $extra     = $this->extra ;
         $fullCount = $this->fullCount ;
 
         $generator = $this->arangodb->streamDocuments( $raw ? null : ( $schema ?? $this->schema ) , $this->hydration ) ;
@@ -918,9 +948,11 @@ trait ArangoTrait
             yield from $generator ;
         }
 
-        // A read of this same model inside the loop does not leave its count : the
-        // total of the stream is readable after the loop. A loop left before its end
-        // never reaches this line.
+        // A read of this same model inside the loop leaves neither its count nor its
+        // measures : the ones of the stream are readable after the loop, from its own cursor,
+        // which receives them with its last batch. A loop left before its end never reaches
+        // these lines.
+        $this->extra     = $cursor?->getExtra() ?? $extra ;
         $this->fullCount = $fullCount ;
     }
 

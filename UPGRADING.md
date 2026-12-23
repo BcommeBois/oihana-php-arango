@@ -226,6 +226,12 @@ the documents instead.
 `AQL::BINDS` of a model reached `get()` and the traversals only. The values given to a read still win ; nothing changes for a
 model that does not declare any. A read that relied on the refusal of a missing variable now runs with the default.
 
+#### 17. `getStats()`, `getProfile()` and `getExtra()` of a model speak of that model
+
+They answered for the last query of the connection, whichever model ran it. They now answer for the last query of the model
+they are called on. Code that ran a query through one model, or through the façade, and read its statistics on another
+model must read them where the query ran : on that model, or on `getDatabase()`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

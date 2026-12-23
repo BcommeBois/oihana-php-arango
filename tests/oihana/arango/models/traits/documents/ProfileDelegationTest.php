@@ -31,34 +31,72 @@ class DocumentsProfileStub
 
 /**
  * Coverage for {@see \oihana\arango\models\traits\ArangoTrait::getStats()} and
- * {@see \oihana\arango\models\traits\ArangoTrait::getProfile()} — both delegate to
- * the façade.
+ * {@see \oihana\arango\models\traits\ArangoTrait::getProfile()} : they speak of the last
+ * query of the model, and of the one of the façade before the model's first query.
  */
 class ProfileDelegationTest extends TestCase
 {
-    public function testGetStatsDelegatesToFacade() : void
+    /**
+     * A façade that measured these queries, one after the other.
+     *
+     * @param array<string,mixed> ...$extras
+     */
+    private function facade( array ...$extras ) :ArangoDB
     {
-        $sentinel = new ExecutionStats( [ 'scannedFull' => 7 ] );
+        $arango = $this->createStub( ArangoDB::class ) ;
+        $last   = array_shift( $extras ) ;
 
-        $arango = $this->createMock( ArangoDB::class );
-        $arango->expects( $this->once() )->method( 'getStats' )->willReturn( $sentinel );
+        $arango->method( 'prepare'  )->willReturnSelf() ;
+        $arango->method( 'getExtra' )->willReturnCallback( function() use ( &$last ) :array { return $last ; } ) ;
+        $arango->method( 'execute'  )->willReturnCallback( function() use ( $arango , &$last , &$extras ) :ArangoDB
+        {
+            $last = array_shift( $extras ) ;
+            return $arango ;
+        } ) ;
 
-        $stub = new DocumentsProfileStub() ;
-        $stub->setArango( $arango ) ;
-
-        $this->assertSame( $sentinel , $stub->getStats() );
+        return $arango ;
     }
 
-    public function testGetProfileDelegatesToFacade() : void
+    private function model( ArangoDB $arango ) :DocumentsProfileStub
     {
-        $sentinel = new ProfileResult( [ 'stats' => [ 'filtered' => 3 ] ] );
-
-        $arango = $this->createMock( ArangoDB::class );
-        $arango->expects( $this->once() )->method( 'getProfile' )->willReturn( $sentinel );
-
         $stub = new DocumentsProfileStub() ;
         $stub->setArango( $arango ) ;
+        return $stub ;
+    }
 
-        $this->assertSame( $sentinel , $stub->getProfile() );
+    public function testTheFacadeAnswersBeforeTheFirstQueryOfTheModel() : void
+    {
+        $model = $this->model( $this->facade( [ 'stats' => [ 'scannedFull' => 7 , 'filtered' => 3 ] ] ) ) ;
+
+        $this->assertInstanceOf( ExecutionStats::class , $model->getStats()   ) ;
+        $this->assertInstanceOf( ProfileResult::class  , $model->getProfile() ) ;
+        $this->assertSame( 7 , $model->getStats()->scannedFull() ) ;
+        $this->assertSame( 3 , $model->getProfile()->stats()->filtered() ) ;
+    }
+
+    public function testAModelTellsItsOwnQueryAfterTheOneOfAnotherModel() : void
+    {
+        $facade = $this->facade( [] , [ 'stats' => [ 'scannedFull' => 5 ] , 'profile' => [ 'executing' => 0.5 ] ] , [ 'stats' => [ 'scannedFull' => 1 ] ] ) ;
+        $first  = $this->model( $facade ) ;
+        $second = $this->model( $facade ) ;
+
+        $first->prepareAndExecute( 'FIRST' ) ;
+        $second->prepareAndExecute( 'SECOND' ) ;
+
+        $this->assertSame( 5   , $first->getStats()->scannedFull()   ) ;
+        $this->assertSame( 0.5 , $first->getProfile()->totalTime()   ) ;
+        $this->assertSame( 1   , $second->getStats()->scannedFull()  ) ;
+        $this->assertSame( 0.0 , $second->getProfile()->totalTime()  ) ;
+    }
+
+    public function testTheNextQueryOfTheModelReplacesItsMeasures() : void
+    {
+        $model = $this->model( $this->facade( [] , [ 'stats' => [ 'scannedFull' => 5 ] ] , [] ) ) ;
+
+        $model->prepareAndExecute( 'FIRST' ) ;
+        $model->prepareAndExecute( 'SECOND' ) ;
+
+        $this->assertSame( [] , $model->getExtra() ) ;
+        $this->assertSame( 0  , $model->getStats()->scannedFull() ) ;
     }
 }

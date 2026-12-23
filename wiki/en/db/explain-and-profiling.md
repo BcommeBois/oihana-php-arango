@@ -164,7 +164,9 @@ $users->getProfile()->timings() ;            // ['parsing' => …, 'optimizing p
 
 `get( [ … , 'profile' => true ] )` profiles a single-document fetch the same way, and `count()` a count.
 
-> ⚠️ **Read the profile before running another query.** A `stream()` is read after its loop, like a `list()`. But the façade has **one** slot for "the last query", shared by every model: a read run **inside** the loop — enriching each row with a `get()` — takes it, and `getProfile()` / `getStats()` then speak of that read. `foundRows()` is not affected: each model keeps the total of its own read.
+> **Each model keeps the measurements of its own read**, as it keeps its total (`foundRows()`). A list whose `AQL::ALTERS` enrich each row with a `get()`, through another model or the same one, still answers for itself. A `stream()` is read after its loop. The next read **of the same model** replaces these measurements: read them before it.
+>
+> The `ArangoDB` façade has **one** slot for "the last query", shared by every model: `$db->getStats()` speaks of the last one, whichever model ran it.
 
 The other cursor options (batch size, time to live, memory ceiling…) go through [`Arango::CURSOR_OPTIONS`](../models.md#cursor-options--arangocursor_options).
 

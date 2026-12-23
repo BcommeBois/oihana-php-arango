@@ -164,7 +164,9 @@ $users->getProfile()->timings() ;            // ['parsing' => …, 'optimizing p
 
 `get( [ … , 'profile' => true ] )` profile une lecture de document unique de la même façon, et `count()` un comptage.
 
-> ⚠️ **Lisez le profil avant de lancer une autre requête.** Un `stream()` se lit après sa boucle, comme un `list()`. Mais la façade n'a qu'**un** emplacement pour « la dernière requête », partagé par tous les modèles : une lecture lancée **dans** la boucle — enrichir chaque ligne d'un `get()` — prend sa place, et `getProfile()` / `getStats()` parlent alors de cette lecture-là. `foundRows()` n'est pas concerné : chaque modèle garde le total de sa propre lecture.
+> **Chaque modèle garde les mesures de sa propre lecture**, comme il garde son total (`foundRows()`). Une liste dont les `AQL::ALTERS` enrichissent chaque ligne d'un `get()`, par un autre modèle ou par le même, répond toujours pour elle-même. Un `stream()` se lit après sa boucle. La lecture suivante **du même modèle** remplace ces mesures : lisez-les avant elle.
+>
+> La façade `ArangoDB`, elle, n'a qu'**un** emplacement pour « la dernière requête », partagé par tous les modèles : `$db->getStats()` parle de la dernière, quel que soit le modèle qui l'a lancée.
 
 Les autres options du curseur (taille des lots, durée de vie, plafond mémoire…) passent par [`Arango::CURSOR_OPTIONS`](../models.md#les-options-de-curseur--arangocursor_options).
 

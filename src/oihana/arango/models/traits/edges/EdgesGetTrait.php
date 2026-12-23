@@ -680,19 +680,8 @@ trait EdgesGetTrait
     {
         $this->prepareAndExecute( $query , $bindVars ) ;
 
-        $fullCount = $this->fullCount ;
-        $vertices  = $this->arangodb->getDocuments( $schema , $model?->hydration ?? Hydration::CONSTRUCTOR ) ;
+        $vertices = $this->arangodb->getDocuments( $schema , $model?->hydration ?? Hydration::CONSTRUCTOR ) ;
 
-        if ( $model === null )
-        {
-            return $vertices ;
-        }
-
-        $vertices = $model->alter( $vertices , context: $context ) ;
-
-        // An alter may read through this same edge : the count stays the one of this read.
-        $this->fullCount = $fullCount ;
-
-        return $vertices ;
+        return $this->keepMeasures( fn() => $model === null ? $vertices : $model->alter( $vertices , context: $context ) ) ;
     }
 }

@@ -80,6 +80,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-23** — **The statistics of a read are its own.** `getStats()`, `getProfile()` and `getExtra()` of a model asked
+  the shared connection, which only knows the last query : a list whose `AQL::ALTERS` read the database again told the
+  statistics of that second read. Each model now keeps the measures of its own last read, as it keeps its total, and never
+  the documents. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/explain-and-profiling.md`.
 - **2026-12-23** — **Every read of a model reads the same documents.** The default variables of a model (`AQL::BINDS`)
   reached `get()` only : a condition naming one made `list()`, `stream()`, `count()`, `last()`, `exist()`,
   `facetCounts()`, `bounds()` and `explainList()` fail. All of them now receive it, and a default the query does not name is
