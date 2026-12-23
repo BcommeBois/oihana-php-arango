@@ -4,7 +4,9 @@ namespace tests\oihana\arango\db\helpers;
 
 use oihana\arango\db\enums\Comparator;
 use oihana\enums\Char;
+use oihana\exceptions\ValidationException;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function oihana\arango\db\helpers\aqlArray;
@@ -90,5 +92,26 @@ class AqlAssignmentsTest extends TestCase
         // Mock predicate: "list = [1,2]", "num = 0"
         $expected = 'list = [1,2], num = 0';
         $this->assertSame($expected, aqlAssignments($assignments));
+    }
+
+    /**
+     * The left side of an assignment lands in the query as it is : it must be an identifier.
+     */
+    #[DataProvider('provideNamesThatAreNotIdentifiers')]
+    public function testANameThatIsNotAnIdentifierIsRefused(int|string $name): void
+    {
+        $this->expectException(ValidationException::class);
+        aqlAssignments([$name => 'SUM(doc.amount)']);
+    }
+
+    public static function provideNamesThatAreNotIdentifiers(): array
+    {
+        return
+        [
+            'more than a name' => ['a = 1 RETURN a //'],
+            'dotted path'      => ['address.city'],
+            'empty'            => [''],
+            'list index'       => [0],
+        ];
     }
 }

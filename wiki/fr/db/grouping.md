@@ -44,6 +44,8 @@ Objet JSON (URL-encodé) avec des clés courtes :
 
 > ⚠ Un `alt` nommant une fonction que le catalogue ne porte pas est **refusé** (`400`), et non appliqué en silence sur la clé brute. Voir [Un nom que le catalogue ne porte pas est refusé](filter.md#un-nom-que-le-catalogue-ne-porte-pas-est-refusé).
 
+> ⚠ Le nom d'un agrégat et celui du compteur sont écrits dans la requête : ce sont des **identifiants**. Une lettre ou un tiret bas, puis des lettres sans accent, des chiffres ou des tirets bas : `total_ht`, pas `total-ht`. Tout autre nom est **refusé** (`400`), même quand l'agrégat aurait été écarté.
+
 
 ```
 GET /sales?group={"by":{"year":"created"},"alt":{"year":"dateYear"},"agg":{"total":"sum:amount"},"sort":"-total"}

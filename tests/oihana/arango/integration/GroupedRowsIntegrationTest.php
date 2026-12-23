@@ -12,11 +12,13 @@ use oihana\arango\db\ArangoDB;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\ArangoConfig;
 use oihana\arango\enums\Arango;
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\Documents;
 use oihana\arango\models\enums\Group;
 
 use org\schema\Thing;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group as TestGroup;
 
 use function oihana\init\initConfig;
@@ -38,6 +40,8 @@ class GroupedRowsIntegrationTest extends IntegrationTestCase
 
     private const string COLLECTION = 'measurements' ;
 
+    private const string OTHER = 'notebooks' ;
+
     protected static function seed( Database $db ) :void
     {
         $measurements = $db->collection( self::COLLECTION ) ;
@@ -48,6 +52,10 @@ class GroupedRowsIntegrationTest extends IntegrationTestCase
         $measurements->insert( [ '_key' => 'm1' , 'year' => 2023 , 'speed' => [ 'value' => 100.5 ] , 'amount' => 7 ] ) ;
         $measurements->insert( [ '_key' => 'm2' , 'year' => 2023 , 'speed' => [ 'value' =>  50.0 ] , 'amount' => 3 ] ) ;
         $measurements->insert( [ '_key' => 'm3' , 'year' => 2024 , 'speed' => [ 'value' =>  20.5 ] , 'amount' => 1 ] ) ;
+
+        $notebooks = $db->collection( self::OTHER ) ;
+        $notebooks->create() ;
+        $notebooks->insert( [ '_key' => 'n1' , 'title' => 'Untouched' ] ) ;
     }
 
     /**
@@ -192,5 +200,36 @@ class GroupedRowsIntegrationTest extends IntegrationTestCase
         $this->assertCount( 2 , $rows ) ;
         $this->assertSame( 150.5 , $rows[ 0 ]->total ) ;
         $this->assertSame( 20.5  , $rows[ 1 ]->total ) ;
+    }
+
+    /**
+     * The names a client gives to its count and its aggregates are written in the
+     * query. One carrying more than a name is refused before the server sees it, and
+     * the collection it aims at keeps its document.
+     */
+    #[DataProvider( 'provideNamesCarryingAQuery' )]
+    public function testANameCarryingAQueryNeverReachesTheServer( array $group ) :void
+    {
+        try
+        {
+            $this->model()->list( [ Arango::GROUP => $group ] ) ;
+            $this->fail( 'A name that is not an identifier must be refused.' ) ;
+        }
+        catch ( RequestValidationException )
+        {
+            $this->assertSame( 1 , self::$db->collection( self::OTHER )->count() ) ;
+        }
+    }
+
+    public static function provideNamesCarryingAQuery() :array
+    {
+        $write = 'LET x = ( FOR z IN ' . self::OTHER . ' REMOVE z IN ' . self::OTHER . ' ) RETURN 1 //' ;
+
+        return
+        [
+            'count'                     => [ [ Group::COUNT => 'n ' . $write ] ] ,
+            'aggregate'                 => [ [ Group::AGG => [ 'a = MAX(1) ' . $write => 'max:amount' ] ] ] ,
+            'count beside an aggregate' => [ [ Group::AGG => [ 'top' => 'max:amount' ] , Group::COUNT => 'a = MAX(1) ' . $write ] ] ,
+        ] ;
     }
 }

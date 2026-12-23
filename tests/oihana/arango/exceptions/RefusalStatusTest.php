@@ -24,6 +24,7 @@ use tests\oihana\arango\models\traits\aql\FacetTraitStub;
 
 use function oihana\arango\db\helpers\alterExpression;
 use function oihana\arango\db\helpers\assertAttributeName;
+use function oihana\arango\db\helpers\assertVariableName;
 use function oihana\arango\db\helpers\buildCombinedInlineFilter;
 use function oihana\arango\db\helpers\buildInlineFilterCondition;
 use function oihana\arango\db\helpers\resolveQuantifier;
@@ -117,6 +118,12 @@ final class RefusalStatusTest extends TestCase
 
             'attribute name from the wire' => [ fn() => assertAttributeName( 'a || 1==1' , fromRequest: true ) ] ,
 
+            'variable name from the wire' => [ fn() => assertVariableName( 'a b' , fromRequest: true ) ] ,
+
+            'count name' => [ fn() => new RefusalGroupStub()->prepareCollect( [ Arango::GROUP => [ Group::COUNT => 'a b' ] ] ) ] ,
+
+            'aggregate name' => [ fn() => new RefusalGroupStub()->prepareCollect( [ Arango::GROUP => [ Group::AGG => [ 'a b' => 'sum:amount' ] ] ] ) ] ,
+
             'strict aggregate' => [ function ()
             {
                 $stub = new RefusalGroupStub() ;
@@ -169,6 +176,8 @@ final class RefusalStatusTest extends TestCase
         return
         [
             'attribute name declared in code' => [ fn() => assertAttributeName( 'a || 1==1' ) ] ,
+
+            'variable name declared in code' => [ fn() => assertVariableName( 'a b' ) ] ,
 
             'a request chain with no binder' => [ fn() => alterExpression( 'doc.name' , AltChain::request( 'lower' ) ) ] ,
         ] ;

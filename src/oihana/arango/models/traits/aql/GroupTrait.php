@@ -23,6 +23,7 @@ use oihana\exceptions\ValidationException;
 use function oihana\arango\db\functions\arrays\length;
 use function oihana\arango\db\helpers\alterExpression;
 use function oihana\arango\db\helpers\assertAttributeName;
+use function oihana\arango\db\helpers\assertVariableName;
 use function oihana\arango\db\operations\aqlAsc;
 use function oihana\arango\db\operations\aqlDesc;
 use function oihana\arango\models\helpers\edges\buildEdgeGroupExpression;
@@ -274,6 +275,8 @@ trait GroupTrait
 
         if ( $countVar !== null )
         {
+            assertVariableName( $countVar , fromRequest: true ) ; // the client's name, written in the query.
+
             if ( empty( $aggregate ) )
             {
                 $spec[ AQL::WITH_COUNT ] = $countVar ;
@@ -479,6 +482,10 @@ trait GroupTrait
         $out = [] ;
         foreach ( $agg as $name => $definition )
         {
+            // The client's name, written in the query. Checked before the gates: refused
+            // only past them, it would tell a readable field from a locked one.
+            assertVariableName( (string) $name , fromRequest: true ) ;
+
             [ $code , $field ] = $this->normalizeAggregate( $definition ) ;
 
             $function = FacetAggregator::getAlias( $code ) ;

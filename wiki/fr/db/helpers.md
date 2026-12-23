@@ -204,7 +204,7 @@ function aqlAssignments
 ) : string
 ```
 
-Sérialise un tableau associatif en une liste d'affectations `key = value` séparées. Utilisé pour construire la clause `WITH { ... }` d'un `UPDATE`, ou tout autre endroit où une liste d'assignations textuelles est attendue.
+Sérialise un tableau associatif en une liste d'affectations `key = value` séparées. Utilisé par `aqlCollect()` et `aqlWindow()`, pour les variables de groupe et les agrégats. Chaque clé est un nom de variable, écrit tel quel dans la requête : elle passe par [`assertVariableName()`](#garde-des-noms-de-variables--isvariablename--assertvariablename).
 
 ### `aqlSerialize()`
 
@@ -461,13 +461,14 @@ Utilisé par les facettes complexes (`Facet::ARRAY_COMPLEX`, `Facet::EDGE_COMPLE
 Le pendant **variable** de la paire ci-dessus, et non interchangeable avec elle.
 Un nom d'attribut peut être un *chemin* (`address.city`) ; un nom de variable,
 non — `LET address.city = …` est une erreur de syntaxe. Tout ce qui est
-interpolé comme identifiant de `LET` (le `Field::UNIQUE` d'une relation
-projetée, par exemple) passe par celle-ci.
+interpolé comme identifiant de `LET`, de `COLLECT` ou de `WINDOW` (le
+`Field::UNIQUE` d'une relation projetée, les noms de `?group=`) passe par
+celle-ci.
 
 | Fonction | Signature | Rôle |
 |---|---|---|
 | `isVariableName` | `(mixed $value) : bool` | Prédicat : `true` quand la chaîne est un identifiant unique et bien formé. |
-| `assertVariableName` | `(mixed $value) : void` | Lève une `ValidationException` nommant ce qui a été écrit et ce qui est attendu. |
+| `assertVariableName` | `(mixed $value, bool $fromRequest = false) : void` | Lève une `ValidationException` nommant ce qui a été écrit et ce qui est attendu — une `RequestValidationException` (`400`) quand le nom vient de la requête. |
 
 Le motif accepté est `^[a-zA-Z_][a-zA-Z0-9_]*$` — celui des attributs **sans** la
 continuation pointée.

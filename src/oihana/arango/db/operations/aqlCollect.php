@@ -9,8 +9,10 @@ use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Operation;
 use oihana\arango\db\options\CollectOptions;
 use oihana\enums\Char;
+use oihana\exceptions\ValidationException;
 
 use function oihana\arango\db\helpers\aqlAssignments;
+use function oihana\arango\db\helpers\assertVariableName;
 use function oihana\core\strings\compile;
 
 /**
@@ -67,6 +69,7 @@ use function oihana\core\strings\compile;
  * @return string The compiled AQL COLLECT clause, or an empty string if invalid.
  *
  * @throws ReflectionException
+ * @throws ValidationException When the name of a grouping variable, of an aggregate or of the count is not an identifier.
  *
  * @since   1.0.0
  * @author  Marc Alcaraz
@@ -133,6 +136,8 @@ function aqlCollect( array $init = [] ) : string
     // 6. With Count `WITH COUNT INTO var`
     if ( is_string( $withCount ) && $withCount !== Char::EMPTY )
     {
+        assertVariableName( $withCount ) ;
+
         $parts[] = Operator::WITH_COUNT ;
         $parts[] = Operator::INTO ;
         $parts[] = $withCount ;

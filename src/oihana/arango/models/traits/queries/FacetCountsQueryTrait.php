@@ -394,6 +394,7 @@ trait FacetCountsQueryTrait
      * @throws BindException
      * @throws ReflectionException
      * @throws UnsupportedOperationException
+     * @throws ValidationException
      */
     private function facetCountCollect( string $expression , string $sort , ?string $distinctKey = null , ?int $limit = null ) :array
     {

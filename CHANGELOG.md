@@ -84,6 +84,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the controller, a mechanism the application no longer has. They now name what wires it : the edges declared under
   `AQL::EDGES` in the model definition, whose `OnDeleteVertex` listener answers the `afterDelete` signal of the vertex.
 
+### Security
+
+- **The names given by `?group=` must be identifiers** (2026-12-23). A client names the count and the aggregates of a
+  grouped list, and these names were written in the query without being checked. A name is now a letter or an
+  underscore, then letters, digits or underscores ; anything else answers `400`, before the query is built and whatever
+  the aggregate, so the answer tells nothing about a locked field. `aqlCollect()`, `aqlAssignments()` and `aqlWindow()`
+  refuse such a name too, whoever wrote it. `assertVariableName()` takes a `$fromRequest` flag, like
+  `assertAttributeName()` : `400` for a name of the request, `500` for a declared one. Every version since 1.0.0 is
+  concerned : upgrade. The AQL of a well-formed name does not change. Documented in `wiki/{fr,en}/db/grouping.md` and
+  `wiki/{fr,en}/db/helpers.md`.
+
 ## [1.11.0] - 2026-12-16
 
 > A sort can send the documents without a value last, a list join keeps what it cannot resolve, a filter through a

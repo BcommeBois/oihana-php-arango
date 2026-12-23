@@ -2,6 +2,7 @@
 
 namespace tests\oihana\arango\db\helpers;
 
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\exceptions\ValidationException;
 
 use PHPUnit\Framework\Attributes\CoversFunction;
@@ -72,6 +73,32 @@ class VariableNameTest extends TestCase
             $this->assertStringContainsString('address.city', $exception->getMessage());
             $this->assertStringContainsString('identifier', $exception->getMessage());
         }
+    }
+
+    /**
+     * The same check, and the same message, whoever wrote the name : only who is
+     * blamed changes, a `400` for a request, a `500` for a declaration.
+     */
+    #[Test]
+    public function theOriginOfTheNameDecidesWhoIsBlamed(): void
+    {
+        $messages = [];
+
+        foreach ([true, false] as $fromRequest)
+        {
+            try
+            {
+                assertVariableName('address.city', $fromRequest);
+                $this->fail('A dotted path must be refused.');
+            }
+            catch (ValidationException $exception)
+            {
+                $this->assertSame($fromRequest, $exception instanceof RequestValidationException);
+                $messages[] = $exception->getMessage();
+            }
+        }
+
+        $this->assertSame($messages[0], $messages[1]);
     }
 
     /**

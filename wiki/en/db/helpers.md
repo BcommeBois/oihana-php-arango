@@ -204,7 +204,7 @@ function aqlAssignments
 ) : string
 ```
 
-Serializes an associative array into a list of `key = value` assignments joined by the separator. Used to build the `WITH { ... }` clause of an `UPDATE`, or anywhere else a textual list of assignments is expected.
+Serializes an associative array into a list of `key = value` assignments joined by the separator. Used by `aqlCollect()` and `aqlWindow()`, for the grouping variables and the aggregates. Each key is a variable name, written in the query as it is: it goes through [`assertVariableName()`](#variable-name-guard--isvariablename--assertvariablename).
 
 ### `aqlSerialize()`
 
@@ -460,14 +460,14 @@ Used by the complex facets (`Facet::ARRAY_COMPLEX`, `Facet::EDGE_COMPLEX`) to va
 
 The **variable** counterpart of the pair above, and not interchangeable with it.
 An attribute name may be a *path* (`address.city`); a variable name may not —
-`LET address.city = …` is a syntax error. Anything interpolated as a `LET`
-identifier (a projected relation's `Field::UNIQUE`, for instance) goes through
-this one instead.
+`LET address.city = …` is a syntax error. Anything interpolated as a `LET`,
+`COLLECT` or `WINDOW` identifier (a projected relation's `Field::UNIQUE`, the
+names of `?group=`) goes through this one instead.
 
 | Function | Signature | Role |
 |---|---|---|
 | `isVariableName` | `(mixed $value) : bool` | Predicate: `true` when the string is a single, well-formed identifier. |
-| `assertVariableName` | `(mixed $value) : void` | Throws `ValidationException` naming what was written and what is expected. |
+| `assertVariableName` | `(mixed $value, bool $fromRequest = false) : void` | Throws `ValidationException` naming what was written and what is expected — a `RequestValidationException` (`400`) when the name came from the request. |
 
 The accepted pattern is `^[a-zA-Z_][a-zA-Z0-9_]*$` — the attribute pattern
 **without** the dotted continuation.

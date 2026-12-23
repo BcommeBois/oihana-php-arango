@@ -4,9 +4,11 @@ namespace tests\oihana\arango\db\operations;
 
 use ReflectionException;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use oihana\arango\db\enums\AQL;
+use oihana\exceptions\ValidationException;
 
 use function oihana\arango\db\operations\aqlCollect;
 
@@ -198,5 +200,27 @@ class AqlCollectTest extends TestCase
         // WITH COUNT INTO is dropped because AGGREGATE is present (mutually exclusive).
         $expected = 'COLLECT group = d.group AGGREGATE count = LENGTH(1) INTO items = d.name KEEP sharedVar OPTIONS {"method":"hash"}';
         $this->assertSame($expected, aqlCollect($init));
+    }
+
+    /**
+     * Whoever builds the spec, no name reaches the clause without being an identifier.
+     *
+     * @throws ReflectionException
+     */
+    #[DataProvider('provideSpecsWithANameThatIsNotAnIdentifier')]
+    public function testANameThatIsNotAnIdentifierIsRefused(array $init): void
+    {
+        $this->expectException(ValidationException::class);
+        aqlCollect($init);
+    }
+
+    public static function provideSpecsWithANameThatIsNotAnIdentifier(): array
+    {
+        return
+        [
+            'grouping variable' => [[AQL::ASSIGN     => ['a = 1 RETURN a //' => 'doc.type']]],
+            'aggregate'         => [[AQL::AGGREGATE  => ['a = 1 RETURN a //' => 'SUM(doc.amount)']]],
+            'count'             => [[AQL::WITH_COUNT => 'n RETURN n //']],
+        ];
     }
 }

@@ -44,6 +44,8 @@ A JSON object (URL-encoded) with short keys:
 
 > ⚠ An `alt` naming a function the catalog does not carry is **refused** (`400`), not silently applied to the raw key. See [A name the catalog does not carry is refused](filter.md#a-name-the-catalog-does-not-carry-is-refused).
 
+> ⚠ The name of an aggregate and the name of the count are written in the query: they are **identifiers**. A letter or an underscore, then unaccented letters, digits or underscores: `total_net`, not `total-net`. Any other name is **refused** (`400`), even when the aggregate would have been dropped.
+
 
 ```
 GET /sales?group={"by":{"year":"created"},"alt":{"year":"dateYear"},"agg":{"total":"sum:amount"},"sort":"-total"}

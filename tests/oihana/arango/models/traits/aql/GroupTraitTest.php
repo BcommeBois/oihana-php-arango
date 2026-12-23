@@ -8,6 +8,7 @@ use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
 use oihana\arango\enums\Filter;
 use oihana\arango\enums\Field;
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\enums\AggregatablePolicy;
 use oihana\arango\models\Edges;
 use oihana\arango\models\enums\Group;
@@ -20,6 +21,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Psr\Container\ContainerInterface;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function oihana\arango\db\operations\aqlCollect;
@@ -307,6 +309,55 @@ class GroupTraitTest extends TestCase
         [
             Arango::GROUP => [ Group::BY => 'category' , Group::AGG => [ 'x' => 'sum:amount) || 1==1' ] ] ,
         ]) ;
+    }
+
+    /**
+     * The client names the count and the aggregates, and a name is written in the
+     * query, never bound : one that is not an identifier is refused, wherever it sits.
+     *
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    #[DataProvider( 'provideGroupsWithANameThatIsNotAnIdentifier' )]
+    public function testAnOutputNameThatIsNotAnIdentifierIsRefused( array $group ) :void
+    {
+        $this->expectException( RequestValidationException::class ) ;
+        $this->stub( [ 'category' => 'category' ] )->prepareCollect( [ Arango::GROUP => $group ] ) ;
+    }
+
+    public static function provideGroupsWithANameThatIsNotAnIdentifier() :array
+    {
+        return
+        [
+            'count alone'                 => [ [ Group::COUNT => 'n RETURN n //' ] ] ,
+            'count beside a dimension'    => [ [ Group::BY => 'category' , Group::COUNT => 'address.city' ] ] ,
+            'count beside an aggregate'   => [ [ Group::AGG => [ 'total' => 'sum:amount' ] , Group::COUNT => 'n = 1 RETURN n //' ] ] ,
+            'aggregate'                   => [ [ Group::AGG => [ 'a = 1 RETURN a //' => 'sum:amount' ] ] ] ,
+            'aggregate beside a good one' => [ [ Group::AGG => [ 'total' => 'sum:amount' , 'a b' => 'max:amount' ] ] ] ,
+            'aggregate without a name'    => [ [ Group::AGG => [ 'sum:amount' ] ] ] ,
+        ] ;
+    }
+
+    /**
+     * The name is read before the gates : refused only on a field one may read, it
+     * would tell a readable field from a locked one.
+     *
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    public function testAnIllFormedNameIsRefusedEvenOnAnAggregateThatWouldBeDropped() :void
+    {
+        $stub = $this->stub() ;
+
+        $stub->fields = [ 'salary' => [ Field::REQUIRES => 'staff:salary' ] ] ;
+
+        $refuse = [ Arango::AUTHORIZER => fn() :bool => false ] ;
+
+        // Well named, the aggregate on the locked field leaves in silence.
+        $this->assertSame( [] , $stub->prepareCollect( [ ...$refuse , Arango::GROUP => [ Group::AGG => [ 'top' => 'max:salary' ] ] ] ) ) ;
+
+        $this->expectException( RequestValidationException::class ) ;
+        $stub->prepareCollect( [ ...$refuse , Arango::GROUP => [ Group::AGG => [ 'a b' => 'max:salary' ] ] ] ) ;
     }
 
     /**

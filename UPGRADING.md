@@ -46,6 +46,17 @@ the alters of the `Edges` model. They now apply those of the vertex model. Check
 - **the subclasses of `Edges` that override `getDocuments()`** to intercept the vertices : they override
   `readVertices()` instead.
 
+#### 4. A name of `?group=` that is not an identifier is refused
+
+The count and the aggregates of a grouped list take a name made of letters, digits and underscores, which does
+not start with a digit. Any other name answers `400`. ArangoDB already refused most of them ; one case answered
+`200` and no longer does : an ill-formed name on an aggregate that was dropped (unknown function, field not
+allowed). Check :
+
+- **the clients that build `?group=`** : `total_ht`, not `total-ht` ;
+- **the code that calls `aqlCollect()`, `aqlAssignments()` or `aqlWindow()`** : the names it gives follow the
+  same rule, and a `ValidationException` says which one does not.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

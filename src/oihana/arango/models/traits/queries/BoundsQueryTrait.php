@@ -291,6 +291,7 @@ trait BoundsQueryTrait
      *
      * @throws ReflectionException
      * @throws UnsupportedOperationException
+     * @throws ValidationException
      */
     private function assembleBoundsQuery( string $for , ?string $filter , array $aggregate , array $flatReturn , array $lets , array $mergeParts ) :string
     {
