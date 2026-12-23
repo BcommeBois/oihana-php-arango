@@ -17,6 +17,8 @@ use oihana\arango\models\traits\ArangoTrait;
 use oihana\arango\models\traits\queries\ExistQueryTrait;
 use oihana\exceptions\BindException;
 
+use org\schema\constants\Prop;
+
 use function oihana\core\arrays\toArray;
 use function oihana\core\arrays\unique;
 
@@ -34,7 +36,7 @@ trait DocumentsExistTrait
      * The behavior for multiple values depends on the `$match` parameter, allowing you to check if *any*, *all*, or *none* of the specified values exist.
      *
      * Generated the AQL query :
-     *  `RETURN LENGTH(FOR doc IN @@collection FILTER doc._key IN @values [ && ...additionalConditions ] RETURN 1)`
+     *  `RETURN LENGTH(FOR doc IN @@collection FILTER doc._key IN @values [ && ...additionalConditions ] RETURN DISTINCT doc._key)`
      *
      * @param array{ value?:int|string|array<int|string> , key?:null|string , prefix?:null|string , match?:null|string , conditions?:null|array } $init
      * An associative array of optional settings to define the search criteria:
@@ -106,10 +108,15 @@ trait DocumentsExistTrait
     }
 
     /**
-     * Check if a document exist with the specific key.
-     * @param string $key The key index of the object resource to target.
-     * @param array $init The optional setting definition.
-     * @return bool True of the value exist in the model.
+     * Check if the document of a specific key exists.
+     *
+     * To look for a value in another attribute, use {@see exist()} with `Arango::KEY`.
+     *
+     * @param string $key  The `_key` of the document.
+     * @param array  $init The other settings of {@see exist()}, such as the `conditions` and their `binds`.
+     *
+     * @return bool True if the document exists.
+     *
      * @throws ArangoException
      * @throws BindException
      * @throws ContainerExceptionInterface
@@ -120,7 +127,7 @@ trait DocumentsExistTrait
      */
     public function existByKey( string $key , array $init = [] ) :bool
     {
-        return $this->exist( [ ...$init , Arango::KEY => $key ] ) ;
+        return $this->exist( [ ...$init , Arango::KEY => Prop::_KEY , Arango::VALUE => $key ] ) ;
     }
 
     /**

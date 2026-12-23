@@ -80,6 +80,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-23** — **`existByKey()` and `exist()` answer right.** `existByKey( '42' )` took the key for the name of an
+  attribute, had no value to look for, and answered `false` for every document : it now looks for the document of that
+  `_key`. `exist()` counted the documents, not the values : a value two documents hold answered `false`, and one held twice
+  made up for a missing one. It now counts each value found once. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/models.md`.
 - **2026-12-23** — **`Search::FUZZY` analyzes the word before it compares it.** The word was compared as it was typed to
   words the Analyzer had lowercased, stripped of their accents and reduced to their stem : with `text_fr`, `boix` found
   « bois », and `Boix` nothing. A word the Analyzer cuts in several pieces is not tolerated. A field without an Analyzer

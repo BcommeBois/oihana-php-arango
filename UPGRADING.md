@@ -46,6 +46,16 @@ sub-field they do not declare. For each one, name what a request may read :
 The `alt` function `dateTimezone` read no field. Remove it from the `alt` declarations, and from the requests, which now
 answer `400`. To convert a date, use `dateLocalToUTC` or `dateUTCToLocal`. The helper `dateTimezone()` does not change.
 
+#### 4. `existByKey()` takes the key of a document
+
+Its first argument was read as the name of an attribute. It is now the `_key` of the document, as its name says, and the
+`Arango::KEY` and `Arango::VALUE` of its init are ignored. To look for a value in another attribute, use `exist()` :
+
+```php
+$model->existByKey( 'email' , [ Arango::VALUE => 'john@example.com' ] ) ;            // before
+$model->exist( [ Arango::KEY => 'email' , Arango::VALUE => 'john@example.com' ] ) ;  // now
+```
+
 ### ⚠️ Behaviour changes
 
 #### 1. A filter through a relation may answer differently
@@ -194,6 +204,12 @@ some of them unrelated, mostly for the short words. Declare `Search::FUZZY_MIN` 
 
 A field searched through an Analyzer that cuts a word in several pieces, such as `ngram`, no longer tolerates an edit
 under this Analyzer. The others of the same field still do.
+
+#### 14. `exist()` counts the values found, not the documents
+
+Nothing changes when one document at most holds each value, as with `_key`. On another attribute, a value several documents
+hold now answers `true`, and no longer hides a missing one. Code that read `false` as « held more than once » must count
+the documents instead.
 
 ## 1.9.0 → 1.10.0 - 2026-10-17
 

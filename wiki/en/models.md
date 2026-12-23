@@ -117,7 +117,8 @@ The three notations, the permission gate and distance sorting `?near=` are detai
 | `get( $init )` | `?object` | Single document by key. |
 | `last( $init )` | `?object` | Last document according to `SORT_DEFAULT`. |
 | `count( $init )` | `int` | Number of documents matching the filters. |
-| `exist( $init )` | `bool` | Document existence. |
+| `exist( $init )` | `bool` | Existence of one or several values of `_key`, or of the attribute `Arango::KEY`. All of them must be found; one is enough with `Arango::MATCH => ArrayComparator::ANY`. |
+| `existByKey( $key , $init )` | `bool` | Existence of the document of this `_key`. |
 | `insert( $init )` | `?object` | New document insertion. |
 | `update( $init )` | `?object` | Partial update. |
 | `updateMany( $init )` | `array` | Update of several documents, all or none. |
@@ -417,7 +418,7 @@ Generate the AQL text of a read operation. Independent from the high-level model
 | `GetQueryTrait` | Single-document retrieval query |
 | `LastQueryTrait` | Variant with reverse sort + `LIMIT 1` |
 | `CountQueryTrait` | Variant with `COLLECT WITH COUNT INTO ...` |
-| `ExistQueryTrait` | Optimized for existence (`LIMIT 1 RETURN 1`) |
+| `ExistQueryTrait` | Counts the values found, each one once (`RETURN DISTINCT doc._key`) |
 | `UpsertQueryTrait` | Parameterized `UPSERT` query |
 
 ### AQL composition traits `aql/` (10 + 22 sub-traits)

@@ -113,11 +113,39 @@ final class DocumentsExistTraitTest extends TestCase
         $this->assertFalse( $model->exist( [ Arango::VALUE => 'a' , Arango::DEBUG => true , Arango::MOCK => true ] ) ) ;
     }
 
-    public function testExistByKeyTargetsTheGivenKeyAttribute() :void
+    /**
+     * The key is the one of a document. Taken for the name of an attribute, it left the probe
+     * without a value, and the answer was « no » for every document.
+     */
+    public function testExistByKeyLooksForTheDocumentOfThatKey() :void
     {
         $model = $this->model( 1 ) ;
-        $this->assertTrue( $model->existByKey( 'email' , [ Arango::VALUE => 'john@doe.com' ] ) ) ;
-        $this->assertStringContainsString( 'doc.email IN' , $model->lastQuery ) ;
+
+        $this->assertTrue( $model->existByKey( '42' ) ) ;
+        $this->assertStringContainsString( 'doc._key IN' , $model->lastQuery ) ;
+        $this->assertContains( '42' , $model->lastBinds ) ;
+
+        $this->assertFalse( $this->model( 0 )->existByKey( '42' ) ) ;
+    }
+
+    /**
+     * The key of the call wins : the init only narrows the probe.
+     */
+    public function testExistByKeyKeepsTheRestOfTheInit() :void
+    {
+        $model = $this->model( 1 ) ;
+
+        $model->existByKey( '42' ,
+        [
+            Arango::KEY        => 'email' ,
+            Arango::VALUE      => '7' ,
+            Arango::CONDITIONS => [ 'doc.active == 1' ] ,
+        ]) ;
+
+        $this->assertStringContainsString( 'doc._key IN'     , $model->lastQuery ) ;
+        $this->assertStringContainsString( 'doc.active == 1' , $model->lastQuery ) ;
+        $this->assertContains   ( '42' , $model->lastBinds ) ;
+        $this->assertNotContains( '7'  , $model->lastBinds ) ;
     }
 
     public function testExistInForwardsValuesAndMatchStrategy() :void

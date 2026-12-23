@@ -26,7 +26,8 @@ class ExistQueryTraitStub
 
 /**
  * Characterization coverage for {@see ExistQueryTrait::buildExistQuery()} — the
- * pure `RETURN LENGTH( FOR ... FILTER <key> IN [...] RETURN 1 )` existence probe.
+ * pure `RETURN LENGTH( FOR ... FILTER <key> IN [...] RETURN DISTINCT <key> )` existence
+ * probe, which counts the values found and not the documents that hold them.
  * The fetch side (exist()) is out of scope here and belongs to the Tier-2
  * mock-transport suite.
  */
@@ -73,7 +74,7 @@ class ExistQueryTraitTest extends TestCase
         $binds = [] ;
         [ $query , $binds ] = $this->normalize( $this->stub()->buildExistQuery( [ Arango::VALUE => 'abc' ] , $binds ) , $binds ) ;
 
-        $this->assertSame( 'RETURN LENGTH(FOR doc IN @@collection FILTER doc._key IN [@q_0] RETURN 1)' , $query ) ;
+        $this->assertSame( 'RETURN LENGTH(FOR doc IN @@collection FILTER doc._key IN [@q_0] RETURN DISTINCT doc._key)' , $query ) ;
         $this->assertSame( [ 'q_0' => 'abc' , '@collection' => 'users' ] , $binds ) ;
     }
 
@@ -82,7 +83,7 @@ class ExistQueryTraitTest extends TestCase
         $binds = [] ;
         [ $query , $binds ] = $this->normalize( $this->stub()->buildExistQuery( [ Arango::VALUE => [ 'a' , 'b' ] ] , $binds ) , $binds ) ;
 
-        $this->assertSame( 'RETURN LENGTH(FOR doc IN @@collection FILTER doc._key IN [@q_0,@q_1] RETURN 1)' , $query ) ;
+        $this->assertSame( 'RETURN LENGTH(FOR doc IN @@collection FILTER doc._key IN [@q_0,@q_1] RETURN DISTINCT doc._key)' , $query ) ;
         $this->assertSame( [ 'q_0' => 'a' , 'q_1' => 'b' , '@collection' => 'users' ] , $binds ) ;
     }
 
@@ -91,7 +92,7 @@ class ExistQueryTraitTest extends TestCase
         $binds = [] ;
         [ $query , $binds ] = $this->normalize( $this->stub()->buildExistQuery( [ Arango::VALUE => [ 'a' , 'a' , 'b' ] ] , $binds ) , $binds ) ;
 
-        $this->assertSame( 'RETURN LENGTH(FOR doc IN @@collection FILTER doc._key IN [@q_0,@q_1] RETURN 1)' , $query ) ;
+        $this->assertSame( 'RETURN LENGTH(FOR doc IN @@collection FILTER doc._key IN [@q_0,@q_1] RETURN DISTINCT doc._key)' , $query ) ;
         $this->assertSame( [ 'q_0' => 'a' , 'q_1' => 'b' , '@collection' => 'users' ] , $binds ) ;
     }
 
@@ -115,7 +116,7 @@ class ExistQueryTraitTest extends TestCase
 
         $this->assertSame
         (
-            'RETURN LENGTH(FOR doc IN @@collection FILTER u.email IN [@q_0] && u.active == 1 RETURN 1)' ,
+            'RETURN LENGTH(FOR doc IN @@collection FILTER u.email IN [@q_0] && u.active == 1 RETURN DISTINCT u.email)' ,
             $query ,
         ) ;
     }
@@ -130,7 +131,7 @@ class ExistQueryTraitTest extends TestCase
 
         $this->assertSame
         (
-            'RETURN LENGTH(FOR doc IN @@collection FILTER doc.deleted == false && doc._key IN [@q_0] RETURN 1)' ,
+            'RETURN LENGTH(FOR doc IN @@collection FILTER doc.deleted == false && doc._key IN [@q_0] RETURN DISTINCT doc._key)' ,
             $query ,
         ) ;
     }
@@ -140,7 +141,7 @@ class ExistQueryTraitTest extends TestCase
         $binds = [] ;
         $query = $this->stub()->buildExistQuery( [] , $binds ) ;
 
-        $this->assertSame( 'RETURN LENGTH(FOR doc IN @@collection FILTER doc._key IN [] RETURN 1)' , $query ) ;
+        $this->assertSame( 'RETURN LENGTH(FOR doc IN @@collection FILTER doc._key IN [] RETURN DISTINCT doc._key)' , $query ) ;
         $this->assertSame( [ '@collection' => 'users' ] , $binds ) ;
     }
 }

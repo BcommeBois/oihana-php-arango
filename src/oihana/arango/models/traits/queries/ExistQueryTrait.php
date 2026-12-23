@@ -37,6 +37,8 @@ trait ExistQueryTrait
     /**
      * Build the AQL query to check for the existence of documents.
      *
+     * It counts the **values** found, each one once : two documents may hold the same value.
+     *
      * @param array $init Initialization array with optional parameters:
      * - value (?int|string|array) : Single value or array of values to check
      * - key (?string)             : Document attribute to match (default "_key")
@@ -80,7 +82,7 @@ trait ExistQueryTrait
         ([
             aqlFor    ( [ AQL::IN => $this->bindCollection($bindVars ) ] ) ,
             aqlFilter ( [ ...$this->conditions , in( $docKey , $in ) , ...$conditions ] ) ,
-            aqlReturn (1 )
+            aqlReturn ( $docKey , distinct : true ) ,
         ]));
     }
 }

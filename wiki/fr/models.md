@@ -117,7 +117,8 @@ Détail des trois notations, du contrôle d'autorisation et du tri par distance 
 | `get( $init )` | `?object` | Document unique par clé. |
 | `last( $init )` | `?object` | Dernier document selon le `SORT_DEFAULT`. |
 | `count( $init )` | `int` | Nombre de documents matchant les filtres. |
-| `exist( $init )` | `bool` | Existence d'un document. |
+| `exist( $init )` | `bool` | Existence d'une ou de plusieurs valeurs de `_key`, ou de l'attribut `Arango::KEY`. Toutes doivent être trouvées ; une seule suffit avec `Arango::MATCH => ArrayComparator::ANY`. |
+| `existByKey( $key , $init )` | `bool` | Existence du document de ce `_key`. |
 | `insert( $init )` | `?object` | Insertion d'un nouveau document. |
 | `update( $init )` | `?object` | Mise à jour partielle. |
 | `updateMany( $init )` | `array` | Mise à jour de plusieurs documents, tout ou rien. |
@@ -421,7 +422,7 @@ Génèrent le texte AQL d'une opération de lecture. Indépendants du modèle ha
 | `GetQueryTrait` | Requête de récupération unique |
 | `LastQueryTrait` | Variante avec tri inverse + `LIMIT 1` |
 | `CountQueryTrait` | Variante avec `COLLECT WITH COUNT INTO ...` |
-| `ExistQueryTrait` | Optimisée pour l'existence (`LIMIT 1 RETURN 1`) |
+| `ExistQueryTrait` | Compte les valeurs trouvées, chacune une fois (`RETURN DISTINCT doc._key`) |
 | `UpsertQueryTrait` | Requête `UPSERT` paramétrée |
 
 ### Traits composition AQL `aql/` (10 + 22 sous-traits)
