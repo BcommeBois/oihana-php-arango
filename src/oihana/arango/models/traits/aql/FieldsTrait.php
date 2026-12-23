@@ -35,8 +35,10 @@ use function oihana\arango\models\helpers\buildVariables;
 use function oihana\arango\models\helpers\edges\buildEdgesVariables;
 use function oihana\arango\models\helpers\isAuthorized;
 use function oihana\arango\models\helpers\joins\buildJoinVariables;
+use function oihana\arango\models\helpers\permissions\hasLockedField;
+use function oihana\arango\models\helpers\permissions\isReadAuthorized;
+use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\core\arrays\clean;
-use function oihana\core\arrays\toArray;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
 use function oihana\core\strings\keyValue;
@@ -386,8 +388,8 @@ trait FieldsTrait
             // definitions — [$skin] → ['*'] → $this->fields → null. An empty registry
             // (default) keeps the legacy single-projection behavior. A bucket that
             // resolves to an empty array means « no projection for this skin » — the
-            // caller then falls back on its no-projection behavior (whole document),
-            // exactly like an edge target does.
+            // caller then falls back on its no-projection behavior (whole document,
+            // closed when it holds a locked field), exactly like an edge target does.
             $fields = count( $this->skinFields ) > 0
                     ? resolveSkinFields( [ AQL::SKIN_FIELDS => $this->skinFields , AQL::FIELDS => $this->fields ] , $skin )
                     : $this->fields ;
@@ -402,8 +404,7 @@ trait FieldsTrait
 
         if( $in !== null )
         {
-            $keys   = is_string( $in ) ? array_map( 'trim' , explode( Char::COMMA , $in ) ) : toArray( $in ) ;
-            $fields = array_intersect_key( $fields , array_flip( $keys ) ) ;
+            $fields = array_intersect_key( $fields , array_flip( $this->fieldNames( $in ) ) ) ;
         }
 
         if ( empty( $fields ) )
@@ -535,6 +536,10 @@ trait FieldsTrait
         $queryFields = $this->prepareQueryFields( $queryFields , $skin , in: $in ) ;
         $hasFields   = is_array( $queryFields ) && count( $queryFields ) > 0 ;
 
+        // Without fields to project, the stored document answers : what the caller may not read stays out of it.
+        $projections = modelProjections( $this ) ;
+        $readable    = static fn( string $name , bool $whole = true ) :bool => isReadAuthorized( $name , $projections , $init , $whole ) ;
+
         if( $fields == Char::ASTERISK && !$hasFields ) // fields === '*' onb
         {
             // Definition-level gating (`AQL::REQUIRES` on the edge/join definition):
@@ -543,24 +548,41 @@ trait FieldsTrait
             // the RETURN merge below — the registries are filtered upfront so both sides
             // of the same relation stay symmetric (no unbound variable in the merge).
             // A string entry is a one-hop alias: it follows its target's authorization.
-            $filterAuthorized = function ( array $definitions ) use ( $init ) :array
+            // The field that names the relation may be locked too, in another skin.
+            $filterAuthorized = function ( array $definitions ) use ( $init , $readable ) :array
             {
                 return array_filter
                 (
                     $definitions ,
-                    function ( $definition ) use ( $definitions , $init ) :bool
+                    function ( $definition , string $key ) use ( $definitions , $init , $readable ) :bool
                     {
+                        if ( !$readable( $definition[ Arango::NAME ] ?? $key , false ) )
+                        {
+                            return false ;
+                        }
+
                         if ( is_string( $definition ) )
                         {
                             $definition = $definitions[ $definition ] ?? null ;
                         }
                         return !is_array( $definition ) || isAuthorized( $definition , $init ) ;
-                    }
+                    } ,
+                    ARRAY_FILTER_USE_BOTH
                 ) ;
             } ;
 
             $edges = $filterAuthorized( $edges ) ;
             $joins = $filterAuthorized( $joins ) ;
+
+            // A document that holds a locked field is closed : it only gives the attributes asked by their name
+            // (Arango::IN), each one under its own lock, and the relations.
+            $document = $docRef ;
+
+            if( hasLockedField( $projections , $init ) )
+            {
+                $names    = array_diff( $this->fieldNames( $in ) , array_keys( $edges ) , array_keys( $joins ) ) ;
+                $document = $this->storedAttributes( array_filter( $names , $readable ) , $docRef ) ;
+            }
 
             $relations = [] ;
             if( !empty( $joins ) )
@@ -586,11 +608,11 @@ trait FieldsTrait
 
             if( !empty( $relations ) )
             {
-                $query[] = aqlReturn( merge( [ $docRef , aqlDocument( $relations ) ] ) ) ;
+                $query[] = aqlReturn( merge( [ $document , aqlDocument( $relations ) ] ) ) ;
             }
             else
             {
-                $query[] = aqlReturn( $docRef ) ;
+                $query[] = aqlReturn( $document ) ;
             }
         }
         else
@@ -620,8 +642,8 @@ trait FieldsTrait
 
                 $fields = match( true )
                 {
-                    is_string ( $fields ) => array_map('trim' , explode(Char::COMMA, $fields ) ) ,
-                    is_array  ( $fields ) => $fields ,
+                    is_string ( $fields ) ,
+                    is_array  ( $fields ) => $this->fieldNames( $fields ) ,
                     default               => null ,
                 };
 
@@ -630,20 +652,27 @@ trait FieldsTrait
                     throw new InvalidArgumentException(sprintf('Expected $fields to be string, array or "*", got %s', $invalidType)) ;
                 }
 
-                // echo 'returnFields ::: ' . json_encode( $fields , JSON_UNESCAPED_UNICODE ) . PHP_EOL ;
-
-                $keys = array_map
-                (
-                    fn( string $key ) :string => keyValue( $key , key( $key, $docRef ) )  ,
-                    $fields
-                ) ;
-                $document = aqlDocument( compile( $keys , Char::COMMA . Char::SPACE ) ) ;
+                $document = $this->storedAttributes( array_filter( $fields , $readable ) , $docRef ) ;
             }
 
             $query[] = $isVariable ? aqlLet( $varName , $document ) : aqlReturn( $document ) ;
         }
 
         return compile( $query )  ;
+    }
+
+    /**
+     * Reads a list of field names, given as an array or as a comma-separated text. The empty ones are dropped.
+     *
+     * @param array<int,string>|string|null $names
+     *
+     * @return array<int,string>
+     */
+    private function fieldNames( array|string|null $names ) :array
+    {
+        $names = is_string( $names ) ? array_map( 'trim' , explode( Char::COMMA , $names ) ) : $names ?? [] ;
+
+        return array_values( array_filter( $names , static fn( string $name ) :bool => $name !== Char::EMPTY ) ) ;
     }
 
     /**
@@ -871,5 +900,20 @@ trait FieldsTrait
         }
 
         return array_filter( $definition , fn($v) => $v !== null ) ;
+    }
+
+    /**
+     * Writes the document made of some stored attributes, read as they are.
+     *
+     * @param array<int,string> $names  The names of the attributes.
+     * @param string            $docRef The document variable.
+     *
+     * @return string `{name:doc.name}`, or `{}` without any name.
+     */
+    private function storedAttributes( array $names , string $docRef ) :string
+    {
+        $attributes = array_map( static fn( string $name ) :string => keyValue( $name , key( $name , $docRef ) ) , $names ) ;
+
+        return aqlDocument( compile( $attributes , Char::COMMA . Char::SPACE ) ) ;
     }
 }

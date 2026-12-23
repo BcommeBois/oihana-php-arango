@@ -397,6 +397,30 @@ final class FieldsTraitTier2Test extends TestCase
     }
 
     /**
+     * The whole document of a model that holds a field locked to the caller stays closed. The attributes asked by their
+     * name are read one by one, each under its own lock.
+     */
+    public function testAWholeDocumentThatHoldsALockedFieldStaysClosed() :void
+    {
+        $host = $this->host() ;
+        $host->skinFields = [ 'full' => [ 'name' => Filter::DEFAULT , 'secret' => [ Field::REQUIRES => 'app:secret' ] ] ] ;
+
+        $refused = [ Arango::SKIN => 'main' , Arango::AUTHORIZER => static fn() :bool => false ] ;
+        $granted = [ Arango::SKIN => 'main' , Arango::AUTHORIZER => static fn() :bool => true  ] ;
+        $write   = static function( array $init ) use ( $host ) :string { $variables = [] ; return $host->returnFields( $init , $variables ) ; } ;
+
+        $this->assertSame( 'RETURN {}'                           , $write( $refused ) ) ;
+        $this->assertSame( 'RETURN {}'                           , $write( [ ...$refused , Arango::IN     => 'secret'        ] ) ) ;
+        $this->assertSame( 'RETURN {}'                           , $write( [ ...$refused , Arango::IN     => ''              ] ) ) ;
+        $this->assertSame( 'RETURN {name:doc.name, age:doc.age}' , $write( [ ...$refused , Arango::IN     => 'name,age'      ] ) ) ;
+        $this->assertSame( 'RETURN {name:doc.name}'              , $write( [ ...$refused , Arango::FIELDS => 'name, secret,' ] ) ) ;
+
+        $this->assertSame( 'RETURN doc'                                , $write( $granted ) ) ;
+        $this->assertSame( 'RETURN doc'                                , $write( [ Arango::SKIN => 'main' ] ) ) ; // no check
+        $this->assertSame( 'RETURN {name:doc.name, secret:doc.secret}' , $write( [ ...$granted , Arango::FIELDS => 'name,secret' ] ) ) ;
+    }
+
+    /**
      * End-to-end : an edge definition WITHOUT a projection of its own inherits
      * the target model's per-skin registry — the registry travels through the
      * model constructor (`AQL::SKIN_FIELDS` init key), so this also guards the

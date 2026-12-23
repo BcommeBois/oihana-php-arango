@@ -401,6 +401,23 @@ Pour Bob, la requête envoyée à ArangoDB ne contient même plus la traversée 
 
 **La situation.** Certaines routes ne définissent aucune liste de champs : le framework renvoie alors le document complet, enrichi de toutes les relations déclarées dans le modèle. Le verrou de définition s'applique aussi sur ce chemin : Bob reçoit le document complet, **moins** les relations auxquelles il n'a pas droit. Rien à déclarer en plus — c'est la même déclaration que l'exemple précédent. (Une entrée **alias** du registre — `'members' => 'roles'` — suit l'autorisation de sa cible : si `roles` est refusé, `members` disparaît aussi.)
 
+Un champ réservé (`Field::REQUIRES`) ferme ce chemin. Il arrive qu'un modèle déclare des champs, mais aucun pour le skin demandé :
+
+```php
+AQL::FIELDS =>
+[
+    'salary' => [ Field::REQUIRES => 'hr:read' , Field::SKINS => [ 'full' ] ] ,
+] ,
+```
+
+| La requête, avec le skin `main` | Sans `hr:read` | Avec `hr:read` |
+|---|---|---|
+| une liste, une fiche, une arborescence | un objet vide | le document entier |
+| la seule propriété `name` | le nom | le nom |
+| la seule propriété `salary` | rien | le salaire |
+
+Les relations du modèle restent servies, chacune selon son propre verrou. Pour servir les champs libres dans ce skin, déclarez-les. Un modèle sans aucun champ réservé rend toujours le document entier.
+
 ### Deux verrous qui se cumulent
 
 **La situation.** La direction RH demande : « les rôles ne sont visibles que des managers (`users.roles:list`), et dans l'écran RH complet, il faut **en plus** être habilité RH (`rh:read`) ». Deux exigences de niveaux différents : une sur la relation elle-même, une sur un écran précis. Chacune se déclare à son niveau, et **les deux doivent être satisfaites** :

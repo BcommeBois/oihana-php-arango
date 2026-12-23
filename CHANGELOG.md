@@ -260,6 +260,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still opens what it names, and works beside `AQL::PROPERTY`. New : `authorizeServedFields()` and `isSelfAuthorized()`
   in `models/helpers/permissions/`, `linkedFields()` in `models/helpers/`. Every version since 1.0.0 is concerned :
   upgrade, and see `UPGRADING.md`. Documented in `wiki/{fr,en}/edges-joins-projection.md`.
+- **2026-12-23** — **A document that holds a locked field is no longer served as a whole.** A read without any field to
+  project answers the stored document : when the skin kept no field, or when only another skin declared some, it gave the
+  locked ones too. Without the right, the answer is now an empty object, with the open relations of the model.
+  `Arango::IN`, which a property route uses, still gives an attribute that is not locked. The same holds for a list, a
+  single document and a traversal ; a model without any lock does not change. Every version since 1.0.0 is concerned :
+  upgrade, and see `UPGRADING.md`. Documented in `wiki/{fr,en}/projection.md`.
 - **2026-12-23** — **A complex facet only reads the sub-fields it declares.** `EDGE_COMPLEX`, `JOIN_COMPLEX` and
   `ARRAY_COMPLEX` took the name of a sub-field from the request, whatever it was. They now read those of `AQL::FIELDS`,
   none without it, and a sub-field also follows the `Field::REQUIRES` of its model. ⚠️ See `UPGRADING.md`. Documented in

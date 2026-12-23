@@ -401,6 +401,23 @@ For Bob, the query sent to ArangoDB does not even contain the roles traversal an
 
 **The situation.** Some routes define no field list at all: the framework then returns the complete document, enriched with every relation declared on the model. The definition-level lock applies on that path too: Bob receives the full document **minus** the relations he is not allowed to see. Nothing extra to declare — it is the same declaration as the previous example. (An **alias** entry of the registry — `'members' => 'roles'` — follows its target's authorization: if `roles` is denied, `members` disappears too.)
 
+A locked field (`Field::REQUIRES`) closes that path. A model may declare fields, but none for the requested skin:
+
+```php
+AQL::FIELDS =>
+[
+    'salary' => [ Field::REQUIRES => 'hr:read' , Field::SKINS => [ 'full' ] ] ,
+] ,
+```
+
+| The request, with the `main` skin | Without `hr:read` | With `hr:read` |
+|---|---|---|
+| a list, a document, a traversal | an empty object | the whole document |
+| the `name` property alone | the name | the name |
+| the `salary` property alone | nothing | the salary |
+
+The relations of the model are still served, each under its own lock. To serve the open fields in that skin, declare them. A model without any locked field still returns the whole document.
+
 ### Two locks composing
 
 **The situation.** HR asks: "roles are only visible to managers (`users.roles:list`), and on the full HR screen you must **additionally** be HR-cleared (`rh:read`)". Two requirements at two different levels: one on the relation itself, one on a specific screen. Each is declared at its own level, and **both must be satisfied**:

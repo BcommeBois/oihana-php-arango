@@ -284,6 +284,13 @@ any depth and in every skin. Nothing opens ; without the right, some relations n
 To open a field through one relation on purpose, declare `Field::SELF_REQUIRES` on it, or on the relation beside
 `AQL::PROPERTY`. See `wiki/en/edges-joins-projection.md`.
 
+#### 21. A document that holds a locked field is no longer served as a whole
+
+A model that declares no field for the requested skin serves the stored document. If one of its fields is locked
+(`Field::REQUIRES`), in any skin, a caller without the right now receives an empty object, with the relations open to
+them. Declare the open fields of that skin to serve them. A property route is not concerned, unless the property itself is
+locked. See `wiki/en/projection.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking
