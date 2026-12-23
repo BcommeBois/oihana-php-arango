@@ -73,6 +73,7 @@ trait PropertyControllerGetTrait
                 Arango::ARGS       => $args ,
                 Arango::CACHEABLE  => $init[ Arango::CACHEABLE  ] ?? null ,
                 Arango::VALUE      => $args[ Arango::ID         ] ?? null ,
+                Arango::BINDS      => $init[ Arango::BINDS      ] ?? [] ,
                 Arango::CONDITIONS => $init[ Arango::CONDITIONS ] ?? [] ,
                 Arango::KEY        => $init[ Arango::KEY        ] ?? Prop::_KEY  ,
                 Arango::IN         => $this->property , // returns only the specific property field

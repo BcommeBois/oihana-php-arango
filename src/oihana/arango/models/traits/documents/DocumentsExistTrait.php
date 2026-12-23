@@ -16,6 +16,8 @@ use oihana\arango\enums\Arango;
 use oihana\arango\models\traits\ArangoTrait;
 use oihana\arango\models\traits\queries\ExistQueryTrait;
 use oihana\exceptions\BindException;
+use oihana\exceptions\ValidationException;
+use oihana\models\traits\BindsTrait;
 
 use org\schema\constants\Prop;
 
@@ -24,7 +26,8 @@ use function oihana\core\arrays\unique;
 
 trait DocumentsExistTrait
 {
-    use ArangoTrait ,
+    use ArangoTrait     ,
+        BindsTrait      ,
         ExistQueryTrait ;
 
     /**
@@ -50,6 +53,7 @@ trait DocumentsExistTrait
      *      <li>key : The document attribute to target for the existence check (e.g., `_key`, `name`, `userId`). Defaults to `_key`.
      *      <li>prefix : The document alias used in the AQL query (e.g., "doc" in `doc._key`). Defaults to "doc".
      *      <li>conditions : An array of additional AQL filter conditions to append to the query.
+     *      <li>cursorOptions : The cursor options sent to the server, see {@see Arango::CURSOR_OPTIONS}.
      * </ul>
      *
      * @return bool True of the value exist in the model.
@@ -61,6 +65,7 @@ trait DocumentsExistTrait
      * @throws NotFoundException
      * @throws ContainerExceptionInterface
      * @throws NotFoundExceptionInterface
+     * @throws ValidationException If the cursor options are refused.
      */
     public function exist( array $init = [] ) :bool
     {
@@ -79,11 +84,11 @@ trait DocumentsExistTrait
             return false ;
         }
 
-        // Seeded from the init, like list() / count() / delete() : `conditions` are
+        // Seeded from the model and the init, like every other read : `conditions` are
         // inlined into the FILTER by buildExistQuery(), so a predicate referencing
         // @bind needs its value declared here or the server refuses the whole query
         // ("no value specified for declared bind parameter", errorNum 1551).
-        $bindVars = $init[ Arango::BINDS ] ?? [] ;
+        $bindVars = $this->prepareBindVars( $init ) ;
         $debug    = $init[ Arango::DEBUG ] ?? $this->debug ;
         $match    = match( $init[ Arango::MATCH ] ?? null )
         {
@@ -102,7 +107,7 @@ trait DocumentsExistTrait
             }
         }
 
-        $result = $this->getFirstResult( $query , $bindVars ) ;
+        $result = $this->getFirstResult( $query , $bindVars , $this->cursorOptions( $init ) ) ;
 
         return $match === ArrayComparator::ANY ? ( $result > 0 ) : ( $result === $count ) ;
     }
@@ -124,6 +129,7 @@ trait DocumentsExistTrait
      * @throws NotFoundException
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
+     * @throws ValidationException If the cursor options are refused.
      */
     public function existByKey( string $key , array $init = [] ) :bool
     {
@@ -151,6 +157,7 @@ trait DocumentsExistTrait
      * @throws NotFoundException
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
+     * @throws ValidationException If the cursor options are refused.
      */
     public function existIn( array $values , string $match = ArrayComparator::ALL , array $init = [] ):bool
     {

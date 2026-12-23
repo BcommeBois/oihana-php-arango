@@ -18,10 +18,12 @@ use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\traits\ArangoTrait;
 use oihana\exceptions\BindException;
+use oihana\models\traits\BindsTrait;
 
 trait DocumentsCountTrait
 {
-    use ArangoTrait ,
+    use ArangoTrait     ,
+        BindsTrait      ,
         CountQueryTrait ;
 
     /**
@@ -89,7 +91,7 @@ trait DocumentsCountTrait
      */
     public function count( array $init = [] ):int
     {
-        $bindVars = $init[ Arango::BINDS ] ?? [] ;
+        $bindVars = $this->prepareBindVars( $init ) ;
         $debug    = $init[ Arango::DEBUG ] ?? $this->debug ;
         $query    = $this->buildCountQuery( $init , $bindVars ) ;
 

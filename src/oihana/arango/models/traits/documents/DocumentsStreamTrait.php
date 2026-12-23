@@ -19,6 +19,7 @@ use oihana\arango\clients\cursor\enums\CursorField;
 use oihana\arango\enums\Arango;
 use oihana\exceptions\BindException;
 use oihana\arango\models\traits\queries\ListQueryTrait;
+use oihana\models\traits\BindsTrait;
 
 use function oihana\arango\models\helpers\shedAggregateNoise;
 use function oihana\core\arrays\compress as compressArray;
@@ -37,7 +38,8 @@ use function oihana\core\objects\compress;
  */
 trait DocumentsStreamTrait
 {
-    use ListQueryTrait ;
+    use BindsTrait     ,
+        ListQueryTrait ;
 
     /**
      * Retrieves documents as a generator stream from the collection with filtering,
@@ -208,7 +210,7 @@ trait DocumentsStreamTrait
      */
     public function stream( array $init = [] ) :Generator
     {
-        $bindVars = $init[ Arango::BINDS ] ?? [] ;
+        $bindVars = $this->prepareBindVars( $init ) ;
         $limit    = $init[ Arango::LIMIT ] ?? 0 ;
         $query    = $this->buildListQuery( $init , $bindVars ) ;
 

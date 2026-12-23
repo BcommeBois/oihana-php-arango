@@ -15,7 +15,6 @@ use oihana\controllers\enums\ControllerParam;
 use oihana\controllers\traits\CheckOwnerArgumentsTrait;
 use oihana\controllers\traits\HttpCacheTrait;
 use oihana\controllers\traits\OutputDocumentsTrait;
-use oihana\controllers\traits\PrepareParamTrait;
 use oihana\controllers\traits\StatusTrait;
 use oihana\enums\http\HttpStatusCode;
 use oihana\enums\Output;
@@ -27,7 +26,7 @@ trait DocumentsControllerCountTrait
         HttpCacheTrait ,
         ModelTrait ,
         OutputDocumentsTrait ,
-        PrepareParamTrait ,
+        PrepareReadInitTrait ,
         StatusTrait;
 
     /**
@@ -54,14 +53,7 @@ trait DocumentsControllerCountTrait
 
             $timestamp = $this->startBench( $request , $init , $params ) ;
 
-            $modelInit =
-            [
-                Arango::ACTIVE    => $this->prepareActive( $request , $init ) ,
-                Arango::FACETS    => $this->prepareFacets( $request , $init , $params ) ,
-                Arango::FILTER    => $this->prepareFilter( $request , $init , $params ) ,
-                Arango::OPERATION => ModelOperation::COUNT ,
-                Arango::SEARCH    => $this->prepareSearch( $request , $init , $params ) ,
-            ] ;
+            $modelInit = $this->prepareScopeInit( ModelOperation::COUNT , $request , $args , $init , $params ) ;
 
             $this->beforeModelCall( $request , $modelInit ) ;
 

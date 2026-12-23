@@ -211,6 +211,21 @@ Nothing changes when one document at most holds each value, as with `_key`. On a
 hold now answers `true`, and no longer hides a missing one. Code that read `false` as « held more than once » must count
 the documents instead.
 
+#### 15. `last()` follows the request, and `count()` the scope of its route
+
+- `last()` of a model honours `active`, the facets, the filter, the search and the conditions it is given, as `list()`
+  does. `GET …/last` hands them over : on an activable model, it no longer returns an inactive document by default.
+- `beforeModelCall()` now receives `Arango::ARGS`, `Arango::BINDS`, `Arango::CONDITIONS`, `Arango::LANG` and
+  `Arango::DEFAULT_LANG` for a count. A hook that skipped its scope when the placeholders were absent now applies it : the
+  number may be lower, and a hook that answers `404` for an unknown parent does so on `…/count` too.
+- `get()` of a controller honours `Arango::ACTIVE` of its init. It only read the request.
+- An unknown cursor option throws on `last()` and `exist()`, as on the other reads.
+
+#### 16. The default variables of a model reach every read
+
+`AQL::BINDS` of a model reached `get()` and the traversals only. The values given to a read still win ; nothing changes for a
+model that does not declare any. A read that relied on the refusal of a missing variable now runs with the default.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

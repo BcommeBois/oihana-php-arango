@@ -74,7 +74,7 @@ The container is used to resolve dependencies declared by service identifier: `D
 | `AQL::INDEX_HINT` | `string\|array` | Index (or list of indexes, in order of preference) handed to the optimizer for the list, the count, the facet counts and the bounds (see [indexes.md](indexes.md#imposing-an-index-on-the-lists-of-a-model--aqlindex_hint)). |
 | `AQL::FORCE_INDEX_HINT` | `bool` | Makes the index of `AQL::INDEX_HINT` mandatory — on the **list** alone. |
 | `AQL::CONDITIONS` | `array` | Server-side injected AQL conditions (see [filter-internal.md](db/filter-internal.md)). |
-| `AQL::BINDS` | `array` | Server-side injected *bind variables*. |
+| `AQL::BINDS` | `array` | Default values of the *bind variables*: every read receives them, the call has the last word. |
 
 ### One class per type of document — `SchemaResolver`
 
@@ -115,7 +115,7 @@ The three notations, the permission gate and distance sorting `?near=` are detai
 |---|---|---|
 | `list( $init )` | `array` | Paginated, filtered, sorted list. |
 | `get( $init )` | `?object` | Single document by key. |
-| `last( $init )` | `?object` | Last document according to `SORT_DEFAULT`. |
+| `last( $init )` | `?object` | The last modified document (or by `Arango::PROPERTY`) among the ones `list()` reads for the same `$init`. |
 | `count( $init )` | `int` | Number of documents matching the filters. |
 | `exist( $init )` | `bool` | Existence of one or several values of `_key`, or of the attribute `Arango::KEY`. All of them must be found; one is enough with `Arango::MATCH => ArrayComparator::ANY`. |
 | `existByKey( $key , $init )` | `bool` | Existence of the document of this `_key`. |
@@ -150,7 +150,7 @@ When a model reads, it opens a **cursor** on the server: ArangoDB computes the r
 back in batches. A few settings of that cursor belong to the caller — the batch size, how long the
 cursor lives between two batches, a memory or time ceiling, the streaming mode. They go in
 **`Arango::CURSOR_OPTIONS`**, an array keyed by the `CursorField` constants, and `list()`, `get()`,
-`count()` and `stream()` honour them the same way. Without the key, every read sends exactly what it
+`last()`, `count()`, `exist()` and `stream()` honour them the same way. Without the key, every read sends exactly what it
 sent before.
 
 **The setting.** An `events` collection — an event log of two million records. Every night, a job

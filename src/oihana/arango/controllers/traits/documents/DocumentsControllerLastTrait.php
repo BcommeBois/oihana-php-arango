@@ -14,7 +14,6 @@ use oihana\arango\enums\Arango;
 use oihana\arango\controllers\enums\ModelOperation;
 use oihana\controllers\traits\OutputDocumentsTrait;
 use oihana\controllers\traits\prepare\PrepareBench;
-use oihana\controllers\traits\PrepareParamTrait;
 use oihana\controllers\traits\StatusTrait;
 use oihana\enums\http\HttpMethod;
 use oihana\enums\http\HttpStatusCode;
@@ -27,7 +26,7 @@ trait DocumentsControllerLastTrait
         ModelTrait ,
         OutputDocumentsTrait ,
         PrepareBench ,
-        PrepareParamTrait ,
+        PrepareReadInitTrait ,
         StatusTrait;
 
     /**
@@ -55,10 +54,8 @@ trait DocumentsControllerLastTrait
 
             $modelInit =
             [
-                Arango::ARGS       => $args ,
-                Arango::CONDITIONS => $init[ Arango::CONDITIONS ] ?? [] ,
-                Arango::OPERATION  => ModelOperation::LAST ,
-                Arango::SKIN       => $this->prepareSkin( $request , $init , $params , HttpMethod::get ) ,
+                ...$this->prepareScopeInit( ModelOperation::LAST , $request , $args , $init , $params ) ,
+                Arango::SKIN => $this->prepareSkin( $request , $init , $params , HttpMethod::get ) ,
             ] ;
 
             $this->beforeModelCall( $request , $modelInit ) ;

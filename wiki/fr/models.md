@@ -74,7 +74,7 @@ Le conteneur est utilisé pour résoudre les dépendances déclarées par identi
 | `AQL::INDEX_HINT`   | `string\|array` | Index (ou liste d'index, par ordre de préférence) remis à l'optimiseur pour la liste, le compte, les facettes et les bornes (cf. [indexes.md](indexes.md#imposer-un-index-aux-listes-dun-modèle--aqlindex_hint)). |
 | `AQL::FORCE_INDEX_HINT` | `bool`      | Rend l'index de `AQL::INDEX_HINT` obligatoire — sur la **liste** seulement.                            |
 | `AQL::CONDITIONS`   | `array`         | Conditions AQL injectées côté serveur (cf. [filter-internal.md](db/filter-internal.md)).               |
-| `AQL::BINDS`        | `array`         | *Bind variables* injectées côté serveur.                                                               |
+| `AQL::BINDS`        | `array`         | Valeurs par défaut des *bind variables* : toutes les lectures les reçoivent, l'appel a le dernier mot. |
 
 ### Une classe par type de document — `SchemaResolver`
 
@@ -115,7 +115,7 @@ Détail des trois notations, du contrôle d'autorisation et du tri par distance 
 |---|---|---|
 | `list( $init )` | `array` | Liste paginée, filtrée, triée. |
 | `get( $init )` | `?object` | Document unique par clé. |
-| `last( $init )` | `?object` | Dernier document selon le `SORT_DEFAULT`. |
+| `last( $init )` | `?object` | Le dernier document modifié (ou selon `Arango::PROPERTY`) parmi ceux que `list()` lit pour le même `$init`. |
 | `count( $init )` | `int` | Nombre de documents matchant les filtres. |
 | `exist( $init )` | `bool` | Existence d'une ou de plusieurs valeurs de `_key`, ou de l'attribut `Arango::KEY`. Toutes doivent être trouvées ; une seule suffit avec `Arango::MATCH => ArrayComparator::ANY`. |
 | `existByKey( $key , $init )` | `bool` | Existence du document de ce `_key`. |
@@ -150,7 +150,7 @@ Quand un modèle lit, il ouvre un **curseur** sur le serveur : ArangoDB calcule 
 renvoie par lots. Quelques réglages de ce curseur appartiennent à l'appelant — la taille des lots,
 la durée de vie du curseur entre deux lots, un plafond de mémoire ou de durée, le mode flux. Ils se
 donnent dans **`Arango::CURSOR_OPTIONS`**, un tableau indexé par les constantes `CursorField`, et
-`list()`, `get()`, `count()` et `stream()` les honorent de la même façon. Sans la clé, chaque
+`list()`, `get()`, `last()`, `count()`, `exist()` et `stream()` les honorent de la même façon. Sans la clé, chaque
 lecture envoie exactement ce qu'elle envoyait avant.
 
 **Le décor.** Une collection `events` — un journal d'événements de deux millions de fiches. Chaque

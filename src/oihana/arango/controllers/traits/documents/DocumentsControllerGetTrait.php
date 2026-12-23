@@ -15,7 +15,6 @@ use oihana\controllers\traits\CheckOwnerArgumentsTrait;
 use oihana\controllers\traits\HttpCacheTrait;
 use oihana\controllers\traits\OutputDocumentsTrait;
 use oihana\controllers\traits\prepare\PrepareBench;
-use oihana\controllers\traits\PrepareParamTrait;
 use oihana\controllers\traits\StatusTrait;
 use oihana\enums\http\HttpMethod;
 use oihana\enums\http\HttpStatusCode;
@@ -31,7 +30,7 @@ trait DocumentsControllerGetTrait
         ModelTrait ,
         OutputDocumentsTrait ,
         PrepareBench ,
-        PrepareParamTrait ,
+        PrepareReadInitTrait ,
         StatusTrait;
 
     /**
@@ -78,15 +77,11 @@ trait DocumentsControllerGetTrait
 
             $modelInit =
             [
-                Arango::ARGS       => $args ,
-                Arango::CACHEABLE  => $init[ Arango::CACHEABLE  ] ?? null ,
-                Arango::VALUE      => $args[ Arango::ID         ] ?? null ,
-                Arango::ACTIVE     => $this->prepareActive( $request , $params ) ,
-                Arango::CONDITIONS => $init[ Arango::CONDITIONS ] ?? [] ,
-                Arango::KEY        => $init[ Arango::KEY        ] ?? Prop::_KEY  ,
-                Arango::LANG       => $this->prepareLang( $request , $init , $params )  ,
-                Arango::OPERATION  => ModelOperation::GET ,
-                Arango::SKIN       => $this->prepareSkin( $request , $init , $params , HttpMethod::get ) ,
+                ...$this->prepareReadInit( ModelOperation::GET , $request , $args , $init , $params ) ,
+                Arango::CACHEABLE => $init[ Arango::CACHEABLE ] ?? null ,
+                Arango::KEY       => $init[ Arango::KEY       ] ?? Prop::_KEY ,
+                Arango::SKIN      => $this->prepareSkin( $request , $init , $params , HttpMethod::get ) ,
+                Arango::VALUE     => $args[ Arango::ID        ] ?? null ,
             ] ;
 
             $this->beforeModelCall( $request , $modelInit ) ;

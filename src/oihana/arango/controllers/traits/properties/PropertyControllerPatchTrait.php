@@ -161,6 +161,7 @@ trait PropertyControllerPatchTrait
             Arango::AFTER_WRITE => true ,
             Arango::ARGS        => $args ,
             Arango::VALUE       => $document->_key ,
+            Arango::BINDS       => $init[ Arango::BINDS      ] ?? [] ,
             Arango::CONDITIONS  => $init[ Arango::CONDITIONS ] ?? [] ,
             Arango::IN          => $this->property , // returns only the specific property field
             Arango::LANG        => $this->prepareLang( $request , $init ) ,

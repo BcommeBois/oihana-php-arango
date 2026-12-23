@@ -19,6 +19,7 @@ use oihana\arango\models\traits\queries\FacetCountsQueryTrait;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
+use oihana\models\traits\BindsTrait;
 
 /**
  * Computes per-value **facet counts** for several dimensions at once, returned
@@ -32,7 +33,8 @@ use oihana\exceptions\ValidationException;
  */
 trait DocumentsFacetCountsTrait
 {
-    use ArangoTrait ,
+    use ArangoTrait           ,
+        BindsTrait            ,
         FacetCountsQueryTrait ;
 
     /**
@@ -112,7 +114,7 @@ trait DocumentsFacetCountsTrait
      */
     public function facetCounts( array $init = [] ) :array
     {
-        $bindVars = $init[ Arango::BINDS ] ?? [] ;
+        $bindVars = $this->prepareBindVars( $init ) ;
 
         // Two statements, not one: buildFacetCountsQuery() populates $bindVars by
         // reference, so the query must be built before the binds are read.

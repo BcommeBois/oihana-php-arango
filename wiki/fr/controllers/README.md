@@ -262,6 +262,27 @@ ligne — sans écraser le `total` de la réponse. Sans `limit`, le `total` est 
 > Purement additif : la clé est **posée à la construction de l'`$init`**, donc vue par les deux
 > crochets. Un contrôleur qui l'ignore se comporte exactement comme avant.
 
+### Les quatre lectures partent du même `$init`
+
+`list()`, `count()`, `last()` et `get()` donnent au modèle la même base : `Arango::ACTIVE`, `Arango::ARGS`,
+`Arango::BINDS`, `Arango::CONDITIONS`, la langue, et l'opération. Les trois premières y ajoutent ce que demande la
+requête : `Arango::FACETS`, `Arango::FILTER` et `Arango::SEARCH`. Une liste, son nombre et son dernier document parlent
+donc des mêmes documents, et un hook écrit pour la liste vaut pour son nombre.
+
+```php
+// GET /shops/s1/products , /shops/s1/products/count , /shops/s1/products/last
+protected function beforeModelCall( ?Request $request , array &$init ) : void
+{
+    $init[ Arango::CONDITIONS ][] = 'doc.shop == @shop' ;
+    $init[ Arango::BINDS ][ 'shop' ] = $init[ Arango::ARGS ][ 'shop' ] ; // présent dans les trois cas
+
+    parent::beforeModelCall( $request , $init ) ;
+}
+```
+
+Un contrôleur qui écrit sa propre lecture part des mêmes tableaux : `prepareReadInit()` pour un document,
+`prepareScopeInit()` pour plusieurs (trait `PrepareReadInitTrait`).
+
 ### ⚠️ `Arango::CONDITIONS` ne veut pas dire la même chose selon l'opération
 
 Cet avantage a un angle vif, et mieux vaut le connaître avant d'écrire son premier hook : `conditions` s'écrit pareil dans tous les `$init`, mais le modèle le lit avec **deux dictionnaires différents** selon l'opération.
@@ -336,7 +357,7 @@ Chaque *handler* les replie dans le `$init` qu'il passe au modèle, sous la clé
 $init = [ Arango::ARGS => [ 'workspace' => 'w1' , 'id' => '42' ] , Arango::VALUE => [ '42' ] ] ;
 ```
 
-Les lectures (`list`, `get`, `last`) le faisaient déjà ; **les écritures aussi** :
+Les lectures (`list`, `get`, `last`, `count`) le font ; **les écritures aussi** :
 `post()` → `insert()`, `patch()` / `put()` → `update()` / `replace()`, `delete()` →
 `delete()`, ainsi que la sonde d'existence (`exist()`) qui garde la mise à jour comme la
 suppression. La clé est **toujours présente** (un tableau vide si la route ne porte aucun

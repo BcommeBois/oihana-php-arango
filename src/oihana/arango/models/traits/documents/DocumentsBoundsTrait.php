@@ -18,6 +18,7 @@ use oihana\arango\models\traits\queries\BoundsQueryTrait;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
+use oihana\models\traits\BindsTrait;
 
 /**
  * Computes the numeric **bounds** — the `{ min, max }` extent — of several
@@ -31,7 +32,8 @@ use oihana\exceptions\ValidationException;
  */
 trait DocumentsBoundsTrait
 {
-    use ArangoTrait ,
+    use ArangoTrait      ,
+        BindsTrait       ,
         BoundsQueryTrait ;
 
     /**
@@ -56,7 +58,7 @@ trait DocumentsBoundsTrait
      */
     public function bounds( array $init = [] ) :array
     {
-        $bindVars = $init[ Arango::BINDS ] ?? [] ;
+        $bindVars = $this->prepareBindVars( $init ) ;
 
         // Two statements, not one: buildBoundsQuery() populates $bindVars by
         // reference, so the query must be built before the binds are read.

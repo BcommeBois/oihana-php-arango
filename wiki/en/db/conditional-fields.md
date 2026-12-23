@@ -660,10 +660,10 @@ text does not actually reference**. The orphan bind disappears and the query run
 
 This pruning is **bounded and safe**:
 
-- it touches **only** the binds declared "optional" — that is, the `aqlBindRef` names
-  discovered in the model's declarations: the projections (`$fields` / `$skinFields`) **and the
-  relation registries** (`$edges` / `$joins`). A bind that is not a declared `aqlBindRef` is
-  **never** removed;
+- it touches **only** the binds declared "optional" — that is, the ones the model declares itself:
+  its default values (`AQL::BINDS`), and the `aqlBindRef` names discovered in its projections
+  (`$fields` / `$skinFields`) **and its relation registries** (`$edges` / `$joins`). A bind only the
+  call gives is **never** removed;
 - an optional bind is dropped **only** when it is absent from the text; if it is referenced it
   is kept (the name is matched against the **whole token**, so `@offers` does not match inside
   `@offersScope`);

@@ -100,8 +100,8 @@ class Arango extends AQL
     /**
      * The 'cursorOptions' parameter — the cursor options a read sends to the server,
      * keyed by {@see CursorField} : `batchSize`, `ttl`, `memoryLimit`, `maxRuntime`
-     * and `stream`, honoured the same way by `list()`, `get()`, `count()` and
-     * `stream()`. Anything else is refused, and so is a value of the wrong type —
+     * and `stream`, honoured the same way by `list()`, `get()`, `last()`, `count()`,
+     * `exist()` and `stream()`. Anything else is refused, and so is a value of the wrong type —
      * the server would ignore either without a word.
      *
      * ⚠️ Not to be confused with {@see Arango::OPTIONS} — the server options of a

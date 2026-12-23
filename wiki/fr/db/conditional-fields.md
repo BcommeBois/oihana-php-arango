@@ -673,10 +673,10 @@ par le texte de la requête**. Le bind orphelin disparaît, la requête passe.
 
 Ce tri est **borné et sûr** :
 
-- il ne touche **que** les binds déclarés « optionnels » — c'est-à-dire les noms d'`aqlBindRef`
-  découverts dans les déclarations du modèle : les projections (`$fields` / `$skinFields`) **et
-  les registres de relations** (`$edges` / `$joins`). Un bind qui n'est pas un `aqlBindRef`
-  déclaré n'est **jamais** retiré ;
+- il ne touche **que** les binds déclarés « optionnels » — c'est-à-dire ceux que le modèle déclare
+  lui-même : ses valeurs par défaut (`AQL::BINDS`), et les noms d'`aqlBindRef` découverts dans ses
+  projections (`$fields` / `$skinFields`) **et ses registres de relations** (`$edges` / `$joins`).
+  Un bind que seul l'appel donne n'est **jamais** retiré ;
 - un bind optionnel n'est retiré **que** s'il est absent du texte ; s'il est référencé, il est
   gardé (le nom est comparé au **jeton complet**, donc `@offers` ne matche pas dans
   `@offersScope`) ;

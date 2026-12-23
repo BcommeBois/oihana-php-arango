@@ -709,7 +709,8 @@ trait ArangoTrait
      * - passing `[]` disables the pruning explicitly.
      *
      * When `$optionalBinds` is `null` (the default), the list is **derived from the
-     * model's own declarations** — every `AqlBindReference` found anywhere in
+     * model's own declarations** — the default binds of the model (`AQL::BINDS`), which
+     * every read receives and only some of them name, and every `AqlBindReference` found anywhere in
      * `$this->fields` / `$this->skinFields` **and in the relation registries
      * `$this->edges` / `$this->joins`** (see {@see collectOptionalBindNames()}).
      * The registries matter as much as the projections: a relation definition is a
@@ -801,7 +802,7 @@ trait ArangoTrait
     /**
      * Leaves out the optional binds a query does not reference : ArangoDB refuses a bind the query never names.
      *
-     * The names are the ones **this** model declares — its projections and its relations. A query that reads the
+     * The names are the ones **this** model declares — its default binds, its projections and its relations. A query that reads the
      * documents of another model asks that model : it is the one whose fields the query projects, or not.
      *
      * @param string     $query         The AQL query.
@@ -813,13 +814,17 @@ trait ArangoTrait
      */
     protected function pruneOptionalBinds( string $query , array $bindVars = [] , ?array $optionalBinds = null ) :array
     {
-        $optionalBinds ??= $this->collectOptionalBindNames
-        (
-            $this->fields     ?? [] ,
-            $this->skinFields ?? [] ,
-            $this->edges      ?? [] ,
-            $this->joins      ?? [] ,
-        ) ;
+        $optionalBinds ??=
+        [
+            ...array_map( strval( ... ) , array_keys( $this->binds ?? [] ) ) ,
+            ...$this->collectOptionalBindNames
+            (
+                $this->fields     ?? [] ,
+                $this->skinFields ?? [] ,
+                $this->edges      ?? [] ,
+                $this->joins      ?? [] ,
+            ) ,
+        ] ;
 
         if ( $optionalBinds === [] )
         {

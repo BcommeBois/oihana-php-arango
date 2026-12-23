@@ -7,6 +7,7 @@ use oihana\arango\models\traits\ArangoTrait;
 use oihana\arango\models\traits\queries\GetQueryTrait;
 use oihana\exceptions\BindException;
 use oihana\exceptions\ValidationException;
+use oihana\models\traits\BindsTrait;
 
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
@@ -23,6 +24,7 @@ use ReflectionException;
 trait DocumentsGetTrait
 {
     use ArangoTrait   ,
+        BindsTrait    ,
         GetQueryTrait ;
 
     /**

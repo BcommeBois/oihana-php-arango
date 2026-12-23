@@ -21,7 +21,6 @@ use oihana\arango\controllers\enums\ModelOperation;
 use oihana\controllers\traits\BenchTrait;
 use oihana\controllers\traits\CheckOwnerArgumentsTrait;
 use oihana\controllers\traits\OutputDocumentsTrait;
-use oihana\controllers\traits\PrepareParamTrait;
 use oihana\controllers\traits\StatusTrait;
 use oihana\enums\http\HttpMethod;
 use oihana\enums\http\HttpStatusCode;
@@ -40,7 +39,7 @@ trait DocumentsControllerListTrait
         PrepareFacetsOnlyTrait ,
         PrepareGroupTrait ,
         PrepareMetaOnlyTrait ,
-        PrepareParamTrait ,
+        PrepareReadInitTrait ,
         StatusTrait;
 
     /**
@@ -70,27 +69,19 @@ trait DocumentsControllerListTrait
             $limit     = $this->prepareLimit( $request , $init , $params )  ;
             $timestamp = $this->startBench( $request , $init , $params ) ;
 
+            // Read first, as the limit : the language is echoed only next to another parameter.
+            $group = $this->prepareGroup( $request , $init , $params ) ;
+
             $modelInit =
             [
-                Arango::ACTIVE     => $this->prepareActive( $request , $init ) ,
-                Arango::ARGS       => $args ,
-                Arango::BINDS      => $init[ Arango::BINDS      ] ?? null ,
-                Arango::CONDITIONS => $init[ Arango::CONDITIONS ] ?? null ,
-                // The site-wide fallback locale of multilingual sort criteria. A
-                // default, not an instruction: a model declaring its own outranks it.
-                Arango::DEFAULT_LANG => $this->defaultLang ,
-                Arango::FACETS     => $this->prepareFacets( $request , $init , $params ) ,
-                Arango::FILTER     => $this->prepareFilter( $request , $init , $params ) ,
-                Arango::GROUP      => $this->prepareGroup ( $request , $init , $params ) ,
-                Arango::LANG       => $this->prepareLang  ( $request , $init , $params ) ,
-                Arango::LIMIT      => $limit ,
-                Arango::OFFSET     => $this->prepareOffset( $request , $init , $params ) ,
                 // One announcement for the whole listing: the count, the facet counts
                 // and the bounds below run under this same init, by design.
-                Arango::OPERATION  => ModelOperation::LIST ,
-                Arango::SEARCH     => $this->prepareSearch( $request , $init , $params ) ,
-                Arango::SKIN       => $this->prepareSkin  ( $request , $init , $params , HttpMethod::list ) ,
-                Arango::SORT       => $this->prepareSort   ( $request , $init , $params ) ,
+                ...$this->prepareScopeInit( ModelOperation::LIST , $request , $args , $init , $params ) ,
+                Arango::GROUP  => $group ,
+                Arango::LIMIT  => $limit ,
+                Arango::OFFSET => $this->prepareOffset( $request , $init , $params ) ,
+                Arango::SKIN   => $this->prepareSkin  ( $request , $init , $params , HttpMethod::list ) ,
+                Arango::SORT   => $this->prepareSort  ( $request , $init , $params ) ,
             ] ;
 
             // metaOnly = "the sidebar, not the documents". `?facetsOnly=` stays a

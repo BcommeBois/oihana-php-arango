@@ -470,6 +470,7 @@ trait ArrayPropertyControllerTrait
             Arango::AFTER_WRITE => true ,
             Arango::ARGS        => $args ,
             Arango::VALUE       => $args[ Arango::ID ] ?? null ,
+            Arango::BINDS       => $init[ Arango::BINDS      ] ?? [] ,
             Arango::CONDITIONS  => $init[ Arango::CONDITIONS ] ?? [] ,
             Arango::KEY         => $init[ Arango::KEY ] ?? Schema::_KEY ,
             Arango::LANG        => $this->prepareLang( $request , $init ) ,

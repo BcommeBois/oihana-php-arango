@@ -262,6 +262,27 @@ documents **after** the hook: a hook that removes rows from the page still lower
 > Purely additive: the key is **posed at the construction of the `$init`**, so both hooks see it. A
 > controller that ignores it behaves exactly as before.
 
+### The four reads start from the same `$init`
+
+`list()`, `count()`, `last()` and `get()` hand the model the same base: `Arango::ACTIVE`, `Arango::ARGS`,
+`Arango::BINDS`, `Arango::CONDITIONS`, the language, and the operation. The first three add what the request asks for:
+`Arango::FACETS`, `Arango::FILTER` and `Arango::SEARCH`. A list, its count and its last document therefore speak of the
+same documents, and a hook written for the list holds for its count.
+
+```php
+// GET /shops/s1/products , /shops/s1/products/count , /shops/s1/products/last
+protected function beforeModelCall( ?Request $request , array &$init ) : void
+{
+    $init[ Arango::CONDITIONS ][] = 'doc.shop == @shop' ;
+    $init[ Arango::BINDS ][ 'shop' ] = $init[ Arango::ARGS ][ 'shop' ] ; // present in all three cases
+
+    parent::beforeModelCall( $request , $init ) ;
+}
+```
+
+A controller writing its own read starts from the same arrays: `prepareReadInit()` for one document,
+`prepareScopeInit()` for several (trait `PrepareReadInitTrait`).
+
 ### ⚠️ `Arango::CONDITIONS` does not mean the same thing on every operation
 
 That advantage has one sharp edge, and it is worth knowing before you write your first hook: `conditions` is spelled the same in every `$init`, but the model reads it with **two different dictionaries** depending on the operation.
@@ -336,7 +357,7 @@ Every handler folds them into the `$init` it passes to the model, under the
 $init = [ Arango::ARGS => [ 'workspace' => 'w1' , 'id' => '42' ] , Arango::VALUE => [ '42' ] ] ;
 ```
 
-Reads (`list`, `get`, `last`) always did this; **writes do it too**: `post()` → `insert()`,
+Reads (`list`, `get`, `last`, `count`) do this; **writes do it too**: `post()` → `insert()`,
 `patch()` / `put()` → `update()` / `replace()`, `delete()` → `delete()`, and the
 existence probe (`exist()`) that guards the update and the delete alike. The key is
 **always present** (an empty array when the route carries no placeholder), and the route

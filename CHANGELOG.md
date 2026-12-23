@@ -80,6 +80,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-23** — **Every read of a model reads the same documents.** The default variables of a model (`AQL::BINDS`)
+  reached `get()` only : a condition naming one made `list()`, `stream()`, `count()`, `last()`, `exist()`,
+  `facetCounts()`, `bounds()` and `explainList()` fail. All of them now receive it, and a default the query does not name is
+  left out instead of failing the read. `last()` ignored the conditions of the call, the `active` flag, the facets, the
+  filter and the search : it is now the last document of the list asked for. `last()` and `exist()` honour, and check, the
+  cursor options. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/models.md`.
+- **2026-12-23** — **A list, its count and its last document receive the same request.** `count()` of a controller gave the
+  model neither the route placeholders, nor the conditions of the server and their variables, nor the language : its number
+  could differ from the total of the list. `last()` gave the conditions alone, `get()` dropped their variables and ignored
+  the `active` flag of the server. The four now start from one array (`PrepareReadInitTrait`). The reads of a property, and
+  the ones that follow a write, take the variables of their conditions too. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/controllers/README.md`.
 - **2026-12-23** — **`existByKey()` and `exist()` answer right.** `existByKey( '42' )` took the key for the name of an
   attribute, had no value to look for, and answered `false` for every document : it now looks for the document of that
   `_key`. `exist()` counted the documents, not the values : a value two documents hold answered `false`, and one held twice

@@ -23,7 +23,7 @@ use function oihana\arango\db\operations\aqlFor;
  * Builds the **filtered scope** shared by every list-family query: the `FOR`
  * segment (over the View or the collection) and the conjunctive `FILTER` clause.
  *
- * `list()`, `count()`, the facet counts and the bounds all iterate the same set
+ * `list()`, `count()`, `last()`, the facet counts and the bounds all iterate the same set
  * — so their `FOR` + `FILTER` must be built identically, or the numbers would
  * disagree (a facet bucket or a bound framing a set the list never shows). This
  * trait is the single source of that construction.
@@ -61,8 +61,8 @@ trait FilteredScopeTrait
      * @param array $init     The query options.
      * @param array $bindVars The bind variables, populated by reference.
      * @param bool  $forcible Whether the declared hint may be FORCED on this loop :
-     *                        the list passes `true`, its count, facet counts and
-     *                        bounds keep the default — see {@see IndexHintTrait}.
+     *                        the list passes `true`, its count, last document,
+     *                        facet counts and bounds keep the default — see {@see IndexHintTrait}.
      *
      * @return array{0:string,1:?string} The `[ $for, $filter ]` pair.
      *

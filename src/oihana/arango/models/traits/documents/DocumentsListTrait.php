@@ -20,6 +20,7 @@ use oihana\arango\enums\Arango;
 use oihana\arango\models\traits\ArangoTrait;
 use oihana\arango\models\traits\queries\ListQueryTrait;
 use oihana\exceptions\BindException;
+use oihana\models\traits\BindsTrait;
 
 use function oihana\arango\models\helpers\shedAggregateNoise;
 use function oihana\core\arrays\compress as compressArray;
@@ -49,7 +50,8 @@ use function oihana\core\objects\compress;
  */
 trait DocumentsListTrait
 {
-    use ArangoTrait ,
+    use ArangoTrait    ,
+        BindsTrait     ,
         ListQueryTrait ;
 
     /**
@@ -77,7 +79,7 @@ trait DocumentsListTrait
      */
     public function explainList( array $init = [] ) :ExplainResult
     {
-        $bindVars = $init[ Arango::BINDS ] ?? [] ;
+        $bindVars = $this->prepareBindVars( $init ) ;
         $query    = $this->buildListQuery( $init , $bindVars ) ;
         return $this->explain( $query , $this->pruneOptionalBinds( $query , $bindVars ) ) ;
     }
@@ -309,7 +311,7 @@ trait DocumentsListTrait
      */
     public function list( array $init = [] ) :array
     {
-        $bindVars = $init[ Arango::BINDS ] ?? [] ;
+        $bindVars = $this->prepareBindVars( $init ) ;
         $limit    = $init[ Arango::LIMIT ] ?? 0 ;
         $query    = $this->buildListQuery( $init , $bindVars ) ;
 

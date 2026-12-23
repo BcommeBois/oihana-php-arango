@@ -168,7 +168,7 @@ $application->addCommand( $container->get( ArangoCommand::NAME ) ) ;
 | `list` | `DocumentsCommandList` | `list()` | Liste paginée. |
 | `count` | `DocumentsCommandCount` | `count()` | Compte les documents matchant. |
 | `exist` | `DocumentsCommandExist` | `exist()` | Test d'existence (code de retour 0/1). |
-| `last` | `DocumentsCommandLast` | `last()` | Dernier document selon le `SORT_DEFAULT`. |
+| `last` | `DocumentsCommandLast` | `last()` | Dernier document modifié. |
 | `insert` | `DocumentsCommandInsert` | `insert()` | Insertion d'un nouveau document depuis JSON. |
 | `update` | `DocumentsCommandUpdate` | `update()` | Mise à jour partielle. |
 | `replace` | `DocumentsCommandReplace` | `replace()` | Remplacement complet. |
