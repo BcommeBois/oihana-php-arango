@@ -116,7 +116,7 @@ Le champ gardé n'est balayé que si l'**autorizer** de la requête (closure `Ar
 |---|---|
 | `?search=` (vide) | aucun fragment (`null`) — la recherche est ignorée |
 | `?search` absent | aucun fragment (`null`) |
-| `?search=,` ou seulement des espaces | aucun fragment (`null`) — sans mot, pas de recherche |
+| `?search=,` ou seulement des espaces | aucun fragment (`null`) — sans mot, pas de recherche. Avec une [View](overview.md), la liste lit alors la **collection** : la View n'a pas les documents sans aucun des champs cherchés |
 | `?search=-` ou `?search=...`, uniquement des séparateurs (mode `AND`) | `false` (0 résultat) — on a demandé quelque chose, et rien ne le contient |
 | `?search=marc,` | comme `?search=marc` — un terme vide ne demande rien |
 | modèle sans `searchable` | aucun fragment (`null`) |

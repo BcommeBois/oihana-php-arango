@@ -223,6 +223,38 @@ final class ViewSearchIntegrationTest extends IntegrationTestCase
     }
 
     /**
+     * An empty box answers the whole list, the document that holds none of the searched fields included : the View does
+     * not hold it.
+     *
+     * @throws Throwable
+     */
+    public function testASearchWithoutAnyWordAnswersTheWholeList() :void
+    {
+        self::$db->collection( self::COLLECTION )->insert( [ '_key' => 'bare' , 'label' => 'D' ] ) ;
+
+        try
+        {
+            foreach ( [ Logic::OR , Logic::AND ] as $operator )
+            {
+                $model = $this->model( [ Search::NAME => self::VIEW , Search::ANALYZER => 'text_fr' , Search::OPERATOR => $operator , Search::FIELDS => [ 'name' => 3 , 'description' => 1 ] ] ) ;
+                $this->waitForIndexing( 3 ) ;
+
+                foreach ( [ '' , ' ' , ',' , ' , ' ] as $search )
+                {
+                    $this->assertCount( 4 , $model->list ( [ Arango::SEARCH => $search ] ) , $operator . ' « ' . $search . ' »' ) ;
+                    $this->assertSame ( 4 , $model->count( [ Arango::SEARCH => $search ] ) , $operator . ' « ' . $search . ' »' ) ;
+                }
+
+                $this->assertSame( 1 , $model->count( [ Arango::SEARCH => 'atelier' ] ) ) ;
+            }
+        }
+        finally
+        {
+            self::$db->collection( self::COLLECTION )->remove( 'bare' ) ;
+        }
+    }
+
+    /**
      * `?sort=name` overrides the relevance default; the score key composes.
      * @return void
      * @throws ArangoException

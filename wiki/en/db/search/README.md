@@ -116,7 +116,7 @@ The gated field is swept only when the request **authorizer** (the `Arango::AUTH
 |---|---|
 | `?search=` (empty) | no fragment (`null`) — the search is ignored |
 | `?search` absent | no fragment (`null`) |
-| `?search=,` or spaces only | no fragment (`null`) — no word, no search |
+| `?search=,` or spaces only | no fragment (`null`) — no word, no search. With a [View](overview.md), the list then reads the **collection** : the View leaves out the documents that hold none of the searched fields |
 | `?search=-` or `?search=...`, separators only (`AND` mode) | `false` (0 results) — something was asked for, and nothing holds it |
 | `?search=marc,` | the same as `?search=marc` — an empty term asks nothing |
 | model without `searchable` | no fragment (`null`) |

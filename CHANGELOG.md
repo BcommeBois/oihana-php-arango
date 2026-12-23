@@ -143,6 +143,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **2026-12-23** — **A search made of separators only finds nothing.** With `Search::OPERATOR => Logic::AND`, `?search=-`,
   or `?search=...` when the dot is a separator, answered the whole list. It now finds nothing, through a View or not.
   Spaces and commas alone are still no search. Documented in `wiki/{fr,en}/db/search/README.md`.
+- **2026-12-23** — **An empty search box answers the whole list through a View too.** `?search=%20` or `?search=,` read the
+  View instead of the collection : nothing was found, or, with `Search::OPERATOR => Logic::AND`, the documents that hold
+  none of the searched fields were missing. Spaces and commas alone are now no search everywhere, sort by relevance
+  included. Documented in `wiki/{fr,en}/db/search/README.md`.
 - **2026-12-23** — **A boolean filter takes `true`, `false` or `null`.** Any other value was read as `false` : `"true"`
   and `1` answered the opposite documents, and `null` too. `null` now finds the documents without a value ; anything
   else answers `400`. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/filter.md`.

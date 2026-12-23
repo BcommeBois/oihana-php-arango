@@ -563,6 +563,7 @@ class SearchTraitTest extends TestCase
             'spaces and commas'    => [ Logic::OR  , ' , ' ] ,
             'a comma, every word'  => [ Logic::AND , ','   ] ,
             'spaces, every word'   => [ Logic::AND , '  '  ] ,
+            'a no-break space'     => [ Logic::OR  , "\u{00A0}" ] ,
         ] ;
     }
 

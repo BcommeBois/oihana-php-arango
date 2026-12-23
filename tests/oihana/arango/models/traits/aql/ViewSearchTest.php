@@ -176,6 +176,25 @@ class ViewSearchTest extends TestCase
         $this->assertFalse( $model->hasViewSearch( null ) ) ;
     }
 
+    /**
+     * Spaces and commas are an empty box ; a separator, or a text that cannot be read, was asked for.
+     */
+    public function testHasViewSearchFalseWithoutAnyWord() :void
+    {
+        $model = $this->viewModel() ;
+
+        foreach ( [ ' ' , ',' , ' , ,' , "\t\n" , "\u{00A0}" ] as $search )
+        {
+            $this->assertFalse( $model->hasViewSearch( $search ) ) ;
+            $this->assertFalse( $model->hasViewSearch( [ Arango::SEARCH => $search ] ) ) ;
+        }
+
+        foreach ( [ '-' , '0' , "\xE9" ] as $search )
+        {
+            $this->assertTrue( $model->hasViewSearch( $search ) ) ;
+        }
+    }
+
     public function testHasViewSearchFalseWithoutDeclaration() :void
     {
         $this->assertFalse( $this->model()->hasViewSearch( 'bois' ) ) ;
@@ -1249,7 +1268,7 @@ class ViewSearchTest extends TestCase
 
         $this->assertSame( 'false' , $model->prepareViewSearch( '...'  , $this->binds ) ) ;
         $this->assertSame( 'false' , $model->prepareViewSearch( '-, .' , $this->binds ) ) ;
-        $this->assertSame( ''      , $model->prepareViewSearch( ' , '  , $this->binds ) ) ; // an empty box
+        $this->assertNull(           $model->prepareViewSearch( ' , '  , $this->binds ) ) ; // an empty box
         $this->assertSame( []      , $this->binds ) ;
     }
 
@@ -1349,6 +1368,26 @@ class ViewSearchTest extends TestCase
         $query = $model->buildListQuery( [ Arango::SEARCH => 'bois' , Arango::SORT => '-score,name' ] , $this->binds ) ;
 
         $this->assertStringContainsString( 'SORT BM25(doc) DESC, doc.name ASC' , $query ) ;
+    }
+
+    /**
+     * An empty box reads the collection, in the default order : never the View, which leaves out the documents that
+     * hold none of its fields.
+     */
+    public function testListQueryReadsTheCollectionWithoutAnyWord() :void
+    {
+        foreach ( [ ' ' , ',' ] as $search )
+        {
+            $binds = [] ;
+            $empty = [] ;
+
+            $this->assertSame
+            (
+                $this->viewModel()->buildListQuery( [ Arango::SEARCH => ''      ] , $empty ) ,
+                $this->viewModel()->buildListQuery( [ Arango::SEARCH => $search ] , $binds )
+            ) ;
+            $this->assertSame( $empty , $binds ) ;
+        }
     }
 
     public function testScoreSortIsDroppedWithoutActiveSearch() :void

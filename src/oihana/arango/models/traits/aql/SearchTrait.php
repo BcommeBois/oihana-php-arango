@@ -131,7 +131,9 @@ trait SearchTrait
     /**
      * Indicates whether the View search is active: the model declares a named
      * View (`AQL::VIEW` block) with at least one searched field, **and** the
-     * request carries a non-empty search term.
+     * request carries a search term. Spaces and commas alone are an empty box, not
+     * a term : the list then reads the collection, never the View, which leaves out
+     * the documents that hold none of the searched fields.
      *
      * @param array|string|null $search The `$init` array (reads `Arango::SEARCH`) or the search term itself.
      *
@@ -146,7 +148,7 @@ trait SearchTrait
             $search = $search[ Arango::SEARCH ] ?? null ;
         }
 
-        if( !is_string( $search ) || $search === Char::EMPTY )
+        if( !is_string( $search ) || $this->isBlankSearch( $search ) )
         {
             return false ;
         }
@@ -256,8 +258,8 @@ trait SearchTrait
      *   order-independent.
      *
      * The words are searched as they are written : the spaces around a term are dropped, `%`, `_` and `\` are ordinary
-     * characters ({@see escapeLike()}). An empty term asks nothing. A text made of spaces and commas is no search ; one
-     * made of separators only finds nothing ({@see wordlessSearch()}).
+     * characters ({@see escapeLike()}). An empty term asks nothing. A text made of spaces and commas is no search
+     * ({@see isBlankSearch()}) ; one made of separators only finds nothing.
      *
      * @param array|string|null $search
      * @param ?array $binds
@@ -289,7 +291,7 @@ trait SearchTrait
             $search = $search[ Arango::SEARCH ] ?? null ;
         }
 
-        if( is_string( $search ) && $search != Char::EMPTY )
+        if( is_string( $search ) && !$this->isBlankSearch( $search ) )
         {
             $specs = $this->getSearchableSpecs( $searchable ) ;
 
@@ -382,7 +384,7 @@ trait SearchTrait
 
             if( $likes === [] )
             {
-                return $this->wordlessSearch( $search ) ;
+                return Boolean::FALSE ; // separators only (`...`, `-`) : asked for, and no document holds it
             }
 
             return betweenParentheses
@@ -570,7 +572,7 @@ trait SearchTrait
 
         if( $wrapped === [] )
         {
-            return $this->wordlessSearch( $search ) ?? Char::EMPTY ;
+            return Boolean::FALSE ; // separators only (`...`, `-`) : asked for, and no document holds it
         }
 
         return compile( $wrapped , Char::SPACE . Logic::OR . Char::SPACE ) ;
@@ -1220,6 +1222,21 @@ trait SearchTrait
     }
 
     /**
+     * Indicates whether a search asks nothing : an empty text, or spaces and commas only — the empty box of a form.
+     *
+     * A text made of separators ({@see Search::SEPARATORS}), such as `-` or `...`, does ask for something : it finds
+     * nothing, and never the whole list. A text that is not valid UTF-8 is not blank either.
+     *
+     * @param string $search The text of the search.
+     *
+     * @return bool
+     */
+    protected function isBlankSearch( string $search ) :bool
+    {
+        return preg_match( '/[^\s,]/u' , $search ) === 0 ;
+    }
+
+    /**
      * Builds the `NGRAM_MATCH(doc.<field>, @term [, threshold], "<analyzer>")`
      * core of a {@see Search::NGRAM} branch (without the surrounding boost). The
      * threshold is inlined only when the field declares one, else the server
@@ -1359,22 +1376,6 @@ trait SearchTrait
         $pattern = '/[\s' . $extra . ']+/u' ;
 
         return preg_split( $pattern , trim( $term ) , -1 , PREG_SPLIT_NO_EMPTY ) ;
-    }
-
-    /**
-     * What a search without any word answers.
-     *
-     * Spaces and commas are an empty box : there is no search. Anything else was asked for — `...` or `-`, made of
-     * separators only ({@see Search::SEPARATORS}) — and no document holds it : the search finds nothing, never the
-     * whole list.
-     *
-     * @param string $search The text of the search, of which no word was left.
-     *
-     * @return string|null `false`, or `null` when there is no search.
-     */
-    protected function wordlessSearch( string $search ) :?string
-    {
-        return preg_match( '/[^\s,]/u' , $search ) === 1 ? Boolean::FALSE : null ;
     }
 
     /**
