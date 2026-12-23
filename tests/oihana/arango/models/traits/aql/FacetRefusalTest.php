@@ -266,7 +266,7 @@ final class FacetRefusalTest extends TestCase
         return
         [
             'field'     => [ [ 'price'   => [ 'op' => '' , 'val' => 1 ] ] , 'doc.price =~ @price_0' ] ,
-            'list'      => [ [ 'tags'    => [ 'op' => '' , 'val' => 1 ] ] , ' ANY IN doc.tags'      ] ,
+            'list'      => [ [ 'tags'    => [ 'op' => '' , 'val' => 1 ] ] , '@tags_0 IN doc.tags'   ] ,
             'aggregate' => [ [ 'reviews' => [ 'op' => '' , 'val' => 1 ] ] , ' >= @reviews_0'        ] ,
         ] ;
     }
@@ -284,7 +284,7 @@ final class FacetRefusalTest extends TestCase
     {
         $binds = [] ;
 
-        $this->assertSame( 'TO_ARRAY([@tags_0]) ANY IN doc.tags' , $this->prepare( [ 'tags' => 9 ] , $binds ) ) ;
+        $this->assertSame( '@tags_0 IN doc.tags' , $this->prepare( [ 'tags' => 9 ] , $binds ) ) ;
         $this->assertSame( [ 'tags_0' => 9 ] , $binds ) ;
     }
 

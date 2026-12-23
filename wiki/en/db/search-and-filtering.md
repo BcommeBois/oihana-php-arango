@@ -76,7 +76,7 @@ Beyond the surface differences, all three rest on **the same building blocks** �
 
 # "keyword cuisine OR jardin" (multi-select)          → ?facets
 ?facets={"keywords":"cuisine,jardin"}
-# → TO_ARRAY([@k0,@k1]) ANY IN doc.keywords
+# → (@k0 IN doc.keywords || @k1 IN doc.keywords)
 
 # "linked to org 1234" (UI facet, multi-value)        → ?facets
 ?facets={"location":1234}

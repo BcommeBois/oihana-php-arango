@@ -53,7 +53,7 @@ trait HasFacetListField
      * ```
      * Generated AQL (default `any.in`) :
      * ```aql
-     * TO_ARRAY([@keywords_0,@keywords_1]) ANY IN doc.keywords
+     * (@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords)
      * ```
      */
     protected function prepareFacetListField( string $key , mixed $value , array &$binds , array $facet , string $doc , bool $sortable = false ) :string
@@ -97,7 +97,7 @@ trait HasFacetListField
      * ```
      * Generated AQL :
      * ```aql
-     * TO_ARRAY([@tags_0,@tags_1,@tags_2]) ANY IN doc.tags SORT POSITION([@tags_0,@tags_1,@tags_2],doc.tags,true)
+     * (@tags_0 IN doc.tags || @tags_1 IN doc.tags || @tags_2 IN doc.tags) SORT POSITION([@tags_0,@tags_1,@tags_2],doc.tags,true)
      * ```
      */
     protected function prepareFacetListFieldSorted( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string

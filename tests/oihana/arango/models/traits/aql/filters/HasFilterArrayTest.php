@@ -458,8 +458,7 @@ class HasFilterArrayTest extends TestCase
 
         $result = $this->model->prepareFilter( $init , $this->binds ) ;
 
-        $this->assertStringContainsString( 'ANY' , $result ) ;
-        $this->assertStringContainsString( '==' , $result ) ;
+        $this->assertMatchesRegularExpression( '/^@\w+ IN doc\.tags$/' , $result ) ;
     }
 
     /**
@@ -494,8 +493,7 @@ class HasFilterArrayTest extends TestCase
 
         $result = $this->model->prepareFilter( $init , $this->binds ) ;
 
-        $this->assertStringContainsString( 'ANY' , $result ) ;
-        $this->assertStringContainsString( 'IN' , $result ) ;
+        $this->assertMatchesRegularExpression( '/^\(@\w+ IN doc\.tags \|\| @\w+ IN doc\.tags \|\| @\w+ IN doc\.tags\)$/' , $result ) ;
     }
 
     // ========================================

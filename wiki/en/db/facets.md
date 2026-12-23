@@ -152,12 +152,15 @@ document has **at least one** of the values). Accepts a CSV, a list, or an
 'keywords' => [ Facet::TYPE => Facet::IN , Facet::PROPERTY => 'keywords' ] ,
 ```
 ```
-?facets={"keywords":"cuisine,jardin"}                        // TO_ARRAY([@0,@1]) ANY IN doc.keywords   (cuisine OR jardin)
+?facets={"keywords":"cuisine,jardin"}                        // (@0 IN doc.keywords || @1 IN doc.keywords)   (cuisine OR jardin)
 ?facets={"keywords":["cuisine","jardin"]}                    // array form, same result
 ?facets={"keywords":{"op":"all.in","val":"cuisine,jardin"}}  // ALL IN  : has BOTH
 ?facets={"keywords":{"op":"none.in","val":["cuisine"]}}      // NONE IN : has NEITHER
 ```
 Operators (from `FilterArrayComparator`): `any.in` (default), `all.in`, `none.in`, `any.nin`, …
+
+`any.in` reads an index declared on `keywords[*]`, up to 100 values and without `alt` — see
+[A simple list](filter.md#a-simple-list--the-same-spelling). The other operators read every document.
 
 > `LIST`, `LIST_FIELD` and `LIST_FIELD_SORTED` are **historical aliases** of `IN`
 > (operator `any.in`). `LIST_FIELD_SORTED` appends a `SORT POSITION(...)` ordering

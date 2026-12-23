@@ -7,14 +7,11 @@ use oihana\arango\db\enums\ArrayComparator;
 use oihana\arango\db\enums\Comparator;
 use oihana\arango\db\enums\functions\CheckFunction;
 use oihana\arango\db\enums\Clause;
-use oihana\arango\db\enums\Logic;
 use oihana\arango\db\enums\Operator;
 use oihana\arango\exceptions\RequestValidationException;
-use oihana\enums\Boolean;
 use oihana\enums\Char;
 use oihana\arango\models\enums\filters\FilterArrayComparator;
 use oihana\arango\models\enums\filters\FilterComparator;
-use oihana\arango\models\enums\filters\FilterLookup;
 use oihana\arango\models\enums\filters\FilterParam;
 use oihana\arango\models\enums\filters\FilterQuantifier;
 use oihana\exceptions\BindException;
@@ -33,6 +30,8 @@ use function oihana\arango\db\helpers\requestAlt;
 use function oihana\arango\db\helpers\resolveAltSides;
 use function oihana\arango\db\helpers\resolveQuantifier;
 use function oihana\arango\db\operators\ternary;
+use function oihana\arango\models\helpers\distinctLookupValues;
+use function oihana\arango\models\helpers\listLookup;
 use function oihana\core\strings\betweenBrackets;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\func;
@@ -80,13 +79,13 @@ use function oihana\core\strings\predicate;
  *
  * *ANY operator*
  * ```
- * ?filter={ "key":"values" , "op":"any.eq" , "val":4 } -> FILTER doc.values ANY == 4
+ * ?filter={ "key":"values" , "op":"any.eq" , "val":4 } -> FILTER 4 IN doc.values
  * ?filter={ "key":"values" , "op":"any.ne" , "val":4 } -> FILTER doc.values ANY != 4
  * ?filter={ "key":"values" , "op":"any.gt" , "val":4 } -> FILTER doc.values ANY >  4
  * ?filter={ "key":"values" , "op":"any.ge" , "val":4 } -> FILTER doc.values ANY >= 4
  * ?filter={ "key":"values" , "op":"any.lt" , "val":4 } -> FILTER doc.values ANY <  4
  * ?filter={ "key":"values" , "op":"any.le" , "val":4 } -> FILTER doc.values ANY <= 4
- * ?filter={ "key":"values" , "op":"any.in" , "val":[2,3,4] } -> FILTER doc.values ANY IN [2,3,4]
+ * ?filter={ "key":"values" , "op":"any.in" , "val":[2,3,4] } -> FILTER (2 IN doc.values || 3 IN doc.values || 4 IN doc.values)
  * ?filter={ "key":"values" , "op":"any.nin" , "val":[2,3,4] } -> FILTER doc.values ANY NOT IN [2,3,4]
  * ```
  *
@@ -215,7 +214,7 @@ trait HasFilterArray
                     // builder applies to it is applied here too.
                     assertAttributeName( $field , fromRequest: true ) ;
 
-                    return $this->elementLookup( $baseKey , $field , $values , $binds ) ;
+                    return $this->elementLookup( $baseKey . Operator::ARRAY_EXPANSION . Char::DOT . $field , $values , $binds ) ;
                 }
 
                 // Determine the inline filter condition
@@ -236,6 +235,15 @@ trait HasFilterArray
 
                 return $this->elementsExist( $baseKey , $inlineCondition ) ;
             }
+        }
+
+        // « Does the list hold this value ? » is written as the lookup of the value, for the
+        // reason given above : the array comparison operators read no index.
+        $values = $this->isElementLookup( $key , $alt , $quant ) ? $this->lookupValues( $this->elementComparator( $operator , $quant ) , $value ) : null ;
+
+        if ( $values !== null )
+        {
+            return $this->elementLookup( $this->prepareFilterArrayKey( $init , $docRef , $binds ) , $values , $binds ) ;
         }
 
         // Scalar array with the unified `quant` key → array comparison operator
@@ -474,7 +482,7 @@ trait HasFilterArray
             $guarded = $binds ?? [] ;
             buildCombinedInlineFilter( $match , $guarded , $allowedFields , $alt , $at ) ;
 
-            return $this->elementLookup( $baseKey , $single[ 0 ] , [ $single[ 1 ] ] , $binds ) ;
+            return $this->elementLookup( $baseKey . Operator::ARRAY_EXPANSION . Char::DOT . $single[ 0 ] , [ $single[ 1 ] ] , $binds ) ;
         }
 
         $inlineCondition = buildCombinedInlineFilter( $match , $binds , $allowedFields , $alt , $at ) ;
@@ -489,46 +497,51 @@ trait HasFilterArray
     }
 
     /**
-     * Writes the lookup of an element of a list : `@v IN doc.offers[*].seller.id`, one
-     * per value, joined by `||`.
+     * The comparator a filter applies to each element of a simple list, or `null` when it asks
+     * about the list itself (`eq` without `quant`) or about more than one element (`all.eq`).
      *
-     * 🚨 **One `IN` per value, never `ANY IN`.** `doc.offers[*].seller.id ANY IN @values`
-     * says the same thing, and ArangoDB does not look it up in the index — measured, as
-     * for `INTERSECTION()`. A list of `IN` joined by `||` is looked up value by value.
+     * @param mixed $operator The operator of the filter (`any.eq`, or `eq` beside a `quant`).
+     * @param mixed $quant    The element-axis quantifier, or null.
      *
-     * An empty list names no document : it is written `false`, which is what the
-     * existential spelling answered.
+     * @return string|null
+     */
+    private function elementComparator( mixed $operator , mixed $quant ) :?string
+    {
+        if ( $quant !== null )
+        {
+            return is_string( $operator ) ? $operator : null ;
+        }
+
+        return match ( $operator )
+        {
+            FilterArrayComparator::ANY_EQ => FilterComparator::EQ ,
+            FilterArrayComparator::ANY_IN => FilterComparator::IN ,
+            default                       => null ,
+        } ;
+    }
+
+    /**
+     * Writes the lookup of an element of a list : `@v IN doc.offers[*].seller.id`, one per
+     * value ({@see listLookup()}).
      *
-     * @param string                $baseKey The fully qualified key of the list (`doc.offers`).
-     * @param string                $field   The sub-field of an element (`seller.id`), already checked as a name.
-     * @param array<int,int|float|string|bool> $values  The values to look up, distinct ; none names no document.
-     * @param array|null            &$binds  The bind variables, populated by reference.
+     * @param string                           $list   The list : a simple one (`doc.tags`), or the sub-field of its elements (`doc.offers[*].seller.id`), already checked as a name.
+     * @param array<int,int|float|string|bool> $values The values to look up, distinct ; none names no document.
+     * @param array|null                       &$binds The bind variables, populated by reference.
      *
      * @return string
      *
      * @throws BindException
      */
-    private function elementLookup( string $baseKey , string $field , array $values , ?array &$binds ) :string
+    private function elementLookup( string $list , array $values , ?array &$binds ) :string
     {
-        if ( $values === [] )
-        {
-            return Boolean::FALSE ;
-        }
-
-        $path    = $baseKey . Operator::ARRAY_EXPANSION . Char::DOT . $field ;
-        $lookups = [] ;
+        $terms = [] ;
 
         foreach ( $values as $value )
         {
-            $lookups[] = predicate
-            (
-                leftOperand  : aqlBind( $value , $binds ) ,
-                operator     : Comparator::IN ,
-                rightOperand : $path ,
-            ) ;
+            $terms[] = aqlBind( $value , $binds ) ;
         }
 
-        return count( $lookups ) === 1 ? $lookups[ 0 ] : betweenParentheses( implode( Char::SPACE . Logic::OR . Char::SPACE , $lookups ) ) ;
+        return listLookup( $terms , $list ) ;
     }
 
     /**
@@ -567,7 +580,7 @@ trait HasFilterArray
     }
 
     /**
-     * Whether a filter on an element of a list (`offers[*].seller.id`) may be written as
+     * Whether a filter on an element of a list (`tags`, `offers[*].seller.id`) may be written as
      * the lookup of that element — the conditions the list, the `alt` and the `quant`
      * set, whatever the value asked for.
      *
@@ -580,7 +593,7 @@ trait HasFilterArray
      * The value is the other half of the question : {@see self::lookupValues()} and
      * {@see self::singleMatch()}.
      *
-     * @param string $baseKey The fully qualified key of the list (`doc.offers`).
+     * @param string $baseKey The fully qualified key of the list (`doc.tags`, `doc.offers`).
      * @param mixed  $alt     The resolved `alt` chain, or null.
      * @param mixed  $quant   The element-axis quantifier, or null.
      *
@@ -598,8 +611,8 @@ trait HasFilterArray
      * question than « does the list hold one of these values ? ».
      *
      * - an equality (`eq`, or no operator) on a scalar : that value ;
-     * - `in` on a list of scalars, up to {@see FilterLookup::MAX_VALUES} once the
-     *   duplicates are gone : those values, the empty list included.
+     * - `in` on a list of scalars, as {@see distinctLookupValues()} accepts it : those
+     *   values, the empty list included.
      *
      * Anything else — another comparator, a `null`, a list holding a `null`, an object
      * or a list, a list longer than the bound — answers `null`, and the filter keeps the
@@ -619,29 +632,7 @@ trait HasFilterArray
             return is_scalar( $value ) ? [ $value ] : null ;
         }
 
-        if ( $comparator !== Comparator::IN || !is_array( $value ) )
-        {
-            return null ;
-        }
-
-        // 🚨 The duplicates go strictly : `"22"` and `22` are two values, as `==` says in
-        // AQL, where `array_unique()` would fold them together — and `true` with them.
-        $values = [] ;
-
-        foreach ( $value as $item )
-        {
-            if ( !is_scalar( $item ) )
-            {
-                return null ;
-            }
-
-            if ( !in_array( $item , $values , true ) )
-            {
-                $values[] = $item ;
-            }
-        }
-
-        return count( $values ) <= FilterLookup::MAX_VALUES ? $values : null ;
+        return $comparator === Comparator::IN && is_array( $value ) ? distinctLookupValues( $value ) : null ;
     }
 
     /**

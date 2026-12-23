@@ -18,9 +18,11 @@ use function oihana\arango\db\functions\arrays\position;
 use function oihana\arango\db\functions\toArray;
 use function oihana\arango\db\helpers\alterExpression;
 use function oihana\arango\db\helpers\resolveAltSides;
+use function oihana\arango\models\helpers\distinctLookupValues;
 use function oihana\arango\models\helpers\facets\assertFacetOperator;
 use function oihana\arango\models\helpers\facets\resolveFacetValue;
 use function oihana\arango\models\helpers\facets\unreadableFacet;
+use function oihana\arango\models\helpers\listLookup;
 use function oihana\core\strings\betweenBrackets;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
@@ -35,7 +37,10 @@ use function oihana\core\strings\key;
  * {@see HasFacetListField} (LIST_FIELD / LIST_FIELD_SORTED) and
  * {@see HasFacetList} (LIST) delegate here. Composed via {@see FacetTrait}.
  *
- * Operand orientation is `TO_ARRAY([@v0,@v1,...]) <op> doc.<property>` (the
+ * The default `any.in` is written as the lookup of each value, `@v0 IN doc.<property>`,
+ * the spelling an index on the list serves ({@see listLookup()}).
+ *
+ * Elsewhere, operand orientation is `TO_ARRAY([@v0,@v1,...]) <op> doc.<property>` (the
  * requested values on the left), so `all.in` reads as "the document has ALL the
  * requested values" — the natural multi-select semantics, and intentionally the
  * mirror of the `?filter=` ARRAY orientation (`doc.field <op> [values]`).
@@ -89,16 +94,16 @@ trait HasFacetIn
      * property via {@see Facet::PROPERTY} (e.g. expose `id` but target `_key`):
      * ```
      * Arango::FACETS => [ 'id' => [ Facet::TYPE => Facet::IN , Facet::PROPERTY => '_key' ] ]
-     * ?facets={"id":"k1,k2"}   // => TO_ARRAY([@id_0,@id_1]) ANY IN doc._key
+     * ?facets={"id":"k1,k2"}   // => (@id_0 IN doc._key || @id_1 IN doc._key)
      * ```
      * Generated AQL (default `any.in`) :
      * ```aql
-     * TO_ARRAY([@keywords_0,@keywords_1]) ANY IN doc.keywords
+     * (@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords)
      * ```
      * With `$sortable = true` (the {@see Facet::LIST_FIELD_SORTED} entry point),
      * a `SORT POSITION(...)` clause is appended to rank by the requested order :
      * ```aql
-     * TO_ARRAY([@keywords_0,@keywords_1]) ANY IN doc.keywords SORT POSITION([@keywords_0,@keywords_1],doc.keywords,true)
+     * (@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords) SORT POSITION([@keywords_0,@keywords_1],doc.keywords,true)
      * ```
      */
     protected function prepareFacetIn( string $key , mixed $value , array &$binds , array $facet , string $doc , bool $sortable = false ) :string
@@ -141,6 +146,11 @@ trait HasFacetIn
         [ $keyChain , $valChain ] = resolveAltSides( $alt ) ;
         $bound = [ Arango::BINDER => $this->binder( $binds ) ] ;
 
+        // `any.in` is written as the lookup of each value, the spelling an index serves. An
+        // `alt` transforms what the index holds as it is : it keeps the array operator.
+        $lookups = $op === FilterArrayComparator::ANY_IN && $keyChain === null && $valChain === null ? distinctLookupValues( $values ) : null ;
+        $values  = $lookups ?? $values ;
+
         $property = $facet[ Facet::PROPERTY ] ?? $key ;
         $docProp  = key( $property , $doc ) ;
 
@@ -158,12 +168,10 @@ trait HasFacetIn
         }
         $array = betweenBrackets( compile( $items , Char::COMMA ) ) ;
 
-        // TO_ARRAY([@key_0,...,@key_n-1]) <op> doc.$property [ SORT POSITION(...) ]
+        // (@key_0 IN doc.$property || …) or TO_ARRAY([@key_0,…]) <op> doc.$property, then [ SORT POSITION(…) ]
         return compile
         ([
-            toArray( $array ) ,
-            $comparator ,
-            $docProp ,
+            $lookups !== null ? listLookup( $items , $docProp ) : compile( [ toArray( $array ) , $comparator , $docProp ] ) ,
             $sortable ? compile( [ Operation::SORT , position( $array , $docProp , true ) ] ) : null
         ]);
     }

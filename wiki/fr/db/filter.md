@@ -1085,6 +1085,8 @@ Le comparateur reste dans `op` ; `quant` dit **combien d'éléments** du tableau
 > **Un seul vocabulaire, et désormais un seul opérateur.** Les deux familles émettent l'opérateur **« question-mark »** ; seule la condition change (`CURRENT` pour un scalaire, `CURRENT.<champ>` pour un objet).
 >
 > ⚠ **Les scalaires utilisaient auparavant l'opérateur de comparaison de tableau** (`doc.scores AT LEAST (2) >= @v`). Il se lit bien et il compte faux : ArangoDB répond `true` à `AT LEAST (n)` **dès que la liste compte moins de `n` éléments**, quels qu'ils soient. « Au moins 3 notes ≥ 4 » gardait donc tous les produits ayant **moins de 3 notes**. `any`, `all` et `none` étaient corrects dans les deux écritures — mesuré ligne à ligne — mais les quatre ont été alignés pour ne pas laisser deux formes dans la même clé.
+>
+> `any` avec `eq` ou `in` s'écrit autrement, pour lire un index : voir [Une liste simple](#une-liste-simple--la-même-écriture).
 
 #### Exemple complet — des produits avec leurs notes clients (tableau scalaire)
 
@@ -1208,6 +1210,29 @@ La réponse est la même que celle de la forme existentielle, sur chacun de ces 
 - un **`quant`** autre que `any` (`all`, `none`, un nombre) compte les éléments, alors qu'un `IN` en trouve un ;
 - un **`match` sur plusieurs sous-champs** parle d'un même élément, ce que deux `IN` ne disent pas ;
 - une **liste imbriquée** (`employee[*].contactPoint[*].verified`) se déploie en liste de listes.
+
+#### Une liste simple — la même écriture
+
+Une liste de textes ou de nombres (`tags`) suit la même règle. « La liste contient-elle cette valeur ? » s'écrit avec un `IN` par valeur :
+
+```jsonc
+{"key":"tags","op":"any.eq","val":"bio"}
+// @v IN doc.tags
+
+{"key":"tags","op":"any.in","val":["bio","local"]}
+// (@a IN doc.tags || @b IN doc.tags)
+
+{"key":"tags","val":"bio","quant":"any"}
+// @v IN doc.tags
+```
+
+L'index se déclare avec `[*]` ; un index sur `tags` tout court n'est pas lu :
+
+```php
+new PersistentIndex( fields : [ 'tags[*]' ] )
+```
+
+Les autres questions gardent leur opérateur, sans l'index : `all.…`, `none.…`, `any.ne`, `any.gt`…, un `alt`, une valeur `null`, une liste de plus de 100 valeurs. Les documents rendus sont les mêmes. La facette [`Facet::IN`](facets.md#facetin--appartenance-à-un-tableau-alias-list-list_field-list_field_sorted) s'écrit de la même façon.
 
 #### Déclarer un sous-champ d'un élément — à plat ou en objet
 

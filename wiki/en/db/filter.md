@@ -1085,6 +1085,8 @@ The comparator stays in `op`; `quant` says **how many elements** of the array mu
 > Both families emit the **question-mark** operator; only the condition differs (`CURRENT` for a scalar, `CURRENT.<field>` for an object).
 >
 > ⚠ **Scalar arrays used to use the array comparison operator** (`doc.scores AT LEAST (2) >= @v`). It reads well and it counts wrong: ArangoDB answers `true` to `AT LEAST (n)` **whenever the array holds fewer than `n` elements**, whatever they are. So "at least 3 ratings >= 4" kept every product with **fewer than 3 ratings**. `any`, `all` and `none` were correct in either spelling — measured row for row — but all four were aligned rather than leaving two shapes behind one key.
+>
+> `any` with `eq` or `in` is written another way, to read an index: see [A simple list](#a-simple-list--the-same-spelling).
 
 #### Complete example — products with their customer ratings (scalar array)
 
@@ -1208,6 +1210,29 @@ The answer is the existential form's, on each of these cases: an integration tes
 - a **`quant`** other than `any` (`all`, `none`, a number) counts the elements, where an `IN` finds one;
 - a **`match` on several sub-fields** speaks of one element, which two `IN` do not say;
 - a **nested list** (`employee[*].contactPoint[*].verified`) expands into a list of lists.
+
+#### A simple list — the same spelling
+
+A list of strings or numbers (`tags`) follows the same rule. "Does the list hold this value?" is written with one `IN` per value:
+
+```jsonc
+{"key":"tags","op":"any.eq","val":"organic"}
+// @v IN doc.tags
+
+{"key":"tags","op":"any.in","val":["organic","local"]}
+// (@a IN doc.tags || @b IN doc.tags)
+
+{"key":"tags","val":"organic","quant":"any"}
+// @v IN doc.tags
+```
+
+The index is declared with `[*]`; an index on plain `tags` is not read:
+
+```php
+new PersistentIndex( fields : [ 'tags[*]' ] )
+```
+
+The other questions keep their operator, without the index: `all.…`, `none.…`, `any.ne`, `any.gt`…, an `alt`, a `null` value, a list of more than 100 values. The documents answered are the same. The [`Facet::IN`](facets.md) facet is written the same way.
 
 #### Declaring a sub-field of an element — flat or as an object
 

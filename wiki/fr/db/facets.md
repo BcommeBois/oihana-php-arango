@@ -133,12 +133,14 @@ Filtre sur une propriété **tableau** du document. **Opérateur par défaut : `
 'keywords' => [ Facet::TYPE => Facet::IN , Facet::PROPERTY => 'keywords' ] ,
 ```
 ```
-?facets={"keywords":"cuisine,jardin"}                        // TO_ARRAY([@0,@1]) ANY IN doc.keywords   (cuisine OU jardin)
+?facets={"keywords":"cuisine,jardin"}                        // (@0 IN doc.keywords || @1 IN doc.keywords)   (cuisine OU jardin)
 ?facets={"keywords":["cuisine","jardin"]}                    // forme tableau, même résultat
 ?facets={"keywords":{"op":"all.in","val":"cuisine,jardin"}}  // ALL IN  : possède les DEUX
 ?facets={"keywords":{"op":"none.in","val":["cuisine"]}}      // NONE IN : ne possède AUCUNE
 ```
 Opérateurs (de `FilterArrayComparator`) : `any.in` (défaut), `all.in`, `none.in`, `any.nin`, …
+
+`any.in` lit un index déclaré sur `keywords[*]`, jusqu'à 100 valeurs et sans `alt` — voir [Une liste simple](filter.md#une-liste-simple--la-même-écriture). Les autres opérateurs lisent chaque document.
 
 > `LIST`, `LIST_FIELD` et `LIST_FIELD_SORTED` sont des **alias historiques** de `IN` (opérateur `any.in`). `LIST_FIELD_SORTED` ajoute un `SORT POSITION(...)` qui ordonne selon l'ordre des valeurs demandées.
 

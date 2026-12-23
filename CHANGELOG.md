@@ -84,6 +84,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   words the Analyzer had lowercased, stripped of their accents and reduced to their stem : with `text_fr`, `boix` found
   « bois », and `Boix` nothing. A word the Analyzer cuts in several pieces is not tolerated. A field without an Analyzer
   (`identity`) does not change. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/search/per-field-options.md`.
+- **2026-12-23** — **A filter or a facet on a simple list reads its index.** « Does `tags` hold this value ? » was written
+  with `ANY ==` or `ANY IN`, which ArangoDB looks up in no index : every document was read. The filters `any.eq`, `any.in`
+  and `quant: any`, and the facets `IN`, `LIST`, `LIST_FIELD` and `LIST_FIELD_SORTED`, are now written `@v IN doc.tags`, one
+  per value, as a list of objects already was. Declare the index on `tags[*]`. The documents answered are the same. A list
+  of more than 100 values, a `null`, an `alt` and the other operators keep their spelling. Two helpers carry the rule :
+  `distinctLookupValues()` and `listLookup()`. Documented in `wiki/{fr,en}/db/filter.md` and `db/facets.md`.
 - **2026-12-23** — **Caches : a read that fails is no longer kept.** `PermissionSubjectResolver`,
   `DocumentFieldSetResolver` and `InheritedFieldSetResolver` cached the empty answer of a failed read until the end of the
   TTL, one hour by default : after a cut of a second, every gated field stayed hidden, or every switched-off value stayed

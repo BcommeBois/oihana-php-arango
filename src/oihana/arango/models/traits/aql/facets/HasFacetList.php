@@ -52,7 +52,7 @@ trait HasFacetList
      * ```
      * Generated AQL (default `any.in`) :
      * ```aql
-     * TO_ARRAY([@keywords_0,@keywords_1]) ANY IN doc.keywords
+     * (@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords)
      * ```
      */
     protected function prepareFacetList( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string

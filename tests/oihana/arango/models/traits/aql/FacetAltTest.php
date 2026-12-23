@@ -214,7 +214,7 @@ class FacetAltTest extends TestCase
     {
         $result = $this->stub->callIn( 'tags' , 'cuisine,jardin' , $this->binds , [] , AQL::DOC ) ;
 
-        $this->assertStringContainsString( 'ANY IN doc.tags' , $result ) ;
+        $this->assertMatchesRegularExpression( '/^\(@\S+ IN doc\.tags \|\| @\S+ IN doc\.tags\)$/' , $result ) ;
         $this->assertStringNotContainsString( '[* RETURN' , $result ) ;
         $this->assertStringNotContainsString( 'LOWER' , $result ) ;
     }

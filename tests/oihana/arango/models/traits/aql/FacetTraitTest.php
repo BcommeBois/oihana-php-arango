@@ -8,6 +8,7 @@ use oihana\arango\db\enums\Logic;
 use oihana\arango\enums\Arango;
 use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\enums\Facet;
+use oihana\arango\models\enums\filters\FilterLookup;
 use oihana\arango\models\enums\filters\FilterParam;
 use oihana\exceptions\ValidationException;
 
@@ -248,7 +249,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'TO_ARRAY([@keywords_0,@keywords_1]) ANY IN doc.keywords' ,
+            '(@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords)' ,
             $this->stub()->callListField( 'keywords' , 'k1,k2' , $binds , [] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'keywords_0' => 'k1' , 'keywords_1' => 'k2' ] , $binds ) ;
@@ -259,7 +260,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'TO_ARRAY([@keywords_0,@keywords_1]) ANY IN doc.keywords SORT POSITION([@keywords_0,@keywords_1],doc.keywords,true)' ,
+            '(@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords) SORT POSITION([@keywords_0,@keywords_1],doc.keywords,true)' ,
             $this->stub()->callListFieldSorted( 'keywords' , 'k1,k2' , $binds , [] , AQL::DOC ) ,
         ) ;
     }
@@ -674,7 +675,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'TO_ARRAY([@keywords_0,@keywords_1]) ANY IN doc.keywords' ,
+            '(@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords)' ,
             $this->stub()->callIn( 'keywords' , 'k1,k2' , $binds , [] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'keywords_0' => 'k1' , 'keywords_1' => 'k2' ] , $binds ) ;
@@ -685,7 +686,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'TO_ARRAY([@keywords_0,@keywords_1]) ANY IN doc.keywords' ,
+            '(@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords)' ,
             $this->stub()->callIn( 'keywords' , [ 'k1' , 'k2' ] , $binds , [] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'keywords_0' => 'k1' , 'keywords_1' => 'k2' ] , $binds ) ;
@@ -726,9 +727,40 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'TO_ARRAY([@keywords_0,@keywords_1]) ANY IN doc.keywords SORT POSITION([@keywords_0,@keywords_1],doc.keywords,true)' ,
+            '(@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords) SORT POSITION([@keywords_0,@keywords_1],doc.keywords,true)' ,
             $this->stub()->callIn( 'keywords' , 'k1,k2' , $binds , [] , AQL::DOC , true ) ,
         ) ;
+    }
+
+    /**
+     * A value twice is looked up once, and bound once.
+     */
+    public function testInLooksAValueUpOnce() :void
+    {
+        $binds = [] ;
+        $this->assertSame( '@keywords_0 IN doc.keywords' , $this->stub()->callIn( 'keywords' , 'k1,k1' , $binds , [] , AQL::DOC ) ) ;
+        $this->assertSame( [ 'keywords_0' => 'k1' ] , $binds ) ;
+    }
+
+    /**
+     * A `null`, or more values than an index looks up, keeps the array operator : the same documents, without the index.
+     */
+    public function testInKeepsTheArrayOperatorForAListThatIsNoLookup() :void
+    {
+        $binds = [] ;
+        $this->assertSame
+        (
+            'TO_ARRAY([@keywords_0,@keywords_1]) ANY IN doc.keywords' ,
+            $this->stub()->callIn( 'keywords' , [ 'k1' , null ] , $binds , [] , AQL::DOC ) ,
+        ) ;
+
+        $binds = [] ;
+        $this->assertStringEndsWith
+        (
+            ']) ANY IN doc.keywords' ,
+            $this->stub()->callIn( 'keywords' , range( 0 , FilterLookup::MAX_VALUES ) , $binds , [] , AQL::DOC ) ,
+        ) ;
+        $this->assertCount( FilterLookup::MAX_VALUES + 1 , $binds ) ;
     }
 
     public function testInPropertyAliasDecouplesUrlKeyFromDocumentProperty() :void
@@ -739,7 +771,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'TO_ARRAY([@id_0]) ANY IN doc._key' ,
+            '@id_0 IN doc._key' ,
             $this->stub()->callIn( 'id' , '25' , $binds , [ Facet::PROPERTY => '_key' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'id_0' => '25' ] , $binds ) ;
@@ -752,7 +784,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'TO_ARRAY([@id_0]) ANY IN doc.id' ,
+            '@id_0 IN doc.id' ,
             $this->stub()->callIn( 'id' , '25' , $binds , [] , AQL::DOC ) ,
         ) ;
     }
@@ -764,7 +796,7 @@ class FacetTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'TO_ARRAY([@keywords_0,@keywords_1]) ANY IN doc.keywords' ,
+            '(@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords)' ,
             $this->stub()->callList( 'keywords' , 'k1,k2' , $binds , [] , AQL::DOC ) ,
         ) ;
     }

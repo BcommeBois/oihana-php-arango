@@ -76,7 +76,7 @@ Au-delà des différences de surface, les trois reposent sur **les mêmes brique
 
 # « mot-clé cuisine OU jardin » (multi-sélection)     → ?facets
 ?facets={"keywords":"cuisine,jardin"}
-# → TO_ARRAY([@k0,@k1]) ANY IN doc.keywords
+# → (@k0 IN doc.keywords || @k1 IN doc.keywords)
 
 # « lié à l'org 1234 » (facette d'UI, multi-valeurs)  → ?facets
 ?facets={"location":1234}
