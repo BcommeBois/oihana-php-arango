@@ -52,8 +52,9 @@ class CollectIntegrationTest extends IntegrationTestCase
     {
         $stub = new ListQueryTraitStub() ;
         $stub->collection = self::COLLECTION ;
-        // Fail-closed whitelist: high-level Arango::GROUP only groups on declared dimensions.
-        $stub->groupable  = [ 'category' => 'category' ] ;
+        // Fail-closed whitelists: high-level Arango::GROUP only takes declared dimensions and aggregates.
+        $stub->groupable    = [ 'category' => 'category' ] ;
+        $stub->aggregatable = [ 'amount'   => 'amount'   ] ;
         return $stub ;
     }
 

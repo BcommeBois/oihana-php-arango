@@ -88,8 +88,9 @@ class GroupRequiresGateTest extends TestCase
     public function testRefusedAggregateIsDropped(): void
     {
         $stub = new GroupGateStub() ;
-        $stub->groupable = [ 'category' => 'category' ] ;
-        $stub->fields    = [ 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
+        $stub->groupable    = [ 'category' => 'category' ] ;
+        $stub->aggregatable = [ 'salary' => 'salary' ] ;
+        $stub->fields       = [ 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
 
         $spec = $stub->prepareCollect(
         [
@@ -104,8 +105,9 @@ class GroupRequiresGateTest extends TestCase
     public function testGrantedAggregateIsKept(): void
     {
         $stub = new GroupGateStub() ;
-        $stub->groupable = [ 'category' => 'category' ] ;
-        $stub->fields    = [ 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
+        $stub->groupable    = [ 'category' => 'category' ] ;
+        $stub->aggregatable = [ 'salary' => 'salary' ] ;
+        $stub->fields       = [ 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
 
         $spec = $stub->prepareCollect(
         [
@@ -153,8 +155,9 @@ class GroupRequiresGateTest extends TestCase
     public function testRefusedDeepAggregateIsDropped(): void
     {
         $stub = new GroupGateStub() ;
-        $stub->groupable = [ 'category' => 'category' ] ;
-        $stub->fields    = [ 'address' => [ Field::FIELDS => [ 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ] ] ;
+        $stub->groupable    = [ 'category' => 'category' ] ;
+        $stub->aggregatable = [ 'address.salary' => 'address.salary' ] ;
+        $stub->fields       = [ 'address' => [ Field::FIELDS => [ 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ] ] ;
 
         $spec = $stub->prepareCollect(
         [

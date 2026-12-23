@@ -54,7 +54,7 @@ GET /sales?group={"by":{"year":"created"},"alt":{"year":"dateYear"},"agg":{"tota
 
 The available aggregate functions (`agg`) are `sum`, `avg`, `min`, `max` (the `FacetAggregator` catalogue, shared with facets). The `"func:field"` form is equivalent to `["func","field"]`.
 
-The **fields** a client may aggregate are restricted separately, through [`Arango::AGGREGATABLE`](#restricting-aggregatable-fields).
+The **fields** a client may aggregate are declared in [`Arango::AGGREGATABLE`](#restricting-aggregatable-fields). ⚠ **Without that list, no field is aggregatable**: the examples of this page assume a model that declares `amount` and `speed.value`, as it declares its dimensions in `Arango::GROUPABLE`.
 
 ## Model side
 
@@ -241,16 +241,19 @@ When `groupable` is `null` (default), grouping is **fail-closed**: nothing is gr
 
 ### Restricting aggregatable fields
 
-**The situation.** The two halves of `?group=` did not answer to the same law: `by` is **closed** (nothing is groupable without a whitelist), `agg` was **open** — every projected path could be aggregated. But an aggregate over a sub-field no document carries raises **neither an error nor a warning**: in AQL, `SUM` over `null`s is `0`.
+The two halves of `?group=` follow the same rule: nothing is groupable without `Arango::GROUPABLE`, **nothing is aggregatable without `Arango::AGGREGATABLE`**. Two reasons:
+
+- **an aggregate reads the field.** A `max` returns a whole value, as a document holds it. It would therefore serve a field the projection does not show;
+- **a wrong aggregate does not show.** Over a sub-field no document carries, it raises neither an error nor a warning: in AQL, `SUM` over `null`s is `0`.
 
 ```
 ?group={"by":"sensor","agg":{"total":"sum:pressure.value"}}
 → [ {"sensor":"A","total":0}, {"sensor":"B","total":0} ]
 ```
 
-The answer is well-formed, in `200`, and **wrong**: nothing tells "the sum is zero" apart from "this field has no total". `Arango::AGGREGATABLE` closes that door.
+The answer would be well-formed, in `200`, and **wrong**: nothing tells "the sum is zero" apart from "this field has no total".
 
-⚠ It keys on the **field token**, not on the output name — that one (`total`) is chosen freely by the client, so whitelisting it would mean nothing:
+⚠ The list keys on the **field token**, not on the output name — that one (`total`) is chosen freely by the client, so whitelisting it would mean nothing:
 
 ```php
 use oihana\arango\models\enums\AggregatablePolicy;
@@ -271,13 +274,15 @@ The three [`AQL::SORTABLE`](sort.md) notations are accepted and may be mixed: th
 
 | `Arango::AGGREGATABLE_POLICY` | An undeclared aggregate | For whom |
 |---|---|---|
-| `AggregatablePolicy::OPEN` | **passes** on its raw path (a declared alias still resolves) | a migration ramp: the aliases first, the closing later |
-| `AggregatablePolicy::DROP` *(default once declared)* | **dropped**, like an undeclared dimension | a public API, where a missing column is seen at once |
+| `AggregatablePolicy::OPEN` | **passes** on its raw path (a declared alias still resolves) | a model with **nothing to hide**: the parent of a locked field and an unprojected field pass too |
+| `AggregatablePolicy::DROP` *(default)* | **dropped**, like an undeclared dimension | a public API, where a missing column is seen at once |
 | `AggregatablePolicy::STRICT` | `ValidationException` **naming the refused token** | an internal API, where a plain refusal beats a plausible zero |
 
 A dropped aggregate takes nothing with it: the dimension, the count and the group sort stay intact (the sort never names a variable the `COLLECT` did not emit).
 
-> **Backward compatibility.** Without a declared `AGGREGATABLE`, every projected path stays aggregatable and the emitted AQL is identical **character for character**. **Declaring the whitelist is what closes the door**; with no policy named, it closes on `DROP`. An unknown policy code closes too, so a typo never reopens anything.
+> **Migration.** A model without `AGGREGATABLE` took every aggregate; it no longer takes any. Declare the fields the clients aggregate, or `AggregatablePolicy::OPEN` to keep the former rule. An unknown policy code closes too, so a typo never reopens anything.
+
+> ⚠ **A dropped aggregate may leave nothing.** With no dimension and no count beside it, the query no longer groups: it returns the ordinary list of documents.
 
 > 🚨 **`STRICT` stops at the whitelist, never at the permission.** A whitelisted field refused by `Field::REQUIRES` is dropped **in silence**, even under `STRICT`: an error naming a protected field would tell the client that field exists — the very oracle the permission gate is there to close.
 
@@ -459,8 +464,9 @@ than guessed at.
 The permission **inherits** from the homonymous field in `$fields`; when refused, the **dimension or aggregate is dropped** (removes an output, loosens nothing).
 
 ```php
-public array  $fields    = [ 'category' => true , 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
-public ?array $groupable = [ 'category' => 'category' , 'salary' => 'salary' ] ;
+public array  $fields       = [ 'category' => true , 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
+public ?array $groupable    = [ 'category' => 'category' , 'salary' => 'salary' ] ;
+public ?array $aggregatable = [ 'salary' => 'salary' ] ;
 ```
 
 | User **with** `hr:read` | User **without** `hr:read` |

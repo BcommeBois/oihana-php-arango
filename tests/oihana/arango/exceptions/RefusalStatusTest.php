@@ -124,6 +124,15 @@ final class RefusalStatusTest extends TestCase
 
             'aggregate name' => [ fn() => new RefusalGroupStub()->prepareCollect( [ Arango::GROUP => [ Group::AGG => [ 'a b' => 'sum:amount' ] ] ] ) ] ,
 
+            'field of an open aggregate' => [ function ()
+            {
+                $stub = new RefusalGroupStub() ;
+
+                $stub->aggregatablePolicy = AggregatablePolicy::OPEN ;
+
+                return $stub->prepareCollect( [ Arango::GROUP => [ Group::AGG => [ 'total' => 'sum:a || 1==1' ] ] ] ) ;
+            } ] ,
+
             'strict aggregate' => [ function ()
             {
                 $stub = new RefusalGroupStub() ;

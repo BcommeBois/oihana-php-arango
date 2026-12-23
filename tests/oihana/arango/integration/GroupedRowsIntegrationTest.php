@@ -12,6 +12,8 @@ use oihana\arango\db\ArangoDB;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\ArangoConfig;
 use oihana\arango\enums\Arango;
+use oihana\arango\enums\Field;
+use oihana\arango\enums\Filter;
 use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\Documents;
 use oihana\arango\models\enums\Group;
@@ -62,7 +64,7 @@ class GroupedRowsIntegrationTest extends IntegrationTestCase
      * A model declaring a schema — the ordinary case, and the one where the loss
      * used to happen.
      */
-    private function model() :Documents
+    private function model( array $init = [ Arango::AGGREGATABLE => [ 'speed.value' , 'amount' ] ] ) :Documents
     {
         $configDir = dirname( __DIR__ , 4 ) . DIRECTORY_SEPARATOR . 'configs' ;
         $config    = initConfig( basePath: $configDir ) ;
@@ -79,6 +81,7 @@ class GroupedRowsIntegrationTest extends IntegrationTestCase
             AQL::COLLECTION   => self::COLLECTION ,
             AQL::LAZY         => false ,
             Arango::GROUPABLE => [ 'year' => 'year' ] ,
+            ...$init ,
         ]);
 
         $model->schema = Thing::class ;
@@ -200,6 +203,31 @@ class GroupedRowsIntegrationTest extends IntegrationTestCase
         $this->assertCount( 2 , $rows ) ;
         $this->assertSame( 150.5 , $rows[ 0 ]->total ) ;
         $this->assertSame( 20.5  , $rows[ 1 ]->total ) ;
+    }
+
+    /**
+     * A maximum returns a whole value of its field : on the parent of a locked field,
+     * it would hand over what the projection hides. A model that declares no aggregate
+     * serves none, whoever asks.
+     */
+    public function testAModelWithoutAggregatesNeverHandsOverALockedField() :void
+    {
+        $model = $this->model
+        ([
+            AQL::FIELDS =>
+            [
+                'year'  => [] ,
+                'speed' => [ Field::FILTER => Filter::DOCUMENT , Field::FIELDS => [ 'value' => [ Field::REQUIRES => 'speed:read' ] ] ] ,
+            ]
+        ]) ;
+
+        $rows = $model->list
+        ([
+            Arango::AUTHORIZER => fn() :bool => false ,
+            Arango::GROUP      => [ Group::BY => 'year' , Group::AGG => [ 'x' => 'max:speed' ] , Group::COUNT => true , Group::SORT => 'year' ] ,
+        ]) ;
+
+        $this->assertSame( [ [ 'year' => 2023 , 'count' => 2 ] , [ 'year' => 2024 , 'count' => 1 ] ] , array_map( get_object_vars( ... ) , $rows ) ) ;
     }
 
     /**

@@ -54,7 +54,7 @@ GET /sales?group={"by":{"year":"created"},"alt":{"year":"dateYear"},"agg":{"tota
 
 Les fonctions d'agrégat disponibles (`agg`) sont `sum`, `avg`, `min`, `max` (catalogue `FacetAggregator`, partagé avec les facettes). La forme `"func:field"` est équivalente à `["func","field"]`.
 
-Les **champs** qu'un client peut agréger se restreignent, eux, via [`Arango::AGGREGATABLE`](#restreindre-les-champs-agrégeables).
+Les **champs** qu'un client peut agréger se déclarent dans [`Arango::AGGREGATABLE`](#restreindre-les-champs-agrégeables). ⚠ **Sans cette liste, aucun champ n'est agrégeable** : les exemples de cette page supposent que le modèle déclare `amount` et `speed.value`, comme il déclare ses dimensions dans `Arango::GROUPABLE`.
 
 ## Côté modèle
 
@@ -241,16 +241,19 @@ Quand `groupable` est `null` (défaut), le regroupement est **fail-closed** : ri
 
 ### Restreindre les champs agrégeables
 
-**La situation.** Les deux moitiés de `?group=` n'obéissaient pas à la même loi : `by` est **fermé** (rien n'est groupable sans whitelist), `agg` était **ouvert** — tout chemin projeté pouvait être agrégé. Or un agrégat sur un sous-champ qu'aucun document ne porte ne lève **ni erreur ni avertissement** : en AQL, `SUM` sur des `null` vaut `0`.
+Les deux moitiés de `?group=` suivent la même règle : rien n'est groupable sans `Arango::GROUPABLE`, **rien n'est agrégeable sans `Arango::AGGREGATABLE`**. Deux raisons :
+
+- **un agrégat lit le champ.** Un `max` rend une valeur entière, telle qu'un document la porte. Il servirait donc un champ que la projection ne montre pas ;
+- **un agrégat faux ne se voit pas.** Sur un sous-champ qu'aucun document ne porte, il ne lève ni erreur ni avertissement : en AQL, `SUM` sur des `null` vaut `0`.
 
 ```
 ?group={"by":"sensor","agg":{"total":"sum:pressure.value"}}
 → [ {"sensor":"A","total":0}, {"sensor":"B","total":0} ]
 ```
 
-La réponse est bien formée, en `200`, et **fausse** : rien ne distingue « la somme vaut zéro » de « ce champ n'a pas de total ». `Arango::AGGREGATABLE` ferme cette porte.
+La réponse serait bien formée, en `200`, et **fausse** : rien ne distingue « la somme vaut zéro » de « ce champ n'a pas de total ».
 
-⚠ Elle s'indexe sur le **jeton de champ**, pas sur le nom de sortie — celui-ci (`total`) est choisi librement par le client, le whitelister n'aurait aucun sens :
+⚠ La liste s'indexe sur le **jeton de champ**, pas sur le nom de sortie — celui-ci (`total`) est choisi librement par le client, le whitelister n'aurait aucun sens :
 
 ```php
 use oihana\arango\models\enums\AggregatablePolicy;
@@ -271,13 +274,15 @@ Les trois notations de [`AQL::SORTABLE`](sort.md) sont acceptées et mélangeabl
 
 | `Arango::AGGREGATABLE_POLICY` | Un agrégat non déclaré | Pour qui |
 |---|---|---|
-| `AggregatablePolicy::OPEN` | **passe** sur son chemin brut (un alias déclaré résout quand même) | une rampe de migration : les alias d'abord, la fermeture ensuite |
-| `AggregatablePolicy::DROP` *(défaut à la déclaration)* | **écarté**, comme une dimension non déclarée | une API publique, où une colonne absente se voit tout de suite |
+| `AggregatablePolicy::OPEN` | **passe** sur son chemin brut (un alias déclaré résout quand même) | un modèle qui n'a **rien à cacher** : le parent d'un champ verrouillé et un champ non projeté passent aussi |
+| `AggregatablePolicy::DROP` *(défaut)* | **écarté**, comme une dimension non déclarée | une API publique, où une colonne absente se voit tout de suite |
 | `AggregatablePolicy::STRICT` | `ValidationException` **nommant le jeton refusé** | une API interne, où l'on préfère un refus franc |
 
 Un agrégat écarté n'emporte rien avec lui : la dimension, le compteur et le tri des groupes restent intacts (le tri ne nomme jamais une variable que le `COLLECT` n'a pas émise).
 
-> **Rétrocompatibilité.** Sans `AGGREGATABLE` déclaré, tout chemin projeté reste agrégeable et la requête AQL émise est identique **au caractère près**. **Déclarer la whitelist est ce qui ferme la porte** ; sans politique nommée, elle ferme en `DROP`. Un code de politique inconnu ferme aussi, pour qu'une faute de frappe ne rouvre rien.
+> **Migration.** Un modèle sans `AGGREGATABLE` acceptait tout agrégat ; il n'en accepte plus aucun. Déclarer les champs que les clients agrègent, ou `AggregatablePolicy::OPEN` pour garder l'ancienne règle. Un code de politique inconnu ferme aussi, pour qu'une faute de frappe ne rouvre rien.
+
+> ⚠ **Un agrégat écarté peut ne rien laisser.** Sans dimension ni compteur à côté, la requête n'a plus de regroupement : elle rend la liste ordinaire des documents.
 
 > 🚨 **`STRICT` s'arrête à la whitelist, jamais à la permission.** Un champ déclaré mais refusé par `Field::REQUIRES` reste écarté **en silence**, même sous `STRICT` : une erreur nommant un champ protégé dirait au client que ce champ existe — l'oracle même que le portail de permission est là pour fermer.
 
@@ -462,8 +467,9 @@ refusée plutôt que devinée.
 La permission **hérite** du champ homonyme de `$fields` ; refusée, la **dimension ou l'agrégat est écarté** (retire une sortie, n'assouplit rien).
 
 ```php
-public array  $fields    = [ 'category' => true , 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
-public ?array $groupable = [ 'category' => 'category' , 'salary' => 'salary' ] ;
+public array  $fields       = [ 'category' => true , 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
+public ?array $groupable    = [ 'category' => 'category' , 'salary' => 'salary' ] ;
+public ?array $aggregatable = [ 'salary' => 'salary' ] ;
 ```
 
 | Utilisateur **avec** `hr:read` | Utilisateur **sans** `hr:read` |

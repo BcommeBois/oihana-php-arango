@@ -49,13 +49,12 @@ use function oihana\core\strings\key;
  * A raw {@see Arango::COLLECT} spec is passed through untouched when no
  * {@see Arango::GROUP} is supplied, so power users keep full control.
  *
- * ### One gate per half, and they do not default alike
- * `by` is **fail-closed** through {@see GroupTrait::$groupable}: without a declared
- * whitelist, nothing is groupable. `agg` is **fail-open** through
- * {@see GroupTrait::$aggregatable}: without one, every projected path stays
- * aggregatable — declaring the whitelist is what closes it, and
- * {@see GroupTrait::$aggregatablePolicy} says whether an undeclared aggregate is
- * then dropped or refused outright. Both halves are permission-gated the same way,
+ * ### One gate per half, both closed until declared
+ * `by` goes through {@see GroupTrait::$groupable} and `agg` through
+ * {@see GroupTrait::$aggregatable}: without a declared whitelist, nothing is
+ * groupable and nothing is aggregatable. {@see GroupTrait::$aggregatablePolicy}
+ * says whether an undeclared aggregate is dropped, refused outright, or let
+ * through. Both halves are permission-gated the same way,
  * on the resolved path, so a field hidden from reading is neither a dimension nor
  * an aggregate.
  *
@@ -74,9 +73,11 @@ trait GroupTrait
      * the client — whitelisting it would mean nothing — while `speed` is the token
      * this map resolves (to `speed.value`, say).
      *
-     * The gate is **fail-open**: `null` (no whitelist) means every projected path
-     * stays aggregatable, exactly as before this option existed. Declaring it closes
-     * the gate, and {@see GroupTrait::$aggregatablePolicy} says how loudly.
+     * The gate is **fail-closed**: `null` (no whitelist) means **nothing is
+     * aggregatable**. A `MAX` returns a whole value of its field, so on the parent of
+     * a locked field, or on a field no projection serves, it would hand over what
+     * reading hides. {@see GroupTrait::$aggregatablePolicy} says what an undeclared
+     * aggregate meets.
      *
      * A whitelisted field is further permission-gated (`Field::REQUIRES` inherited
      * from the projection), so a field hidden from reading cannot be aggregated on
@@ -90,9 +91,8 @@ trait GroupTrait
      * What happens to an aggregate absent from {@see GroupTrait::$aggregatable}:
      * one of the {@see AggregatablePolicy} codes.
      *
-     * `null` resolves to {@see AggregatablePolicy::DROP} when a whitelist is
-     * declared, and to {@see AggregatablePolicy::OPEN} when none is — so a model
-     * that never heard of the option emits the query it always emitted.
+     * `null` resolves to {@see AggregatablePolicy::DROP}, whether a whitelist is
+     * declared or not.
      */
     public ?string $aggregatablePolicy = null ;
 
@@ -370,7 +370,8 @@ trait GroupTrait
      * @return string|AggregateExpression|null The resolved field path, the declared expression,
      *                                          or `null` when the aggregate is dropped.
      *
-     * @throws ValidationException Under {@see AggregatablePolicy::STRICT}, naming the refused token.
+     * @throws ValidationException Under {@see AggregatablePolicy::STRICT}, naming the refused token, and
+     *                             under {@see AggregatablePolicy::OPEN} when the token is not a field path.
      */
     private function aggregatableEntry( string $field , string $name ) :string|AggregateExpression|null
     {
@@ -389,13 +390,16 @@ trait GroupTrait
             return $path === Char::EMPTY ? null : $path ;
         }
 
-        // No whitelist at all keeps the historical behaviour; a declared one closes
-        // the gate, and drops unless the model asked for another noise.
-        $policy = $this->aggregatablePolicy ?? ( is_array( $aggregatable ) ? AggregatablePolicy::DROP : AggregatablePolicy::OPEN ) ;
+        $policy = $this->aggregatablePolicy ?? AggregatablePolicy::DROP ;
+
+        if ( $policy === AggregatablePolicy::OPEN )
+        {
+            assertAttributeName( $field , fromRequest: true ) ; // the client's own path, written in the query.
+            return $field ;
+        }
 
         return match( $policy )
         {
-            AggregatablePolicy::OPEN   => $field ,
             AggregatablePolicy::STRICT => throw new RequestValidationException( sprintf( 'The aggregate "%s" targets a field that is not aggregatable: "%s".' , $name , $field ) ) ,
             default                    => null ,
         } ;

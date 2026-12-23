@@ -9,12 +9,13 @@ use oihana\reflect\traits\ConstantsTrait;
  * What happens to a `?group=` aggregate whose field is **absent** from the model's
  * {@see Arango::AGGREGATABLE} whitelist.
  *
- * The two halves of a group spec do not answer to the same law by default: `by`
- * (the dimensions) is fail-closed through {@see Arango::GROUPABLE}, while `agg`
- * (the aggregates) has historically let every projected path through. An aggregate
- * over a field no document carries is not an error in AQL — `SUM(null)` is `0` —
- * so the answer comes back well-formed, in `200`, and wrong. This policy is how a
- * consumer closes that door, and picks the noise it wants when it shuts.
+ * Both halves of a group spec are closed until declared: `by` (the dimensions)
+ * through {@see Arango::GROUPABLE}, `agg` (the aggregates) through
+ * {@see Arango::AGGREGATABLE}. A `MAX` returns a whole value of its field, so an
+ * undeclared one could hand over what the projection hides; and an aggregate over a
+ * field no document carries is not an error in AQL — `SUM(null)` is `0` — so the
+ * answer comes back well-formed, in `200`, and wrong. This policy says what an
+ * undeclared aggregate meets.
  *
  * ```php
  * new Documents( $container ,
@@ -25,9 +26,8 @@ use oihana\reflect\traits\ConstantsTrait;
  * ]) ;
  * ```
  *
- * The default is {@see AggregatablePolicy::DROP} when a whitelist is declared, and
- * {@see AggregatablePolicy::OPEN} when none is — so a model that never heard of
- * `AGGREGATABLE` keeps emitting exactly the query it emitted before.
+ * The default is {@see AggregatablePolicy::DROP}, whether a whitelist is declared
+ * or not: a model that declares no aggregate serves none.
  *
  * 🚨 Whatever the policy, it gates the **whitelist only**, never the permission gate:
  * a whitelisted field refused by `Field::REQUIRES` is always dropped in silence, even
@@ -47,8 +47,7 @@ class AggregatablePolicy
      * dimension. The rest of the group survives untouched — dimensions, count, and
      * the group sort (which never references a variable the `COLLECT` did not emit).
      *
-     * The default when a whitelist is declared. Suited to a public API, where a
-     * missing column is seen at once.
+     * The default. Suited to a public API, where a missing column is seen at once.
      */
     public const string DROP = 'drop' ;
 
@@ -58,7 +57,9 @@ class AggregatablePolicy
      * with no gate — the migration ramp for a surface that wants the aliases before
      * it can afford to close the door.
      *
-     * The default when no whitelist is declared, and the historical behaviour.
+     * 🚨 The permission gate reads the path and what is above it, never what is
+     * below: the parent of a locked field is served with that field in it, and so is
+     * a field the projection does not declare. Only for a model that hides nothing.
      */
     public const string OPEN = 'open' ;
 

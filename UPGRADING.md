@@ -9,6 +9,25 @@ the CHANGELOG entries.
 
 ## [Unreleased]
 
+### 🚨 Breaking
+
+#### 1. A model without `AQL::AGGREGATABLE` serves no aggregate
+
+`?group={"agg":…}`, and `Group::AGG` in code, took any field of a model that declared no list. Such an aggregate now
+leaves the answer, without an error. For each model whose clients, or whose code, aggregate :
+
+```php
+AQL::AGGREGATABLE => [ 'amount' , 'speed.value' ] , // the fields one may aggregate
+```
+
+- a model that already declares `AQL::AGGREGATABLE` has nothing to do ;
+- a dimension and a count stay when an aggregate leaves ; **alone, a dropped aggregate leaves an ordinary list of
+  documents** ;
+- `AQL::AGGREGATABLE_POLICY => AggregatablePolicy::OPEN` keeps the former rule. Only for a model that hides nothing :
+  `Field::REQUIRES` does not protect what is below an aggregated field.
+
+A raw `Arango::COLLECT` spec does not change.
+
 ### ⚠️ Behaviour changes
 
 #### 1. A filter through a relation may answer differently

@@ -53,10 +53,11 @@ class GroupTraitStub
  */
 class GroupTraitTest extends TestCase
 {
-    private function stub( ?array $groupable = null ) :GroupTraitStub
+    private function stub( ?array $groupable = null , ?array $aggregatable = null ) :GroupTraitStub
     {
         $stub = new GroupTraitStub() ;
-        $stub->groupable = $groupable ; // fail-closed: dimensions must be whitelisted
+        $stub->groupable    = $groupable    ; // fail-closed: dimensions must be whitelisted
+        $stub->aggregatable = $aggregatable ; // fail-closed: so must the aggregates
         return $stub ;
     }
 
@@ -66,7 +67,7 @@ class GroupTraitTest extends TestCase
      */
     public function testIsGroupedQueryFollowsTheEmittedCollect() :void
     {
-        $stub = $this->stub( [ 'cat' => 'category' ] ) ;
+        $stub = $this->stub( [ 'cat' => 'category' ] , [ 'amount' => 'amount' ] ) ;
 
         // No group at all: the query returns documents.
         $this->assertFalse( $stub->isGroupedQuery( [] ) ) ;
@@ -171,7 +172,7 @@ class GroupTraitTest extends TestCase
      */
     public function testExplicitVarNameMapAndAlt() :void
     {
-        $spec = $this->stub( [ 'year' => 'created' ] )->prepareCollect(
+        $spec = $this->stub( [ 'year' => 'created' ] , [ 'amount' => 'amount' ] )->prepareCollect(
         [
             Arango::GROUP =>
             [
@@ -194,7 +195,7 @@ class GroupTraitTest extends TestCase
     public function testCountAlongsideAggregatesUsesLengthOne() :void
     {
         // count + aggregates -> LENGTH(1), never AGGREGATE + WITH COUNT (G1 rule).
-        $spec = $this->stub( [ 'category' => 'category' ] )->prepareCollect(
+        $spec = $this->stub( [ 'category' => 'category' ] , [ 'amount' => 'amount' ] )->prepareCollect(
         [
             Arango::GROUP =>
             [
@@ -212,7 +213,7 @@ class GroupTraitTest extends TestCase
      */
     public function testAggregateAsArrayDefinition() :void
     {
-        $spec = $this->stub( [ 'category' => 'category' ] )->prepareCollect(
+        $spec = $this->stub( [ 'category' => 'category' ] , [ 'amount' => 'amount' ] )->prepareCollect(
         [
             Arango::GROUP => [ Group::BY => 'category' , Group::AGG => [ 'total' => [ 'sum' , 'amount' ] ] ] ,
         ]) ;
@@ -225,7 +226,7 @@ class GroupTraitTest extends TestCase
      */
     public function testUnknownAggregateCodeIsSkipped() :void
     {
-        $spec = $this->stub( [ 'category' => 'category' ] )->prepareCollect(
+        $spec = $this->stub( [ 'category' => 'category' ] , [ 'amount' => 'amount' ] )->prepareCollect(
         [
             Arango::GROUP => [ Group::BY => 'category' , Group::AGG => [ 'x' => 'nope:amount' ] ] ,
         ]) ;
@@ -252,7 +253,7 @@ class GroupTraitTest extends TestCase
     public function testAggregateWithoutGroupingKeys() :void
     {
         // No Group::BY → no ASSIGN, a global aggregate over the whole collection.
-        $spec = $this->stub()->prepareCollect(
+        $spec = $this->stub( null , [ 'amount' => 'amount' ] )->prepareCollect(
         [
             Arango::GROUP => [ Group::AGG => [ 'total' => 'sum:amount' ] ] ,
         ]) ;
@@ -304,10 +305,12 @@ class GroupTraitTest extends TestCase
      */
     public function testInjectionInAggregateFieldThrows() :void
     {
+        // A declared token mapping to an unsafe path is still guarded (defense in
+        // depth on the trusted mapping), like a dimension.
         $this->expectException( ValidationException::class ) ;
-        $this->stub()->prepareCollect(
+        $this->stub( null , [ 'x' => 'amount) || 1==1' ] )->prepareCollect(
         [
-            Arango::GROUP => [ Group::BY => 'category' , Group::AGG => [ 'x' => 'sum:amount) || 1==1' ] ] ,
+            Arango::GROUP => [ Group::AGG => [ 'x' => 'sum:x' ] ] ,
         ]) ;
     }
 
@@ -347,7 +350,7 @@ class GroupTraitTest extends TestCase
      */
     public function testAnIllFormedNameIsRefusedEvenOnAnAggregateThatWouldBeDropped() :void
     {
-        $stub = $this->stub() ;
+        $stub = $this->stub( null , [ 'salary' => 'salary' ] ) ;
 
         $stub->fields = [ 'salary' => [ Field::REQUIRES => 'staff:salary' ] ] ;
 
@@ -479,20 +482,40 @@ class GroupTraitTest extends TestCase
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    public function testNoAggregatableKeepsEveryPathAggregatable() :void
+    #[DataProvider( 'provideFieldsOfAModelWithoutAList' )]
+    public function testWithoutAggregatableNoFieldIsAggregatable( string $field ) :void
     {
-        // Backward compatibility: a model that never heard of AGGREGATABLE emits
-        // the exact query it emitted before the option existed — an undeclared,
-        // deeply dotted field included.
         $stub = $this->stub( [ 'cat' => 'category' ] ) ;
+
+        $stub->fields =
+        [
+            'amount'  => [] ,
+            'address' => [ Field::FILTER => Filter::DOCUMENT , Field::FIELDS => [ 'geo' => [ Field::REQUIRES => 'geo:read' ] ] ] ,
+        ] ;
+
         $this->assertNull( $stub->aggregatable ) ;
 
-        $spec = $stub->prepareCollect(
-        [
-            Arango::GROUP => [ Group::BY => 'cat' , Group::AGG => [ 'total' => 'sum:pressure.value' ] ] ,
-        ]) ;
+        $group = [ Group::BY => 'cat' , Group::AGG => [ 'x' => 'max:' . $field ] , Group::COUNT => 'n' ] ;
 
-        $this->assertSame( 'COLLECT cat = doc.category AGGREGATE total = SUM(doc.pressure.value)' , aqlCollect( $spec ) ) ;
+        // The aggregate leaves alone: the dimension and the count stay.
+        foreach ( [ true , false ] as $granted )
+        {
+            $spec = $stub->prepareCollect( [ Arango::GROUP => $group , Arango::AUTHORIZER => fn() :bool => $granted ] ) ;
+
+            $this->assertSame( 'COLLECT cat = doc.category WITH COUNT INTO n' , aqlCollect( $spec ) ) ;
+        }
+    }
+
+    public static function provideFieldsOfAModelWithoutAList() :array
+    {
+        return
+        [
+            'a field anyone reads'       => [ 'amount'      ] ,
+            'a locked field'             => [ 'address.geo' ] ,
+            'the parent of a locked one' => [ 'address'     ] ,
+            'a field never projected'    => [ 'internal'    ] ,
+            'an ill-formed one'          => [ 'a || 1==1'   ] ,
+        ] ;
     }
 
     /**

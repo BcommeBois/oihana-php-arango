@@ -86,6 +86,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **2026-12-23** — **BREAKING — A model that declares no aggregate serves none.** Without `AQL::AGGREGATABLE`, the `agg`
+  half of `?group=` took any field, and could return one that the permissions hide or that the model never serves. It is
+  now closed until declared, like the dimensions (`AQL::GROUPABLE`) : an undeclared aggregate leaves the answer, the
+  dimensions and the count stay. `AggregatablePolicy::OPEN` keeps the former rule, for a model with nothing to hide ; a
+  field that is not a path answers `400` there, no longer `500`. Every version since 1.0.0 is concerned : upgrade, and
+  see `UPGRADING.md`. Documented in `wiki/{fr,en}/db/grouping.md`.
 - **The names given by `?group=` must be identifiers** (2026-12-23). A client names the count and the aggregates of a
   grouped list, and these names were written in the query without being checked. A name is now a letter or an
   underscore, then letters, digits or underscores ; anything else answers `400`, before the query is built and whatever

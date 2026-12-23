@@ -24,8 +24,7 @@ class AQL
      * whitelist resolves (to `speed.value`, say). Accepts the three
      * {@see \oihana\arango\models\helpers\normalizeSortable()} notations.
      *
-     * Absent (`null`), every projected path stays aggregatable — the historical
-     * behaviour. Declaring it closes the gate; {@see AQL::AGGREGATABLE_POLICY}
+     * Absent (`null`), nothing is aggregatable. {@see AQL::AGGREGATABLE_POLICY}
      * chooses what happens to an undeclared aggregate.
      */
     public const string AGGREGATABLE = 'aggregatable' ;
@@ -35,9 +34,8 @@ class AQL
      * is absent from {@see AQL::AGGREGATABLE}. One of the
      * {@see \oihana\arango\models\enums\AggregatablePolicy} codes.
      *
-     * Defaults to {@see \oihana\arango\models\enums\AggregatablePolicy::DROP} when a
-     * whitelist is declared, and to
-     * {@see \oihana\arango\models\enums\AggregatablePolicy::OPEN} when none is.
+     * Defaults to {@see \oihana\arango\models\enums\AggregatablePolicy::DROP},
+     * whether a whitelist is declared or not.
      */
     public const string AGGREGATABLE_POLICY = 'aggregatablePolicy' ;
 

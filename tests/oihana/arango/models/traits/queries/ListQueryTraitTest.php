@@ -159,7 +159,8 @@ class ListQueryTraitTest extends TestCase
     public function testGroupByHighLevelAggregateWithFilterAndLimit() :void
     {
         $stub = $this->stub() ;
-        $stub->groupable = [ 'year' => 'created' ] ;
+        $stub->groupable    = [ 'year'   => 'created' ] ;
+        $stub->aggregatable = [ 'amount' => 'amount'  ] ;
 
         $binds = [] ;
         $this->assertSame
