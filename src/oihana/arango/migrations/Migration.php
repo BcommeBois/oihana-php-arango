@@ -82,6 +82,10 @@ abstract class Migration
      * Applies the migration. Mandatory — this is the whole point of the
      * version. Throwing aborts the run and marks the version `failed`.
      *
+     * 🚨 A failed migration runs again at the next `migrate`, from the start and
+     * over what it already changed : write it so that it only touches the
+     * documents that still need it.
+     *
      * @return void
      */
     abstract public function up() : void ;

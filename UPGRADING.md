@@ -76,6 +76,24 @@ allowed). Check :
 - **the code that calls `aqlCollect()`, `aqlAssignments()` or `aqlWindow()`** : the names it gives follow the
   same rule, and a `ValidationException` says which one does not.
 
+#### 5. A migration that did not complete runs again, or stops `migrate`
+
+A failed or interrupted migration counted as applied. **Before upgrading, look for one on each database** (`migrations`
+is the default name of the tracking collection) :
+
+```aql
+FOR m IN migrations
+  FILTER m.additionalType == "UpdateAction" AND m.actionStatus != "completed"
+  RETURN KEEP( m , "_key" , "actionStatus" , "startTime" , "error" )
+```
+
+An empty answer : nothing to do. Otherwise, check the data of each migration it lists :
+
+- `failed` : the next `migrate` runs it again. If it is old, or cannot run twice, see first what it would change today ;
+- `active` : `migrate` stops, with exit code 1. Once checked, `migrate --forget=<version>` makes it pending, and the
+  next `migrate` runs it ;
+- the data are right and the migration must not run again : set `actionStatus` to `completed` on its row.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

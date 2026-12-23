@@ -264,7 +264,7 @@ $application->addCommand( $container->get( ArangoCommand::NAME ) ) ;
 | `--fix` | — | analyzers | Génère une migration de réparation prête à relire par analyzer drifté (chemin B, même nom) au lieu de toucher la base — nécessite `migrationsPath`. |
 | `--prune` | — | doctor, analyzers, dump | doctor : sélection interactive des orphelins à supprimer. analyzers : supprime les analyzers custom orphelins déclarés par personne (les utilisés nécessitent `--force` ; confirmation, `--yes` pour sauter). dump : élague les vieilles archives selon la politique de rétention (run élagage-seul ; combiner avec `--dry-run`) — voir [Rotation des archives](#rotation-des-archives). |
 | `--create` | — | migrate | Génère la coquille vide d'une migration avec cette description. |
-| `--status` | — | migrate | Tableau des migrations appliquées / en attente pour cette base. |
+| `--status` | — | migrate | L'état de chaque migration pour cette base : appliquée, en attente, en échec (avec l'erreur) ou non terminée. |
 | `--yes` | `-y` | migrate, restore, reinject, analyzers | Saute la demande de confirmation (applique les migrations / restaure / remet les documents mis de côté / élague les analyzers). |
 | `--down` | — | migrate | Annule les N dernières migrations appliquées, défaut 1 (rembobinage LIFO). |
 | `--forget` | — | migrate | Secours : retire une ligne de suivi **sans** exécuter son `down()`. |
@@ -1161,7 +1161,7 @@ Les modèles qui pointent une collection couverte par le registre **ne déclaren
 
 ```bash
 php bin/console.php command:arangodb migrate --create "description multilingue"  # génère une coquille
-php bin/console.php command:arangodb migrate --status      # appliquées / en attente, pour CETTE base
+php bin/console.php command:arangodb migrate --status      # l'état de chaque migration, pour CETTE base
 php bin/console.php command:arangodb migrate --dry-run     # liste les en attente, sans rien exécuter
 php bin/console.php command:arangodb migrate              # applique les en attente (avec confirmation)
 php bin/console.php command:arangodb migrate --yes        # applique sans confirmation (bun pull / CI)
@@ -1244,6 +1244,22 @@ Une migration a deux vies :
 
 C'est ce qui garantit que prod = préprod = local.
 
+Une migration **en échec** n'est pas appliquée : on corrige son code, et elle est rejouée.
+
+### Écrire une migration rejouable
+
+🚨 Une migration en échec est rejouée **depuis le début**, sur des documents qu'elle a peut-être déjà changés. Chaque requête ne doit donc toucher que les documents qui en ont encore besoin :
+
+```php
+// ✅ rejouable : un document déjà transformé ne passe plus le filtre
+$this->query( 'FOR doc IN orders FILTER doc.unit == null UPDATE doc WITH { unit: "piece" } IN orders' ) ;
+
+// ❌ pas rejouable : le montant est multiplié à chaque passage
+$this->query( 'FOR doc IN orders UPDATE doc WITH { total: doc.total * 100 } IN orders' ) ;
+```
+
+`renameField()`, `dropField()` et `setDefault()` sont rejouables.
+
 ### Où vivent les fichiers, et le câblage
 
 Les fichiers `Version*.php` vivent dans **ton projet hôte** (ex. `src/migrations/`, sous le namespace `Acme\migrations`). La lib ne fournit que la classe mère `Migration` et le moteur. Trois clés d'init de la commande :
@@ -1259,15 +1275,25 @@ et `ArangoAction::MIGRATE` dans `CommandParam::ACTIONS`.
 
 ### Le suivi en base
 
-Chaque migration appliquée écrit **une ligne** dans la collection de suivi (`migrations`, une par base — parce que préprod, prod et ton poste sont à des niveaux différents que le code seul ne peut pas connaître). Le document est un value-object schema.org (`MigrationAction` ⊂ `UpdateAction`) : `_key` = version, `actionStatus` (`active` → `completed` | `failed`), `startTime`/`endTime`, `agent` (`user@host`), `error`, plus le hash **`gitCommit`** du commit courant — le chaînon entre la base et le code. Un run nominal insère la ligne en `active`, exécute `up()`, passe en `completed` ; si `up()` lève, la ligne passe en `failed` et le run **s'arrête net** (jamais de base à moitié migrée).
+Chaque migration lancée écrit **une ligne** dans la collection de suivi (`migrations`, une par base — parce que préprod, prod et ton poste sont à des niveaux différents que le code seul ne peut pas connaître). Le document est un value-object schema.org (`MigrationAction` ⊂ `UpdateAction`) : `_key` = version, `actionStatus` (`active` → `completed` | `failed`), `startTime`/`endTime`, `agent` (`user@host`), `error`, plus le hash **`gitCommit`** du commit courant — le chaînon entre la base et le code. Un run nominal réserve la version avec une ligne `active`, exécute `up()`, puis passe la ligne en `completed` ; si `up()` lève, la ligne passe en `failed` et le run **s'arrête net** : les migrations suivantes attendent.
+
+| État | Ce que cela veut dire | Au prochain `migrate` |
+|---|---|---|
+| `completed` | appliquée | rien : c'est le seul état qui compte comme fait |
+| `failed` | `up()` a levé une erreur, gardée sur la ligne | elle est **rejouée**, avant les suivantes |
+| `active` | elle tourne encore, ou elle a été coupée (processus tué, base injoignable) | **la commande s'arrête**, code 1, sans rien lancer |
+
+Rien ne distingue une migration coupée d'une migration encore en cours : la commande ne choisit pas à ta place. Si elle ne tourne plus, vérifie ses données, puis `migrate --forget=<version>` : elle redevient en attente, et le `migrate` suivant la rejoue.
+
+Deux `migrate` lancés en même temps ne passent pas deux fois la même migration : la base n'accepte qu'une ligne par version, et le second s'arrête.
 
 > Le suivi est **partagé avec `doctor --apply`** : chaque objet de structure réellement créé/réparé y est journalisé en `CreateAction` (distingué des migrations par son `additionalType`). Une collection, un vocabulaire, deux familles d'événements — `migrate` ignore les lignes `doctor`.
 
 ### Sécurité
 
 - **Confirmation** : un `migrate` interactif affiche les migrations en attente puis demande `[y/N]`. `--yes` saute la confirmation (scripts) ; un run **non interactif sans `--yes` s'arrête** (jamais de migration de données silencieuse).
-- **Rollback LIFO** : `--down` rembobine **depuis la fin** (la pile), jamais une migration du milieu. Une migration sans `down()` (le défaut no-op) est dé-suivie sans effet sur les données.
-- **`--forget`** est une opération de **secours** : elle retire une ligne de suivi **sans** exécuter le `down()` — pour réparer un suivi incohérent (migration défaite à la main). Dangereux : la migration redevient « en attente ».
+- **Rollback LIFO** : `--down` rembobine **depuis la fin** (la pile), jamais une migration du milieu, ni une migration en échec ou non terminée, qui n'a pas été appliquée. Une migration sans `down()` (le défaut no-op) est dé-suivie sans effet sur les données.
+- **`--forget`** est une opération de **secours** : elle retire une ligne de suivi **sans** exécuter le `down()` — pour réparer un suivi incohérent (migration défaite à la main) ou libérer une migration coupée en plein travail. Dangereux : la migration redevient « en attente ».
 
 ### Méthode de déploiement type
 

@@ -59,6 +59,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-23** — **A failed migration no longer counts as applied.** `migrate` took any row of the tracking collection
+  for a migration that was done : after a failure, the next call skipped it, ran the following ones and exited on 0, and
+  `--status` showed it as applied. Only a `completed` row counts now : a failed migration runs again, before the next
+  ones. One that never ended (`active` : still running, or cut short) stops the command with exit code 1, and tells how
+  to go on (`--forget`). ⚠️ See `UPGRADING.md` before upgrading. Documented in `wiki/{fr,en}/commands/arangodb.md`.
+- **2026-12-23** — **Two `migrate` at the same time no longer run a migration twice.** A version is reserved before it
+  runs, and the server gives it to one run only (`MigrationStore::reserve()`).
+- **2026-12-23** — **`migrate --down` leaves a failed migration alone** : it ran the `down()` of a migration that was
+  never applied. A migration that ends up passing no longer keeps the error of its former run. `--status` and
+  `--dry-run` tell the failed and the unfinished migrations. `MigrationStore::applied()` returns the completed rows
+  only ; `tracked()` returns them all, and `MigrationRunner::unfinished()` the one that stops a run.
 - **A vertex read through an edge follows the alters and the hydration mode of its own model** (2026-12-23).
   `getVertices()` and its variants applied those of the `Edges` model : the `AQL::ALTERS` of the vertex model were
   skipped, those of the edge changed the vertex, and an `AQL::HYDRATION` set on the vertex model had no effect. The

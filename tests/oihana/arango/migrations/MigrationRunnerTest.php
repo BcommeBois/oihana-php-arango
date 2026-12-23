@@ -4,6 +4,7 @@ namespace tests\oihana\arango\migrations;
 
 use RuntimeException;
 
+use oihana\arango\clients\Database;
 use oihana\arango\db\ArangoDB;
 use oihana\arango\migrations\enums\MigrationKind;
 use oihana\arango\migrations\enums\MigrationStatus;
@@ -13,6 +14,7 @@ use oihana\arango\migrations\MigrationStore;
 
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use tests\oihana\arango\migrations\fixtures\ok\Version20260101000000_Alpha;
@@ -20,6 +22,8 @@ use tests\oihana\arango\migrations\fixtures\ok\Version20260102000000_Beta;
 use tests\oihana\arango\migrations\fixtures\boom\Version20260101000000_Gamma;
 use tests\oihana\arango\migrations\fixtures\boom\Version20260102000000_Boom;
 use tests\oihana\arango\migrations\fixtures\boom\Version20260103000000_Delta;
+use tests\oihana\arango\migrations\fixtures\InMemoryMigrationStore;
+use tests\oihana\arango\migrations\fixtures\retry\Version20260701000000_First;
 
 /**
  * Unit coverage for {@see MigrationRunner} — discovery, status, pending,
@@ -33,8 +37,12 @@ use tests\oihana\arango\migrations\fixtures\boom\Version20260103000000_Delta;
 #[AllowMockObjectsWithoutExpectations]
 class MigrationRunnerTest extends TestCase
 {
-    private const string OK_NS   = 'tests\\oihana\\arango\\migrations\\fixtures\\ok' ;
-    private const string BOOM_NS = 'tests\\oihana\\arango\\migrations\\fixtures\\boom' ;
+    private const string OK_NS    = 'tests\\oihana\\arango\\migrations\\fixtures\\ok' ;
+    private const string BOOM_NS  = 'tests\\oihana\\arango\\migrations\\fixtures\\boom' ;
+    private const string RETRY_NS = 'tests\\oihana\\arango\\migrations\\fixtures\\retry' ;
+
+    private const string FIRST  = '20260701000000_First' ;
+    private const string SECOND = '20260702000000_Second' ;
 
     private string $okDir ;
     private string $boomDir ;
@@ -50,6 +58,39 @@ class MigrationRunnerTest extends TestCase
         Version20260101000000_Gamma::$ran = [] ;
         Version20260102000000_Boom::$ran  = [] ;
         Version20260103000000_Delta::$ran = [] ;
+
+        Version20260701000000_First::$during = null ;
+        Version20260701000000_First::$ran    = [] ;
+    }
+
+    /**
+     * A runner of the `retry` versions, on a store that remembers from one run to the next.
+     */
+    private function retry( InMemoryMigrationStore $store ) :MigrationRunner
+    {
+        return $this->runner( __DIR__ . '/fixtures/retry' , self::RETRY_NS , $store ) ;
+    }
+
+    private function memory( MigrationAction ...$rows ) :InMemoryMigrationStore
+    {
+        $store = new InMemoryMigrationStore( $this->createMock( Database::class ) ) ;
+
+        foreach ( $rows as $row )
+        {
+            $store->save( $row ) ;
+        }
+
+        return $store ;
+    }
+
+    /**
+     * @param array<int, MigrationAction> $actions
+     *
+     * @return array<string, string|null> The status of each action, by version.
+     */
+    private function statuses( array $actions ) :array
+    {
+        return array_column( array_map( fn( MigrationAction $a ) => [ $a->_key , $a->actionStatus ?? null ] , $actions ) , 1 , 0 ) ;
     }
 
     private function runner( string $dir , string $namespace , MigrationStore $store ) :MigrationRunner
@@ -69,6 +110,8 @@ class MigrationRunnerTest extends TestCase
     {
         $store = $this->createMock( MigrationStore::class ) ;
         $store->method( 'applied' )->willReturn( $applied ) ;
+        $store->method( 'tracked' )->willReturn( $applied ) ;
+        $store->method( 'reserve' )->willReturn( true ) ;
         return $store ;
     }
 
@@ -137,8 +180,8 @@ class MigrationRunnerTest extends TestCase
         $this->assertSame( MigrationStatus::COMPLETED , $recorded[0]->actionStatus ) ;
         $this->assertSame( 'commit42' , $recorded[0]->gitCommit ) ;
         $this->assertSame( 'marc@host' , $recorded[0]->agent ) ;
-        // active then completed, per migration
-        $this->assertSame( [ MigrationStatus::ACTIVE , MigrationStatus::COMPLETED , MigrationStatus::ACTIVE , MigrationStatus::COMPLETED ] , $saved ) ;
+        // The `active` row is written by the reservation : only the outcome is saved.
+        $this->assertSame( [ MigrationStatus::COMPLETED , MigrationStatus::COMPLETED ] , $saved ) ;
     }
 
     public function testApplyStopsAtTheFirstFailure() :void
@@ -161,13 +204,144 @@ class MigrationRunnerTest extends TestCase
     {
         $applied =
         [
-            '20260101000000_Alpha' => new MigrationAction() ,
-            '20260102000000_Beta'  => new MigrationAction() ,
+            '20260101000000_Alpha' => $this->action( '20260101000000_Alpha' , MigrationStatus::COMPLETED ) ,
+            '20260102000000_Beta'  => $this->action( '20260102000000_Beta'  , MigrationStatus::COMPLETED ) ,
         ] ;
 
         $recorded = $this->runner( $this->okDir , self::OK_NS , $this->storeApplied( $applied ) )->apply() ;
 
         $this->assertSame( [] , $recorded ) ;
+    }
+
+    // ---- a second run -----------------------------------------------------
+
+    public function testAFailedMigrationRunsAgainAndTheNextOnesWait() :void
+    {
+        Version20260701000000_First::$during = fn() => throw new RuntimeException( 'breakdown' ) ;
+
+        $store = $this->memory() ;
+
+        foreach ( [ 1 , 2 ] as $run )
+        {
+            $recorded = $this->retry( $store )->apply() ;
+
+            $this->assertSame( [ self::FIRST => MigrationStatus::FAILED ] , $this->statuses( $recorded ) , 'run ' . $run ) ;
+        }
+
+        $this->assertSame( [ 'first.up' , 'first.up' ] , Version20260701000000_First::$ran , 'The second version never runs.' ) ;
+        $this->assertSame( [ self::FIRST , self::SECOND ] , array_keys( $this->retry( $store )->pending() ) ) ;
+    }
+
+    public function testOnceRepairedAFailedMigrationLetsTheNextOnesPass() :void
+    {
+        Version20260701000000_First::$during = fn() => throw new RuntimeException( 'breakdown' ) ;
+
+        $store = $this->memory() ;
+        $this->retry( $store )->apply() ;
+
+        Version20260701000000_First::$during = null ;
+        $this->retry( $store )->apply() ;
+
+        $this->assertSame( [ self::FIRST => MigrationStatus::COMPLETED , self::SECOND => MigrationStatus::COMPLETED ] , $this->statuses( $store->tracked() ) ) ;
+        $this->assertNull( $store->tracked()[ self::FIRST ]->error ?? null , 'The error of the failed run leaves the row.' ) ;
+        $this->assertSame( [] , $this->retry( $store )->apply() ) ;
+    }
+
+    /**
+     * Nothing tells a migration cut short from one still at work.
+     */
+    public function testAnUnfinishedMigrationStopsTheRunBeforeAnyWrite() :void
+    {
+        // The second version is the unfinished one : the first, still pending, must not run either.
+        $store = $this->memory( $this->action( self::SECOND , MigrationStatus::ACTIVE ) ) ;
+
+        $runner = $this->retry( $store ) ;
+
+        $this->assertSame( self::SECOND , $runner->unfinished()?->_key ) ;
+        $this->assertSame( [ self::SECOND => MigrationStatus::ACTIVE ] , $this->statuses( $runner->apply() ) ) ;
+        $this->assertSame( [] , Version20260701000000_First::$ran ) ;
+        $this->assertCount( 1 , $store->tracked() ) ;
+    }
+
+    public function testARowWithoutAStatusCountsAsUnfinished() :void
+    {
+        $row = new MigrationAction() ;
+        $row->_key = self::FIRST ;
+
+        $this->assertSame( self::FIRST , $this->retry( $this->memory( $row ) )->unfinished()?->_key ) ;
+    }
+
+    public function testForgettingAnUnfinishedMigrationMakesItPending() :void
+    {
+        $store  = $this->memory( $this->action( self::FIRST , MigrationStatus::ACTIVE ) ) ;
+        $runner = $this->retry( $store ) ;
+
+        $runner->forget( self::FIRST ) ;
+
+        $this->assertNull( $runner->unfinished() ) ;
+        $this->assertCount( 2 , $runner->apply() ) ;
+    }
+
+    public function testASecondRunStartedMeanwhileRunsNothing() :void
+    {
+        $store = $this->memory() ;
+        $other = null ;
+
+        Version20260701000000_First::$during = function() use ( $store , &$other ) { $other = $this->retry( $store )->apply() ; } ;
+
+        $recorded = $this->retry( $store )->apply() ;
+
+        $this->assertSame( [ self::FIRST => MigrationStatus::ACTIVE ] , $this->statuses( $other ) ) ;
+        $this->assertSame( [ self::FIRST => MigrationStatus::COMPLETED , self::SECOND => MigrationStatus::COMPLETED ] , $this->statuses( $recorded ) ) ;
+        $this->assertSame( [ 'first.up' , 'second.up' ] , Version20260701000000_First::$ran ) ;
+    }
+
+    /**
+     * The other run took a version between the moment this one listed it and the moment it reserves it.
+     */
+    #[DataProvider( 'provideWhatTheOtherRunDid' )]
+    public function testAVersionTakenByAnotherRunIsNeverRunTwice( string $status , array $expected , array $ran ) :void
+    {
+        $store = $this->memory() ;
+        $taken = $this->action( self::SECOND , $status ) ;
+
+        Version20260701000000_First::$during = fn() => $store->save( $taken ) ;
+
+        $this->assertSame( $expected , $this->statuses( $this->retry( $store )->apply() ) ) ;
+        $this->assertSame( $ran , Version20260701000000_First::$ran ) ;
+    }
+
+    public static function provideWhatTheOtherRunDid() :array
+    {
+        return
+        [
+            'finished it'      => [ MigrationStatus::COMPLETED , [ self::FIRST => MigrationStatus::COMPLETED ] , [ 'first.up' ] ] ,
+            'is still running' => [ MigrationStatus::ACTIVE    , [ self::FIRST => MigrationStatus::COMPLETED , self::SECOND => MigrationStatus::ACTIVE ] , [ 'first.up' ] ] ,
+        ] ;
+    }
+
+    public function testStatusTellsWhatIsAppliedFailedOrUnfinished() :void
+    {
+        $failed = $this->action( self::FIRST , MigrationStatus::FAILED ) ;
+        $failed->error = 'breakdown' ;
+
+        $rows = array_column( $this->retry( $this->memory( $failed , $this->action( self::SECOND , MigrationStatus::ACTIVE ) ) )->status() , null , 'version' ) ;
+
+        $this->assertFalse( $rows[ self::FIRST ][ 'applied' ] ) ;
+        $this->assertSame( MigrationStatus::FAILED , $rows[ self::FIRST ][ 'status' ] ) ;
+        $this->assertSame( 'breakdown' , $rows[ self::FIRST ][ 'error' ] ) ;
+
+        $this->assertFalse( $rows[ self::SECOND ][ 'applied' ] ) ;
+        $this->assertSame( MigrationStatus::ACTIVE , $rows[ self::SECOND ][ 'status' ] ) ;
+    }
+
+    public function testDownLeavesAFailedMigrationAlone() :void
+    {
+        $store = $this->memory( $this->action( self::FIRST , MigrationStatus::COMPLETED ) , $this->action( self::SECOND , MigrationStatus::FAILED ) ) ;
+
+        $this->assertSame( [ self::FIRST ] , $this->retry( $store )->down() ) ;
+        $this->assertSame( [ 'first.down' ] , Version20260701000000_First::$ran ) ;
+        $this->assertSame( [ self::SECOND ] , array_keys( $store->tracked() ) ) ;
     }
 
     // ---- down / forget ----------------------------------------------------

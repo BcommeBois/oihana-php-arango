@@ -261,7 +261,7 @@ $application->addCommand( $container->get( ArangoCommand::NAME ) ) ;
 | `--fix` | — | analyzers | Generate one ready-to-review repair migration per drifted analyzer (path B, same name) instead of touching the database — needs `migrationsPath`. |
 | `--prune` | — | doctor, analyzers, dump | doctor: interactive selection of the orphans to remove. analyzers: drop the orphan custom analyzers declared by none (used ones need `--force`; confirmation, `--yes` to skip). dump: prune old archives per the retention policy (prune-only run; combine with `--dry-run`) — see [Archive rotation](#archive-rotation). |
 | `--create` | — | migrate | Generate an empty migration shell with this description. |
-| `--status` | — | migrate | Table of applied / pending migrations for this database. |
+| `--status` | — | migrate | The state of each migration for this database: applied, pending, failed (with its error) or not finished. |
 | `--yes` | `-y` | migrate, restore, reinject, analyzers | Skip the confirmation prompt (apply migrations / restore / put the documents set aside back / prune analyzers). |
 | `--down` | — | migrate | Roll back the last N applied migrations, default 1 (LIFO). |
 | `--forget` | — | migrate | Rescue: drop a tracking row **without** running its `down()`. |
@@ -1144,7 +1144,7 @@ Models targeting a collection covered by the registry **no longer declare** `AQL
 
 ```bash
 php bin/console.php command:arangodb migrate --create "multilingual description"  # generate a shell
-php bin/console.php command:arangodb migrate --status      # applied / pending, for THIS database
+php bin/console.php command:arangodb migrate --status      # the state of each migration, for THIS database
 php bin/console.php command:arangodb migrate --dry-run     # list the pending ones, without running them
 php bin/console.php command:arangodb migrate              # apply the pending ones (with confirmation)
 php bin/console.php command:arangodb migrate --yes        # apply without confirmation (bun pull / CI)
@@ -1227,6 +1227,22 @@ A migration has two lives:
 
 This is what guarantees prod = staging = local.
 
+A **failed** migration is not applied: fix its code, and it runs again.
+
+### Writing a migration that can run again
+
+🚨 A failed migration runs again **from the start**, over documents it may already have changed. Each query must therefore only touch the documents that still need it:
+
+```php
+// ✅ can run again: a document already transformed no longer passes the filter
+$this->query( 'FOR doc IN orders FILTER doc.unit == null UPDATE doc WITH { unit: "piece" } IN orders' ) ;
+
+// ❌ cannot: the amount is multiplied at each run
+$this->query( 'FOR doc IN orders UPDATE doc WITH { total: doc.total * 100 } IN orders' ) ;
+```
+
+`renameField()`, `dropField()` and `setDefault()` can run again.
+
 ### Where the files live, and the wiring
 
 The `Version*.php` files live in **your host project** (e.g. `src/migrations/`, under the `Acme\migrations` namespace). The library only provides the `Migration` base class and the engine. Three command init keys:
@@ -1242,15 +1258,25 @@ plus `ArangoAction::MIGRATE` in `CommandParam::ACTIONS`.
 
 ### The database tracking
 
-Every applied migration writes **one row** in the tracking collection (`migrations`, one per database — because staging, prod and your machine are at different levels that the code alone cannot know). The document is a schema.org value-object (`MigrationAction` ⊂ `UpdateAction`): `_key` = version, `actionStatus` (`active` → `completed` | `failed`), `startTime`/`endTime`, `agent` (`user@host`), `error`, plus the **`gitCommit`** hash of the current commit — the link between the database and the source tree. A nominal run inserts the row as `active`, runs `up()`, flips it to `completed`; if `up()` throws, the row flips to `failed` and the run **stops immediately** (never a half-migrated database).
+Every migration that is started writes **one row** in the tracking collection (`migrations`, one per database — because staging, prod and your machine are at different levels that the code alone cannot know). The document is a schema.org value-object (`MigrationAction` ⊂ `UpdateAction`): `_key` = version, `actionStatus` (`active` → `completed` | `failed`), `startTime`/`endTime`, `agent` (`user@host`), `error`, plus the **`gitCommit`** hash of the current commit — the link between the database and the source tree. A nominal run reserves the version with an `active` row, runs `up()`, then flips the row to `completed`; if `up()` throws, the row flips to `failed` and the run **stops immediately**: the next migrations wait.
+
+| Status | What it means | At the next `migrate` |
+|---|---|---|
+| `completed` | applied | nothing: it is the only status that counts as done |
+| `failed` | `up()` threw an error, kept on the row | it **runs again**, before the next ones |
+| `active` | it is still running, or it was cut short (process killed, database unreachable) | **the command stops**, exit code 1, and runs nothing |
+
+Nothing tells a migration that was cut short from one that is still running: the command does not choose for you. If it no longer runs, check its data, then `migrate --forget=<version>`: it becomes pending again, and the next `migrate` runs it.
+
+Two `migrate` started at the same time do not run the same migration twice: the database takes one row per version, and the second one stops.
 
 > The tracking is **shared with `doctor --apply`**: each structure object actually created/repaired is journaled as a `CreateAction` (told apart from migrations by its `additionalType`). One collection, one vocabulary, two event families — `migrate` ignores the `doctor` rows.
 
 ### Safety
 
 - **Confirmation**: an interactive `migrate` lists the pending migrations then asks `[y/N]`. `--yes` skips it (scripts); a **non-interactive run without `--yes` stops** (never a silent data migration).
-- **LIFO rollback**: `--down` rewinds **from the end** (the stack), never a migration in the middle. A migration with no `down()` (the no-op default) is un-tracked with no effect on the data.
-- **`--forget`** is a **rescue** operation: it drops a tracking row **without** running `down()` — to repair a drifted tracking (a migration undone by hand). Dangerous: the migration becomes pending again.
+- **LIFO rollback**: `--down` rewinds **from the end** (the stack), never a migration in the middle, nor a failed or unfinished one, which was not applied. A migration with no `down()` (the no-op default) is un-tracked with no effect on the data.
+- **`--forget`** is a **rescue** operation: it drops a tracking row **without** running `down()` — to repair a drifted tracking (a migration undone by hand) or to release a migration that was cut short. Dangerous: the migration becomes pending again.
 
 ### Typical deployment
 

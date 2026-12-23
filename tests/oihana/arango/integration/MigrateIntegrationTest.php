@@ -3,6 +3,7 @@
 namespace tests\oihana\arango\integration;
 
 use Psr\Log\NullLogger;
+use RuntimeException;
 use Throwable;
 
 use Devium\Toml\TomlError;
@@ -13,10 +14,13 @@ use oihana\arango\db\ArangoDB;
 use oihana\arango\db\enums\ArangoConfig;
 use oihana\arango\migrations\enums\MigrationKind;
 use oihana\arango\migrations\enums\MigrationStatus;
+use oihana\arango\migrations\MigrationAction;
 use oihana\arango\migrations\MigrationRunner;
 use oihana\arango\migrations\MigrationStore;
 
 use PHPUnit\Framework\Attributes\Group;
+
+use tests\oihana\arango\migrations\fixtures\retry\Version20260701000000_First;
 
 use function oihana\init\initConfig;
 
@@ -39,7 +43,7 @@ final class MigrateIntegrationTest extends IntegrationTestCase
 
     private const string TRACKING = 'migrations' ;
 
-    private const string FIXTURES_NS = 'tests\\oihana\\arango\\migrations\\fixtures\\live' ;
+    private const string FIXTURES_NS = 'tests\\oihana\\arango\\migrations\\fixtures\\' ;
 
     private const string VERSION = '20260601000000_RenamePhone' ;
 
@@ -64,21 +68,21 @@ final class MigrateIntegrationTest extends IntegrationTestCase
      * @throws TomlError
      * @throws Throwable
      */
-    private function runner() :MigrationRunner
+    private function runner( string $fixtures = 'live' , string $tracking = self::TRACKING ) :MigrationRunner
     {
         $configDir = dirname( __DIR__ , 4 ) . DIRECTORY_SEPARATOR . 'configs' ;
         $config    = initConfig( basePath: $configDir ) ;
         $arango    = is_array( $config[ 'arango' ] ?? null ) ? $config[ 'arango' ] : [] ;
 
         $facade = new ArangoDB( [ ...$arango , ArangoConfig::DATABASE => static::$database ] , new NullLogger() ) ;
-        $store  = new MigrationStore( $facade->database() , self::TRACKING ) ;
+        $store  = new MigrationStore( $facade->database() , $tracking ) ;
 
         return new MigrationRunner
         (
             db        : $facade ,
             store     : $store ,
-            path      : dirname( __DIR__ ) . '/migrations/fixtures/live' ,
-            namespace : self::FIXTURES_NS ,
+            path      : dirname( __DIR__ ) . '/migrations/fixtures/' . $fixtures ,
+            namespace : self::FIXTURES_NS . $fixtures ,
             gitCommit : 'commit42' ,
             agent     : 'marc@host' ,
         ) ;
@@ -157,5 +161,95 @@ final class MigrateIntegrationTest extends IntegrationTestCase
         $runner->forget( self::VERSION ) ;
         $this->assertNull( $this->tracking() ) ;
         $this->assertArrayHasKey( 'phone' , $this->contact( 'a' ) , 'forget must NOT undo the data.' ) ;
+    }
+
+    /**
+     * The state of the rows of a tracking collection, by version.
+     *
+     * @return array<string, array{0:string,1:string|null}> The status and the error.
+     *
+     * @throws ArangoException
+     */
+    private function rows( string $tracking ) :array
+    {
+        $rows = [] ;
+
+        foreach ( self::$db->query( 'FOR m IN @@c SORT m._key RETURN [ m._key , m.actionStatus , m.error ]' , [ '@c' => $tracking ] ) as [ $version , $status , $error ] )
+        {
+            $rows[ $version ] = [ $status , $error ] ;
+        }
+
+        return $rows ;
+    }
+
+    /**
+     * A failed migration runs again, the next one waits for it, and its error leaves the row once repaired.
+     */
+    public function testAFailedMigrationIsReplayedUntilItPasses() :void
+    {
+        $tracking = 'migrations_replay' ;
+        $runner   = $this->runner( 'retry' , $tracking ) ;
+
+        Version20260701000000_First::$ran    = [] ;
+        Version20260701000000_First::$during = fn() => throw new RuntimeException( 'breakdown' ) ;
+
+        $runner->apply() ;
+        $runner->apply() ;
+
+        $this->assertSame( [ 'first.up' , 'first.up' ] , Version20260701000000_First::$ran ) ;
+        $this->assertSame( [ '20260701000000_First' => [ MigrationStatus::FAILED , 'breakdown' ] ] , $this->rows( $tracking ) ) ;
+
+        Version20260701000000_First::$during = null ;
+        $runner->apply() ;
+
+        $this->assertSame
+        (
+            [ '20260701000000_First' => [ MigrationStatus::COMPLETED , null ] , '20260702000000_Second' => [ MigrationStatus::COMPLETED , null ] ] ,
+            $this->rows( $tracking )
+        ) ;
+        $this->assertSame( [] , $runner->apply() ) ;
+    }
+
+    /**
+     * A second run, started while the first one works, runs nothing : each version passes once, in order.
+     */
+    public function testTwoRunsAtTheSameTimeRunEachMigrationOnce() :void
+    {
+        $tracking = 'migrations_parallel' ;
+        $other    = null ;
+
+        Version20260701000000_First::$ran    = [] ;
+        Version20260701000000_First::$during = function() use ( $tracking , &$other ) { $other = $this->runner( 'retry' , $tracking )->apply() ; } ;
+
+        $this->runner( 'retry' , $tracking )->apply() ;
+
+        Version20260701000000_First::$during = null ;
+
+        $this->assertCount( 1 , $other ) ;
+        $this->assertSame( MigrationStatus::ACTIVE , $other[ 0 ]->actionStatus ) ;
+        $this->assertSame( [ 'first.up' , 'second.up' ] , Version20260701000000_First::$ran ) ;
+    }
+
+    /**
+     * The server settles who runs a version : one winner for a new one, one winner for a failed one.
+     */
+    public function testAVersionIsReservedByOneRunOnly() :void
+    {
+        $store  = new MigrationStore( self::$db , 'migrations_reserve' ) ;
+        $action = new MigrationAction() ;
+
+        $action->_key           = '1_a' ;
+        $action->additionalType = MigrationKind::MIGRATE ;
+        $action->actionStatus   = MigrationStatus::ACTIVE ;
+
+        $this->assertTrue ( $store->reserve( $action ) ) ;
+        $this->assertFalse( $store->reserve( $action ) ) ;
+
+        $failed = clone $action ;
+        $failed->actionStatus = MigrationStatus::FAILED ;
+        $store->save( $failed ) ;
+
+        $this->assertTrue ( $store->reserve( $action ) ) ;
+        $this->assertFalse( $store->reserve( $action ) ) ;
     }
 }

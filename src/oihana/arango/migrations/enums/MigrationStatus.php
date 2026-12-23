@@ -21,18 +21,20 @@ class MigrationStatus
 
     /**
      * The migration is running (`up()` started, not finished yet). A row
-     * left in this state signals a run that crashed mid-flight.
+     * left in this state signals a run that crashed mid-flight : `migrate`
+     * runs nothing until it is forgotten.
      */
     public const string ACTIVE = 'active' ;
 
     /**
-     * The migration finished successfully.
+     * The migration finished successfully. The only status that makes it
+     * applied.
      */
     public const string COMPLETED = 'completed' ;
 
     /**
      * The migration failed — its `up()` threw. The run stopped here and the
-     * error is kept on the tracking document.
+     * error is kept on the tracking document. The next run starts with it.
      */
     public const string FAILED = 'failed' ;
 }

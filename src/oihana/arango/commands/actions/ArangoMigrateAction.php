@@ -2,6 +2,7 @@
 
 namespace oihana\arango\commands\actions;
 
+use ReflectionException;
 use Throwable;
 
 use Symfony\Component\Console\Input\InputInterface;
@@ -14,6 +15,7 @@ use oihana\arango\commands\options\ArangoCommandOption;
 use oihana\arango\commands\traits\ArangoClientTrait;
 use oihana\arango\commands\traits\ArangoMigrationsTrait;
 use oihana\arango\migrations\enums\MigrationStatus;
+use oihana\arango\migrations\MigrationAction;
 use oihana\arango\migrations\MigrationGenerator;
 use oihana\arango\migrations\MigrationRunner;
 use oihana\arango\migrations\MigrationStore;
@@ -40,15 +42,17 @@ use oihana\enums\Char;
  * Where `doctor` reconciles the *structure* declared in the DI definitions,
  * `migrate` runs hand-written PHP migrations that transform *data already in
  * the database* (a backfill, a field reshape, a one-off cleanup) — things
- * that cannot be expressed as configuration. Each migration runs once per
- * database, tracked in the `migrations` collection
- * ({@see MigrationStore} / {@see \oihana\arango\migrations\MigrationAction}).
+ * that cannot be expressed as configuration. Each migration is applied once
+ * per database, tracked in the `migrations` collection
+ * ({@see MigrationStore} / {@see MigrationAction}) : a failed one runs again
+ * at the next call, an unfinished one stops the command.
  *
  * Modes:
  * - default       : applies the pending migrations, **after confirmation**
  *                   ({@see ArangoCommandOption::YES} skips the prompt; a
  *                   non-interactive run without `--yes` stops, by safety).
- * - `--status`    : the applied / pending table.
+ * - `--status`    : the state of each migration — applied, pending, failed
+ *                   (with its error) or not finished.
  * - `--dry-run`   : lists the pending migrations without running them.
  * - `--down[=n]`  : rolls back the last (n) applied migrations (LIFO).
  * - `--forget=V`  : rescue — drops a tracking row without running its `down()`.
@@ -118,7 +122,7 @@ trait ArangoMigrateAction
 
             if( $input->getOption( ArangoCommandOption::DRY_RUN ) )
             {
-                return $this->migrateDryRun( $io , $pending ) ;
+                return $this->migrateDryRun( $io , $runner ) ;
             }
 
             return $this->migrateApply( $input , $output , $io , $runner , $pending ) ;
@@ -235,7 +239,7 @@ trait ArangoMigrateAction
     }
 
     /**
-     * Prints the applied / pending status table.
+     * Prints the state of each migration.
      *
      * @param SymfonyStyle    $io
      * @param MigrationRunner $runner
@@ -259,15 +263,14 @@ trait ArangoMigrateAction
         {
             $mark = match( true )
             {
-                $row[ 'missingFile' ]              => '<error>?</error>' ,
-                $row[ 'applied' ]                  => '<info>✓</info>' ,
-                default                            => '<comment>·</comment>' ,
+                $row[ 'status' ] === MigrationStatus::FAILED => '<error>✗</error>' ,
+                $row[ 'status' ] === MigrationStatus::ACTIVE => '<error>!</error>' ,
+                $row[ 'missingFile' ]                        => '<error>?</error>' ,
+                $row[ 'applied' ]                            => '<info>✓</info>' ,
+                default                                      => '<comment>·</comment>' ,
             } ;
 
-            $state = $row[ 'missingFile' ] ? 'applied — file missing'
-                   : ( $row[ 'applied' ] ? 'applied' : 'pending' ) ;
-
-            $io->text( sprintf( '%s %s — %s (%s)' , $mark , $row[ 'version' ] , $row[ 'description' ] , $state ) ) ;
+            $io->text( sprintf( '%s %s' , $mark , $this->migrationLine( $row ) ) ) ;
         }
 
         $io->newLine() ;
@@ -277,13 +280,17 @@ trait ArangoMigrateAction
     /**
      * Lists the pending migrations without running them.
      *
-     * @param SymfonyStyle              $io
-     * @param array<string, mixed>      $pending
+     * @param SymfonyStyle    $io
+     * @param MigrationRunner $runner
      * @return int
+     * @throws ArangoException
+     * @throws ReflectionException
      */
-    private function migrateDryRun( SymfonyStyle $io , array $pending ) :int
+    private function migrateDryRun( SymfonyStyle $io , MigrationRunner $runner ) :int
     {
         $io->section( 'Dry run — pending migrations' ) ;
+
+        $pending = array_filter( $runner->status() , fn( array $row ) :bool => !$row[ 'applied' ] && !$row[ 'missingFile' ] ) ;
 
         if( $pending === [] )
         {
@@ -291,9 +298,9 @@ trait ArangoMigrateAction
         }
         else
         {
-            foreach( $pending as $version => $migration )
+            foreach( $pending as $row )
             {
-                $io->text( sprintf( '<comment>·</comment> %s — %s' , $version , $migration->description() ) ) ;
+                $io->text( sprintf( '<comment>·</comment> %s' , $this->migrationLine( $row ) ) ) ;
             }
         }
 
@@ -321,6 +328,14 @@ trait ArangoMigrateAction
             $io->text( 'The database is up to date — nothing to apply.' ) ;
             $io->newLine() ;
             return ExitCode::SUCCESS ;
+        }
+
+        $unfinished = $runner->unfinished() ;
+
+        if( $unfinished !== null )
+        {
+            $io->error( $this->unfinishedMessage( $unfinished ) ) ;
+            return ExitCode::FAILURE ;
         }
 
         $io->text( sprintf( 'À appliquer (%d) :' , count( $pending ) ) ) ;
@@ -357,6 +372,11 @@ trait ArangoMigrateAction
             {
                 $io->text( sprintf( '<info>✓</info> %s — applied' , $action->_key ) ) ;
             }
+            elseif( $action->actionStatus !== MigrationStatus::FAILED )
+            {
+                $io->error( $this->unfinishedMessage( $action ) ) ;
+                $failed = true ;
+            }
             else
             {
                 $io->text( sprintf( '<error>✗</error> %s — failed : %s' , $action->_key , $action->error ?? Char::EMPTY ) ) ;
@@ -366,5 +386,52 @@ trait ArangoMigrateAction
 
         $io->newLine() ;
         return $failed ? ExitCode::FAILURE : ExitCode::SUCCESS ;
+    }
+
+    /**
+     * Describes a migration on one line : its version, its description and its state.
+     *
+     * @param array<string, mixed> $row An entry of {@see MigrationRunner::status()}.
+     * @return string
+     */
+    private function migrationLine( array $row ) :string
+    {
+        $state = match( $row[ 'status' ] )
+        {
+            MigrationStatus::COMPLETED => 'applied' ,
+            MigrationStatus::FAILED    => sprintf( 'failed : %s' , $row[ 'error' ] ?? Char::EMPTY ) ,
+            MigrationStatus::ACTIVE    => sprintf( 'not finished, %s' , $this->startedBy( $row[ 'startTime' ] , $row[ 'agent' ] ) ) ,
+            default                    => 'pending' ,
+        } ;
+
+        return sprintf( '%s — %s (%s%s)' , $row[ 'version' ] , $row[ 'description' ] , $state , $row[ 'missingFile' ] ? ' — file missing' : Char::EMPTY ) ;
+    }
+
+    /**
+     * Tells when a run started, and by whom.
+     *
+     * @param mixed $startTime
+     * @param mixed $agent
+     * @return string
+     */
+    private function startedBy( mixed $startTime , mixed $agent ) :string
+    {
+        return sprintf( 'started on %s by %s' , is_string( $startTime ) ? $startTime : 'an unknown date' , is_string( $agent ) ? $agent : 'an unknown agent' ) ;
+    }
+
+    /**
+     * Tells why an unfinished migration stops the command, and how to go on.
+     *
+     * @param MigrationAction $action The tracking row of the migration.
+     * @return string
+     */
+    private function unfinishedMessage( MigrationAction $action ) :string
+    {
+        return sprintf
+        (
+            'The migration %1$s has not finished : %2$s. It may still be running. If it was interrupted, check its data, then : migrate --forget=%1$s' ,
+            $action->_key ,
+            $this->startedBy( $action->startTime ?? null , $action->agent ?? null )
+        ) ;
     }
 }

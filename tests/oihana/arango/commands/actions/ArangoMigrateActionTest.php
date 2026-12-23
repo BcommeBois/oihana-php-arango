@@ -119,8 +119,14 @@ class ArangoMigrateActionTest extends TestCase
      */
     private function facadeWithApplied( array $appliedVersions = [] ) :ArangoDB
     {
-        $rows = array_map( fn( $v ) => [ '_key' => $v , 'additionalType' => MigrationKind::MIGRATE , 'actionStatus' => 'completed' ] , $appliedVersions ) ;
+        return $this->facadeWithRows( array_map( fn( $v ) => [ '_key' => $v , 'additionalType' => MigrationKind::MIGRATE , 'actionStatus' => 'completed' ] , $appliedVersions ) ) ;
+    }
 
+    /**
+     * The same façade, over the given tracking rows.
+     */
+    private function facadeWithRows( array $rows ) :ArangoDB
+    {
         $collection = $this->createMock( Collection::class ) ;
         $collection->method( 'exists' )->willReturn( true ) ;
 
@@ -245,7 +251,55 @@ class ArangoMigrateActionTest extends TestCase
         $this->assertStringContainsString( '20260102000000_Beta — beta' , $text ) ;
     }
 
+    public function testStatusAndDryRunShowAFailedAndAnUnfinishedMigration() :void
+    {
+        $rows =
+        [
+            [ '_key' => '20260101000000_Alpha' , 'additionalType' => MigrationKind::MIGRATE , 'actionStatus' => MigrationStatus::FAILED , 'error' => 'kaboom' ] ,
+            [ '_key' => '20260102000000_Beta'  , 'additionalType' => MigrationKind::MIGRATE , 'actionStatus' => MigrationStatus::ACTIVE , 'startTime' => '2026-12-23T09:00:00+01:00' , 'agent' => 'jane@host' ] ,
+        ] ;
+
+        foreach ( [ ArangoCommandOption::STATUS , ArangoCommandOption::DRY_RUN ] as $option )
+        {
+            $output = new BufferedOutput() ;
+            $code   = $this->host( $this->facadeWithRows( $rows ) )->run( $this->input( [ '--' . $option => true ] ) , $output ) ;
+            $text   = $output->fetch() ;
+
+            $this->assertSame( ExitCode::SUCCESS , $code ) ;
+            $this->assertStringContainsString( '20260101000000_Alpha — alpha (failed : kaboom)' , $text ) ;
+            $this->assertStringContainsString( '20260102000000_Beta — beta (not finished, started on 2026-12-23T09:00:00+01:00 by jane@host)' , $text ) ;
+        }
+    }
+
+    public function testStatusTellsThatTheFileOfAFailedMigrationIsMissing() :void
+    {
+        $rows   = [ [ '_key' => '20990101000000_Ghost' , 'additionalType' => MigrationKind::MIGRATE , 'actionStatus' => MigrationStatus::FAILED , 'error' => 'kaboom' , 'description' => 'ghost' ] ] ;
+        $output = new BufferedOutput() ;
+
+        $this->host( $this->facadeWithRows( $rows ) )->run( $this->input( [ '--' . ArangoCommandOption::STATUS => true ] ) , $output ) ;
+
+        $this->assertStringContainsString( '20990101000000_Ghost — ghost (failed : kaboom — file missing)' , $output->fetch() ) ;
+    }
+
     // ---- apply ------------------------------------------------------------
+
+    /**
+     * The refusal comes first : no list of what would run, no question.
+     */
+    public function testApplyRefusesWhenAMigrationIsNotFinished() :void
+    {
+        $rows   = [ [ '_key' => '20260102000000_Beta' , 'additionalType' => MigrationKind::MIGRATE , 'actionStatus' => MigrationStatus::ACTIVE , 'startTime' => '2026-12-23T09:00:00+01:00' , 'agent' => 'jane@host' ] ] ;
+        $output = new BufferedOutput() ;
+
+        $code = $this->host( $this->facadeWithRows( $rows ) )->run( $this->input( [ '--' . ArangoCommandOption::YES => true ] ) , $output ) ;
+        $text = preg_replace( '/\s+/' , ' ' , $output->fetch() ) ; // the error block is wrapped to the width of the terminal
+
+        $this->assertSame( ExitCode::FAILURE , $code ) ;
+        $this->assertStringContainsString( 'The migration 20260102000000_Beta has not finished : started on 2026-12-23T09:00:00+01:00 by jane@host.' , $text ) ;
+        $this->assertStringContainsString( 'migrate --forget=20260102000000_Beta' , $text ) ;
+        $this->assertStringNotContainsString( '20260101000000_Alpha' , $text ) ;
+    }
+
 
     public function testApplyWithYesRunsThePending() :void
     {

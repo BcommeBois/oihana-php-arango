@@ -82,21 +82,33 @@ class MigrationRunner
     }
 
     /**
-     * Applies the pending migrations in order. For each: records an `active`
-     * row, runs `up()`, then records `completed` — or `failed` (with the
-     * error) and **stops immediately**, leaving the following migrations
-     * untouched.
+     * Applies the pending migrations in order. For each: reserves the version
+     * with an `active` row, runs `up()`, then records `completed` — or
+     * `failed` (with the error) and **stops immediately**, leaving the
+     * following migrations untouched. A failed migration is pending : the next
+     * run starts with it.
+     *
+     * An unfinished migration ({@see unfinished()}) stops the run too, before
+     * anything runs : it may still be at work in another run.
      *
      * @param string|null $now The run timestamp (ISO 8601) — injected for determinism; defaults to the current time.
      *
-     * @return array<int, MigrationAction> The recorded actions, in run order (the last is `failed` when the run aborted).
+     * @return array<int, MigrationAction> The recorded actions, in run order. When the run stopped, the last one is
+     *                                     `failed`, or is the unfinished migration that stopped it.
      *
      * @throws ArangoException When the tracking collection cannot be written.
      * @throws ReflectionException
      */
     public function apply( ?string $now = null ) : array
     {
-        $now    = $now ?? $this->now() ;
+        $unfinished = $this->unfinished() ;
+
+        if ( $unfinished !== null )
+        {
+            return [ $unfinished ] ;
+        }
+
+        $now      = $now ?? $this->now() ;
         $recorded = [] ;
 
         foreach ( $this->pending() as $version => $migration )
@@ -104,7 +116,20 @@ class MigrationRunner
             $action = $this->newAction( $version , $migration->description() , MigrationKind::MIGRATE ) ;
             $action->actionStatus = MigrationStatus::ACTIVE ;
             $action->startTime    = $now ;
-            $this->store->save( $action ) ;
+
+            if ( !$this->store->reserve( $action ) )
+            {
+                $row = $this->store->tracked()[ $version ] ?? $action ;
+
+                if ( ( $row->actionStatus ?? null ) === MigrationStatus::COMPLETED )
+                {
+                    continue ; // another run applied it in the meantime
+                }
+
+                $recorded[] = $row ;
+
+                break ;
+            }
 
             try
             {
@@ -136,7 +161,8 @@ class MigrationRunner
      * Rolls back the `$count` most recently applied migrations (LIFO): runs
      * each `down()` then removes its tracking row. A migration whose file is
      * gone, or whose `down()` is the default no-op, is skipped from the
-     * rollback effect but still un-tracked.
+     * rollback effect but still un-tracked. A failed or an unfinished migration
+     * was not applied : it is left alone.
      *
      * @param int $count The number of migrations to roll back (the last ones).
      *
@@ -186,7 +212,7 @@ class MigrationRunner
 
     /**
      * Returns the pending migrations — discovered but not yet applied, in
-     * ascending order.
+     * ascending order. A failed migration is one of them.
      *
      * @return array<string, Migration>
      *
@@ -211,11 +237,13 @@ class MigrationRunner
 
     /**
      * Returns the status of every migration — discovered files crossed with
-     * the applied tracking rows.
+     * the tracking rows.
      *
-     * Each entry: `version`, `description`, `applied` (bool), `status`
-     * (the tracking `actionStatus`, or null), `missingFile` (true for an
-     * applied version whose file is gone).
+     * Each entry: `version`, `description`, `applied` (bool, `true` for a
+     * completed one only), `status` (a {@see MigrationStatus}, or null for a
+     * version never started), `error`, `startTime`, `agent` (of the last run,
+     * or null) and `missingFile` (true for a tracked version whose file is
+     * gone).
      *
      * @return array<int, array<string, mixed>>
      *
@@ -225,40 +253,43 @@ class MigrationRunner
     public function status() : array
     {
         $discovered = $this->discover() ;
-        $applied    = $this->store->applied() ;
+        $tracked    = $this->store->tracked() ;
 
         $rows = [] ;
 
         foreach ( $discovered as $version => $migration )
         {
-            $rows[ $version ] =
-            [
-                'version'     => $version ,
-                'description' => $migration->description() ,
-                'applied'     => isset( $applied[ $version ] ) ,
-                'status'      => $applied[ $version ]->actionStatus ?? null ,
-                'missingFile' => false ,
-            ] ;
+            $rows[ $version ] = $this->statusRow( $version , $migration->description() , $tracked[ $version ] ?? null , false ) ;
         }
 
-        foreach ( $applied as $version => $action )
+        foreach ( $tracked as $version => $action )
         {
-            if ( !isset( $rows[ $version ] ) )
-            {
-                $rows[ $version ] =
-                [
-                    'version'     => $version ,
-                    'description' => $action->description ?? '' ,
-                    'applied'     => true ,
-                    'status'      => $action->actionStatus ?? null ,
-                    'missingFile' => true ,
-                ] ;
-            }
+            $rows[ $version ] ??= $this->statusRow( $version , $action->description ?? '' , $action , true ) ;
         }
 
         ksort( $rows ) ;
 
         return array_values( $rows ) ;
+    }
+
+    /**
+     * Returns the first pending migration that was started and never ended —
+     * still running, or cut short : nothing tells one from the other. While
+     * there is one, {@see apply()} runs nothing. Once its data are checked,
+     * {@see forget()} makes it pending again.
+     *
+     * @return MigrationAction|null Its tracking row, or null when there is none.
+     *
+     * @throws ArangoException When the tracking collection cannot be read.
+     * @throws ReflectionException
+     */
+    public function unfinished() : ?MigrationAction
+    {
+        return array_find
+        (
+            array_intersect_key( $this->store->tracked() , $this->discover() ) ,
+            fn( MigrationAction $action ) : bool => $this->state( $action ) === MigrationStatus::ACTIVE
+        ) ;
     }
 
     // ---- internals --------------------------------------------------------
@@ -295,6 +326,58 @@ class MigrationRunner
     protected function now() : string
     {
         return date( 'c' ) ;
+    }
+
+    /**
+     * The state of a tracked migration. A row whose status is missing or
+     * unknown is taken for an unfinished one : it proves nothing else.
+     *
+     * @param MigrationAction|null $action The tracking row, or null for a version never started.
+     *
+     * @return string|null A {@see MigrationStatus}, or null.
+     */
+    protected function state( ?MigrationAction $action ) : ?string
+    {
+        if ( $action === null )
+        {
+            return null ;
+        }
+
+        $status = $action->actionStatus ?? null ;
+
+        return match( $status )
+        {
+            MigrationStatus::COMPLETED ,
+            MigrationStatus::FAILED => $status ,
+            default                 => MigrationStatus::ACTIVE ,
+        } ;
+    }
+
+    /**
+     * One entry of {@see status()}.
+     *
+     * @param string               $version     The version.
+     * @param string               $description The human description.
+     * @param MigrationAction|null $action      The tracking row, or null for a version never started.
+     * @param bool                 $missingFile Whether the file of the version is gone.
+     *
+     * @return array<string, mixed>
+     */
+    protected function statusRow( string $version , string $description , ?MigrationAction $action , bool $missingFile ) : array
+    {
+        $state = $this->state( $action ) ;
+
+        return
+        [
+            'version'     => $version ,
+            'description' => $description ,
+            'applied'     => $state === MigrationStatus::COMPLETED ,
+            'status'      => $state ,
+            'error'       => $action->error     ?? null ,
+            'startTime'   => $action->startTime ?? null ,
+            'agent'       => $action->agent     ?? null ,
+            'missingFile' => $missingFile ,
+        ] ;
     }
 
     /**
