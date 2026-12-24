@@ -2,7 +2,10 @@
 
 namespace oihana\arango\models\traits\aql\facets;
 
+use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Clause;
+use oihana\arango\db\enums\Comparator;
+use oihana\arango\db\enums\Logic;
 use oihana\arango\db\enums\Operation;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\Facet;
@@ -24,8 +27,11 @@ use function oihana\arango\models\helpers\facets\resolveFacetValue;
 use function oihana\arango\models\helpers\facets\unreadableFacet;
 use function oihana\arango\models\helpers\listLookup;
 use function oihana\core\strings\betweenBrackets;
+use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
+use function oihana\core\strings\predicate;
+use function oihana\core\strings\predicates;
 
 /**
  * Builds the AQL filter fragment for an {@see Facet::IN} facet: array membership
@@ -49,6 +55,17 @@ use function oihana\core\strings\key;
  */
 trait HasFacetIn
 {
+    /**
+     * The operators that give the property of the document a maximum : the value is written on their left.
+     */
+    private const array PROPERTY_MAXIMUMS =
+    [
+        FilterArrayComparator::ALL_GE ,
+        FilterArrayComparator::ALL_GT ,
+        FilterArrayComparator::ANY_GE ,
+        FilterArrayComparator::ANY_GT ,
+    ] ;
+
     /**
      * Prepares an array membership facet.
      *
@@ -168,10 +185,19 @@ trait HasFacetIn
         }
         $array = betweenBrackets( compile( $items , Char::COMMA ) ) ;
 
+        $condition = $lookups !== null ? listLookup( $items , $docProp ) : compile( [ toArray( $array ) , $comparator , $docProp ] ) ;
+
+        // The value comes first here : `[ @v ] ANY >= doc.<property>` gives the document a maximum, and a missing property is
+        // under every one of them.
+        if( in_array( $op , self::PROPERTY_MAXIMUMS , true ) )
+        {
+            $condition = betweenParentheses( predicates( [ predicate( $docProp , Comparator::GREATER_THAN , AQL::NULL ) , $condition ] , Logic::AND ) ) ;
+        }
+
         // (@key_0 IN doc.$property || …) or TO_ARRAY([@key_0,…]) <op> doc.$property, then [ SORT POSITION(…) ]
         return compile
         ([
-            $lookups !== null ? listLookup( $items , $docProp ) : compile( [ toArray( $array ) , $comparator , $docProp ] ) ,
+            $condition ,
             $sortable ? compile( [ Operation::SORT , position( $array , $docProp , true ) ] ) : null
         ]);
     }

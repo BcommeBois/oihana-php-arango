@@ -111,7 +111,7 @@ class FacetAggregateTest extends TestCase
 
         $this->assertSame
         (
-            '(LENGTH(FOR doc_comments IN comments FILTER doc_comments.articleId == doc._key RETURN 1) > 0'
+            '(MIN(FOR doc_comments IN comments FILTER doc_comments.articleId == doc._key RETURN doc_comments.rank) > null'
             . ' && MIN(FOR doc_comments IN comments FILTER doc_comments.articleId == doc._key RETURN doc_comments.rank) < @comments_0)' ,
             $result
         ) ;

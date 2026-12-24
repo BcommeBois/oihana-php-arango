@@ -439,6 +439,7 @@
             "src/oihana/arango/models/helpers/authorizeTargetFields.php",
             "src/oihana/arango/models/helpers/buildBetweenClauses.php",
             "src/oihana/arango/models/helpers/buildCombinedInlineFilter.php",
+            "src/oihana/arango/models/helpers/buildComparison.php",
             "src/oihana/arango/models/helpers/buildInlineFilterCondition.php",
             "src/oihana/arango/models/helpers/buildTree.php",
             "src/oihana/arango/models/helpers/buildTreeAlter.php",

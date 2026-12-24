@@ -74,9 +74,12 @@ class FilterBetweenTest extends TestCase
         $this->assertSame( 'doc.price >= @min' , buildBetweenClauses( 'doc.price' , '@min' , null ) ) ;
     }
 
+    /**
+     * A maximum alone leaves the missing values out : AQL ranks `null` below everything.
+     */
     public function testHelperUpperOnly(): void
     {
-        $this->assertSame( 'doc.price <= @max' , buildBetweenClauses( 'doc.price' , null , '@max' ) ) ;
+        $this->assertSame( '(doc.price > null && doc.price <= @max)' , buildBetweenClauses( 'doc.price' , null , '@max' ) ) ;
     }
 
     /**
@@ -107,7 +110,7 @@ class FilterBetweenTest extends TestCase
     {
         $result = $this->model()->prepareFilter( [ 'key' => 'price' , 'op' => 'between' , 'max' => 50 ] , $this->binds ) ;
 
-        $this->assertMatchesRegularExpression( '/^doc\.price <= @\S+$/' , $result ) ;
+        $this->assertMatchesRegularExpression( '/^\(doc\.price > null && doc\.price <= @\S+\)$/' , $result ) ;
     }
 
     public function testNumberBetweenMaxOmittedIsOneSided(): void

@@ -310,6 +310,8 @@ Des **organisations** et leurs **bilans** annuels reliés par une arête `balanc
 > ⚠️ **Ensembles liés vides.** Une facette aggregate ne matche **que** les documents ayant **au moins un** document lié (d'où la garde `LENGTH(…) > 0 && …` dans l'AQL). C'est volontaire : en AQL `AVERAGE([])`/`MIN([])`/`MAX([])` valent `null` (et `SUM([])`/`COUNT([])` valent `0`), et comme `null` se trie **sous** tout nombre, un seuil `lt`/`le` ferait sinon remonter par accident les documents **sans aucun** lié.
 >
 > Exemple : avec trois orgs `o1` (bilans 1,2 M / 0,9 M), `o2` (bilan 0,2 M) et `o3` (aucun bilan), la requête `?facets={"balanceSheets":{"agg":"min","field":"revenue","op":"lt","val":500000}}` ne renvoie **que `o2`** — `o3` est exclu par la garde, alors que sans elle `MIN([]) = null < 500000` l'aurait fait remonter.
+>
+> **Des documents liés sans valeur** comptent de même : avec `avg`, `min` et `max`, un seuil `lt`/`le` écarte un document dont aucun lié ne porte le champ, car l'agrégat vaut `null`. L'AQL le demande alors directement (`AGG(…) > null && AGG(…) < @seuil`). `sum` vaut `0` dans ce cas, et se compare comme tel.
 
 > **Pas de négation `-` ni d'`alt`** sur les facettes aggregate : l'`op` porte déjà le sens (`ne`/`lt`/…), et le champ comme le seuil sont numériques. Un `field` venant de l'URL est validé (`assertAttributeName`) **et doit appartenir à la liste blanche `AQL::FIELDS`** (voir ci-dessous) ; un `agg` inconnu est refusé (`400`).
 
@@ -364,6 +366,8 @@ Les facettes **réutilisent le vocabulaire des filtres** — aucun code maison :
 - Tableau ([`FilterArrayComparator`](filter.md)) : `any.in`, `all.in`, `none.in`, `any.nin`, `all.nin`, `none.nin`, …
 
 L'`op` se déclare soit en config (`Facet::OP`), soit par requête dans un objet `{ "op": "…", "val": … }`. Un `op` inconnu est **refusé** : `400` dans une requête, une `ValidationException` dans la déclaration.
+
+**Un maximum écarte les documents sans valeur**, comme [dans un filtre](filter.md#une-valeur-absente-nest-sous-aucun-maximum) : `lt`, `le` et un `between` sans `min` sur `FIELD`, `EDGE` et `JOIN`. Les opérateurs de tableau écrivent la valeur **à gauche** (`[@v] ANY >= doc.x`) : ce sont `any.gt`, `any.ge`, `all.gt` et `all.ge` qui donnent un maximum à la propriété, et qui écartent les documents sans elle.
 
 La facette `FIELD` accepte aussi l'opérateur **`between`** (plage inclusive), avec les clés `min`/`max` au lieu de `val` ; une borne omise abandonne son côté (comparaison unilatérale), et sans aucune borne la facette ne filtre pas :
 

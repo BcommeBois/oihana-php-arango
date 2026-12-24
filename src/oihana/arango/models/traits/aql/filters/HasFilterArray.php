@@ -30,6 +30,7 @@ use function oihana\arango\db\helpers\requestAlt;
 use function oihana\arango\db\helpers\resolveAltSides;
 use function oihana\arango\db\helpers\resolveQuantifier;
 use function oihana\arango\db\operators\ternary;
+use function oihana\arango\models\helpers\buildComparison;
 use function oihana\arango\models\helpers\distinctLookupValues;
 use function oihana\arango\models\helpers\listLookup;
 use function oihana\core\strings\betweenBrackets;
@@ -71,8 +72,8 @@ use function oihana\core\strings\predicate;
  * ?filter={ "key":"values" , "op":"all.ne" , "val":4 } -> FILTER doc.values ALL != 4
  * ?filter={ "key":"values" , "op":"all.gt" , "val":4 } -> FILTER doc.values ALL >  4
  * ?filter={ "key":"values" , "op":"all.ge" , "val":4 } -> FILTER doc.values ALL >= 4
- * ?filter={ "key":"values" , "op":"all.lt" , "val":4 } -> FILTER doc.values ALL <  4
- * ?filter={ "key":"values" , "op":"all.le" , "val":4 } -> FILTER doc.values ALL <= 4
+ * ?filter={ "key":"values" , "op":"all.lt" , "val":4 } -> FILTER doc.values[? ALL FILTER (CURRENT > null && CURRENT < 4)]
+ * ?filter={ "key":"values" , "op":"all.le" , "val":4 } -> FILTER doc.values[? ALL FILTER (CURRENT > null && CURRENT <= 4)]
  * ?filter={ "key":"values" , "op":"all.in" , "val":[2,3,4] } -> FILTER doc.values ALL IN [2,3,4]
  * ?filter={ "key":"values" , "op":"all.nin" , "val":[2,3,4] } -> FILTER doc.values ALL NOT IN [2,3,4]
  * ```
@@ -83,8 +84,8 @@ use function oihana\core\strings\predicate;
  * ?filter={ "key":"values" , "op":"any.ne" , "val":4 } -> FILTER doc.values ANY != 4
  * ?filter={ "key":"values" , "op":"any.gt" , "val":4 } -> FILTER doc.values ANY >  4
  * ?filter={ "key":"values" , "op":"any.ge" , "val":4 } -> FILTER doc.values ANY >= 4
- * ?filter={ "key":"values" , "op":"any.lt" , "val":4 } -> FILTER doc.values ANY <  4
- * ?filter={ "key":"values" , "op":"any.le" , "val":4 } -> FILTER doc.values ANY <= 4
+ * ?filter={ "key":"values" , "op":"any.lt" , "val":4 } -> FILTER doc.values[? ANY FILTER (CURRENT > null && CURRENT < 4)]
+ * ?filter={ "key":"values" , "op":"any.le" , "val":4 } -> FILTER doc.values[? ANY FILTER (CURRENT > null && CURRENT <= 4)]
  * ?filter={ "key":"values" , "op":"any.in" , "val":[2,3,4] } -> FILTER (2 IN doc.values || 3 IN doc.values || 4 IN doc.values)
  * ?filter={ "key":"values" , "op":"any.nin" , "val":[2,3,4] } -> FILTER doc.values ANY NOT IN [2,3,4]
  * ```
@@ -95,8 +96,8 @@ use function oihana\core\strings\predicate;
  * ?filter={ "key":"values" , "op":"none.ne" , "val":4 } -> FILTER doc.values NONE != 4
  * ?filter={ "key":"values" , "op":"none.gt" , "val":4 } -> FILTER doc.values NONE >  4
  * ?filter={ "key":"values" , "op":"none.ge" , "val":4 } -> FILTER doc.values NONE >= 4
- * ?filter={ "key":"values" , "op":"none.lt" , "val":4 } -> FILTER doc.values NONE <  4
- * ?filter={ "key":"values" , "op":"none.le" , "val":4 } -> FILTER doc.values NONE <= 4
+ * ?filter={ "key":"values" , "op":"none.lt" , "val":4 } -> FILTER doc.values[? NONE FILTER (CURRENT > null && CURRENT < 4)]
+ * ?filter={ "key":"values" , "op":"none.le" , "val":4 } -> FILTER doc.values[? NONE FILTER (CURRENT > null && CURRENT <= 4)]
  * ?filter={ "key":"values" , "op":"none.in" , "val":[2,3,4] } -> FILTER doc.values NONE IN [2,3,4]
  * ?filter={ "key":"values" , "op":"none.nin" , "val":[2,3,4] } -> FILTER doc.values NONE NOT IN [2,3,4]
  * ```
@@ -118,6 +119,19 @@ use function oihana\core\strings\predicate;
  */
 trait HasFilterArray
 {
+    /**
+     * The operators that give each element of a simple list a maximum.
+     */
+    private const array ELEMENT_MAXIMUMS =
+    [
+        FilterArrayComparator::ALL_LE ,
+        FilterArrayComparator::ALL_LT ,
+        FilterArrayComparator::ANY_LE ,
+        FilterArrayComparator::ANY_LT ,
+        FilterArrayComparator::NONE_LE ,
+        FilterArrayComparator::NONE_LT ,
+    ] ;
+
     /**
      * Prepares the filter clause with a string attribute.
      *
@@ -253,7 +267,21 @@ trait HasFilterArray
             return $this->prepareFilterQuantified( $init , $binds , $docRef ) ;
         }
 
-        return predicate
+        // `any.le` asks about each element, and a missing one is not under a maximum : the infix `ANY <=` has no place to
+        // say it. The question-mark operator answers the same documents, and has one.
+        if ( in_array( $operator , self::ELEMENT_MAXIMUMS , true ) )
+        {
+            [ $quantifier , $comparator ] = explode( Char::DOT , $operator ) ;
+
+            return $this->prepareFilterQuantified
+            (
+                [ ...$init , FilterParam::OP => $comparator , FilterParam::QUANT => $quantifier ] ,
+                $binds ,
+                $docRef
+            ) ;
+        }
+
+        return buildComparison
         (
             $this->prepareFilterArrayKey( $init , $docRef , $binds ) ,
             $this->prepareFilterArrayComparator( $init ) ,
@@ -678,7 +706,14 @@ trait HasFilterArray
         $key   = $this->prepareFilterArrayKey( $init , $docRef , $binds ) ;
         $value = $this->prepareFilterValue( $init , $binds ) ;
 
-        return arrayContains( $key , predicate( Clause::CURRENT , $comparator , $value ) , $quantifier ) ;
+        // A bracket written after a projection (`doc.items[* RETURN CURRENT.price]`, the `pluck` of an `alt`) bears on each
+        // of its elements : the parentheses give the list back to the question.
+        if ( str_ends_with( $key , Char::RIGHT_BRACKET ) )
+        {
+            $key = betweenParentheses( $key ) ;
+        }
+
+        return arrayContains( $key , buildComparison( Clause::CURRENT , $comparator , $value ) , $quantifier ) ;
     }
 
     /**

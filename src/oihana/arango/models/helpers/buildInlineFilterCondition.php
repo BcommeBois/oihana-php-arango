@@ -2,6 +2,7 @@
 
 namespace oihana\arango\db\helpers;
 
+use oihana\arango\db\enums\AQL;
 use oihana\arango\models\enums\filters\FilterComparator;
 use oihana\arango\enums\Arango;
 use oihana\arango\exceptions\RequestValidationException;
@@ -10,6 +11,7 @@ use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
 
 use function oihana\arango\db\binds\aqlBind;
+use function oihana\arango\models\helpers\buildComparison;
 
 /**
  * Build inline filter condition for array expansion.
@@ -105,12 +107,12 @@ function buildInlineFilterCondition
     // Build the condition
     if ( $value === null )
     {
-        return "$left $aqlOperator null" ;
+        return buildComparison( $left , $aqlOperator , AQL::NULL ) ;
     }
     else
     {
         // For value checks, bind the value for security
         $boundValue = alterExpression( aqlBind( $value , $binds ) , $valChain , $bound ) ;
-        return "$left $aqlOperator $boundValue" ;
+        return buildComparison( $left , $aqlOperator , $boundValue ) ;
     }
 }

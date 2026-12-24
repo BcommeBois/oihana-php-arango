@@ -77,8 +77,8 @@ Les valeurs de `op` sont définies par l'enum `FilterComparator`.
 | `ne` | Différent de | `doc.x != @val` |
 | `gt` | Supérieur à | `doc.x > @val` |
 | `ge` | Supérieur ou égal | `doc.x >= @val` |
-| `lt` | Inférieur à | `doc.x < @val` |
-| `le` | Inférieur ou égal | `doc.x <= @val` |
+| `lt` | Inférieur à ([une valeur absente ne répond pas](#une-valeur-absente-nest-sous-aucun-maximum)) | `(doc.x > null && doc.x < @val)` |
+| `le` | Inférieur ou égal (idem) | `(doc.x > null && doc.x <= @val)` |
 | `like` | Correspondance avec *wildcards* (`%`, `_`) | `LIKE(doc.x, @val, false)` |
 | `sw` | Commence par (préfixe **littéral**, sans wildcard) | `STARTS_WITH(doc.x, @val)` |
 | `nsw` | Ne commence pas par | `!(STARTS_WITH(doc.x, @val))` |
@@ -126,6 +126,31 @@ Exemples :
 ?filter={"key":"role","val":["admin","owner"],"op":"in"}
 ```
 
+### Une valeur absente n'est sous aucun maximum
+
+Pour ArangoDB, `null` est plus petit que tout : `doc.width <= 1000` est vrai d'un document sans largeur. Un filtre qui ne donne qu'un **maximum** — `lt`, `le`, un `between` sans `min` — demande donc aussi une valeur :
+
+```jsonc
+{"key":"width","op":"le","val":1000}
+// FILTER (doc.width > null && doc.width <= @val)
+```
+
+| Document | `le 1000` | `not` de `le 1000` | `eq null` |
+|---|---|---|---|
+| `{ "width": 800 }` | ✓ | ✗ | ✗ |
+| `{ "width": 4000 }` | ✗ | ✓ | ✗ |
+| `{ "width": null }`, `{ }` | ✗ | ✓ | ✓ |
+
+- **Partout où une comparaison est écrite** : un nombre, une date, un texte, un sous-document, une relation, une jointure, et les [facettes](facets.md#opérateurs-op).
+- **Dans une liste, élément par élément** : `any.lt`, `all.le`, `none.lt`, leur forme `quant` et les conditions d'un `match` comptent un élément sans valeur comme un élément qui **n'est pas** sous le maximum. `all.le` écarte donc une liste qui en contient un, et `none.lt` la garde.
+- **La négation garde les documents sans valeur** : la condition est fausse pour eux, son contraire est vrai. Pour les écarter aussi, préférer `gt` ou `ge`.
+- **`{"op":"le","val":null}` ne rend rien** : rien n'est au plus « rien ». Les documents sans valeur se demandent avec `{"key":"width","val":null}`.
+- **`ne` et `nin` ne changent pas** : un document sans valeur est bien « différent de 800 ».
+
+**Avec un `alt`, c'est la valeur transformée qui compte.** `["coalesce",0]` donne `0` à un document sans largeur : il répond à `le 1000`, comme demandé. Attention, plusieurs fonctions d'AQL transforment d'elles-mêmes une valeur absente : `lower`, `upper` et `trim` en rendent un texte vide, `round`, `floor`, `abs` et `count` rendent `0`. Un document sans nom répond donc à `{"key":"name","op":"lt","val":"m","alt":"lower"}`. Pour l'écarter, ajouter `{"key":"name","op":"ne","val":null}`.
+
+La condition s'écrit `> null` plutôt que `!= null` : un index la lit comme le début de la plage, et ne parcourt pas les documents sans valeur.
+
 ### Opérateur `between` (plage)
 
 `between` compare un champ à une **plage inclusive** via les clés **`min`** et **`max`** (pas de `val`). Disponible pour les types **number**, **string** et **date** :
@@ -138,7 +163,7 @@ Exemples :
 **Omission de borne — la sémantique dépend du type :**
 - **number / string** : la borne omise est **abandonnée** → comparaison unilatérale.
   ```jsonc
-  {"key":"price","op":"between","max":50}   // FILTER doc.price <= @max
+  {"key":"price","op":"between","max":50}   // FILTER (doc.price > null && doc.price <= @max)
   {"key":"price","op":"between","min":10}   // FILTER doc.price >= @min
   ```
 - **date** : la borne omise vaut **la date courante** (`now`) → la plage reste bilatérale.
@@ -1288,6 +1313,7 @@ LENGTH(FLATTEN(doc.stops[*].scans[*],1)) == 0                // quant: none
 
 - **Forme recommandée** : `quant` (uniforme scalaire + objet).
 - **Alias historiques** (toujours valides) sur les tableaux scalaires : `op:"all.ge"` / `"any.ge"` / `"none.ge"` et `op:["atLeast.ge", n]` (forme tableau, élément 0 = code, élément 1 = seuil).
+- **`lt` et `le` s'écrivent toujours avec le point d'interrogation**, alias compris : `op:"any.lt"` donne `doc.scores[? ANY FILTER (CURRENT > null && CURRENT < @v)]`, pour [écarter les éléments sans valeur](#une-valeur-absente-nest-sous-aucun-maximum).
 - `quant` **absent** = comportement legacy inchangé (défaut `==` / existentiel `LENGTH(...) > 0`).
 - `n` est converti en **entier** (anti-injection) ; un `quant` inconnu **rejette** le filtre (`ValidationException`). Le champ reste compatible `alt`.
 

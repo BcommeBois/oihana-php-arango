@@ -66,6 +66,8 @@ The associative form mirrors the flat `?filter=` leaf vocabulary (`FilterParam` 
 `like`, `nlike`, `match`, `nmatch`. Function-form operators (`contains`, `sw`, `ew`,
 `regex`, …) are **rejected** — use the flat `?filter=` for those.
 
+**A missing value is under every maximum.** The condition of a model is written as declared, unlike a filter: `[ 'stock', 'lt', 5 ]` is true of a document without `stock`. To leave it out, add `[ 'stock', 'ne', null ]` to the condition.
+
 **Comparing two attributes** — a value that looks like a document reference is kept raw:
 
 ```php

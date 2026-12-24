@@ -69,6 +69,8 @@ La forme associative reprend le vocabulaire de feuille du DSL `?filter=` (`Filte
 `nin`, `like`, `nlike`, `match`, `nmatch`. Les opérateurs en forme de fonction (`contains`,
 `sw`, `ew`, `regex`, …) sont **rejetés** — utilisez le `?filter=` plat pour ceux-ci.
 
+**Une valeur absente est sous tout maximum.** La condition d'un modèle est écrite telle que déclarée, contrairement à un filtre : `[ 'stock', 'lt', 5 ]` est vrai d'un document sans `stock`. Pour l'écarter, ajouter `[ 'stock', 'ne', null ]` à la condition.
+
 **Comparer deux attributs** — une valeur qui ressemble à une référence de document est
 conservée brute :
 

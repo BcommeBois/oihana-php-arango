@@ -22,6 +22,7 @@ use function oihana\arango\db\helpers\resolveAltSides;
 use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operators\equal;
 use function oihana\arango\db\operators\greaterThan;
+use function oihana\arango\models\helpers\buildComparison;
 use function oihana\arango\models\helpers\facets\assertFacetOperator;
 use function oihana\arango\models\helpers\facets\facetTargetProjections;
 use function oihana\arango\models\helpers\facets\readFacetTerm;
@@ -31,7 +32,6 @@ use function oihana\arango\models\helpers\permissions\alteredRead;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\key;
-use function oihana\core\strings\predicate;
 use function oihana\core\strings\predicates;
 
 /**
@@ -150,7 +150,7 @@ trait HasFacetSimpleConditions
             $group = [] ;
             foreach( $fields as $field )
             {
-                $group[] = predicate( alterExpression( key( $field , $docRef ) , $keyChain , $bound ) , $comparator , $bind ) ;
+                $group[] = buildComparison( alterExpression( key( $field , $docRef ) , $keyChain , $bound ) , $comparator , $bind ) ;
             }
             $term = count( $group ) > 1 ? betweenParentheses( predicates( $group , Logic::OR ) ) : $group[ 0 ] ;
 

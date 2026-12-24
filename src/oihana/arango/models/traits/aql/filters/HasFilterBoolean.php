@@ -8,7 +8,7 @@ use oihana\arango\models\enums\filters\FilterParam;
 use oihana\enums\Char;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
-use function oihana\core\strings\predicate;
+use function oihana\arango\models\helpers\buildComparison;
 
 /**
  * This trait defines the boolean filter helpers.
@@ -51,7 +51,7 @@ trait HasFilterBoolean
      */
     protected function prepareFilterBoolean( array $init = [] , ?array &$binds = null , string $doc = AQL::DOC ):string
     {
-        return predicate
+        return buildComparison
         (
             $this->prepareFilterKey( $init , $doc , $binds ) ,
             $this->prepareFilterComparator( $init ) ,

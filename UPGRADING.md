@@ -352,6 +352,18 @@ moves. See `wiki/en/db/arrays.md`.
 date passes `Arango::TOUCH => false` : it then stamps no `modified` either. The dates already lost do not come back. See
 `wiki/en/models.md`.
 
+#### 31. A maximum no longer answers the documents without a value
+
+A filter or a facet that only gives a maximum (`lt`, `le`, a `between` without `min`) kept every document where the value is
+missing. The lists it filters are now **shorter**, and so are their totals and their counts. The negation of such a filter
+gains the documents it lost.
+
+- A client that relied on it to find the missing values asks for them : `{"key":"width","val":null}`.
+- To keep both, write a group : `["or",{"key":"width","op":"le","val":1000},{"key":"width","val":null}]`.
+- A test that compares the AQL of these operators has to follow : `(doc.x > null && doc.x <= @v)`.
+
+See `wiki/en/db/filter.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

@@ -17,12 +17,12 @@ use function oihana\arango\db\helpers\alterExpression;
 use function oihana\arango\db\helpers\buildBetweenClauses;
 use function oihana\arango\db\helpers\requestAlt;
 use function oihana\arango\db\helpers\resolveAltSides;
+use function oihana\arango\models\helpers\buildComparison;
 use function oihana\arango\models\helpers\facets\assertFacetOperator;
 use function oihana\arango\models\helpers\facets\combineFacetTerms;
 use function oihana\arango\models\helpers\facets\readFacetTerm;
 use function oihana\arango\models\helpers\facets\unreadableFacet;
 use function oihana\core\strings\key;
-use function oihana\core\strings\predicate;
 
 /**
  * Builds the AQL filter fragment for a {@see Facet::FIELD} facet: a comparison
@@ -169,7 +169,7 @@ trait HasFacetField
 
             $comparator = FilterComparator::getAlias( $isExcluded ? $negated : $op ) ;
             $right      = alterExpression( $this->bind( $item , $binds , $key . Char::UNDERLINE . $index ) , $valChain , $bound ) ;
-            $condition  = predicate( $left , $comparator , $right ) ;
+            $condition  = buildComparison( $left , $comparator , $right ) ;
 
             if( $isExcluded ) { $excluded[] = $condition ; }
             else              { $wanted[]   = $condition ; }

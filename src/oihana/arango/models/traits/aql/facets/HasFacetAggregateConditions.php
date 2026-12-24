@@ -18,6 +18,7 @@ use oihana\exceptions\ValidationException;
 
 use function oihana\arango\db\functions\arrays\length;
 use function oihana\arango\db\helpers\assertAttributeName;
+use function oihana\arango\models\helpers\buildComparison;
 use function oihana\arango\models\helpers\facets\assertFacetOperator;
 use function oihana\arango\models\helpers\facets\facetTargetProjections;
 use function oihana\arango\models\helpers\facets\unreadableFacet;
@@ -66,10 +67,23 @@ use function oihana\core\strings\predicates;
  * below every number, a `lt`/`le` threshold would otherwise spuriously match
  * documents with no related document at all.
  *
+ * Under such a threshold, an average, a minimum or a maximum asks for a value
+ * instead : related documents that hold none give `null` too.
+ *
  * @see FacetTrait The aggregate that composes the facet builders.
  */
 trait HasFacetAggregateConditions
 {
+    /**
+     * The aggregators that answer `null` without any value ; a sum and a count answer `0`.
+     */
+    private const array NULLABLE_AGGREGATORS =
+    [
+        FacetAggregator::AVG ,
+        FacetAggregator::MAX ,
+        FacetAggregator::MIN ,
+    ] ;
+
     /**
      * Builds an aggregate facet expression.
      *
@@ -196,6 +210,14 @@ trait HasFacetAggregateConditions
         $threshold  = is_numeric( $value ) ? $value + 0 : $value ;
         $bind       = $this->bind( $threshold , $binds , $key . Char::UNDERLINE . '0' ) ;
         $comparator = FilterComparator::getAlias( $op ) ;
+
+        // An average, a minimum or a maximum of nothing is `null`, whether no document is related or none holds the field.
+        // Under a maximum, the comparison asks for a value : it says more than the guard below, which is left out.
+        if( in_array( $op , [ FilterComparator::LE , FilterComparator::LT ] , true ) && in_array( $agg , self::NULLABLE_AGGREGATORS , true ) )
+        {
+            return buildComparison( $aggregate , $comparator , $bind ) ;
+        }
+
         $comparison = predicate( $aggregate , $comparator , $bind ) ;
 
         // Only match documents having AT LEAST ONE related document, so a `lt`/

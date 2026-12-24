@@ -158,6 +158,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   else answers `400`. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/filter.md`.
 - **2026-12-23** — **An unknown timezone is refused.** `"tz":"Europe/Pari"` was dropped, and the date read in universal
   time. The request answers `400`, with the name of the timezone. New : `assertTimezone()`. ⚠️ See `UPGRADING.md`.
+- **2026-12-24** — **BREAKING — A maximum no longer answers the documents without a value.** ArangoDB ranks `null` below
+  everything : `{"key":"width","op":"le","val":1000}` also answered the documents without a width. `lt`, `le` and a `between`
+  without `min` now ask for a value, in the filters — sub-documents, relations, elements of a list, conditions of a `match`
+  — and in the facets, the average, the minimum and the maximum of an aggregate included. The value tested is the one the
+  `alt` gives : with `["coalesce",0]`, a missing value still answers. An index never walks the missing values. New :
+  `buildComparison()`. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/filter.md` and `facets.md`.
+- **2026-12-24** — **A `quant` counts the elements a `pluck` reads.** With `"alt":[["pluck","price"]]`, the condition bore on
+  each value instead of the list, and every document answered.
 - **2026-12-23** — **A `distance` filter no longer answers the documents without coordinates**, which were within any
   radius. An incomplete point, a missing radius, a text for a number or another operator answers `400`, instead of the
   whole list or a `500`. The clause gains a lower bound, `0` by default ; the geo index still reads it. ⚠️ See

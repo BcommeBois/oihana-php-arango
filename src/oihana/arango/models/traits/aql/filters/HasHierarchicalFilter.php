@@ -47,6 +47,7 @@ use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operations\aqlTraversal;
 use function oihana\arango\db\helpers\requestAlt;
 use function oihana\arango\db\helpers\resolveTraversalQuantifier;
+use function oihana\arango\models\helpers\buildComparison;
 use function oihana\arango\models\helpers\edges\edgeTraversalOptions;
 use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\arango\models\helpers\edges\getEdges;
@@ -1237,7 +1238,7 @@ trait HasHierarchicalFilter
             // path must keep neutralising to `false`.
             if ( $segmentInfo->type === Filter::DOCUMENT )
             {
-                return predicate
+                return buildComparison
                 (
                     $this->prepareFilterKey        ( $fieldInit , $docRef , $binds ) ,
                     $this->prepareFilterComparator ( $fieldInit ) ,

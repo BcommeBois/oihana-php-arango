@@ -351,6 +351,8 @@ A **scalar** value is read as the threshold directly (`?facets={"comments":5}` �
 > ⚠️ **Empty linked sets.** An aggregate facet only ever matches documents that have **at least one** linked document (hence the `LENGTH(…) > 0 && …` guard in the AQL). This is deliberate: in AQL `AVERAGE([])`/`MIN([])`/`MAX([])` yield `null` (and `SUM([])`/`COUNT([])` yield `0`), and since `null` sorts **below** every number, a `lt`/`le` threshold would otherwise spuriously match documents with **no** linked document at all.
 >
 > Example: with three orgs `o1` (sheets 1.2M / 0.9M), `o2` (sheet 0.2M) and `o3` (no sheet), the query `?facets={"balanceSheets":{"agg":"min","field":"revenue","op":"lt","val":500000}}` returns **only `o2`** — `o3` is excluded by the guard, whereas without it `MIN([]) = null < 500000` would have surfaced it.
+>
+> **Linked documents without a value** count the same way: with `avg`, `min` and `max`, a `lt`/`le` threshold leaves out a document none of whose linked ones holds the field, since the aggregate is `null`. The AQL then asks for it directly (`AGG(…) > null && AGG(…) < @threshold`). `sum` is `0` in that case, and is compared as such.
 
 > **No `-` negation and no `alt`** on aggregate facets: the `op` already carries the direction (`ne`/`lt`/…), and both the field and the threshold are numeric. A URL-provided `field` is validated (`assertAttributeName`) **and must belong to the `AQL::FIELDS` whitelist** (see below); an unknown `agg` is refused (`400`).
 
@@ -410,6 +412,8 @@ Facets **reuse the filter vocabulary** — no bespoke codes:
 `op` is set either in config (`Facet::OP`) or per request inside an
 `{ "op": "…", "val": … }` object. An unknown `op` is **refused**: `400` in a request, a
 `ValidationException` in the declaration.
+
+**A maximum leaves out the documents without a value**, as [in a filter](filter.md#a-missing-value-is-under-no-maximum): `lt`, `le` and a `between` without `min` on `FIELD`, `EDGE` and `JOIN`. The array operators write the value **on the left** (`[@v] ANY >= doc.x`): `any.gt`, `any.ge`, `all.gt` and `all.ge` are the ones that give the property a maximum, and that leave out the documents without it.
 
 The `FIELD` facet also accepts the **`between`** operator (inclusive range), with
 `min`/`max` keys instead of `val`; an omitted bound drops its side (one-sided), and

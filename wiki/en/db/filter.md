@@ -77,8 +77,8 @@ The `op` values are defined by the `FilterComparator` enum.
 | `ne` | Not equal to | `doc.x != @val` |
 | `gt` | Greater than | `doc.x > @val` |
 | `ge` | Greater than or equal | `doc.x >= @val` |
-| `lt` | Less than | `doc.x < @val` |
-| `le` | Less than or equal | `doc.x <= @val` |
+| `lt` | Less than ([a missing value does not answer](#a-missing-value-is-under-no-maximum)) | `(doc.x > null && doc.x < @val)` |
+| `le` | Less than or equal (same) | `(doc.x > null && doc.x <= @val)` |
 | `like` | *Wildcard* match (`%`, `_`) | `LIKE(doc.x, @val, false)` |
 | `sw` | Starts with (**literal** prefix, no wildcards) | `STARTS_WITH(doc.x, @val)` |
 | `nsw` | Does not start with | `!(STARTS_WITH(doc.x, @val))` |
@@ -125,6 +125,31 @@ Examples:
 ?filter={"key":"role","val":["admin","owner"],"op":"in"}
 ```
 
+### A missing value is under no maximum
+
+ArangoDB ranks `null` below everything: `doc.width <= 1000` is true of a document without a width. A filter that only gives a **maximum** — `lt`, `le`, a `between` without `min` — therefore asks for a value too:
+
+```jsonc
+{"key":"width","op":"le","val":1000}
+// FILTER (doc.width > null && doc.width <= @val)
+```
+
+| Document | `le 1000` | `not` of `le 1000` | `eq null` |
+|---|---|---|---|
+| `{ "width": 800 }` | ✓ | ✗ | ✗ |
+| `{ "width": 4000 }` | ✗ | ✓ | ✗ |
+| `{ "width": null }`, `{ }` | ✗ | ✓ | ✓ |
+
+- **Wherever a comparison is written**: a number, a date, a text, a sub-document, a relation, a join, and the [facets](facets.md#op-operators).
+- **In a list, element by element**: `any.lt`, `all.le`, `none.lt`, their `quant` form and the conditions of a `match` count an element without a value as one that is **not** under the maximum. So `all.le` leaves out a list that holds one, and `none.lt` keeps it.
+- **A negation keeps the documents without a value**: the condition is false for them, its opposite is true. To leave them out as well, prefer `gt` or `ge`.
+- **`{"op":"le","val":null}` answers nothing**: nothing is at most "nothing". The documents without a value are asked for with `{"key":"width","val":null}`.
+- **`ne` and `nin` do not change**: a document without a value is indeed "different from 800".
+
+**With an `alt`, the transformed value is the one that counts.** `["coalesce",0]` gives `0` to a document without a width: it answers `le 1000`, as asked. Beware, several AQL functions turn a missing value into one by themselves: `lower`, `upper` and `trim` make an empty text of it, `round`, `floor`, `abs` and `count` answer `0`. A document without a name therefore answers `{"key":"name","op":"lt","val":"m","alt":"lower"}`. To leave it out, add `{"key":"name","op":"ne","val":null}`.
+
+The condition is written `> null` rather than `!= null`: an index reads it as the start of the range, and does not walk the documents without a value.
+
 ### The `between` operator (range)
 
 `between` compares a field to an **inclusive range** via the **`min`** and **`max`** keys (no `val`). Available for the **number**, **string** and **date** types:
@@ -137,7 +162,7 @@ Examples:
 **Bound omission — the semantics depend on the type:**
 - **number / string**: an omitted bound is **dropped** → one-sided comparison.
   ```jsonc
-  {"key":"price","op":"between","max":50}   // FILTER doc.price <= @max
+  {"key":"price","op":"between","max":50}   // FILTER (doc.price > null && doc.price <= @max)
   {"key":"price","op":"between","min":10}   // FILTER doc.price >= @min
   ```
 - **date**: an omitted bound resolves to **now** → the range stays two-sided.
@@ -1288,6 +1313,7 @@ LENGTH(FLATTEN(doc.stops[*].scans[*],1)) == 0                // quant: none
 
 - **Recommended form**: `quant` (uniform across scalar + object).
 - **Legacy aliases** (still valid) on scalar arrays: `op:"all.ge"` / `"any.ge"` / `"none.ge"` and `op:["atLeast.ge", n]` (array form, element 0 the code, element 1 the threshold).
+- **`lt` and `le` are always written with the question mark**, aliases included: `op:"any.lt"` gives `doc.scores[? ANY FILTER (CURRENT > null && CURRENT < @v)]`, to [leave out the elements without a value](#a-missing-value-is-under-no-maximum).
 - `quant` **absent** = legacy behaviour unchanged (default `==` / existential `LENGTH(...) > 0`).
 - `n` is cast to an **integer** (injection-safe); an unknown `quant` **rejects** the filter (`ValidationException`). The field stays `alt`-aware.
 

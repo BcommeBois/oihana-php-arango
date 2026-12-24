@@ -14,6 +14,7 @@ use oihana\exceptions\ValidationException;
 use function oihana\arango\db\functions\strings\charLength;
 use function oihana\arango\db\functions\strings\startsWith;
 use function oihana\arango\db\operators\logicalNot;
+use function oihana\arango\models\helpers\buildComparison;
 use function oihana\core\strings\func;
 use function oihana\core\strings\predicate;
 
@@ -137,7 +138,7 @@ trait HasFilterString
             FilterComparator::NCONTAINS => logicalNot( func( StringFunction::CONTAINS  , [ $this->prepareFilterKey( $init , $doc , $binds ) , $this->prepareFilterValue( $init , $binds ) ] ) , true ) ,
             FilterComparator::REGEX     => func( StringFunction::REGEX_TEST , [ $this->prepareFilterKey( $init , $doc , $binds ) , $this->prepareFilterValue( $init , $binds ) ] ) ,
             FilterComparator::NREGEX    => logicalNot( func( StringFunction::REGEX_TEST , [ $this->prepareFilterKey( $init , $doc , $binds ) , $this->prepareFilterValue( $init , $binds ) ] ) , true ) ,
-            default                     => predicate
+            default                     => buildComparison
             (
                 $this->prepareFilterKey( $init , $doc , $binds ) ,
                 $this->prepareFilterComparator( $init ) ,

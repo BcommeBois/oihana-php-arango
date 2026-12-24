@@ -8,7 +8,7 @@ use oihana\arango\models\enums\filters\FilterParam;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
-use function oihana\core\strings\predicate;
+use function oihana\arango\models\helpers\buildComparison;
 
 /**
  * This trait defines the date filter helpers.
@@ -54,7 +54,7 @@ trait HasFilterNumber
             return $this->prepareFilterBetween( $init , $binds , $doc , fn( $value , &$binds ) => $this->bind( $value , $binds ) , false ) ;
         }
 
-        return predicate
+        return buildComparison
         (
             $this->prepareFilterKey( $init , $doc , $binds ) ,
             $this->prepareFilterComparator( $init ) ,

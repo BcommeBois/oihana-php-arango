@@ -22,7 +22,7 @@ use function oihana\arango\db\helpers\alterExpression;
 use function oihana\arango\db\helpers\requestAlt;
 use function oihana\arango\db\helpers\resolveAltSides;
 use function oihana\arango\models\helpers\assertTimezone;
-use function oihana\core\strings\predicate;
+use function oihana\arango\models\helpers\buildComparison;
 
 /**
  * This trait defines the date filter helpers.
@@ -57,7 +57,7 @@ use function oihana\core\strings\predicate;
  * Use the **"now"** attribute to use the current date value.
  * ```
  * ?filter={ "key":"created" , "op":"le" , "val":"now" }
- * // FILTER doc.created <= DATE_ISO8601(DATE_NOW())
+ * // FILTER (doc.created > null && doc.created <= DATE_ISO8601(DATE_NOW()))
  * ```
  *
  * Use the "cts" attribute to use the current timestamp value.
@@ -122,7 +122,7 @@ trait HasFilterDate
             ) ;
         }
 
-        return predicate
+        return buildComparison
         (
             $this->prepareFilterKey        ( $init , $doc , $binds )  ,
             $this->prepareFilterComparator ( $init ) ,
