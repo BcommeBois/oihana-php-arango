@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on a searched field, an Analyzer that keeps the words whole. It only ranks : the bonus is tied to the match of the field,
   and never adds nor removes a document. It weighs four times the field, or the `Search::BOOST` it gives. A View that already
   exists must be synchronized. Documented in `wiki/{fr,en}/db/search/per-field-options.md`.
+- **2026-12-24** — **`doctor` tells the declarations nothing can read.** A misspelt key raised no error : with `requirs` for
+  `requires`, the field was served to everyone. Four notes join the report of the collection, and never fail : a key the
+  library does not know, in the model, its fields, relations, facets, filters, searches, sorts or View ; a type of filter
+  or of facet that does not exist ; a relation whose model is not found ; a field that asks for a relation nothing declares.
+  New : `unknownKeys()`, `unknownTypes()`, `unresolvedRelations()`, `undeclaredRelations()`, `walkDeclarations()`,
+  `Facet::TYPES`, and `$declaredKeys` on a model. Documented in `wiki/{fr,en}/commands/arangodb.md`.
 - **2026-12-24** — **`doctor` tells a field that asks for a treatment that does not exist.** `Field::FILTER => 'uper'`
   raised no error and served the value as it is stored : a note now names the field and its place, in a skin, a
   sub-document or a relation too. `Filter::PROJECTED` lists the possible treatments. New : `unknownTreatments()`.

@@ -13,7 +13,11 @@ use oihana\enums\Char;
 use function oihana\arango\models\helpers\declarations\hydratedKeys;
 use function oihana\arango\models\helpers\declarations\schemaClasses;
 use function oihana\arango\models\helpers\declarations\servedKeys;
+use function oihana\arango\models\helpers\declarations\undeclaredRelations;
+use function oihana\arango\models\helpers\declarations\unknownKeys;
 use function oihana\arango\models\helpers\declarations\unknownTreatments;
+use function oihana\arango\models\helpers\declarations\unknownTypes;
+use function oihana\arango\models\helpers\declarations\unresolvedRelations;
 use function oihana\arango\models\helpers\declarations\unscopedRelations;
 
 /**
@@ -68,8 +72,10 @@ trait DoctorTrait
      * The report of the collection also carries **notes** ({@see DiffReport::$notes}),
      * read in the declarations alone : the fields the class does not declare, which
      * every answer loses, the fields that ask for a treatment that does not exist,
-     * and the relations that lead to a model with conditions without any of their
-     * own. The server has nothing to do with them : a note is not a drift.
+     * the keys nothing reads, the types of filter and of facet that do not exist,
+     * the relations whose model is not found, those a field asks for and nothing
+     * declares, and the relations that lead to a model with conditions without any
+     * of their own. The server has nothing to do with them : a note is not a drift.
      *
      * A model without a collection resolves to a single
      * {@see DiffStatus::INVALID} report; without a database to a single
@@ -212,6 +218,36 @@ trait DoctorTrait
         foreach ( unknownTreatments( $this ) as $path => $filter )
         {
             $notes[] = sprintf( '%s asks for the treatment "%s", which does not exist : the value is served as it is stored' , $path , $filter ) ;
+        }
+
+        foreach ( unknownKeys( $this ) as $path => $keys )
+        {
+            $notes[] = sprintf
+            (
+                '%s has the %s "%s", which nothing reads' ,
+                $path === Char::EMPTY ? 'the model' : $path ,
+                count( $keys ) > 1 ? 'keys' : 'key' ,
+                implode( '", "' , $keys )
+            ) ;
+        }
+
+        foreach ( unknownTypes( $this ) as $path => $type )
+        {
+            $notes[] = $type === Char::EMPTY
+                     ? sprintf( '%s has no type' , $path )
+                     : sprintf( '%s has the type "%s", which does not exist' , $path , $type ) ;
+        }
+
+        foreach ( unresolvedRelations( $this ) as $path => $reference )
+        {
+            $notes[] = $reference === Char::EMPTY
+                     ? sprintf( '%s leads to no model' , $path )
+                     : sprintf( '%s leads to the model "%s", which is not found' , $path , $reference ) ;
+        }
+
+        foreach ( undeclaredRelations( $this ) as $path => $registry )
+        {
+            $notes[] = sprintf( '%s asks for a relation that %s does not declare' , $path , $registry ) ;
         }
 
         foreach ( unscopedRelations( $this->edges ?? [] , $this->joins ?? [] , $this->container ) as $path => $collection )

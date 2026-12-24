@@ -1170,14 +1170,22 @@ A note points at a declaration worth reading again. It may be on purpose: it nev
    ✓ books [collection] — in sync
        note Acme\Book does not declare shelf : dropped from every document built with this class
        note fields.title asks for the treatment "uper", which does not exist : the value is served as it is stored
+       note fields.cost has the key "requirs", which nothing reads
+       note facets.kind has the type "champ", which does not exist
+       note joins.author leads to the model "models.peple", which is not found
+       note fields.owner asks for a relation that joins does not declare
        note joins.editor leads to people, whose model has conditions, and declares none : it may serve documents they leave out
 ```
 
 - **A field the class does not declare.** The query reads it, then the class drops it: it never reaches the caller. Declare the property, or remove the field from the model. A skin served raw (`AQL::RAW_SKINS`) goes through no class: its fields are not reported.
 - **A treatment that does not exist.** `Field::FILTER => 'uper'` raises no error: the value is served as it is stored. The note gives the place of the field, in a skin, a sub-document or a relation too. The possible treatments are in `Filter::PROJECTED`.
+- **A key nothing reads.** A misspelt key raises no error. ⚠️ On a permission, `requirs` for `requires`, the field is served to everyone. The options of the model are read, then its fields, its relations, its facets, its filters, its searched and sorted fields, and its View. The options of a class that extends `Documents` or `Edges` are not checked, since it may read some of its own; what they declare is.
+- **A type of filter or of facet that does not exist.** A request that uses this filter is refused; this facet is read as a `Facet::FIELD`, without an error. The possible types are in `FilterType` and `Facet::TYPES`.
+- **A relation to a model that is not found.** Every request that serves the relation fails. Correct `AQL::MODEL`, or declare the model in the container. An edge expects an `Edges` model, a join a `Documents` model.
+- **A field that asks for a relation nothing declares.** A `Filter::EDGE` or `Filter::JOIN` field finds its relation by its name, in `AQL::EDGES` or `AQL::JOINS`. A sub-document declares its own; a relation takes those of its model when it declares none. Without it, the request fails.
 - **A relation without a condition, to a model that has some.** The `AQL::CONDITIONS` of a model hold for its own reads, not for a relation that leads to it: repeat them, in `AQL::WHERE` for an edge, in `AQL::CONDITIONS` for a join. `doctor` sees that a condition is declared, not that it is the right one.
 
-These checks read the declarations, not the database.
+These checks read the declarations, not the database: a sort, a filter or a search on a field the documents do not have is not reported.
 
 ### Counting the broken edges — `--edges`
 

@@ -18,8 +18,10 @@ use oihana\arango\db\options\indexes\IndexOptions;
 use oihana\arango\db\options\indexes\PersistentIndexOptions;
 use oihana\arango\db\results\DiffReport;
 use oihana\arango\enums\Arango;
+use oihana\arango\enums\Filter;
 use oihana\arango\models\Documents;
 use oihana\arango\models\Edges;
+use oihana\arango\models\enums\Facet;
 use oihana\arango\models\enums\Search;
 use oihana\arango\models\traits\DoctorTrait;
 
@@ -189,6 +191,40 @@ class DoctorTraitTest extends TestCase
         {
             $this->assertTrue( $reports[0]->inSync() ) ;
             $this->assertSame( [ 'fields.name asks for the treatment "uper", which does not exist : the value is served as it is stored' ] , $reports[0]->notes ) ;
+        }
+    }
+
+    /**
+     * A fault of declaration raises no error : a note names it, and the report stays in sync.
+     */
+    public function testDiagnoseNotesTheDeclarationsNothingCanRead() :void
+    {
+        $model = $this->model( $this->healthyFacade() ,
+        [
+            'sortabel'   => [ 'name' => 'name' ] ,
+            AQL::FIELDS  => [ 'cost' => [ 'requirs' => 'places:cost' , 'nam' => 'price' ] , 'owner' => Filter::EDGE ] ,
+            AQL::FILTERS => [ 'size' => 'nombre' , 'row' => [ AQL::FILTERS => [] ] ] ,
+            AQL::FACETS  => [ 'kind' => [ Facet::TYPE => 'champ' ] ] ,
+            AQL::JOINS   => [ 'city' => [ AQL::MODEL => 'cities' ] , 'area' => [ AQL::KEY => 'id' ] ] ,
+        ]) ;
+
+        foreach ( [ $model->diagnose() , $model->repair() ] as $reports )
+        {
+            $this->assertTrue( $reports[0]->inSync() ) ;
+            $this->assertSame
+            (
+                [
+                    'the model has the key "sortabel", which nothing reads' ,
+                    'fields.cost has the keys "requirs", "nam", which nothing reads' ,
+                    'filters.size has the type "nombre", which does not exist' ,
+                    'filters.row has no type' ,
+                    'facets.kind has the type "champ", which does not exist' ,
+                    'joins.city leads to the model "cities", which is not found' ,
+                    'joins.area leads to no model' ,
+                    'fields.owner asks for a relation that edges does not declare' ,
+                ] ,
+                $reports[0]->notes
+            ) ;
         }
     }
 

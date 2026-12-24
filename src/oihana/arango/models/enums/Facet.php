@@ -31,4 +31,22 @@ class Facet
     public const string TYPE              = 'facet_type' ;
     public const string VALUE             = 'facet_value' ;
 
+    /**
+     * The values {@see TYPE} may take. Another one is read as a {@see FIELD}, without a word.
+     */
+    public const array TYPES =
+    [
+        self::ARRAY_COMPLEX     ,
+        self::EDGE              ,
+        self::EDGE_AGGREGATE    ,
+        self::EDGE_COMPLEX      ,
+        self::FIELD             ,
+        self::IN                ,
+        self::JOIN              ,
+        self::JOIN_AGGREGATE    ,
+        self::JOIN_COMPLEX      ,
+        self::LIST              ,
+        self::LIST_FIELD        ,
+        self::LIST_FIELD_SORTED ,
+    ] ;
 }

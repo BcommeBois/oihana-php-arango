@@ -1189,14 +1189,22 @@ Une note signale une déclaration à relire. Elle peut être voulue : elle ne fa
    ✓ books [collection] — in sync
        note Acme\Book does not declare shelf : dropped from every document built with this class
        note fields.title asks for the treatment "uper", which does not exist : the value is served as it is stored
+       note fields.cost has the key "requirs", which nothing reads
+       note facets.kind has the type "champ", which does not exist
+       note joins.author leads to the model "models.peple", which is not found
+       note fields.owner asks for a relation that joins does not declare
        note joins.editor leads to people, whose model has conditions, and declares none : it may serve documents they leave out
 ```
 
 - **Un champ que la classe ne déclare pas.** La requête le lit, puis la classe l'écarte : il n'arrive jamais à l'appelant. On déclare la propriété, ou on retire le champ du modèle. Un skin servi brut (`AQL::RAW_SKINS`) ne passe par aucune classe : ses champs ne sont pas signalés.
 - **Un traitement qui n'existe pas.** `Field::FILTER => 'uper'` ne lève aucune erreur : la valeur est servie telle qu'elle est stockée. La note donne la place du champ, y compris dans un skin, un sous-document ou une relation. Les traitements possibles sont dans `Filter::PROJECTED`.
+- **Une clé que rien ne lit.** Une clé mal écrite ne lève aucune erreur. ⚠️ Sur une permission, `requirs` au lieu de `requires`, le champ est servi à tout le monde. Sont lus : les options du modèle, ses champs, ses relations, ses facettes, ses filtres, ses champs de recherche et de tri, sa View. Les options d'une classe qui étend `Documents` ou `Edges` ne sont pas contrôlées, car elle peut lire les siennes ; ce qu'elles déclarent l'est.
+- **Un type de filtre ou de facette qui n'existe pas.** Une requête qui emploie ce filtre est refusée ; cette facette est lue comme une `Facet::FIELD`, sans erreur. Les types possibles sont dans `FilterType` et `Facet::TYPES`.
+- **Une relation vers un modèle introuvable.** Toute requête qui sert la relation échoue. On corrige `AQL::MODEL`, ou on déclare le modèle dans le conteneur. Une arête attend un modèle `Edges`, une jointure un modèle `Documents`.
+- **Un champ qui demande une relation que rien ne déclare.** Un champ `Filter::EDGE` ou `Filter::JOIN` trouve sa relation par son nom, dans `AQL::EDGES` ou `AQL::JOINS`. Un sous-document déclare les siennes ; une relation prend celles de son modèle quand elle n'en déclare pas. Sans elle, la requête échoue.
 - **Une relation sans condition vers un modèle qui en a.** Les `AQL::CONDITIONS` d'un modèle valent pour ses propres lectures, pas pour une relation qui mène à lui : on les répète, dans `AQL::WHERE` pour une arête, dans `AQL::CONDITIONS` pour une jointure. `doctor` voit qu'une condition est déclarée, pas que c'est la bonne.
 
-Ces contrôles lisent les déclarations, pas la base.
+Ces contrôles lisent les déclarations, pas la base : un tri, un filtre ou une recherche sur un champ que les documents n'ont pas n'est pas signalé.
 
 ### Compter les arêtes cassées — `--edges`
 

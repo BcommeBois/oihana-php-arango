@@ -128,7 +128,8 @@ class Documents implements ArangoDocumentsModel
         int       $type = CollectionType::DOCUMENT
     )
     {
-        $this->container = $container  ;
+        $this->container    = $container ;
+        $this->declaredKeys = array_keys( $init ) ;
 
         $this->initializeLogger           ( $init , $container )
              ->initializeDatabase         ( $init , $container ) # First of all
@@ -180,4 +181,11 @@ class Documents implements ArangoDocumentsModel
     QueryIDTrait ,
     SchemaTrait ,
     ToStringTrait ;
+
+    /**
+     * The keys the model was declared with, kept for the `doctor` to tell the ones nothing reads.
+     *
+     * @var array<int, int|string>
+     */
+    public readonly array $declaredKeys ;
 }

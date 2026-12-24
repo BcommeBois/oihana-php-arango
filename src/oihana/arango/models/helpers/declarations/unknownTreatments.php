@@ -2,13 +2,9 @@
 
 namespace oihana\arango\models\helpers\declarations;
 
-use oihana\arango\db\enums\AQL;
-use oihana\arango\enums\Arango;
 use oihana\arango\enums\Field;
 use oihana\arango\enums\Filter;
 use oihana\arango\models\Documents;
-
-use function oihana\arango\models\helpers\isPolymorphic;
 
 /**
  * Finds the fields that ask for a treatment (`Field::FILTER`) no projection applies.
@@ -38,62 +34,15 @@ function unknownTreatments( Documents $model ) :array
 {
     $found = [] ;
 
-    $visit = function( mixed $definition , string $path ) use ( &$visit , &$found ) :void
+    walkDeclarations( $model , function( string $path , mixed $options ) use ( &$found ) :void
     {
-        if ( !is_array( $definition ) ) // the name of another definition of the registry, which is visited there.
+        $filter = is_array( $options ) ? ( $options[ Field::FILTER ] ?? null ) : $options ;
+
+        if ( is_string( $filter ) && !in_array( $filter , Filter::PROJECTED , true ) )
         {
-            return ;
+            $found[ $path ] = $filter ;
         }
-
-        $projections = [ $path . AQL::FIELDS => $definition[ AQL::FIELDS ] ?? null ] ;
-
-        foreach ( (array) ( $definition[ AQL::SKIN_FIELDS ] ?? [] ) as $skin => $projection )
-        {
-            $projections[ $path . AQL::SKIN_FIELDS . '.' . $skin ] = $projection ;
-        }
-
-        foreach ( $projections as $place => $projection )
-        {
-            foreach ( is_array( $projection ) ? $projection : [] as $name => $options )
-            {
-                $filter = is_array( $options ) ? ( $options[ Field::FILTER ] ?? null ) : $options ;
-
-                if ( is_string( $filter ) && !in_array( $filter , Filter::PROJECTED , true ) )
-                {
-                    $found[ $place . '.' . $name ] = $filter ;
-                }
-
-                $visit( $options , $place . '.' . $name . '.' ) ;
-            }
-        }
-
-        foreach ( [ AQL::EDGES , AQL::JOINS ] as $registry )
-        {
-            foreach ( (array) ( $definition[ $registry ] ?? [] ) as $name => $relation )
-            {
-                $visit( $relation , $path . $registry . '.' . $name . '.' ) ;
-            }
-        }
-
-        if ( isPolymorphic( $definition ) )
-        {
-            foreach ( [ ...$definition[ Arango::MAP ] , Arango::FALLBACK => $definition[ Arango::FALLBACK ] ?? null ] as $type => $branch )
-            {
-                $visit( $branch , $path . $type . '.' ) ;
-            }
-        }
-    } ;
-
-    $visit
-    (
-        [
-            AQL::FIELDS      => $model->fields ,
-            AQL::SKIN_FIELDS => $model->skinFields ,
-            AQL::EDGES       => $model->edges ,
-            AQL::JOINS       => $model->joins ,
-        ] ,
-        ''
-    ) ;
+    }) ;
 
     return $found ;
 }
