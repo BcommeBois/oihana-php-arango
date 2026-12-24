@@ -25,6 +25,7 @@ use oihana\arango\clients\cursor\enums\CursorField;
 use oihana\arango\db\ArangoDB;
 use oihana\arango\db\binds\AqlBindReference;
 use oihana\arango\db\options\indexes\IndexOptions;
+use oihana\arango\db\options\QueryOptions;
 use oihana\arango\db\results\ExecutionStats;
 use oihana\arango\db\results\ExplainResult;
 use oihana\arango\db\results\ProfileResult;
@@ -37,6 +38,7 @@ use oihana\models\traits\AlterDocumentTrait;
 use oihana\models\traits\SchemaTrait;
 use oihana\traits\LazyTrait;
 
+use function oihana\arango\db\helpers\unknownOptions;
 use function oihana\arango\models\helpers\assertCursorOption;
 
 /**
@@ -90,6 +92,13 @@ trait ArangoTrait
      * @var array|null
      */
     public ?array $indexes = null ;
+
+    /**
+     * The unknown options already told in the log.
+     *
+     * @var array<string, bool>
+     */
+    private array $toldOptions = [] ;
 
     /**
      * Indicates the type of the collection when is created (document or edge).
@@ -1003,5 +1012,35 @@ trait ArangoTrait
             $this->logger?->error( sprintf( '"%s" could not be looked for, nothing was created : %s' , $name , $exception->getMessage() ) ) ;
             return false ;
         }
+    }
+
+    /**
+     * Returns the options of a write ({@see Arango::OPTIONS}), and tells in the log the ones its operation does not know.
+     *
+     * An unknown option never stops a write : it is left out of the query. It is told once by model and by operation,
+     * since an import writes by thousands.
+     *
+     * @param array                      $init      The model input array.
+     * @param class-string<QueryOptions> $schema    The class that declares the options of the operation.
+     * @param string                     $operation The operation, as the message names it.
+     *
+     * @return mixed The options, as they were given.
+     */
+    protected function writeOptions( array $init , string $schema , string $operation ) :mixed
+    {
+        $options = $init[ Arango::OPTIONS ] ?? null ;
+
+        foreach ( unknownOptions( $options , $schema ) as $name )
+        {
+            $message = sprintf( '%s : the option "%s" is unknown to %s, it is ignored.' , $this->collection , $name , $operation ) ;
+
+            if ( !isset( $this->toldOptions[ $message ] ) )
+            {
+                $this->toldOptions[ $message ] = true ;
+                $this->logger?->warning( $message ) ;
+            }
+        }
+
+        return $options ;
     }
 }

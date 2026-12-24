@@ -35,9 +35,6 @@ The connection is established in the constructor. Network and server errors are 
 | `ArangoConfig::PASSWORD` | `string` | Associated password. |
 | `ArangoConfig::CONNECTION` | `string` | `Close` (one-shot) or `Keep-Alive` (reused). |
 | `ArangoConfig::TIMEOUT` | `int` | *Connect* and *request timeout* in seconds (same value applied to both). |
-| `ArangoConfig::CREATE` | `bool` | Auto-creates missing collections on insertion (default `true`). |
-| `ArangoConfig::RECONNECT` | `bool` | Attempts a reconnect if a *keep-alive* connection has expired (default `true`). |
-| `ArangoConfig::DEBUG` | `bool` | Enables the *legacy* driver's internal logging. |
 | `ArangoConfig::BATCH_SIZE` | `int` | Default *cursor* batch size (default `10000`). |
 | `ArangoConfig::MAX_RUNTIME` | `float` | Maximum query duration in seconds (`null` = no limit). |
 

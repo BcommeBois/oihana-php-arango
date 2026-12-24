@@ -1167,10 +1167,12 @@ A note points at a declaration worth reading again. It may be on purpose: it nev
  models.books
    ✓ books [collection] — in sync
        note Acme\Book does not declare shelf : dropped from every document built with this class
+       note fields.title asks for the treatment "uper", which does not exist : the value is served as it is stored
        note joins.editor leads to people, whose model has conditions, and declares none : it may serve documents they leave out
 ```
 
 - **A field the class does not declare.** The query reads it, then the class drops it: it never reaches the caller. Declare the property, or remove the field from the model. A skin served raw (`AQL::RAW_SKINS`) goes through no class: its fields are not reported.
+- **A treatment that does not exist.** `Field::FILTER => 'uper'` raises no error: the value is served as it is stored. The note gives the place of the field, in a skin, a sub-document or a relation too. The possible treatments are in `Filter::PROJECTED`.
 - **A relation without a condition, to a model that has some.** The `AQL::CONDITIONS` of a model hold for its own reads, not for a relation that leads to it: repeat them, in `AQL::WHERE` for an edge, in `AQL::CONDITIONS` for a join. `doctor` sees that a condition is declared, not that it is the right one.
 
 These checks read the declarations, not the database.

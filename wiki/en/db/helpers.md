@@ -20,7 +20,7 @@ The folder counts 31 functions, organized in five categories:
 | CUD sub-expressions | `aqlInsertExpression`, `aqlUpdateExpression`, `aqlReplaceExpression`, `aqlUpsertExpression` | Build the body of `INSERT` / `UPDATE` / `REPLACE` / `UPSERT` operations. |
 | *Field builders* (`fields/`) | `aqlFields` + 12 typed `aqlField*` | Build `RETURN { key: doc.value, ... }`. |
 | Searched text | `escapeLike` | Search a text as it is written. |
-| Introspection and projection | `isAQLExpression`, `isAQLFunction`, `isAQLId`, `isAQLString`, `isAttributeName`, `assertAttributeName`, `matchesSkin`, `resolveSkinFields` | Detect, validate and route. |
+| Introspection and projection | `isAQLExpression`, `isAQLFunction`, `isAQLId`, `isAQLString`, `isAttributeName`, `assertAttributeName`, `matchesSkin`, `resolveSkinFields`, `unknownOptions` | Detect, validate and route. |
 
 ## Value encoding
 

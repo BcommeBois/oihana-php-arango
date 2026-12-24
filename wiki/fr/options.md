@@ -6,7 +6,7 @@ Le dossier [`src/oihana/arango/db/options/`](../../src/oihana/arango/db/options/
 
 Toutes les classes d'options partagent la même mécanique :
 
-1. **Hydratables depuis un tableau** : `new SomeOptions([ 'useCache' => true ])` initialise les propriétés depuis un *array* associatif. Les clés inconnues sont silencieusement ignorées (forward-compat avec les options ArangoDB futures).
+1. **Hydratables depuis un tableau** : `new SomeOptions([ 'useCache' => true ])` initialise les propriétés depuis un *array* associatif. Les clés inconnues sont écartées. Quand elles arrivent par une écriture d'un modèle (`Arango::OPTIONS` de `insert()`, `update()`, `upsert()`…), le modèle le dit dans le journal, une fois : `books : the option "keepNul" is unknown to UPDATE, it is ignored.` L'écriture a lieu sans elles. [`unknownOptions()`](db/helpers.md) donne leur liste.
 2. **JsonSerializable** : `json_encode($options)` produit le JSON `{"useCache":true,...}` consommé par le moteur ArangoDB.
 3. **Filtrage des valeurs `null`** : les propriétés non définies ne sont pas émises, ce qui évite d'écraser une valeur par défaut serveur avec un `null` explicite.
 4. **Branchées sur `aqlOptions()`** : l'opération hôte (`aqlFor`, `aqlInsert`, ...) consomme la classe d'options appropriée et délègue à `aqlOptions()` la conversion en `OPTIONS { ... }`.

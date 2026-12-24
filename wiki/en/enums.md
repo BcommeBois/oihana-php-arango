@@ -40,7 +40,7 @@ Constants used in many framework examples — see [Building an AQL query step by
 
 ### `ArangoConfig`
 
-Configuration keys for the [`ArangoDB`](db/quickstart.md#configuration--arangoconfig-keys) constructor. Around twenty constants that map to the connection options: `ENDPOINT`, `DATABASE`, `TYPE`, `USER`, `PASSWORD`, `CONNECTION`, `TIMEOUT`, `CREATE`, `RECONNECT`, `DEBUG`, `BATCH_SIZE`, `MAX_RUNTIME`.
+Configuration keys for the [`ArangoDB`](db/quickstart.md#configuration--arangoconfig-keys) constructor. Around twenty constants that map to the connection options: `ENDPOINT`, `DATABASE`, `TYPE`, `USER`, `PASSWORD`, `CONNECTION`, `TIMEOUT`, `BATCH_SIZE`, `MAX_RUNTIME`.
 
 ## AQL grammar
 

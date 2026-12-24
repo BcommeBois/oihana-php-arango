@@ -38,13 +38,10 @@ password   = ""
 passphrase = ""
 batchSize  = 20000
 connection = "Keep-Alive"
-create     = true
-debug      = false
 # `encrypt = true` turns on archive encryption by default for `dump`.
 # Override per-run with `--encrypt` (force on) or `--encrypt=0` (off).
 encrypt    = false
 lazy       = true
-reconnect  = true
 timeout    = 6
 type       = "Basic"
 

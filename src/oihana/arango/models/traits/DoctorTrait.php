@@ -13,6 +13,7 @@ use oihana\enums\Char;
 use function oihana\arango\models\helpers\declarations\hydratedKeys;
 use function oihana\arango\models\helpers\declarations\schemaClasses;
 use function oihana\arango\models\helpers\declarations\servedKeys;
+use function oihana\arango\models\helpers\declarations\unknownTreatments;
 use function oihana\arango\models\helpers\declarations\unscopedRelations;
 
 /**
@@ -66,8 +67,9 @@ trait DoctorTrait
      *
      * The report of the collection also carries **notes** ({@see DiffReport::$notes}),
      * read in the declarations alone : the fields the class does not declare, which
-     * every answer loses, and the relations that lead to a model with conditions
-     * without any of their own. Either may be on purpose : a note is not a drift.
+     * every answer loses, the fields that ask for a treatment that does not exist,
+     * and the relations that lead to a model with conditions without any of their
+     * own. The server has nothing to do with them : a note is not a drift.
      *
      * A model without a collection resolves to a single
      * {@see DiffStatus::INVALID} report; without a database to a single
@@ -205,6 +207,11 @@ trait DoctorTrait
             {
                 $notes[] = sprintf( '%s does not declare %s : dropped from every document built with this class' , $class , implode( ', ' , $dropped ) ) ;
             }
+        }
+
+        foreach ( unknownTreatments( $this ) as $path => $filter )
+        {
+            $notes[] = sprintf( '%s asks for the treatment "%s", which does not exist : the value is served as it is stored' , $path , $filter ) ;
         }
 
         foreach ( unscopedRelations( $this->edges ?? [] , $this->joins ?? [] , $this->container ) as $path => $collection )

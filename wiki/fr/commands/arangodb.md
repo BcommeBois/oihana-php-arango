@@ -1186,10 +1186,12 @@ Une note signale une déclaration à relire. Elle peut être voulue : elle ne fa
  models.books
    ✓ books [collection] — in sync
        note Acme\Book does not declare shelf : dropped from every document built with this class
+       note fields.title asks for the treatment "uper", which does not exist : the value is served as it is stored
        note joins.editor leads to people, whose model has conditions, and declares none : it may serve documents they leave out
 ```
 
 - **Un champ que la classe ne déclare pas.** La requête le lit, puis la classe l'écarte : il n'arrive jamais à l'appelant. On déclare la propriété, ou on retire le champ du modèle. Un skin servi brut (`AQL::RAW_SKINS`) ne passe par aucune classe : ses champs ne sont pas signalés.
+- **Un traitement qui n'existe pas.** `Field::FILTER => 'uper'` ne lève aucune erreur : la valeur est servie telle qu'elle est stockée. La note donne la place du champ, y compris dans un skin, un sous-document ou une relation. Les traitements possibles sont dans `Filter::PROJECTED`.
 - **Une relation sans condition vers un modèle qui en a.** Les `AQL::CONDITIONS` d'un modèle valent pour ses propres lectures, pas pour une relation qui mène à lui : on les répète, dans `AQL::WHERE` pour une arête, dans `AQL::CONDITIONS` pour une jointure. `doctor` voit qu'une condition est déclarée, pas que c'est la bonne.
 
 Ces contrôles lisent les déclarations, pas la base.

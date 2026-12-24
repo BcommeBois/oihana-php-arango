@@ -31,9 +31,6 @@ use oihana\arango\clients\enums\ConnectionMode ;
  * - `maxRuntime`     (int|float|null) — server-side max runtime per query in seconds (null = unlimited)
  * - `batchSize`      (int)            — default cursor batch size
  * - `allowDirtyRead` (bool)           — opt into dirty reads (cluster only); makes the transport stamp `x-arango-allow-dirty-read: true` on every outbound request
- * - `reconnect`      (bool)           — auto-reconnect when a keep-alive connection has timed out on the server
- * - `create`         (bool)           — auto-create collections on insert when missing
- * - `debug`          (bool)           — enable verbose error logging
  *
  * Unknown keys are silently ignored.
  *
@@ -57,9 +54,6 @@ class ClientOptions
      * @param int|float|null      $maxRuntime     Server-side max runtime per query, in seconds (null = unlimited).
      * @param int                 $batchSize      Default cursor batch size.
      * @param bool                $allowDirtyRead Opt into ArangoDB dirty reads (cluster only). When true, the transport stamps every request with the `x-arango-allow-dirty-read: true` header so reads can be served by any follower. Has no effect on single-server deployments — the server silently ignores the header.
-     * @param bool                $reconnect      Auto-reconnect when a keep-alive connection has timed out on the server.
-     * @param bool                $create         Auto-create collections on insert when missing.
-     * @param bool                $debug          Enable verbose error logging.
      */
     public function __construct
     (
@@ -81,9 +75,6 @@ class ClientOptions
         public readonly int|float|null $maxRuntime     = null ,
         public readonly int            $batchSize      = self::DEFAULT_BATCH_SIZE ,
         public readonly bool           $allowDirtyRead = false ,
-        public readonly bool           $reconnect      = true ,
-        public readonly bool           $create         = true ,
-        public readonly bool           $debug          = false ,
     )
     {
         $this->requestTimeout = $requestTimeout ?? $this->timeout ;
@@ -124,19 +115,9 @@ class ClientOptions
     public const string CONNECT_TIMEOUT = 'connectTimeout' ;
 
     /**
-     * Array key — when true, auto-create collections on insert if missing.
-     */
-    public const string CREATE = 'create' ;
-
-    /**
      * Array key — target database name.
      */
     public const string DATABASE = 'database' ;
-
-    /**
-     * Array key — enable verbose error logging.
-     */
-    public const string DEBUG = 'debug' ;
 
     /**
      * Built-in default for {@see $batchSize} when none is provided.
@@ -174,11 +155,6 @@ class ClientOptions
      * Array key — basic auth password (when authType = BASIC).
      */
     public const string PASSWORD = 'password' ;
-
-    /**
-     * Array key — auto-reconnect when a keep-alive connection has timed out on the server.
-     */
-    public const string RECONNECT = 'reconnect' ;
 
     /**
      * Array key — full-request timeout in seconds (Guzzle `timeout`).
@@ -262,9 +238,6 @@ class ClientOptions
             maxRuntime     : $config[ self::MAX_RUNTIME     ] ?? null ,
             batchSize      : $config[ self::BATCH_SIZE      ] ?? self::DEFAULT_BATCH_SIZE ,
             allowDirtyRead : (bool) ( $config[ self::ALLOW_DIRTY_READ ] ?? false ) ,
-            reconnect      : (bool) ( $config[ self::RECONNECT       ] ?? true  ) ,
-            create         : (bool) ( $config[ self::CREATE          ] ?? true  ) ,
-            debug          : (bool) ( $config[ self::DEBUG           ] ?? false ) ,
         ) ;
     }
 }

@@ -35,9 +35,6 @@ La connexion est établie au constructeur. Les erreurs réseau ou serveur sont *
 | `ArangoConfig::PASSWORD` | `string` | Mot de passe associé. |
 | `ArangoConfig::CONNECTION` | `string` | `Close` (one-shot) ou `Keep-Alive` (réutilisée). |
 | `ArangoConfig::TIMEOUT` | `int` | *Connect* et *request timeout* en secondes (même valeur appliquée aux deux). |
-| `ArangoConfig::CREATE` | `bool` | Crée les collections manquantes lors d'une insertion (défaut `true`). |
-| `ArangoConfig::RECONNECT` | `bool` | Tente une reconnexion si la connexion *keep-alive* a expiré (défaut `true`). |
-| `ArangoConfig::DEBUG` | `bool` | Active le *logging* interne du driver legacy. |
 | `ArangoConfig::BATCH_SIZE` | `int` | Taille de lot par défaut du *cursor* (défaut `10000`). |
 | `ArangoConfig::MAX_RUNTIME` | `float` | Durée maximale d'une requête en secondes (`null` = pas de limite). |
 

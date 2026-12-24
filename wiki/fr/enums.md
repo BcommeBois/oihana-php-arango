@@ -40,7 +40,7 @@ Constantes utilisées dans plusieurs exemples du framework — voir [Construire 
 
 ### `ArangoConfig`
 
-Clés de configuration du constructeur [`ArangoDB`](db/quickstart.md#configuration--clés-arangoconfig). Une vingtaine de constantes qui mappent sur les options de connexion : `ENDPOINT`, `DATABASE`, `TYPE`, `USER`, `PASSWORD`, `CONNECTION`, `TIMEOUT`, `CREATE`, `RECONNECT`, `DEBUG`, `BATCH_SIZE`, `MAX_RUNTIME`.
+Clés de configuration du constructeur [`ArangoDB`](db/quickstart.md#configuration--clés-arangoconfig). Une vingtaine de constantes qui mappent sur les options de connexion : `ENDPOINT`, `DATABASE`, `TYPE`, `USER`, `PASSWORD`, `CONNECTION`, `TIMEOUT`, `BATCH_SIZE`, `MAX_RUNTIME`.
 
 ## Grammaire AQL
 

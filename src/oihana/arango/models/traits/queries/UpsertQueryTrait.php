@@ -13,6 +13,7 @@ use ReflectionException;
 
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Clause;
+use oihana\arango\db\options\UpsertOptions;
 use oihana\arango\enums\Arango;
 
 use function oihana\arango\db\operations\aqlRepsert;
@@ -129,6 +130,7 @@ trait UpsertQueryTrait
             AQL::FILTER     => $filter ,
             AQL::SEARCH     => $search ,
             AQL::INSERT     => $insert ,
+            AQL::OPTIONS    => $this->writeOptions( $init , UpsertOptions::class , Operation::UPSERT ) ,
             $clauseKey      => $updateOrReplace ,
             AQL::RETURN     => $return ,
         ] ;

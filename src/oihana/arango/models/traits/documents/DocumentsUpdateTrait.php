@@ -18,6 +18,8 @@ use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Clause;
 use oihana\arango\db\enums\Operation;
+use oihana\arango\db\options\ReplaceOptions;
+use oihana\arango\db\options\UpdateOptions;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\traits\aql\BindTrait;
 use oihana\arango\models\traits\aql\PrepareDocumentTrait;
@@ -318,7 +320,7 @@ trait DocumentsUpdateTrait
         $doc        = $init[ Arango::DOC         ] ?? null ;
         $ensure     = $init[ Arango::ENSURE      ] ?? null ;
         $removeKeys = $init[ Arango::REMOVE_KEYS ] ?? null ;
-        $options    = $init[ Arango::OPTIONS     ] ?? null ;
+        $options    = $this->writeOptions( $init , $operation === Operation::REPLACE ? ReplaceOptions::class : UpdateOptions::class , $operation ) ;
         $return     = $init[ Arango::RETURN      ] ?? Clause::NEW ;
 
         $key    = key($init[ Arango::KEY ] ?? Schema::_KEY, $init[ Arango::PREFIX ] ?? AQL::DOC ) ;

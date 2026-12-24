@@ -63,6 +63,8 @@ class InsertOptionsTest extends TestCase
         ([
             'exclusive'        => true ,
             'ignoreErrors'     => true ,
+            'keepNull'         => false ,
+            'mergeObjects'     => false ,
             'overwriteMode'    => OverwriteMode::IGNORE ,
             'versionAttribute' => 'externalVersion' ,
             'waitForSync'      => false ,
@@ -70,6 +72,8 @@ class InsertOptionsTest extends TestCase
 
         $this->assertTrue ( $options->exclusive ) ;
         $this->assertTrue ( $options->ignoreErrors ) ;
+        $this->assertFalse( $options->keepNull ) ;
+        $this->assertFalse( $options->mergeObjects ) ;
         $this->assertFalse( $options->waitForSync ) ;
         $this->assertSame ( 'externalVersion'      , $options->versionAttribute ) ;
         $this->assertSame ( OverwriteMode::IGNORE  , $options->overwriteMode ) ;

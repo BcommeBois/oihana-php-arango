@@ -402,6 +402,7 @@ $userHasRoles->deleteEdge( 'ann' , null , [ ...$old , AQL::FIRST => false ] ) ; 
 - `deleteEdge()` sans bout ni condition lève une `InvalidArgumentException` : elle viderait la collection. `truncate()` le fait, et le dit.
 - `insertEdge()` lit `AQL::FILTER` et `AQL::BINDS` pour savoir quelle arête existante compte comme un doublon (`409`).
 - `insertEdge()` ne vérifie pas que les deux documents existent.
+- `insert()` et `insertEdge()` passent `Arango::OPTIONS` à l'`INSERT` ([`InsertOptions`](options.md#options-par-opération)) : `overwriteMode`, `ignoreErrors`, `waitForSync`… Avec `overwriteMode: "ignore"`, un document qui existe déjà est gardé, et la méthode rend `null`.
 
 ## Architecture des traits
 

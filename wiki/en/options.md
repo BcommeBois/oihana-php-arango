@@ -6,7 +6,7 @@ The [`src/oihana/arango/db/options/`](../../src/oihana/arango/db/options/) folde
 
 All option classes share the same mechanic:
 
-1. **Hydratable from an array**: `new SomeOptions([ 'useCache' => true ])` initializes properties from an associative *array*. Unknown keys are silently ignored (forward-compat with future ArangoDB options).
+1. **Hydratable from an array**: `new SomeOptions([ 'useCache' => true ])` initializes properties from an associative *array*. Unknown keys are left out. When they come with a write of a model (`Arango::OPTIONS` of `insert()`, `update()`, `upsert()`…), the model tells it in the log, once: `books : the option "keepNul" is unknown to UPDATE, it is ignored.` The write takes place without them. [`unknownOptions()`](db/helpers.md) lists them.
 2. **JsonSerializable**: `json_encode($options)` produces the JSON `{"useCache":true,...}` consumed by the ArangoDB engine.
 3. **`null` value filtering**: undefined properties are not emitted, which avoids overriding a server default with an explicit `null`.
 4. **Wired to `aqlOptions()`**: the host operation (`aqlFor`, `aqlInsert`, ...) consumes the appropriate options class and delegates the conversion to `OPTIONS { ... }` to `aqlOptions()`.

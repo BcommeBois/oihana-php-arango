@@ -153,7 +153,7 @@ trait FieldsTrait
      *     Schema::HEADLINE              => Filter::TRANSLATE ,
      *     Schema::SLOGAN                => Filter::TRANSLATE ,
      *     Schema::SCOPE_HAS_PERMISSION  => [ Field::FILTER => Filter::BOOL ] ,
-     *     Schema::TOKEN_EXPIRATION      => [ Field::FILTER => Filter::INT  ] ,
+     *     Schema::TOKEN_EXPIRATION      => [ Field::FILTER => Filter::NUMBER ] ,
      *     Schema::PERMISSIONS           => [ Field::FILTER => Filter::EDGES , Field::SKINS => [ Skin::FULL ] ]
      *     Schema::NUM_PERMISSIONS       => Field::FILTER => Filter::EDGES_COUNT
      * ] ;

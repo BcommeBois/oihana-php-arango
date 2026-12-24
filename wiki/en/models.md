@@ -398,6 +398,7 @@ $userHasRoles->deleteEdge( 'ann' , null , [ ...$old , AQL::FIRST => false ] ) ; 
 - `deleteEdge()` without any end nor condition throws an `InvalidArgumentException`: it would empty the collection. `truncate()` does it, and says so.
 - `insertEdge()` reads `AQL::FILTER` and `AQL::BINDS` to know which existing edge is a duplicate (`409`).
 - `insertEdge()` does not check that both documents exist.
+- `insert()` and `insertEdge()` pass `Arango::OPTIONS` to the `INSERT` ([`InsertOptions`](options.md#options-per-operation)): `overwriteMode`, `ignoreErrors`, `waitForSync`… With `overwriteMode: "ignore"`, a document that already exists is kept, and the method returns `null`.
 
 ## Trait architecture
 

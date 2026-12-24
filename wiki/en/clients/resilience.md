@@ -162,13 +162,12 @@ use oihana\arango\clients\enums\ConnectionMode ;
 new ClientOptions(
     // ...
     connection : ConnectionMode::KEEP_ALIVE ,   // default — reuse TCP
-    reconnect  : true ,                          // (default) prepare for stale-socket reconnect
 ) ;
 ```
 
 `ConnectionMode::CLOSE` opens and closes a fresh TCP per request — useful only for very short-lived scripts where you don't want any pooling. For everything else, leave it on `KEEP_ALIVE`.
 
-`reconnect: true` lets Guzzle silently re-establish a connection when the server has dropped a keep-alive socket on its side. Disabling it surfaces the broken socket as an exception — rarely what you want.
+A keep-alive socket the server has closed on its side is opened again by cURL: there is nothing to set.
 
 ## Recipe — production 3-node cluster
 
@@ -191,7 +190,6 @@ $client = new ArangoClient( new ClientOptions(
     connectTimeout : 5 ,
     requestTimeout : 30 ,
     connection     : ConnectionMode::KEEP_ALIVE ,
-    reconnect      : true ,
     allowDirtyRead : false ,             // strong consistency for the whole app
 ) ) ;
 

@@ -56,7 +56,7 @@ final class MultilingualSortTest extends TestCase
         return $this->stub
         (
             [ 'label' => [ Field::PATH => 'alternateName' , Field::ELSE => 'name' ] + $extra ] ,
-            [ 'alternateName' => Filter::TRANSLATE , 'name' => Filter::STRING ] ,
+            [ 'alternateName' => Filter::TRANSLATE , 'name' => Filter::DEFAULT ] ,
             $defaultLang ,
         ) ;
     }
@@ -113,7 +113,7 @@ final class MultilingualSortTest extends TestCase
                 Field::PATH   => 'internal.labels' ,
                 Field::ELSE   => 'name' ,
             ] ] ,
-            [ 'name' => Filter::STRING ] ,
+            [ 'name' => Filter::DEFAULT ] ,
             'fr' ,
         ) ;
 
@@ -127,7 +127,7 @@ final class MultilingualSortTest extends TestCase
     #[Test]
     public function anUndeclaredFieldStaysTheStoredPathItAlwaysWas() : void
     {
-        $stub = $this->stub( [ 'label' => 'alternateName' ] , [ 'alternateName' => Filter::STRING ] , 'fr' ) ;
+        $stub = $this->stub( [ 'label' => 'alternateName' ] , [ 'alternateName' => Filter::DEFAULT ] , 'fr' ) ;
 
         $this->assertSame( 'doc.alternateName ASC' , $stub->prepareSort( [ Arango::SORT => 'label' ] ) ) ;
     }

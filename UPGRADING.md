@@ -502,6 +502,23 @@ share one View, each sync would detach the collection of the other : give each i
 A second read of the same cursor, or a second `getResult()` for the same query, answered the last batch only. It now throws
 a `RuntimeException`. Keep the array of the first read. A result that fits in one batch is still read again.
 
+#### 50. 27 values of `Filter` are gone
+
+`CAST`, `CAST_CHAR`, `CAST_DOUBLE_PRECISION`, `CAST_FLOAT`, `CAST_INT`, `CAST_NUMERIC`, `CAST_TINY_INT`, `CONCAT`, `DATE`, `FILTER`,
+`FLOAT`, `IMAGE`, `LOWER`, `MEDIA_SOURCE`, `MEDIA_THUMBNAIL`, `MEDIA_URL`, `PERMISSIONS`, `PHOTOS`, `PRECISION`, `SCALE`, `STRING`,
+`THESAURUS_IMAGE`, `THESAURUS_URL`, `TYPE`, `UPPER`, `URL_API`, `VALUE`. No projection applied them : `Filter::DEFAULT` gives the same
+answer. For the effect their name promised, use `Filter::DATETIME`, `Filter::NUMBER` or `Field::ALTERS` (`[ 'upper' ]`).
+
+#### 51. The client has no `create`, `reconnect` nor `debug` option
+
+In a configuration array, the three keys are ignored : remove them when convenient. The constants of `ArangoConfig` and
+`ClientOptions`, the properties and the named arguments of `new ClientOptions()` are gone : code that names them fails.
+
+#### 52. `insert()` and `insertEdge()` apply `Arango::OPTIONS`
+
+The options were ignored. Read again what your insertions give : `overwriteMode : "ignore"`, for example, now keeps the
+document that exists, and `insert()` returns `null`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

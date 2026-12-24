@@ -41,9 +41,6 @@ class ClientOptionsTest extends TestCase
         $this->assertNull ( $options->maxRuntime ) ;
         $this->assertSame ( ClientOptions::DEFAULT_BATCH_SIZE           , $options->batchSize      ) ;
         $this->assertFalse( $options->allowDirtyRead ) ;
-        $this->assertTrue ( $options->reconnect ) ;
-        $this->assertTrue ( $options->create    ) ;
-        $this->assertFalse( $options->debug     ) ;
     }
 
     public function testEndpointReturnsNullWhenNoEndpointsConfigured() :void
@@ -68,9 +65,6 @@ class ClientOptionsTest extends TestCase
             timeout    : 12 ,
             maxRuntime : 90 ,
             batchSize  : 5000 ,
-            reconnect  : false ,
-            create     : false ,
-            debug      : true ,
         ) ;
 
         $this->assertSame ( 'mydb'                  , $options->database   ) ;
@@ -82,9 +76,6 @@ class ClientOptionsTest extends TestCase
         $this->assertSame ( 12                      , $options->timeout    ) ;
         $this->assertSame ( 90                      , $options->maxRuntime ) ;
         $this->assertSame ( 5000                    , $options->batchSize  ) ;
-        $this->assertFalse( $options->reconnect ) ;
-        $this->assertFalse( $options->create    ) ;
-        $this->assertTrue ( $options->debug     ) ;
     }
 
     // =========================================================================
@@ -102,11 +93,11 @@ class ClientOptionsTest extends TestCase
             'passphrase' => 'unused' , // ignored — unknown key
             'batchSize'  => 20000 ,
             'connection' => 'Keep-Alive' ,
-            'create'     => true ,
-            'debug'      => true ,
+            'create'     => true , // ignored
+            'debug'      => true , // ignored
             'encrypt'    => true , // ignored
             'lazy'       => true , // ignored
-            'reconnect'  => true ,
+            'reconnect'  => true , // ignored
             'timeout'    => 6 ,
             'type'       => 'Basic' , // legacy alias
         ] ;
@@ -122,9 +113,6 @@ class ClientOptionsTest extends TestCase
         $this->assertSame ( 'Keep-Alive'            , $options->connection ) ;
         $this->assertSame ( 6                       , $options->timeout    ) ;
         $this->assertSame ( 20000                   , $options->batchSize  ) ;
-        $this->assertTrue ( $options->reconnect ) ;
-        $this->assertTrue ( $options->create    ) ;
-        $this->assertTrue ( $options->debug     ) ;
     }
 
     public function testFromArrayWithExplicitEndpointsListWins() :void
@@ -191,9 +179,6 @@ class ClientOptionsTest extends TestCase
         $this->assertSame ( ClientOptions::DEFAULT_CONNECT_TIMEOUT      , $options->connectTimeout ) ;
         $this->assertSame ( ClientOptions::DEFAULT_TIMEOUT              , $options->requestTimeout ) ;
         $this->assertSame ( ClientOptions::DEFAULT_BATCH_SIZE           , $options->batchSize      ) ;
-        $this->assertTrue ( $options->reconnect ) ;
-        $this->assertTrue ( $options->create    ) ;
-        $this->assertFalse( $options->debug     ) ;
     }
 
     // =========================================================================

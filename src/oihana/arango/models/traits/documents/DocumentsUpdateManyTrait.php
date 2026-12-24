@@ -15,6 +15,8 @@ use Psr\Container\NotFoundExceptionInterface;
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Clause;
+use oihana\arango\db\enums\Operation;
+use oihana\arango\db\options\UpdateOptions;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\traits\aql\BindTrait;
 use oihana\arango\models\traits\ArangoTrait;
@@ -137,7 +139,7 @@ trait DocumentsUpdateManyTrait
         $query = compile
         ([
             aqlFor    ( [ AQL::DOC_REF => AQL::ITEM , AQL::IN => $this->bind( $items , $binds , AQL::ITEMS ) ] ) ,
-            aqlUpdate ( [ AQL::DOC => AQL::ITEM , AQL::OPTIONS => $init[ Arango::OPTIONS ] ?? null ] ) ,
+            aqlUpdate ( [ AQL::DOC => AQL::ITEM , AQL::OPTIONS => $this->writeOptions( $init , UpdateOptions::class , Operation::UPDATE ) ] ) ,
             aqlReturn ( Clause::NEW ) ,
         ]) ;
 

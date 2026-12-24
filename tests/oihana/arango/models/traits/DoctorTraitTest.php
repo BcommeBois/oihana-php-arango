@@ -181,6 +181,17 @@ class DoctorTraitTest extends TestCase
         $this->assertSame( 'acme\\Gone' , $reports[3]->name ) ;
     }
 
+    public function testDiagnoseNotesATreatmentThatDoesNotExist() :void
+    {
+        $model = $this->model( $this->healthyFacade() , [ AQL::FIELDS => [ 'name' => 'uper' , 'city' => null ] ] ) ;
+
+        foreach ( [ $model->diagnose() , $model->repair() ] as $reports )
+        {
+            $this->assertTrue( $reports[0]->inSync() ) ;
+            $this->assertSame( [ 'fields.name asks for the treatment "uper", which does not exist : the value is served as it is stored' ] , $reports[0]->notes ) ;
+        }
+    }
+
     public function testDiagnoseNotesARelationThatForgetsTheConditionsOfItsModel() :void
     {
         $people = $this->model( null , [ AQL::COLLECTION => 'people' , AQL::CONDITIONS => [ 'doc.active == true' ] ] ) ;

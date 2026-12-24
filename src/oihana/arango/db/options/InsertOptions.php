@@ -25,6 +25,22 @@ class InsertOptions extends QueryOptions
     public ?bool $ignoreErrors ;
 
     /**
+     * With the "update" overwrite mode, whether a null attribute is stored (the default) or removes the attribute
+     * of the existing document.
+     * @var bool
+     * @see https://docs.arangodb.com/stable/aql/high-level-operations/insert/#overwritemode
+     */
+    public ?bool $keepNull ;
+
+    /**
+     * With the "update" overwrite mode, whether the object attributes are merged with the ones of the existing
+     * document (the default) or take their place.
+     * @var bool
+     * @see https://docs.arangodb.com/stable/aql/high-level-operations/insert/#overwritemode
+     */
+    public ?bool $mergeObjects ;
+
+    /**
      * To further control the behavior of INSERT on primary index unique constraint violations, there is the overwriteMode option. It offers the following modes:
      *
      * - "ignore": if a document with the specified _key value exists already, nothing will be done and no write operation will be carried out. The insert operation will return success in this case. This mode does not support returning the old document version. Using RETURN OLD will trigger a parse error, as there will be no old version to return. RETURN NEW will only return the document in case it was inserted. In case the document already existed, RETURN NEW will return null.

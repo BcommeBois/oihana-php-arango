@@ -16,6 +16,8 @@ use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Clause;
 use oihana\arango\db\enums\EmptyObject;
+use oihana\arango\db\enums\Operation;
+use oihana\arango\db\options\UpdateOptions;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\ArrayMode;
 use oihana\arango\models\enums\Side;
@@ -478,7 +480,7 @@ trait DocumentsArrayTrait
 
         $for    = aqlFor( [ AQL::IN => [ AQL::IN => $this->bindCollection( $binds ) ] ] ) ;
         $filter = aqlFilter( position( $fieldExpr , $value ) ) ;
-        $write  = aqlUpdate( [ AQL::WITH => $this->arrayWith( $field , $arrayVar , $init ) , AQL::OPTIONS => $init[ Arango::OPTIONS ] ?? null ] ) ;
+        $write  = aqlUpdate( [ AQL::WITH => $this->arrayWith( $field , $arrayVar , $init ) , AQL::OPTIONS => $this->writeOptions( $init , UpdateOptions::class , Operation::UPDATE ) ] ) ;
 
         // count mode returns lightweight `1` rows (no document is materialised) and counts them.
         $query  = compile( [ $for , $filter , ...$lets , $write , aqlReturn( $count ? '1' : Clause::NEW ) ] ) ;
@@ -1120,7 +1122,7 @@ trait DocumentsArrayTrait
         }
 
         $for   = aqlFor( [ AQL::IN => [ AQL::IN => $this->bindCollection( $binds ) ] ] ) ;
-        $write = aqlUpdate( [ AQL::WITH => $with , AQL::OPTIONS => $init[ Arango::OPTIONS ] ?? null ] ) ;
+        $write = aqlUpdate( [ AQL::WITH => $with , AQL::OPTIONS => $this->writeOptions( $init , UpdateOptions::class , Operation::UPDATE ) ] ) ;
         $query = compile( [ $for , aqlFilter( $filter ) , ...$lets , $write , aqlReturn( Clause::NEW ) ] ) ;
 
         if ( $init[ Arango::DEBUG ] ?? false )

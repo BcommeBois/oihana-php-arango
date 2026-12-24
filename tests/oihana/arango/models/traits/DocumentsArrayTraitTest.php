@@ -21,6 +21,8 @@ use org\schema\helpers\SchemaResolver;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+
+use Psr\Log\LoggerInterface;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 use ReflectionException;
@@ -1911,6 +1913,21 @@ final class DocumentsArrayTraitTest extends TestCase
         ]) ;
 
         $this->assertStringContainsString( 'OPTIONS {"keepNull":false}' , $stub->lastQuery ) ;
+    }
+
+    /**
+     * @throws ArangoException
+     */
+    public function testPurgeForwardsItsOptionsAndTellsTheUnknownOnes() :void
+    {
+        $logger = $this->createMock( LoggerInterface::class ) ;
+        $logger->expects( $this->once() )->method( 'warning' )->with( $this->stringContains( 'the option "keepNul" is unknown to UPDATE' ) ) ;
+
+        $stub = $this->stub() ;
+        $stub->initializeLogger( $logger ) ;
+        $stub->arrayPurgeRef( [ Arango::FIELD => 'tracks' , Arango::VALUE => 'A' , Arango::OPTIONS => [ 'keepNul' => false , 'waitForSync' => true ] ] ) ;
+
+        $this->assertStringContainsString( 'OPTIONS {"waitForSync":true}' , $stub->lastQuery ) ;
     }
 
     /**

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2026-12-24** — **`doctor` tells a field that asks for a treatment that does not exist.** `Field::FILTER => 'uper'`
+  raised no error and served the value as it is stored : a note now names the field and its place, in a skin, a
+  sub-document or a relation too. `Filter::PROJECTED` lists the possible treatments. New : `unknownTreatments()`.
+- **2026-12-24** — **An unknown option of a write is told in the log.** `Arango::OPTIONS => [ 'keepNul' => false ]` was left
+  out of the query without a word. It still is, and the model now says so, once. New : `unknownOptions()`.
 - **2026-12-23** — **`Search::FUZZY_MIN` leaves the short words and the numbers exact.** One edit away from a short word or
   from a number, there is another word or another number : a tolerant search for `100042` also answers `100043`. The option
   gives the least number of letters a word needs to be tolerated ; a word with a digit never is. It is declared on the View
@@ -79,6 +84,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **2026-12-24** — **BREAKING — 27 values of `Filter` nothing read** : the seven `CAST…`, `CONCAT`, `DATE`, `FILTER`, `FLOAT`,
+  `IMAGE`, `LOWER`, the three `MEDIA_…`, `PERMISSIONS`, `PHOTOS`, `PRECISION`, `SCALE`, `STRING`, the two `THESAURUS_…`, `TYPE`,
+  `UPPER`, `URL_API` and `VALUE`. They served the value as it is stored. See `UPGRADING.md`.
+- **2026-12-24** — **BREAKING — the options `create`, `reconnect` and `debug` of the client**, of `ClientOptions` and
+  `ArangoConfig`. They were read, then never used. In a configuration, they are ignored. See `UPGRADING.md`.
 - **2026-12-23** — **BREAKING — `FilterFunction::DATE_TIMEZONE`, the `alt` function `dateTimezone`.**
   `DATE_TIMEZONE()` gives the timezone of the server and reads no field : the filter compared that name with its value,
   whatever the document. A request that names it answers `400`, like any unknown function. The helper `dateTimezone()`
@@ -92,6 +102,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-24** — **`insert()` and `insertEdge()` read their options.** ⚠️ `Arango::OPTIONS` was documented, and never reached
+  the `INSERT` : `overwriteMode`, `ignoreErrors`, `waitForSync`… now apply. `InsertOptions` also takes `keepNull` and
+  `mergeObjects`, for the `update` overwrite mode. See `UPGRADING.md`.
 - **2026-12-24** — **« Does it exist ? » no longer answers no when the server is stopped.** ⚠️ `collectionExists()`,
   `viewExists()` and `analyzerExists()` answered `false` on any error : a stopped server, a refused account. They now
   throw. A model is still built without its server : nothing is created, and the log says why. See `UPGRADING.md`.

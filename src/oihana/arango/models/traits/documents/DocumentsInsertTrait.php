@@ -16,6 +16,7 @@ use Psr\Container\NotFoundExceptionInterface;
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Operation;
+use oihana\arango\db\options\InsertOptions;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\traits\aql\PrepareDocumentTrait;
 use oihana\arango\models\traits\ArangoTrait;
@@ -103,7 +104,8 @@ trait DocumentsInsertTrait
         ([
             AQL::BIND_COLLECTION => AQL::COLLECTION  ,
             AQL::COLLECTION      => $this->collection ,
-            AQL::DOC             => $docClause
+            AQL::DOC             => $docClause ,
+            AQL::OPTIONS         => $this->writeOptions( $init , InsertOptions::class , Operation::INSERT ) ,
         ]
         , $bindVars , $this->getQueryID() ) ;
 
