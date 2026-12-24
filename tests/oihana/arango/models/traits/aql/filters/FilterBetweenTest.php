@@ -67,6 +67,7 @@ class FilterBetweenTest extends TestCase
     public function testHelperBothBoundsParenthesized(): void
     {
         $this->assertSame( '(doc.price >= @min && doc.price <= @max)' , buildBetweenClauses( 'doc.price' , '@min' , '@max' ) ) ;
+        $this->assertSame( '((doc.a ? 1 : 2) >= @min && (doc.a ? 1 : 2) <= ABS(@max))' , buildBetweenClauses( '(doc.a ? 1 : 2)' , '@min' , 'ABS(@max)' ) ) ;
     }
 
     public function testHelperLowerOnly(): void

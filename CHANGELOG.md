@@ -166,6 +166,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildComparison()`. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/filter.md` and `facets.md`.
 - **2026-12-24** — **A `quant` counts the elements a `pluck` reads.** With `"alt":[["pluck","price"]]`, the condition bore on
   each value instead of the list, and every document answered.
+- **2026-12-24** — **A facet given several maximums keeps them together.** `(a) || (b)` was read as already between
+  parentheses : beside another facet, or on a joined document, the last condition escaped, and documents that hold none of
+  the values answered.
 - **2026-12-23** — **A `distance` filter no longer answers the documents without coordinates**, which were within any
   radius. An incomplete point, a missing radius, a text for a number or another operator answers `400`, instead of the
   whole list or a `500`. The clause gains a lower bound, `0` by default ; the geo index still reads it. ⚠️ See

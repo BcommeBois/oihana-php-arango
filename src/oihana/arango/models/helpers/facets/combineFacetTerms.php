@@ -36,15 +36,18 @@ function combineFacetTerms( array $wanted , array $excluded ) :string
         return Char::EMPTY ;
     }
 
+    // Several terms are always wrapped : `(a) || (b)` starts and ends with a parenthesis without being between them.
     if( $excluded === [] )
     {
-        return betweenParentheses( predicates( $wanted , Logic::OR ) ) ;
+        return betweenParentheses( predicates( $wanted , Logic::OR ) , trim : count( $wanted ) === 1 ) ;
     }
 
     if( count( $wanted ) > 1 )
     {
-        $wanted = [ betweenParentheses( predicates( $wanted , Logic::OR ) ) ] ;
+        $wanted = [ betweenParentheses( predicates( $wanted , Logic::OR ) , trim : false ) ] ;
     }
 
-    return betweenParentheses( predicates( [ ...$wanted , ...$excluded ] , Logic::AND ) ) ;
+    $terms = [ ...$wanted , ...$excluded ] ;
+
+    return betweenParentheses( predicates( $terms , Logic::AND ) , trim : count( $terms ) === 1 ) ;
 }

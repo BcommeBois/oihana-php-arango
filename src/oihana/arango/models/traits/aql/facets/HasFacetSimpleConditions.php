@@ -152,7 +152,7 @@ trait HasFacetSimpleConditions
             {
                 $group[] = buildComparison( alterExpression( key( $field , $docRef ) , $keyChain , $bound ) , $comparator , $bind ) ;
             }
-            $term = count( $group ) > 1 ? betweenParentheses( predicates( $group , Logic::OR ) ) : $group[ 0 ] ;
+            $term = count( $group ) > 1 ? betweenParentheses( predicates( $group , Logic::OR ) , trim : false ) : $group[ 0 ] ;
 
             if( $negative ) { $negatives[] = $term ; }
             else            { $positives[] = $term ; }
@@ -196,7 +196,7 @@ trait HasFacetSimpleConditions
 
         if( $prefix !== null )
         {
-            $filter = aqlFilter( [ $prefix , count( $groups ) > 1 ? betweenParentheses( $disjunction ) : $disjunction ] ) ;
+            $filter = aqlFilter( [ $prefix , count( $groups ) > 1 ? betweenParentheses( $disjunction , trim : false ) : $disjunction ] ) ;
         }
         else
         {

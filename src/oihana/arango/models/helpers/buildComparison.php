@@ -47,5 +47,5 @@ function buildComparison( string $left , string $comparator , string $right ) :s
         return $comparison ;
     }
 
-    return betweenParentheses( predicates( [ predicate( $left , Comparator::GREATER_THAN , AQL::NULL ) , $comparison ] , Logic::AND ) ) ;
+    return betweenParentheses( predicates( [ predicate( $left , Comparator::GREATER_THAN , AQL::NULL ) , $comparison ] , Logic::AND ) , trim : false ) ;
 }

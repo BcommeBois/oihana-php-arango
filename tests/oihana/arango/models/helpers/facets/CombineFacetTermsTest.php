@@ -26,6 +26,12 @@ final class CombineFacetTermsTest extends TestCase
             'two excluded'    => [ []            , [ '!c' , '!d' ] , '(!c && !d)'             ] ,
             'one and one'     => [ [ 'a' ]       , [ '!c' ]        , '(a && !c)'              ] ,
             'several of each' => [ [ 'a' , 'b' ] , [ '!c' , '!d' ] , '((a || b) && !c && !d)' ] ,
+
+            // Terms that carry their own parentheses still need a pair around them all.
+            'one wrapped'         => [ [ '(a)' ]         , []               , '(a)'                      ] ,
+            'two wrapped'         => [ [ '(a)' , '(b)' ] , []               , '((a) || (b))'             ] ,
+            'two excluded, same'  => [ []                , [ '(c)' , '(d)' ] , '((c) && (d))'            ] ,
+            'wrapped of each'     => [ [ '(a)' , '(b)' ] , [ '(c)' ]        , '(((a) || (b)) && (c))'    ] ,
         ] ;
     }
 

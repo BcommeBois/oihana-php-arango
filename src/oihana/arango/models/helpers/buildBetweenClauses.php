@@ -65,5 +65,5 @@ function buildBetweenClauses( string $left , ?string $min , ?string $max ) : ?st
         return $minimum ;
     }
 
-    return betweenParentheses( predicates( [ $minimum , predicate( $left , Comparator::LESS_THAN_OR_EQUAL , $max ) ] , Logic::AND ) ) ;
+    return betweenParentheses( predicates( [ $minimum , predicate( $left , Comparator::LESS_THAN_OR_EQUAL , $max ) ] , Logic::AND ) , trim : false ) ;
 }

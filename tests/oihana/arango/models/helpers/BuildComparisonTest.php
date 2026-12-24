@@ -55,4 +55,16 @@ class BuildComparisonTest extends TestCase
             buildComparison( 'NOT_NULL(doc.width,@d)' , '<=' , '@v' )
         ) ;
     }
+
+    /**
+     * A comparison that starts and ends with a parenthesis is not between them.
+     */
+    public function testTheConditionIsAlwaysBetweenParentheses() :void
+    {
+        $this->assertSame
+        (
+            '((doc.a ? 1 : 2) > null && (doc.a ? 1 : 2) <= ABS(@v))' ,
+            buildComparison( '(doc.a ? 1 : 2)' , '<=' , 'ABS(@v)' )
+        ) ;
+    }
 }

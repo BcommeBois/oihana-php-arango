@@ -207,6 +207,8 @@ class MissingValueUnderMaximumIntegrationTest extends IntegrationTestCase
             'field, a range without minimum'    => [ $field , [ 'op' => 'between' , 'max' => 1000 ] , [ 'small' ] ] ,
             'field, at least'                   => [ $field , [ 'op' => 'ge' , 'val' => 1000 ] , [ 'big' ] ] ,
             'joined document'                   => [ $joined , [ 'op' => 'lt' , 'val' => 'z' ] , [ 'big' , 'small' ] ] ,
+            'joined document, two values'       => [ $joined , [ 'op' => 'lt' , 'val' => [ 'y' , 'z' ] ] , [ 'big' , 'small' ] ] ,
+            'joined document, two fields'       => [ [ ...$joined , AQL::FIELDS => 'note,rank' ] , [ 'op' => 'lt' , 'val' => 'z' ] , [ 'big' , 'small' ] ] ,
             'average, less than'                => [ $average , [ 'op' => 'lt' , 'val' => 5 ] , [ 'small' ] ] ,
             'average, at least'                 => [ $average , [ 'op' => 'ge' , 'val' => 5 ] , [ 'big' ] ] ,
             'sum, of nothing is zero'           => [ $average , [ 'agg' => 'sum' , 'op' => 'lt' , 'val' => 5 ] , [ 'null' , 'small' ] ] ,
@@ -215,6 +217,21 @@ class MissingValueUnderMaximumIntegrationTest extends IntegrationTestCase
             'list, any.gt'                      => [ [ Facet::TYPE => Facet::IN , Facet::PROPERTY => 'width' , Facet::OP => 'any.gt' ] , [ 1000 ] , [ 'small' ] ] ,
             'list, all.ge'                      => [ [ Facet::TYPE => Facet::IN , Facet::PROPERTY => 'width' , Facet::OP => 'all.ge' ] , [ 1000 , 4000 ] , [ 'small' ] ] ,
         ] ;
+    }
+
+    /**
+     * Two maximums are two conditions between parentheses : without a pair of its own, `(a) || (b)` lets the second facet
+     * bear on the last one alone.
+     */
+    public function testTwoMaximumsStayTogetherBesideAnotherFacet() :void
+    {
+        $stub         = new FacetTraitStub() ;
+        $stub->facets = [ 'width' => [ Facet::TYPE => Facet::FIELD ] , 'title' => [ Facet::TYPE => Facet::FIELD ] ] ;
+
+        $binds  = [] ;
+        $facets = [ 'width' => [ 'op' => 'le' , 'val' => [ 1000 , 900 ] ] , 'title' => 'Zenith' ] ;
+
+        $this->assertSame( [] , $this->keys( $stub->callPrepareFacets( [ Arango::FACETS => $facets ] , $binds ) , $binds ) ) ;
     }
 
     /**
