@@ -10,7 +10,7 @@ The same `?search=` parameter spans a whole range, from the simple bar to the fe
 |---|---|---|
 | **Default** | simple search (this page, below) | Multi-field `LIKE`, case-insensitive, zero config. Good enough every day. |
 | Relevance | [View search (ArangoSearch)](overview.md) | Inverted index + `BM25` score, boosts, phrase, fuzzy. **The full-text.** |
-| Per field | [Per-field options](per-field-options.md) | Boost, fuzzy, Analyzer, autocomplete, language, phrase, permissions — field by field. |
+| Per field | [Per-field options](per-field-options.md) | Boost, fuzzy, Analyzer, autocomplete, language, phrase, exact word, permissions — field by field. |
 | Arrays | [Object-array fields](array-fields.md) | A sub-field of an array of objects (`contactPoints[*].email`). |
 | Multi-collection | [Federated search](federated.md) | A single bar over several collections, ranked by relevance. |
 | Text preparation | [Analyzers](../analyzers.md) | Tokenization, stemming, accents, n-grams — the brick under the View. |

@@ -61,6 +61,31 @@ class Search
     public const string BOOST = 'boost' ;
 
     /**
+     * Declares, on a {@see FIELDS} entry, the Analyzer that keeps the words whole, so that the documents
+     * holding the word **as it was typed** come first. A stemming {@see ANALYZER} compares the stems :
+     * with `text_fr`, « martinez » and « martin » are both `martin`, and come mixed.
+     *
+     * Two forms : the name of the Analyzer alone (the bonus then weighs four times the field
+     * {@see BOOST}, more than the {@see PHRASE} bonus, which compares the stems too), or a map with the
+     * Analyzer and the weight :
+     *
+     * ```php
+     * Search::EXACT => 'words'
+     * Search::EXACT => [ Search::ANALYZER => 'words' , Search::BOOST => 10 ]
+     * ```
+     *
+     * It **only ranks** : the bonus is tied to the match of the field, so it never brings a document nor
+     * removes one. Under {@see OPERATOR} `AND`, each exact word adds to the score. The field is indexed
+     * with this Analyzer too, which splits the words, ignores the capitals and the accents, and does not
+     * stem.
+     *
+     * An Analyzer that is missing, or a weight that is not a positive number, is refused.
+     *
+     * @since 1.12.0
+     */
+    public const string EXACT = 'exact' ;
+
+    /**
      * The searched fields: `field => boost` (or `field => [ Search::BOOST => n,
      * Search::FUZZY => d ]` to carry per-field options).
      * Falls back to the model's `AQL::SEARCHABLE` list (boost `1`) when omitted.

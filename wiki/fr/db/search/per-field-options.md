@@ -12,6 +12,7 @@ Au-delà du boost, chaque entrée de `Search::FIELDS` (du bloc `AQL::VIEW`, voir
 | [`Search::NGRAM`](#autocomplétion-précise-ngram_match) | autocomplétion **précise** (NGRAM_MATCH + seuil de similarité) | `?search=ate` trouve « Atelier » sans le bruit |
 | [`Search::LANG`](#recherche-localisée-lang) | recherche localisée pilotée par `?lang=` | `?search=menuiserie&lang=fr` cible le côté français |
 | [`Search::PHRASE`](#bonus-dexpression-exacte-par-champ) | bonus d'expression exacte là où c'est utile | `?search=cuir vintage` remonte l'expression adjacente |
+| [`Search::EXACT`](#le-mot-exact-dabord-searchexact) | faire passer devant les fiches qui ont le mot tel qu'il est tapé | `?search=martinez` donne les Martinez avant les Martin |
 | [`Search::REQUIRES`](#permissions-de-recherche) | limiter un champ aux requêtes autorisées | un champ `secret` n'est cherché qu'avec la permission |
 
 Ces options se composent (un même champ peut déclarer boost + analyzer + langue + fuzzy + phrase). Chaque section ci-dessous en détaille une, avec un exemple concret de bout en bout.
@@ -250,6 +251,55 @@ OR BOOST(PHRASE(doc.name, @search_0), 6)                // bonus expression exac
 ```
 
 Résultat : « Fauteuil cuir vintage » passe **devant** « Sac en cuir, style vintage » au classement `BM25`. Le champ `code` (`Search::PHRASE => false`) ne reçoit jamais cette branche : un identifiant comme `REF-2024` ne doit pas être « rapproché » d'une saisie approximative.
+
+## Le mot exact d'abord (`Search::EXACT`)
+
+Un Analyzer comme `text_fr` compare les **racines** des mots. « martinez » et « martin » ont la même, `martin` : une recherche de l'un ramène l'autre, et rien ne dit lequel a été tapé. `Search::EXACT` nomme un second Analyzer, qui garde les mots entiers. Les fiches qui contiennent le mot tel qu'il a été tapé passent alors devant :
+
+```php
+Search::FIELDS =>
+[
+    'name' => [ Search::BOOST => 3 , Search::EXACT => 'words' ] ,
+] ,
+```
+
+`GET /people?search=martinez` :
+
+| | Sans `Search::EXACT` | Avec `Search::EXACT` |
+|---|---|---|
+| Les fiches trouvées | les Martin et les Martinez | les mêmes |
+| L'ordre | mélangées | les Martinez d'abord |
+
+L'Analyzer `words` n'est pas intégré au serveur : créez-le **avant** la View. Il découpe les mots, ignore les majuscules et les accents, et ne cherche pas de racine. Une liste `stopwords` vide garde tous les mots :
+
+```php
+use oihana\arango\clients\analyzer\TextAnalyzer ;
+use oihana\arango\clients\analyzer\enums\AnalyzerFeature ;
+use oihana\arango\clients\analyzer\enums\CaseFolding ;
+
+$db->createAnalyzer
+(
+    'words' ,
+    new TextAnalyzer( locale : 'fr' , case : CaseFolding::LOWER , accent : false , stemming : false , stopwords : [] ) ,
+    [ AnalyzerFeature::FREQUENCY , AnalyzerFeature::NORM , AnalyzerFeature::POSITION ] ,
+) ;
+```
+
+- **L'option ne fait que classer.** Le bonus répète la correspondance du champ, liée par un `AND` : il n'ajoute aucune fiche et n'en retire aucune, même si les deux Analyzers ne découpent pas de la même façon.
+- **Le poids** du bonus est de quatre fois le `Search::BOOST` du champ. C'est plus que le bonus d'expression exacte, qui compare lui aussi les racines. Pour en choisir un autre : `Search::EXACT => [ Search::ANALYZER => 'words' , Search::BOOST => 20 ]`.
+- **Plusieurs mots** : chaque mot exact ajoute au score, avec `Logic::OR` comme avec `Logic::AND`.
+- **Le tri** : l'ordre ne change que si la liste est classée par pertinence. Un `?sort=` explicite l'emporte.
+- L'option se déclare **par champ** seulement. Un nom d'Analyzer absent, ou un poids qui n'est pas un nombre positif, lève une `ValidationException`.
+
+AQL généré :
+
+```aql
+   BOOST(doc.name IN TOKENS(@search_0, "text_fr"), 3)
+OR (doc.name IN TOKENS(@search_0, "text_fr")
+    AND ANALYZER(BOOST(doc.name IN TOKENS(@search_0, "words"), 12), "words"))
+```
+
+> **Drift** : l'Analyzer du mot exact est indexé sur le champ. Une View déjà créée est donc à resynchroniser avec `$model->viewSync()` ou `arangodb views --sync`. Si l'Analyzer n'existe pas sur le serveur, `$model->viewDiff()` répond `INVALID`.
 
 ## Combiner les mots d'un terme (`Search::OPERATOR`)
 

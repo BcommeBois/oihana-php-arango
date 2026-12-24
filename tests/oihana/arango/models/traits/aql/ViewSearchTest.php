@@ -1871,6 +1871,158 @@ class ViewSearchTest extends TestCase
         $model->prepareViewSearch( 'bois' , $this->binds ) ;
     }
 
+    // ---------------------------------------------------------------- Search::EXACT
+
+    /**
+     * A model whose `name` carries the given options, searched with `text_fr`.
+     *
+     * @param array $field The options of the `name` field.
+     * @param array $view  Extra keys of the `AQL::VIEW` block.
+     *
+     * @return Documents
+     *
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     */
+    private function exactModel( array $field , array $view = [] ) :Documents
+    {
+        return $this->model(
+        [
+            AQL::VIEW =>
+            [
+                Search::NAME     => 'v' ,
+                Search::ANALYZER => 'text_fr' ,
+                Search::FIELDS   => [ 'name' => $field ] ,
+                ...$view ,
+            ] ,
+        ]) ;
+    }
+
+    public function testExactAddsABonusToTheMatchAndNeverABranchOfItsOwn() :void
+    {
+        $model = $this->exactModel( [ Search::EXACT => 'words' ] ) ;
+
+        // The bonus is tied to the match with `&&` : it ranks, and cannot bring a document.
+        $this->assertSame
+        (
+            'ANALYZER('
+            . 'doc.name IN TOKENS(@search_0,"text_fr")'
+            . ' || (doc.name IN TOKENS(@search_0,"text_fr") && ANALYZER(BOOST(doc.name IN TOKENS(@search_0,"words"),4),"words"))'
+            . ',"text_fr")' ,
+            $model->prepareViewSearch( 'martinez' , $this->binds )
+        ) ;
+        $this->assertSame( [ 'search_0' => 'martinez' ] , $this->binds ) ;
+    }
+
+    public function testExactWeighsFourTimesTheFieldUnlessItSaysOtherwise() :void
+    {
+        $default  = $this->exactModel( [ Search::BOOST => 3 , Search::EXACT => 'words' ] ) ;
+        $declared = $this->exactModel( [ Search::BOOST => 3 , Search::EXACT => [ Search::ANALYZER => 'words' , Search::BOOST => 10 ] ] ) ;
+
+        $this->assertStringContainsString( 'BOOST(doc.name IN TOKENS(@search_0,"words"),12)'  , $default->prepareViewSearch( 'martinez' , $this->binds ) ) ;
+
+        $this->binds = [] ;
+
+        $this->assertStringContainsString( 'BOOST(doc.name IN TOKENS(@search_0,"words"),10)' , $declared->prepareViewSearch( 'martinez' , $this->binds ) ) ;
+    }
+
+    public function testExactUnderAndIsTiedToEveryWord() :void
+    {
+        $model = $this->exactModel( [ Search::EXACT => 'words' ] , [ Search::OPERATOR => Logic::AND ] ) ;
+
+        // Every word is asked for, and each exact one adds to the score : the bonus reads the whole term.
+        $words = '(doc.name IN TOKENS(@search_0_0,"text_fr") && doc.name IN TOKENS(@search_0_1,"text_fr"))' ;
+
+        $this->assertSame
+        (
+            'ANALYZER('
+            . $words
+            . ' || (' . $words . ' && ANALYZER(BOOST(doc.name IN TOKENS(@search_0,"words"),4),"words"))'
+            . ',"text_fr")' ,
+            $model->prepareViewSearch( 'martinez jean' , $this->binds )
+        ) ;
+        $this->assertSame
+        (
+            [ 'search_0' => 'martinez jean' , 'search_0_0' => 'martinez' , 'search_0_1' => 'jean' ] ,
+            $this->binds
+        ) ;
+    }
+
+    public function testExactReadsTheFlatPathOfAnArrayField() :void
+    {
+        $model = $this->model(
+        [
+            AQL::VIEW =>
+            [
+                Search::NAME     => 'v' ,
+                Search::ANALYZER => 'text_fr' ,
+                Search::FIELDS   => [ 'contactPoints[*].name' => [ Search::EXACT => 'words' ] ] ,
+            ] ,
+        ]) ;
+
+        $this->assertStringContainsString
+        (
+            'ANALYZER(BOOST(doc.contactPoints.name IN TOKENS(@search_0,"words"),4),"words")' ,
+            $model->prepareViewSearch( 'martinez' , $this->binds )
+        ) ;
+    }
+
+    public function testExactOfADeniedFieldIsNotSearched() :void
+    {
+        $model = $this->exactModel( [ Search::EXACT => 'words' , Search::REQUIRES => 'app:name' ] ) ;
+
+        $this->assertSame
+        (
+            'false' ,
+            $model->prepareViewSearch( [ Arango::SEARCH => 'martinez' , Arango::AUTHORIZER => static fn() :bool => false ] , $this->binds )
+        ) ;
+        $this->assertSame( [] , $this->binds ) ;
+    }
+
+    public function testExactMergesItsAnalyzerIntoTheLinkOnce() :void
+    {
+        $link = static fn( Documents $model ) :array => new ReflectionMethod( $model , 'buildViewLink' )->invoke( $model )->toArray() ;
+
+        $this->assertSame
+        (
+            [ 'fields' => [ 'name' => [ 'analyzers' => [ 'text_fr' , 'autocomplete' , 'words' ] ] ] ] ,
+            $link( $this->exactModel( [ Search::NGRAM => 'autocomplete' , Search::EXACT => 'words' ] ) )
+        ) ;
+        $this->assertSame
+        (
+            [ 'fields' => [ 'name' => [ 'analyzers' => [ 'text_fr' , 'words' ] ] ] ] ,
+            $link( $this->exactModel( [ Search::ANALYZER => [ 'text_fr' , 'words' ] , Search::EXACT => 'words' ] ) )
+        ) ;
+    }
+
+    /**
+     * @return array<string, array{0:mixed}>
+     */
+    public static function unreadableExactProvider() :array
+    {
+        return
+        [
+            'an empty name'          => [ '' ] ,
+            'a map without analyzer' => [ [ Search::BOOST => 2 ] ] ,
+            'a weight of zero'       => [ [ Search::ANALYZER => 'words' , Search::BOOST => 0  ] ] ,
+            'a negative weight'      => [ [ Search::ANALYZER => 'words' , Search::BOOST => -1 ] ] ,
+            'a weight in letters'    => [ [ Search::ANALYZER => 'words' , Search::BOOST => 'high' ] ] ,
+            'true'                   => [ true ] ,
+        ] ;
+    }
+
+    #[DataProvider( 'unreadableExactProvider' )]
+    public function testExactRefusesADeclarationItCannotRead( mixed $exact ) :void
+    {
+        $model = $this->exactModel( [ Search::EXACT => $exact ] ) ;
+
+        $this->expectException( ValidationException::class ) ;
+        $model->prepareViewSearch( 'martinez' , $this->binds ) ;
+    }
+
     public function testBuildViewLinkRejectsMalformedArrayField() :void
     {
         $model = $this->model(
@@ -2391,6 +2543,20 @@ class ViewSearchTest extends TestCase
 
         $this->assertSame( DiffStatus::INVALID , $report->status ) ;
         $this->assertContains( "analyzer 'autocomplete' not found on the server" , $report->changes ) ;
+    }
+
+    public function testViewDiffIsInvalidWhenAnExactAnalyzerIsUnknown() :void
+    {
+        $facade = $this->createMock( ArangoDB::class ) ;
+        $facade->method( 'analyzerExists'   )->willReturnCallback( fn( string $a ) => $a === 'text_fr' ) ;
+        $facade->method( 'collectionExists' )->willReturn( true ) ;
+        $facade->method( 'viewDiff'         )->willReturn( new DiffReport( 'placesView' , DiffStatus::IN_SYNC ) ) ;
+
+        $model  = $this->facadeModel( $facade , [ Search::FIELDS => [ 'name' => [ Search::EXACT => 'words' ] ] ] ) ;
+        $report = $model->viewDiff() ;
+
+        $this->assertSame( DiffStatus::INVALID , $report->status ) ;
+        $this->assertContains( "analyzer 'words' not found on the server" , $report->changes ) ;
     }
 
     public function testAnInvalidReportKeepsTheNameOfTheViewWhenAFieldDeclaresSeveralAnalyzers() :void

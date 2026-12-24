@@ -38,7 +38,7 @@ $places = new Documents( $container ,
 | `Search::FUZZY` | `int` | Tolérance aux fautes globale : `LEVENSHTEIN_MATCH` avec cette distance d'édition maximale (valeur valide `0`–`4`, `0` = off). Surchargeable par champ — voir [Options par champ](per-field-options.md). |
 | `Search::FUZZY_MIN` | `int` | Nombre de lettres à partir duquel un mot est toléré ; un mot plus court, ou avec un chiffre, reste exact (`0` par défaut : aucun minimum). Surchargeable par champ — voir [Options par champ](per-field-options.md#les-mots-courts-et-les-nombres-searchfuzzy_min). |
 
-> **Configurer chaque champ** — au-delà du boost, chaque entrée de `Search::FIELDS` accepte des options **par champ** (tolérance aux fautes, Analyzer, plusieurs Analyzers/autocomplétion, langue, expression exacte, permissions). Voir la page dédiée [Options par champ](per-field-options.md). Pour indexer un sous-champ de tableau d'objets, voir [Champs de tableaux d'objets](array-fields.md).
+> **Configurer chaque champ** — au-delà du boost, chaque entrée de `Search::FIELDS` accepte des options **par champ** (tolérance aux fautes, Analyzer, plusieurs Analyzers/autocomplétion, langue, expression exacte, mot exact d'abord, permissions). Voir la page dédiée [Options par champ](per-field-options.md). Pour indexer un sous-champ de tableau d'objets, voir [Champs de tableaux d'objets](array-fields.md).
 
 ## Provisioning automatique
 

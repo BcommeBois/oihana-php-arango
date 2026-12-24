@@ -12,6 +12,7 @@ Beyond the boost, each `Search::FIELDS` entry (of the `AQL::VIEW` block, see [Ov
 | [`Search::NGRAM`](#precise-autocomplete-ngram_match) | **precise** autocomplete (NGRAM_MATCH + similarity threshold) | `?search=ate` finds « Atelier » without the noise |
 | [`Search::LANG`](#localized-search-lang) | localized search driven by `?lang=` | `?search=menuiserie&lang=fr` targets the French side |
 | [`Search::PHRASE`](#per-field-exact-phrase-bonus) | exact-phrase bonus where it matters | `?search=cuir vintage` lifts the adjacent phrase |
+| [`Search::EXACT`](#the-exact-word-first-searchexact) | put first the documents holding the word as it was typed | `?search=martinez` gives the Martinez before the Martin |
 | [`Search::REQUIRES`](#search-permissions) | restrict a field to authorized requests | a `secret` field is searched only with the permission |
 
 These options compose (a single field can declare boost + analyzer + language + fuzzy + phrase). Each section below details one, with an end-to-end concrete example.
@@ -250,6 +251,55 @@ OR BOOST(PHRASE(doc.name, @search_0), 6)                // exact-phrase bonus (r
 ```
 
 As a result « Fauteuil cuir vintage » ranks **ahead of** « Sac en cuir, style vintage » in the `BM25` order. The `code` field (`Search::PHRASE => false`) never gets that branch: an identifier like `REF-2024` must not be "brought closer" to an approximate input.
+
+## The exact word first (`Search::EXACT`)
+
+An Analyzer such as `text_fr` compares the **stems** of the words. « martinez » and « martin » have the same one, `martin`: searching for one also brings the other, and nothing tells which one was typed. `Search::EXACT` names a second Analyzer, which keeps the words whole. The documents that hold the word as it was typed then come first:
+
+```php
+Search::FIELDS =>
+[
+    'name' => [ Search::BOOST => 3 , Search::EXACT => 'words' ] ,
+] ,
+```
+
+`GET /people?search=martinez`:
+
+| | Without `Search::EXACT` | With `Search::EXACT` |
+|---|---|---|
+| The documents found | the Martin and the Martinez | the same ones |
+| The order | mixed | the Martinez first |
+
+The `words` Analyzer is not built into the server: create it **before** the View. It splits the words, ignores the capitals and the accents, and looks for no stem. An empty `stopwords` list keeps every word:
+
+```php
+use oihana\arango\clients\analyzer\TextAnalyzer ;
+use oihana\arango\clients\analyzer\enums\AnalyzerFeature ;
+use oihana\arango\clients\analyzer\enums\CaseFolding ;
+
+$db->createAnalyzer
+(
+    'words' ,
+    new TextAnalyzer( locale : 'fr' , case : CaseFolding::LOWER , accent : false , stemming : false , stopwords : [] ) ,
+    [ AnalyzerFeature::FREQUENCY , AnalyzerFeature::NORM , AnalyzerFeature::POSITION ] ,
+) ;
+```
+
+- **The option only ranks.** The bonus repeats the match of the field, tied with an `AND`: it adds no document and removes none, even when the two Analyzers do not split the same way.
+- **The weight** of the bonus is four times the `Search::BOOST` of the field. That is more than the exact-phrase bonus, which compares the stems too. To choose another one: `Search::EXACT => [ Search::ANALYZER => 'words' , Search::BOOST => 20 ]`.
+- **Several words**: each exact word adds to the score, with `Logic::OR` as with `Logic::AND`.
+- **The sort**: the order only changes when the list is ranked by relevance. An explicit `?sort=` wins.
+- The option is declared **per field** only. A missing Analyzer name, or a weight that is not a positive number, throws a `ValidationException`.
+
+Generated AQL:
+
+```aql
+   BOOST(doc.name IN TOKENS(@search_0, "text_fr"), 3)
+OR (doc.name IN TOKENS(@search_0, "text_fr")
+    AND ANALYZER(BOOST(doc.name IN TOKENS(@search_0, "words"), 12), "words"))
+```
+
+> **Drift**: the Analyzer of the exact word is indexed on the field. A View that already exists must therefore be resynchronized with `$model->viewSync()` or `arangodb views --sync`. When the server does not have the Analyzer, `$model->viewDiff()` answers `INVALID`.
 
 ## Combining a term's words (`Search::OPERATOR`)
 

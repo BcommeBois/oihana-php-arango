@@ -38,7 +38,7 @@ $places = new Documents( $container ,
 | `Search::FUZZY` | `int` | View-level typo tolerance: `LEVENSHTEIN_MATCH` with this maximum edit distance (valid value `0`–`4`, `0` = off). Overridable per field — see [Per-field options](per-field-options.md). |
 | `Search::FUZZY_MIN` | `int` | Number of letters from which a word is tolerated; a shorter word, or one with a digit, stays exact (`0` by default: no minimum). Overridable per field — see [Per-field options](per-field-options.md#short-words-and-numbers-searchfuzzy_min). |
 
-> **Configure each field** — beyond the boost, each `Search::FIELDS` entry accepts **per-field** options (typo tolerance, Analyzer, multiple Analyzers/autocomplete, language, exact phrase, permissions). See the dedicated [Per-field options](per-field-options.md) page. To index a sub-field of an array of objects, see [Object-array fields](array-fields.md).
+> **Configure each field** — beyond the boost, each `Search::FIELDS` entry accepts **per-field** options (typo tolerance, Analyzer, multiple Analyzers/autocomplete, language, exact phrase, exact word first, permissions). See the dedicated [Per-field options](per-field-options.md) page. To index a sub-field of an array of objects, see [Object-array fields](array-fields.md).
 
 ## Automatic provisioning
 

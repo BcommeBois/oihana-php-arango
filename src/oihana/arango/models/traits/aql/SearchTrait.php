@@ -420,7 +420,9 @@ trait SearchTrait
      *   typo-tolerant branch, see {@see fuzzyMatch()};
      *   a field may override the View-level tolerance — an explicit `0`
      *   opts that field out while the rest stays fuzzy. {@see Search::FUZZY_MIN}
-     *   keeps the short words and the numbers exact.
+     *   keeps the short words and the numbers exact ;
+     * - with a per-field {@see Search::EXACT}, a bonus for the word as it was
+     *   typed, see {@see exactBonus()} : it ranks, and never widens the search.
      *
      * Field expressions are grouped by their resolved Analyzer (a field may
      * override the View-level {@see Search::ANALYZER}) and each group is wrapped
@@ -638,9 +640,12 @@ trait SearchTrait
                 }
             }
 
-            if( isset( $spec[ Search::NGRAM ] ) )
+            foreach( [ Search::NGRAM , Search::EXACT ] as $option )
             {
-                $analyzers[] = $spec[ Search::NGRAM ][ Search::ANALYZER ] ;
+                if( isset( $spec[ $option ] ) )
+                {
+                    $analyzers[] = $spec[ $option ][ Search::ANALYZER ] ;
+                }
             }
         }
 
@@ -740,15 +745,16 @@ trait SearchTrait
             $declared  = $spec[ Search::ANALYZER ] ?? $analyzer ;
             $analyzers = is_array( $declared ) ? array_values( $declared ) : [ $declared ] ;
 
-            // An `ngram` Analyzer declared via Search::NGRAM (queried by
-            // NGRAM_MATCH) must be indexed on the field too — merge it into the
-            // link's analyzers list (deduplicated).
-            if( isset( $spec[ Search::NGRAM ] ) )
+            // The Analyzers of Search::NGRAM (queried by NGRAM_MATCH) and of
+            // Search::EXACT must be indexed on the field too — merge them into
+            // the link's analyzers list (deduplicated).
+            foreach( [ Search::NGRAM , Search::EXACT ] as $option )
             {
-                $ngramAnalyzer = $spec[ Search::NGRAM ][ Search::ANALYZER ] ;
-                if( !in_array( $ngramAnalyzer , $analyzers , true ) )
+                $optionAnalyzer = $spec[ $option ][ Search::ANALYZER ] ?? null ;
+
+                if( $optionAnalyzer !== null && !in_array( $optionAnalyzer , $analyzers , true ) )
                 {
-                    $analyzers[] = $ngramAnalyzer ;
+                    $analyzers[] = $optionAnalyzer ;
                 }
             }
 
@@ -847,7 +853,8 @@ trait SearchTrait
      *   top — an adjacency match implies the words, so the matched set is unchanged.
      *
      * The whole-term bind is materialized only when a field needs it (an `OR`
-     * field, or an `AND` field carrying the phrase bonus), never left dangling.
+     * field, or an `AND` field carrying the phrase or the exact bonus), never
+     * left dangling.
      * Groups are `OR`-ed between fields and between terms by {@see prepareViewSearch()}.
      *
      * @param string $search The raw `?search=` term string (comma-separated).
@@ -878,16 +885,17 @@ trait SearchTrait
     )
     :array
     {
-        // The whole-term bind is shared by every OR field and by the phrase bonus
-        // of an AND field. Detect once whether any field references it, so an
-        // AND-only View with no phrase never binds (and leaves dangling) a term.
+        // The whole-term bind is shared by every OR field and by the phrase and
+        // exact bonuses of an AND field. Detect once whether any field references
+        // it, so an AND-only View with no bonus never binds (and leaves dangling)
+        // a term.
         $needWholeTerm = false ;
         foreach( $fields as $spec )
         {
             $operator = $spec[ Search::OPERATOR ] ?? $globalOperator ;
             $phrase   = array_key_exists( Search::PHRASE , $spec ) ? $spec[ Search::PHRASE ] : $globalPhrase ;
 
-            if( $operator === Logic::OR || ( $operator === Logic::AND && $phrase ) )
+            if( $operator === Logic::OR || $phrase || isset( $spec[ Search::EXACT ] ) )
             {
                 $needWholeTerm = true ;
                 break ;
@@ -963,6 +971,11 @@ trait SearchTrait
                         // Whole-term adjacency bonus, OR-ed on top as a ranking boost.
                         $groups[ $name ][] = boost( func( SearchFunction::PHRASE , [ $path , $wholeTerm ] ) , $weight * 2 ) ;
                     }
+
+                    if( isset( $spec[ Search::EXACT ] ) )
+                    {
+                        $groups[ $name ][] = $this->exactBonus( $spec , $path , $wholeTerm , $andExpr , $weight ) ;
+                    }
                 }
 
                 // The ngram (autocomplete) branch, AND-ed per word like the tokens.
@@ -989,6 +1002,44 @@ trait SearchTrait
         }
 
         return $groups ;
+    }
+
+    /**
+     * Builds the {@see Search::EXACT} bonus of a field :
+     *
+     * ```aql
+     * (<match> && ANALYZER(BOOST(doc.name IN TOKENS(@w,"words"),12),"words"))
+     * ```
+     *
+     * Without a weight of its own, it counts four times the field : the {@see Search::PHRASE} bonus
+     * counts twice, and goes to the documents that only share the stems as well.
+     *
+     * 🚨 The bonus repeats the match of the field, and does not stand alone : an exact Analyzer that
+     * keeps a word the one of the field drops (a stop word) would otherwise bring documents.
+     *
+     * @param array  $spec   The field spec (must carry a {@see Search::EXACT} entry).
+     * @param string $path   The `doc.<field>` accessor.
+     * @param string $term   The bound whole term (`@search_N`).
+     * @param string $match  The match of the field, without its boost.
+     * @param float  $weight The field boost.
+     *
+     * @return string
+     */
+    protected function exactBonus( array $spec , string $path , string $term , string $match , float $weight ) :string
+    {
+        $name  = $spec[ Search::EXACT ][ Search::ANALYZER ] ;
+        $exact = $path . Char::SPACE . Comparator::IN . Char::SPACE . tokens( $term , json_encode( $name ) ) ;
+
+        return betweenParentheses
+        (
+            [
+                $match ,
+                analyzer( boost( $exact , $spec[ Search::EXACT ][ Search::BOOST ] ?? $weight * 4 ) , $name ) ,
+            ] ,
+            true ,
+            Char::SPACE . Logic::AND . Char::SPACE ,
+            false
+        ) ;
     }
 
     /**
@@ -1093,8 +1144,8 @@ trait SearchTrait
      *
      * {@see Search::FIELDS} entries accept a numeric boost shorthand or an
      * array carrying {@see Search::BOOST}, {@see Search::FUZZY},
-     * {@see Search::FUZZY_MIN}, {@see Search::ANALYZER}, {@see Search::LANG}, {@see Search::PHRASE} and
-     * {@see Search::REQUIRES};
+     * {@see Search::FUZZY_MIN}, {@see Search::ANALYZER}, {@see Search::EXACT}, {@see Search::LANG},
+     * {@see Search::NGRAM}, {@see Search::OPERATOR}, {@see Search::PHRASE} and {@see Search::REQUIRES};
      * when the declaration has no fields, the model's `searchable` list is used with a
      * neutral boost. A per-field option is kept in the spec only when it is
      * explicitly declared — an absent key means "inherit the View-level
@@ -1147,6 +1198,27 @@ trait SearchTrait
                         $spec[ Search::ANALYZER ] = is_array( $analyzer )
                             ? array_values( array_map( 'strval' , $analyzer ) )
                             : (string) $analyzer ;
+                    }
+
+                    if( array_key_exists( Search::EXACT , $options ) )
+                    {
+                        // The name of the Analyzer alone (the default weight), or
+                        // a map with the Analyzer and an explicit weight.
+                        $exact  = $options[ Search::EXACT ] ;
+                        $name   = is_array( $exact ) ? ( $exact[ Search::ANALYZER ] ?? null ) : $exact ;
+                        $weight = is_array( $exact ) ? ( $exact[ Search::BOOST    ] ?? null ) : null   ;
+
+                        if( !is_string( $name ) || $name === Char::EMPTY )
+                        {
+                            throw new ValidationException( 'Search::EXACT must name an Analyzer' ) ;
+                        }
+
+                        if( $weight !== null && ( !is_numeric( $weight ) || $weight <= 0 ) )
+                        {
+                            throw new ValidationException( 'The Search::BOOST of Search::EXACT must be a positive number' ) ;
+                        }
+
+                        $spec[ Search::EXACT ] = [ Search::ANALYZER => $name , Search::BOOST => $weight === null ? null : (float) $weight ] ;
                     }
 
                     if( array_key_exists( Search::LANG , $options ) )
@@ -1275,8 +1347,9 @@ trait SearchTrait
     /**
      * Pushes the whole-term match of one field onto the Analyzer groups — the
      * base `doc.<field> IN TOKENS(@term, …)` (boosted when the field weight is not
-     * `1`), the optional exact-phrase bonus and the optional fuzzy branch, plus
-     * the {@see Search::NGRAM} branch when declared. This is the `OR`-grammar
+     * `1`), the optional exact-phrase bonus, the optional fuzzy branch and the
+     * optional {@see Search::EXACT} bonus, plus the {@see Search::NGRAM} branch
+     * when declared. This is the `OR`-grammar
      * emission, shared by {@see buildViewSearchGroups()} (every field) and by the
      * `OR` fields of {@see buildViewSearchGroupsWithOperator()}.
      *
@@ -1309,6 +1382,11 @@ trait SearchTrait
             if( $fuzzy > 0 )
             {
                 $groups[ $name ][] = $this->fuzzyMatch( $path , $term , $name , $fuzzy ) ;
+            }
+
+            if( isset( $spec[ Search::EXACT ] ) )
+            {
+                $groups[ $name ][] = $this->exactBonus( $spec , $path , $term , $match , $weight ) ;
             }
         }
 

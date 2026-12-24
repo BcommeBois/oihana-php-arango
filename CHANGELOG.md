@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2026-12-24** — **`Search::EXACT` puts the word as it was typed first.** A stemming Analyzer compares the stems : with
+  `text_fr`, « martinez » and « martin » are both `martin`, and a search for one came mixed with the other. The option names,
+  on a searched field, an Analyzer that keeps the words whole. It only ranks : the bonus is tied to the match of the field,
+  and never adds nor removes a document. It weighs four times the field, or the `Search::BOOST` it gives. A View that already
+  exists must be synchronized. Documented in `wiki/{fr,en}/db/search/per-field-options.md`.
 - **2026-12-24** — **`doctor` tells a field that asks for a treatment that does not exist.** `Field::FILTER => 'uper'`
   raised no error and served the value as it is stored : a note now names the field and its place, in a skin, a
   sub-document or a relation too. `Filter::PROJECTED` lists the possible treatments. New : `unknownTreatments()`.
