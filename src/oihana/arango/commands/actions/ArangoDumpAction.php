@@ -20,6 +20,7 @@ use oihana\arango\commands\traits\ArangoMaskingTrait;
 use oihana\arango\commands\traits\ArangoOptionsTrait;
 use oihana\arango\commands\traits\ArangoProfileTrait;
 use oihana\arango\commands\traits\ArangoRotationTrait;
+use oihana\arango\commands\traits\ArangoWorkingDirectoryTrait;
 use oihana\arango\commands\traits\DirectoryTrait;
 use oihana\arango\commands\options\ArangoCommandOption;
 use oihana\arango\commands\options\RetentionOption;
@@ -40,14 +41,12 @@ use oihana\files\openssl\OpenSSLFileEncryption;
 
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Uid\Uuid;
 
 use function oihana\files\archive\tar\tarDirectory;
 use function oihana\files\assertFile;
 use function oihana\files\deleteDirectory;
 use function oihana\files\getDirectory;
 use function oihana\files\makeDirectory;
-use function oihana\files\makeTemporaryDirectory;
 use function oihana\files\makeTimestampedDirectory;
 
 // Basic command :
@@ -77,6 +76,7 @@ trait ArangoDumpAction
         ArangoOptionsTrait ,
         ArangoProfileTrait ,
         ArangoRotationTrait ,
+        ArangoWorkingDirectoryTrait ,
         DirectoryTrait ,
         EncryptTrait ;
 
@@ -339,7 +339,7 @@ trait ArangoDumpAction
         }
 
         $outputDirectory = makeDirectory( $input->getOption( ArangoCommandOption::DIRECTORY ) ?? $profileDirectory ?? $this->directory ) ;
-        $tmpDirectory    = makeTemporaryDirectory( [ $this->id , $this->getName() , $action , Uuid::v4() ] ) ;
+        $tmpDirectory    = $this->createWorkingDirectory( $action ) ;
 
         // 01. Creates the timestamped directory YYYY-MM-DDThh:mm:ss-{database}[-partial][-{label}]
 
@@ -406,7 +406,7 @@ trait ArangoDumpAction
 
         // 03. Creates the archive file (tar.gz)
 
-        $fromFile = tarDirectory( $timestampedDirectory , $this->compression ) ;
+        $fromFile = $this->writePrivately( fn() => tarDirectory( $timestampedDirectory , $this->compression ) ) ;
 
         // $io->text( '📄 tar file  :: ' . $fromFile );
 
@@ -418,17 +418,17 @@ trait ArangoDumpAction
 
             $encryptor = new OpenSSLFileEncryption( $passphrase );
 
-            $encryptor->encrypt( $fromFile ) ;
+            $this->writePrivately( fn() => $encryptor->encrypt( $fromFile ) ) ;
 
             $fromFile = $fromFile . FileExtension::ENCRYPTED  ;
 
             deleteDirectory( $timestampedDirectory ) ;
         }
 
-        // 05 - Move the archive file in the output directory
+        // 05 - Move the archive file in the output directory — on another volume, the move is a copy
 
         $toFile = $outputDirectory. DIRECTORY_SEPARATOR . basename( $fromFile ) ;
-        if( !rename( $fromFile , $toFile ) )
+        if( !$this->writePrivately( fn() => rename( $fromFile , $toFile ) ) )
         {
             // @codeCoverageIgnoreStart
             throw new RuntimeException( "Failed to move the archive file in the final directory." ) ;

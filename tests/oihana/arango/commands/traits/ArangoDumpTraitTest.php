@@ -30,10 +30,16 @@ class ArangoDumpTraitHost
     /** Whether silent mode was forwarded to the process. */
     public static bool $silent = false ;
 
-    protected static function runProcess( array $arguments , bool $silent = false ) :int
+    /**
+     * The password given to the process, out of its arguments.
+     */
+    public static ?string $givenPassword = null ;
+
+    protected static function runProcess( array $arguments , bool $silent = false , ?string $password = null ) :int
     {
-        self::$captured = $arguments ;
-        self::$silent   = $silent ;
+        self::$captured      = $arguments ;
+        self::$givenPassword = $password ;
+        self::$silent        = $silent ;
         return self::$status ;
     }
 }
@@ -46,9 +52,10 @@ class ArangoDumpTraitTest extends TestCase
 {
     protected function setUp() :void
     {
-        ArangoDumpTraitHost::$status   = 0 ;
-        ArangoDumpTraitHost::$captured = [] ;
-        ArangoDumpTraitHost::$silent   = false ;
+        ArangoDumpTraitHost::$status        = 0 ;
+        ArangoDumpTraitHost::$captured      = [] ;
+        ArangoDumpTraitHost::$givenPassword = null ;
+        ArangoDumpTraitHost::$silent        = false ;
     }
 
     public function testArgumentsStartWithTheBinaryName() :void
@@ -77,6 +84,25 @@ class ArangoDumpTraitTest extends TestCase
         $this->assertSame( 0 , $status ) ;
         $this->assertSame( ArangoDumpTraitHost::ARANGO_DUMP , ArangoDumpTraitHost::$captured[ 0 ] ) ;
         $this->assertTrue( ArangoDumpTraitHost::$silent ) ;
+    }
+
+    public function testThePasswordGoesToTheProcessAndNotToItsArguments() :void
+    {
+        $host = new ArangoDumpTraitHost() ;
+
+        $host->arangoDump( [ ArangoDumpOption::SERVER_DATABASE => 'mydb' , ArangoDumpOption::SERVER_PASSWORD => 'open-sesame' ] , true ) ;
+
+        $this->assertSame( 'open-sesame' , ArangoDumpTraitHost::$givenPassword ) ;
+        $this->assertSame( [ ArangoDumpTraitHost::ARANGO_DUMP , '--server.database' , 'mydb' ] , ArangoDumpTraitHost::$captured ) ;
+    }
+
+    public function testWithoutAPasswordTheProcessAsksForIt() :void
+    {
+        $host = new ArangoDumpTraitHost() ;
+
+        $host->arangoDump( [ ArangoDumpOption::SERVER_DATABASE => 'mydb' ] , true ) ;
+
+        $this->assertNull( ArangoDumpTraitHost::$givenPassword ) ;
     }
 
     public function testArangoDumpThrowsWhenTheProcessFails() :void

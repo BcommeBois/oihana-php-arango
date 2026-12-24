@@ -92,6 +92,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-24** — **A command no longer deletes the work of a dump that runs.** Every `command:arangodb` deleted the
+  directory of its action for all the runs, and the whole of them when it had no action : listing the archives, or the
+  commands of the console, made a running dump fail. A run now deletes its own directory only. What a killed run left is
+  deleted by the next dump or restore, once nothing was written there for a day. New : `ArangoWorkingDirectoryTrait`.
+  Documented in `wiki/{fr,en}/commands/arangodb.md`.
 - **2026-12-24** — **A repair that fails is told, and ends the command on 1.** ⚠️ See `UPGRADING.md`.
   - `doctor --apply` announced « created » as soon as one index was, even when the server refused another one : the reason
     went to the log only, and the command ended on 0. Each index is now told, created or refused, with the reason of the
@@ -292,6 +297,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **2026-12-24** — **A dump and a restore no longer show the password nor the documents to the other accounts of the
+  machine.** The password was an argument of `arangodump` and `arangorestore`, which every account can read while they run :
+  they now receive it on their standard input. A side effect : a password that holds `@` signs is no longer altered. The
+  working directory, where the documents are in clear, is now `0700`, and the archive `0600`. ⚠️ See `UPGRADING.md`.
+  Documented in `wiki/{fr,en}/commands/arangodb.md`.
 - **2026-12-24** — **The trace of an error no longer shows the credentials of the database, nor the log of a list its values.**
   The passwords, the tokens and the connection configuration are marked `#[SensitiveParameter]` : a refused connection, or a
   wrong configuration, carried them. A list or a federated search that failed logged every value its functions received,

@@ -33,7 +33,8 @@ trait ArangoRestoreTrait
      */
     public function arangoRestore( array|ArangoRestoreOptions|null $options = null , bool $silent = false ) :int
     {
-        $status = static::runProcess( $this->getArangoRestoreArguments( $options ) , $silent ) ;
+        $options = ArangoRestoreOptions::create( $options ) ;
+        $status  = static::runProcess( $this->getArangoRestoreArguments( $options ) , $silent , $options->serverPassword ?? null ) ;
         if( $status !== 0 )
         {
             throw new RuntimeException( 'The ArangoDB database restore command failed.' , $status ) ;
@@ -45,7 +46,8 @@ trait ArangoRestoreTrait
      * Builds the `arangorestore` argument vector (argv[0] = binary name).
      *
      * The vector is executed without a shell (see {@see ArangoProcessTrait::runProcess()}),
-     * so option values are passed verbatim and never re-interpreted.
+     * so option values are passed verbatim and never re-interpreted. The password is
+     * not among them : the process receives it on its standard input.
      *
      * @param array|ArangoRestoreOptions|null $options
      * @return array<int, string>

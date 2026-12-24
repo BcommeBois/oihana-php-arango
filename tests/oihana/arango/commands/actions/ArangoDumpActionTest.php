@@ -27,6 +27,7 @@ use oihana\files\enums\CompressionType;
 
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversTrait;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 use Symfony\Component\Console\Input\ArrayInput;
@@ -64,6 +65,7 @@ class ArangoDumpActionHost
     /** Captured state of the stubbed dump process. */
     public bool  $dumpCalled          = false ;
     public array $capturedDumpOptions = [] ;
+    public ?int  $workPermissions     = null ;
 
     public function __construct( string $directory )
     {
@@ -101,6 +103,8 @@ class ArangoDumpActionHost
         $directory = $this->capturedDumpOptions[ ArangoDumpOption::OUTPUT_DIRECTORY ] ?? null ;
         if ( is_string( $directory ) && is_dir( $directory ) )
         {
+            $this->workPermissions = fileperms( dirname( $directory ) ) & 0o777 ;
+
             file_put_contents( $directory . DIRECTORY_SEPARATOR . 'dump.json' , '{"_key":"1"}' ) ;
 
             // A realistic collection pair so the PHP masking engine has data to anonymize.
@@ -320,6 +324,22 @@ class ArangoDumpActionTest extends TestCase
         // the final tar.gz archive landed in the output directory
         $archives = glob( $this->dir . DIRECTORY_SEPARATOR . '*.tar.gz' ) ?: [] ;
         $this->assertCount( 1 , $archives ) ;
+    }
+
+    #[TestWith( [ false ] )]
+    #[TestWith( [ true  ] )]
+    public function testOnlyTheOwnerReadsTheWorkAndTheArchive( bool $encrypt ) :void
+    {
+        $host = $this->host() ;
+        $host->encrypt = $encrypt ;
+
+        $host->dump( $this->input() , new BufferedOutput() ) ;
+
+        $archives = glob( $this->dir . DIRECTORY_SEPARATOR . '*.tar.gz*' ) ?: [] ;
+
+        $this->assertCount( 1 , $archives ) ;
+        $this->assertSame( 0o700 , $host->workPermissions ) ;
+        $this->assertSame( 0o600 , fileperms( $archives[ 0 ] ) & 0o777 ) ;
     }
 
     public function testEncryptedDumpProducesAnEncryptedArchive() :void

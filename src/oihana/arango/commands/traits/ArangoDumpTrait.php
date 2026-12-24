@@ -33,7 +33,8 @@ trait ArangoDumpTrait
      */
     public function arangoDump( array|ArangoDumpOptions|null $options = null , bool $silent = false ) :int
     {
-        $status = static::runProcess( $this->getArangoDumpArguments( $options ) , $silent ) ;
+        $options = ArangoDumpOptions::create( $options ) ;
+        $status  = static::runProcess( $this->getArangoDumpArguments( $options ) , $silent , $options->serverPassword ?? null ) ;
         if( $status !== 0 )
         {
             throw new RuntimeException( 'The ArangoDB database dump command failed.' , $status ) ;
@@ -45,7 +46,8 @@ trait ArangoDumpTrait
      * Builds the `arangodump` argument vector (argv[0] = binary name).
      *
      * The vector is executed without a shell (see {@see ArangoProcessTrait::runProcess()}),
-     * so option values are passed verbatim and never re-interpreted.
+     * so option values are passed verbatim and never re-interpreted. The password is
+     * not among them : the process receives it on its standard input.
      *
      * @param array|ArangoDumpOptions|null $options
      *

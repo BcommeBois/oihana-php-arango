@@ -416,6 +416,22 @@ the rest must go on. The report modes (`--diff`, `doctor` alone) do not change.
 
 In PHP, `$report->applied` still tells that something was done. To know whether everything is, read `$report->settled()`.
 
+#### 37. Only the account that made an archive reads it
+
+A dump writes its archive in `0600`, where the umask used to decide, `0644` most of the time. A script that copies the
+archives with another account no longer reads them : run it with the account of the dump, or give the archive back the
+permissions it needs once the dump is over. The archives already there keep theirs : `chmod 600` them if they hold
+personal data in clear.
+
+#### 38. The password is no longer among the arguments of the tools
+
+`getArangoDumpArguments()` and `getArangoRestoreArguments()` leave the password out : `arangoDump()` and `arangoRestore()`
+give it on the standard input, and the tool prints one more line, « Please specify a password ». A class that overrides
+`runProcess()` receives it as a third parameter, `?string $password`, and must hand it over.
+
+`--password` typed on the command line of the console is still among the arguments of the console : keep the password in the
+configuration.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

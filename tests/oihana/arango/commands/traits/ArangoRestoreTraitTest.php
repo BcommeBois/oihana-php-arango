@@ -30,10 +30,16 @@ class ArangoRestoreTraitHost
     /** Whether silent mode was forwarded to the process. */
     public static bool $silent = false ;
 
-    protected static function runProcess( array $arguments , bool $silent = false ) :int
+    /**
+     * The password given to the process, out of its arguments.
+     */
+    public static ?string $givenPassword = null ;
+
+    protected static function runProcess( array $arguments , bool $silent = false , ?string $password = null ) :int
     {
-        self::$captured = $arguments ;
-        self::$silent   = $silent ;
+        self::$captured      = $arguments ;
+        self::$givenPassword = $password ;
+        self::$silent        = $silent ;
         return self::$status ;
     }
 }
@@ -46,9 +52,10 @@ class ArangoRestoreTraitTest extends TestCase
 {
     protected function setUp() :void
     {
-        ArangoRestoreTraitHost::$status   = 0 ;
-        ArangoRestoreTraitHost::$captured = [] ;
-        ArangoRestoreTraitHost::$silent   = false ;
+        ArangoRestoreTraitHost::$status        = 0 ;
+        ArangoRestoreTraitHost::$captured      = [] ;
+        ArangoRestoreTraitHost::$givenPassword = null ;
+        ArangoRestoreTraitHost::$silent        = false ;
     }
 
     public function testArgumentsStartWithTheBinaryName() :void
@@ -77,6 +84,25 @@ class ArangoRestoreTraitTest extends TestCase
         $this->assertSame( 0 , $status ) ;
         $this->assertSame( ArangoRestoreTraitHost::ARANGO_RESTORE , ArangoRestoreTraitHost::$captured[ 0 ] ) ;
         $this->assertTrue( ArangoRestoreTraitHost::$silent ) ;
+    }
+
+    public function testThePasswordGoesToTheProcessAndNotToItsArguments() :void
+    {
+        $host = new ArangoRestoreTraitHost() ;
+
+        $host->arangoRestore( [ ArangoRestoreOption::SERVER_DATABASE => 'mydb' , ArangoRestoreOption::SERVER_PASSWORD => 'open-sesame' ] , true ) ;
+
+        $this->assertSame( 'open-sesame' , ArangoRestoreTraitHost::$givenPassword ) ;
+        $this->assertSame( [ ArangoRestoreTraitHost::ARANGO_RESTORE , '--server.database' , 'mydb' ] , ArangoRestoreTraitHost::$captured ) ;
+    }
+
+    public function testWithoutAPasswordTheProcessAsksForIt() :void
+    {
+        $host = new ArangoRestoreTraitHost() ;
+
+        $host->arangoRestore( [ ArangoRestoreOption::SERVER_DATABASE => 'mydb' ] , true ) ;
+
+        $this->assertNull( ArangoRestoreTraitHost::$givenPassword ) ;
     }
 
     public function testArangoRestoreThrowsWhenTheProcessFails() :void

@@ -278,7 +278,7 @@ $application->addCommand( $container->get( ArangoCommand::NAME ) ) ;
 | `--database` | — | toutes | Override de `[arango].database`. |
 | `--endpoint` | — | toutes | Override de `[arango].endpoint`. |
 | `--user` | — | toutes | Override de `[arango].user`. |
-| `--password` | — | toutes | Override de `[arango].password`. |
+| `--password` | — | toutes | Override de `[arango].password`. Préférer la configuration : voir [qui peut lire le mot de passe](#qui-peut-lire-le-mot-de-passe-et-les-fichiers). |
 
 ---
 
@@ -307,6 +307,19 @@ Le chemin est absolu même quand le dossier de sortie est relatif (`--directory`
 profil, `[app].dumps`). Cette ligne s'affiche **aussi sous `--quiet`**, qui fait taire tout le
 reste : une sauvegarde planifiée est celle dont le journal a le plus besoin de dire où est partie
 son archive.
+
+### Qui peut lire le mot de passe et les fichiers
+
+- **L'archive** est en `0600` : seul le compte qui l'a créée la lit. Pour la copier depuis un serveur, on utilise ce même
+  compte.
+- **Le dossier de travail** est en `0700` : les documents y sont en clair tant que la commande tourne, même pour une
+  sauvegarde chiffrée. Chaque commande a le sien, dans le dossier temporaire du système, et l'efface à la fin. Ce qu'une
+  commande tuée a laissé est effacé par le `dump` ou le `restore` suivant, quand rien n'y a été écrit depuis un jour.
+- **Le mot de passe** de la base est donné à `arangodump` et `arangorestore` par leur entrée standard, jamais dans leurs
+  arguments. L'outil affiche « Please specify a password » : il n'y a rien à taper.
+
+> ⚠️ `--password` et `--passphrase` tapés à la main sont dans les arguments de la console elle-même, que les autres comptes
+> de la machine peuvent lire tant qu'elle tourne, et dans l'historique du terminal. On les garde dans `config.toml`.
 
 ### Sous-ensemble — `--collection`
 

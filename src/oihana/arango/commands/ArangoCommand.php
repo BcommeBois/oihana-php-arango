@@ -34,7 +34,6 @@ use oihana\enums\Char;
 use oihana\files\exceptions\DirectoryException;
 
 use function oihana\commands\helpers\clearConsole;
-use function oihana\files\deleteTemporaryDirectory;
 
 /**
  * The command to manage an ArangoDB database.
@@ -193,13 +192,13 @@ class ArangoCommand extends Kernel
     }
 
     /**
-     * Cleanup the command when is finished.
+     * Cleanup the command when is finished : deletes the working directory of this run, and no other.
      * @return void
      * @throws DirectoryException
      */
     protected function cleanup():void
     {
-        deleteTemporaryDirectory( [ $this->id , $this->getName() , $this->action ] ) ;
+        $this->deleteWorkingDirectory() ;
     }
 
     // ------ Signals

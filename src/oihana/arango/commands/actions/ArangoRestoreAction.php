@@ -12,6 +12,7 @@ use oihana\arango\commands\traits\ArangoCollectionsTrait;
 use oihana\arango\commands\traits\ArangoOptionsTrait;
 use oihana\arango\commands\traits\ArangoProfileTrait;
 use oihana\arango\commands\traits\ArangoRestoreTrait;
+use oihana\arango\commands\traits\ArangoWorkingDirectoryTrait;
 use oihana\arango\commands\traits\DirectoryTrait;
 
 use oihana\commands\enums\CommandArg;
@@ -32,7 +33,6 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Question\ConfirmationQuestion;
-use Symfony\Component\Uid\Uuid;
 
 use function oihana\files\archive\tar\untar;
 use function oihana\files\assertFile;
@@ -40,7 +40,6 @@ use function oihana\files\findFiles;
 use function oihana\files\getBaseFileName;
 use function oihana\files\getDirectory;
 use function oihana\files\getTimestampedFile;
-use function oihana\files\makeTemporaryDirectory;
 
 // Interactive selection across the dump folder
 // $ composer arango:restore
@@ -99,6 +98,7 @@ trait ArangoRestoreAction
         ArangoOptionsTrait ,
         ArangoProfileTrait ,
         ArangoRestoreTrait ,
+        ArangoWorkingDirectoryTrait ,
         DirectoryTrait ,
         EncryptTrait ;
 
@@ -279,7 +279,7 @@ trait ArangoRestoreAction
             return ExitCode::SUCCESS ;
         }
 
-        $inputDirectory = makeTemporaryDirectory( [ $this->id , $this->getName() , $action , Uuid::v4() ] ) ;
+        $inputDirectory = $this->createWorkingDirectory( $action ) ;
 
         $io->text( 'The temporary input directory : ' . json_encode( $inputDirectory , JSON_UNESCAPED_SLASHES) ) ;
 
@@ -306,7 +306,7 @@ trait ArangoRestoreAction
 
         $inputDirectory = $inputDirectory . DIRECTORY_SEPARATOR . getBaseFileName( $inputFile ) ;
 
-        untar( $inputFile , $inputDirectory ) ;
+        $this->writePrivately( fn() => untar( $inputFile , $inputDirectory ) ) ;
 
         // 06 - Restore the database
 

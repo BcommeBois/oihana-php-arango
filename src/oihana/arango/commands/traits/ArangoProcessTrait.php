@@ -4,6 +4,9 @@ namespace oihana\arango\commands\traits;
 
 use ReflectionException;
 use RuntimeException;
+use SensitiveParameter;
+
+use oihana\arango\commands\options\ArangoDumpOption;
 
 use oihana\enums\Char;
 use oihana\options\Option;
@@ -22,6 +25,10 @@ use oihana\options\Options;
  * shell entirely, so option values are passed verbatim as `argv` entries
  * and can never be re-interpreted.
  *
+ * The password is the exception : the arguments of a process are read by every
+ * account of the machine. It is given on the standard input, where the tools
+ * read it when no option holds it.
+ *
  * @package oihana\arango\commands\traits
  * @author  Marc Alcaraz (ekameleon)
  * @since   1.0.0
@@ -39,7 +46,8 @@ trait ArangoProcessTrait
      * - boolean false → flag followed by the literal `false`;
      * - scalar value → flag followed by the value, as a single argv entry.
      *
-     * Null and empty values are dropped (handled by {@see Options::toArray()}).
+     * Null and empty values are dropped (handled by {@see Options::toArray()}), and so is the
+     * password : see {@see runProcess()}.
      *
      * @param Options $options The options to serialize.
      * @param class-string<Option> $optionClass The {@see Option} subclass providing the flag mapping.
@@ -52,6 +60,11 @@ trait ArangoProcessTrait
 
         foreach ( $options->toArray( true ) as $name => $value )
         {
+            if ( $name === ArangoDumpOption::SERVER_PASSWORD )
+            {
+                continue ;
+            }
+
             $prefix = $optionClass::getCommandPrefix( $name ) ?? Char::DOUBLE_HYPHEN ;
             $flag   = $prefix . $optionClass::getCommandOption( $name ) ;
 
@@ -84,18 +97,23 @@ trait ArangoProcessTrait
      * native `arangodump` / `arangorestore` progress output stays visible,
      * unless `$silent` redirects stdout/stderr to the null device.
      *
+     * A password is written on the standard input, as if it was typed. Without one,
+     * the process reads the standard input of its parent, and may ask for it.
+     *
      * @param array<int, string> $arguments The argv (argv[0] = binary name).
-     * @param bool                $silent    Whether to discard the process output.
+     * @param bool               $silent    Whether to discard the process output.
+     * @param string|null        $password  The password to give to the process.
      * @return int The process exit code.
      * @throws RuntimeException When the process cannot be started.
      */
-    protected static function runProcess( array $arguments , bool $silent = false ) :int
+    protected static function runProcess( array $arguments , bool $silent = false , #[SensitiveParameter] ?string $password = null ) :int
     {
         $devNull = strtoupper( substr( PHP_OS_FAMILY , 0 , 3 ) ) === 'WIN' ? 'NUL' : '/dev/null' ;
+        $given   = $password !== null && $password !== Char::EMPTY ;
 
         $descriptors =
         [
-            0 => STDIN ,
+            0 => $given  ? [ 'pipe' , 'r' ] : STDIN ,
             1 => $silent ? [ 'file' , $devNull , 'w' ] : STDOUT ,
             2 => $silent ? [ 'file' , $devNull , 'w' ] : STDERR ,
         ] ;
@@ -107,6 +125,13 @@ trait ArangoProcessTrait
             // @codeCoverageIgnoreStart
             throw new RuntimeException( sprintf( 'Failed to start the process: %s' , $arguments[ 0 ] ?? Char::EMPTY ) ) ;
             // @codeCoverageIgnoreEnd
+        }
+
+        if ( $given )
+        {
+            // A process that ends before it reads the password closes the pipe : its exit code says why.
+            @fwrite( $pipes[ 0 ] , $password . PHP_EOL ) ;
+            fclose( $pipes[ 0 ] ) ;
         }
 
         return proc_close( $process ) ;

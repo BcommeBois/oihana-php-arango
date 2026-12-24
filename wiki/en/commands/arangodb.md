@@ -275,7 +275,7 @@ $application->addCommand( $container->get( ArangoCommand::NAME ) ) ;
 | `--database` | — | all | Override `[arango].database`. |
 | `--endpoint` | — | all | Override `[arango].endpoint`. |
 | `--user` | — | all | Override `[arango].user`. |
-| `--password` | — | all | Override `[arango].password`. |
+| `--password` | — | all | Override `[arango].password`. Prefer the configuration: see [who can read the password](#who-can-read-the-password-and-the-files). |
 
 ---
 
@@ -303,6 +303,18 @@ Archive : /srv/app/dumps/2026-06-01T14:30:00-my_db.tar.gz
 The path is absolute even when the output directory is relative (`--directory`, a profile's
 `directory`, `[app].dumps`). The line is printed **under `--quiet` too**, which silences
 everything else: a scheduled dump is the one whose log most needs to say where its archive went.
+
+### Who can read the password and the files
+
+- **The archive** is in `0600`: only the account that made it reads it. To copy it from a server, use that same account.
+- **The working directory** is in `0700`: the documents are there in clear while the command runs, even for an encrypted
+  dump. Each run has its own, under the temporary directory of the system, and deletes it at the end. What a killed run
+  left is deleted by the next `dump` or `restore`, once nothing was written there for a day.
+- **The password** of the database is given to `arangodump` and `arangorestore` on their standard input, never among their
+  arguments. The tool prints « Please specify a password »: there is nothing to type.
+
+> ⚠️ `--password` and `--passphrase` typed by hand are among the arguments of the console itself, which the other accounts
+> of the machine can read while it runs, and in the history of the shell. Keep them in `config.toml`.
 
 ### Subset — `--collection`
 

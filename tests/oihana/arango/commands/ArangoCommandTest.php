@@ -27,6 +27,9 @@ use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Uid\Uuid;
+
+use function oihana\files\makeTemporaryDirectory;
 
 /**
  * Test double for {@see ArangoCommand} exposing a controllable action.
@@ -206,6 +209,30 @@ class ArangoCommandTest extends TestCase
         $code = $tester->execute( [ CommandArg::ACTION => ArangoAction::COLLECTIONS ] ) ;
 
         $this->assertSame( ExitCode::SUCCESS , $code ) ;
+    }
+
+    /**
+     * Listing the commands of the console builds each of them, then lets them go : none may delete
+     * the work of a dump that runs. Neither may a command that only reads.
+     */
+    public function testACommandLeavesTheWorkOfADumpThatRuns() :void
+    {
+        $command = $this->command() ;
+        $running = makeTemporaryDirectory( [ $command->id , ArangoCommand::NAME , ArangoAction::DUMP , (string) Uuid::v4() ] ) ;
+
+        try
+        {
+            new CommandTester( $command )->execute( [ CommandArg::ACTION => ArangoAction::DUMP , '--' . ArangoCommandOption::LIST => true , '--' . ArangoCommandOption::DIRECTORY => $running ] ) ;
+            $this->assertDirectoryExists( $running ) ;
+
+            unset( $command ) ;
+            new ArangoCommand( ArangoCommand::NAME , new Container() )->__destruct() ;
+            $this->assertDirectoryExists( $running ) ;
+        }
+        finally
+        {
+            @rmdir( $running ) ;
+        }
     }
 
     public function testExecuteTreatsAnExitExceptionAsSuccess() :void

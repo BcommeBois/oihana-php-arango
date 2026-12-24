@@ -6,6 +6,7 @@ use oihana\arango\commands\options\ArangoDumpOption;
 use oihana\arango\commands\options\ArangoDumpOptions;
 use oihana\arango\commands\traits\ArangoProcessTrait;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -21,9 +22,9 @@ class ArangoProcessTraitStub
         return static::optionsToArguments( $options , ArangoDumpOption::class ) ;
     }
 
-    public static function run( array $arguments , bool $silent = false ) :int
+    public static function run( array $arguments , bool $silent = false , ?string $password = null ) :int
     {
-        return static::runProcess( $arguments , $silent ) ;
+        return static::runProcess( $arguments , $silent , $password ) ;
     }
 }
 
@@ -68,11 +69,18 @@ class ArangoProcessTraitTest extends TestCase
         // The crux: a value with shell metacharacters must remain a single,
         // verbatim argv entry — no quoting, no splitting, no escaping.
         $payload = 'p@ss $(touch /tmp/x) `id` ; rm -rf /' ;
-        $options = ArangoDumpOptions::create( [ ArangoDumpOption::SERVER_PASSWORD => $payload ] ) ;
+        $options = ArangoDumpOptions::create( [ ArangoDumpOption::SERVER_USERNAME => $payload ] ) ;
 
         $arguments = ArangoProcessTraitStub::arguments( $options ) ;
 
-        $this->assertSame( [ '--server.password' , $payload ] , $arguments ) ;
+        $this->assertSame( [ '--server.username' , $payload ] , $arguments ) ;
+    }
+
+    public function testThePasswordIsNeverAnArgument() :void
+    {
+        $options = ArangoDumpOptions::create( [ ArangoDumpOption::SERVER_USERNAME => 'reader' , ArangoDumpOption::SERVER_PASSWORD => 'open-sesame' ] ) ;
+
+        $this->assertSame( [ '--server.username' , 'reader' ] , ArangoProcessTraitStub::arguments( $options ) ) ;
     }
 
     // -------------------------------------------------------------------------
@@ -88,6 +96,49 @@ class ArangoProcessTraitTest extends TestCase
 
         $this->assertSame( 0 , ArangoProcessTraitStub::run( [ 'true' ]  , true ) ) ;
         $this->assertNotSame( 0 , ArangoProcessTraitStub::run( [ 'false' ] , true ) ) ;
+    }
+
+    /**
+     * Passwords a configuration file or an argument would alter.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function passwords() :array
+    {
+        return
+        [
+            'plain'     => [ 'Abc123' ] ,
+            'hash'      => [ 'ab#cd' ] ,
+            'spaces'    => [ ' ab cd ' ] ,
+            'quotes'    => [ '"ab"c' ] ,
+            'at signs'  => [ 'a@HOME@b' ] ,
+            'dollar'    => [ 'a$b\\c' ] ,
+            'separator' => [ 'a=b;c' ] ,
+            'accents'   => [ 'é€' ] ,
+        ] ;
+    }
+
+    #[DataProvider( 'passwords' )]
+    public function testThePasswordIsGivenOnTheStandardInput( string $password ) :void
+    {
+        $file = tempnam( sys_get_temp_dir() , 'arango_proc_stdin_' ) ;
+
+        try
+        {
+            $status = ArangoProcessTraitStub::run( [ PHP_BINARY , '-r' , 'file_put_contents( $argv[ 1 ] , stream_get_contents( STDIN ) ) ;' , $file ] , true , $password ) ;
+
+            $this->assertSame( 0 , $status ) ;
+            $this->assertSame( $password . PHP_EOL , file_get_contents( $file ) ) ;
+        }
+        finally
+        {
+            unlink( $file ) ;
+        }
+    }
+
+    public function testAProcessThatReadsNoPasswordIsNotAnError() :void
+    {
+        $this->assertSame( 0 , ArangoProcessTraitStub::run( [ PHP_BINARY , '-r' , 'exit( 0 ) ;' ] , true , 'open-sesame' ) ) ;
     }
 
     public function testRunProcessDoesNotInvokeAShell() :void
