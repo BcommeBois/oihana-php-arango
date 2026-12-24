@@ -113,6 +113,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-24** — **The stop conditions of a traversal are kept whole too.** `aqlPrune()`, behind `AQL::PRUNE`, joined its
+  conditions as `aqlFilter()` did : next to `vertex.hidden != true`, a condition that holds an "or" cut branches the other one
+  keeps. Both now go through a new function, `joinConditions()`. Documented in `wiki/{fr,en}/aql/aql-operations.md`.
 - **2026-12-24** — **A condition that holds an "or" no longer lets the others go.** ⚠️ `&&` binds tighter than `||` : with
   `Arango::CONDITIONS => [ 'doc.x == 1 || doc.y == 1' ]`, a `delete()`, `update()` or `replace()` aimed at one document
   reached every document whose `y` is 1, `get()` could give another one, and a list served what the condition of its model

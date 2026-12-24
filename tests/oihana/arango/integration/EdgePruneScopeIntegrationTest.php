@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\Group;
 use tests\oihana\arango\models\traits\edges\mocks\MockEdges;
 
 use function oihana\arango\db\binds\aqlBindRef;
+use function oihana\arango\db\operations\aqlTraversal;
 use function oihana\arango\models\helpers\edges\buildEdgeSubquery;
 
 /**
@@ -165,5 +166,27 @@ final class EdgePruneScopeIntegrationTest extends IntegrationTestCase
             [ 'b' , 'e' , 'f' ] , // `b` kept, its descent cut
             $this->descendants( [ AQL::PRUNE => [ 'id' , 'in' , aqlBindRef( 'hidden' ) ] ] )
         ) ;
+    }
+
+    /**
+     * Two stop conditions, one of them holding an "or" : the walk stops at `e`, which meets both, and goes on through `b`,
+     * which only meets the first. Without parentheses, `b` cut its branch too.
+     *
+     * @throws ArangoException
+     */
+    public function testAStopConditionThatHoldsAnOrKeepsToTheOther() :void
+    {
+        $traversal = aqlTraversal
+        ([
+            AQL::START_VERTEX    => self::TERMS . '/a' ,
+            AQL::EDGE_COLLECTION => self::EDGES ,
+            AQL::MIN_DEPTH       => 1 ,
+            AQL::MAX_DEPTH       => 5 ,
+            AQL::PRUNE           => [ 'vertex.id == "b" || vertex.id == "e"' , 'vertex.id != "b"' ] ,
+        ]) ;
+
+        $ids = iterator_to_array( self::$db->query( $traversal . ' SORT vertex.id RETURN vertex.id' , [] ) , false ) ;
+
+        $this->assertSame( [ 'b' , 'c' , 'e' ] , $ids ) ;
     }
 }

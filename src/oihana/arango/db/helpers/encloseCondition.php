@@ -31,7 +31,7 @@ use function oihana\core\strings\betweenParentheses;
  * encloseCondition( 'doc.x || doc.y' , Logic::OR ) ; // doc.x || doc.y
  * ```
  *
- * @see aqlFilter()
+ * @see joinConditions()
  *
  * @package oihana\arango\db\helpers
  * @since   1.12.0

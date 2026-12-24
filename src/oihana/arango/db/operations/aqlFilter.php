@@ -6,9 +6,7 @@ use oihana\arango\db\enums\Logic;
 use oihana\arango\db\enums\Operation;
 use oihana\enums\Char;
 
-use function oihana\arango\db\helpers\encloseCondition;
-use function oihana\core\arrays\clean;
-use function oihana\core\strings\predicates;
+use function oihana\arango\db\helpers\joinConditions;
 
 /**
  * Builds an AQL `FILTER` clause from one or more logical conditions.
@@ -23,7 +21,7 @@ use function oihana\core\strings\predicates;
  *
  * The `expression` must evaluate to either `true` or `false`.
  *
- * Among several conditions, one that holds an "or" is put between parentheses ({@see encloseCondition()}) : the others
+ * Among several conditions, one that holds an "or" is put between parentheses ({@see joinConditions()}) : the others
  * still apply to the whole of it.
  *
  * Example:
@@ -66,21 +64,9 @@ function aqlFilter
 )
 : ?string
 {
-    if ( is_array( $conditions ) )
-    {
-        $conditions = clean( $conditions ) ?? [] ;
-
-        if ( count( $conditions ) > 1 )
-        {
-            $conditions = array_map
-            (
-                fn( mixed $condition ) :mixed => is_string( $condition ) ? encloseCondition( $condition , $logicalOperator ) : $condition ,
-                $conditions
-            ) ;
-        }
-
-        $conditions = predicates( $conditions , $logicalOperator , $useParentheses ) ;
-    }
+    $conditions = is_array( $conditions )
+                ? joinConditions( $conditions , $logicalOperator , $useParentheses )
+                : $conditions ;
 
     return is_string( $conditions )
         ? Operation::FILTER . Char::SPACE . $conditions

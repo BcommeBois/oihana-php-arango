@@ -7,7 +7,7 @@ use oihana\arango\db\enums\Operation;
 
 use oihana\enums\Char;
 
-use function oihana\core\strings\predicates;
+use function oihana\arango\db\helpers\joinConditions;
 
 /**
  * Builds an AQL `PRUNE` clause from one or more logical conditions.
@@ -21,6 +21,9 @@ use function oihana\core\strings\predicates;
  * ```
  *
  * The `expression` must evaluate to either `true` or `false`.
+ *
+ * Among several conditions, one that holds an "or" is put between parentheses ({@see joinConditions()}) : the others
+ * still apply to the whole of it.
  *
  * Example:
  * ```php
@@ -53,7 +56,7 @@ function aqlPrune
 : ?string
 {
     $conditions = is_array( $conditions )
-                ? predicates( $conditions , $logicalOperator )
+                ? joinConditions( $conditions , $logicalOperator )
                 : $conditions ;
 
     return is_string( $conditions )

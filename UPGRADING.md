@@ -526,6 +526,8 @@ choice (`a ? b : c`). A read, a write or a deletion that took such a condition w
 documents than before : those it no longer finds did not meet its other conditions. Nothing to change in a declaration ; a test
 that compares the text of such a query reads the parentheses.
 
+`aqlPrune()` does the same with the stop conditions of a traversal, which may then walk **further** than before.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

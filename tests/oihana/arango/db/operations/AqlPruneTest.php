@@ -66,4 +66,20 @@ class AqlPruneTest extends TestCase
 
         $this->assertNull( $prune );
     }
+
+    /**
+     * `&&` binds tighter than `||` : without parentheses, a condition that holds an "or" let the others go.
+     */
+    public function testAConditionThatHoldsAnOrIsKeptWholeAmongOthers(): void
+    {
+        $this->assertSame( 'PRUNE a && (b || c)' , aqlPrune( [ 'a' , 'b || c' ] ) ) ;
+        $this->assertSame( 'PRUNE (a || b) && c' , aqlPrune( [ 'a || b' , 'c' ] ) ) ;
+        $this->assertSame( 'PRUNE a && (b || c)' , aqlPrune( [ 'a' , '(b || c)' ] ) ) ;
+    }
+
+    public function testALoneConditionIsWrittenAsItIs(): void
+    {
+        $this->assertSame( 'PRUNE a || b' , aqlPrune( 'a || b' ) ) ;
+        $this->assertSame( 'PRUNE a || b' , aqlPrune( [ 'a || b' ] ) ) ;
+    }
 }

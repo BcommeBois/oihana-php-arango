@@ -317,6 +317,7 @@
             "src/oihana/arango/db/helpers/encloseCondition.php",
             "src/oihana/arango/db/helpers/escapeLike.php",
             "src/oihana/arango/db/helpers/expandArrayPath.php",
+            "src/oihana/arango/db/helpers/joinConditions.php",
             "src/oihana/arango/db/helpers/requestAlt.php",
             "src/oihana/arango/db/helpers/trustedAlt.php",
             "src/oihana/arango/db/helpers/unknownOptions.php",

@@ -119,7 +119,7 @@ Official docs: [`FILTER`](https://docs.arangodb.com/stable/aql/high-level-operat
 function aqlPrune( ... ) : string
 ```
 
-Variant of `FILTER` dedicated to graph traversals. Stops expansion of the current path as soon as the `PRUNE` condition is satisfied. Semantically very different from a `FILTER` which simply filters the results that come out. To be used inside an `aqlTraversal`.
+Variant of `FILTER` dedicated to graph traversals. Stops expansion of the current path as soon as the `PRUNE` condition is satisfied. Semantically very different from a `FILTER` which simply filters the results that come out. To be used inside an `aqlTraversal`. Several conditions are joined as those of `aqlFilter()`: one that holds an "or" is put between parentheses.
 
 Official docs: [`PRUNE`](https://docs.arangodb.com/stable/aql/graphs/traversals/#pruning).
 
