@@ -981,7 +981,9 @@ Composer shortcut: `composer arango:views` (flags after `--`, e.g. `composer ara
 
 ### Why
 
-The model provisioning ([View search](../db/search/overview.md)) is *create-if-missing*: changing the `AQL::VIEW` block does **not** update an existing View — an added field is silently not indexed, a changed Analyzer barely matches anything anymore. `views --diff` detects that drift, `views --sync` repairs it through `updateProperties()`: the View stays queryable while the inverted index rebuilds in the background, and neither the View options (`commitIntervalMsec`, …) nor the links of other collections are touched.
+The model provisioning ([View search](../db/search/overview.md)) is *create-if-missing*: changing the `AQL::VIEW` block does **not** update an existing View — an added field is silently not indexed, a changed Analyzer barely matches anything anymore. `views --diff` detects that drift, `views --sync` repairs it through `updateProperties()`: the View options (`commitIntervalMsec`, …) are not touched.
+
+> ⚠️ **During the update, a search answers nothing, then a part of the documents.** The server detaches the collection and indexes all its documents again. Run it when nobody searches.
 
 ### Wiring `--diff` / `--sync` in a host project (notice)
 
@@ -1040,6 +1042,7 @@ Worth knowing:
 
 - A **collection linked but not declared** is detached from the View: a search reads the whole View, and would answer its documents too. A View therefore belongs to **one** collection; to search several, see the [federated search](../db/search/federated.md).
 - When the server **refuses** a View, its reason is printed under the View (`sync failed : …`).
+- **A large View takes longer than the delay of a request** (`timeout`). The server then finishes alone, and the command waits for it, ten minutes at most; beyond that, it fails with `sync not finished : …`. In PHP, `$db->viewBuildTimeout` sets this maximum, in seconds.
 - `--diff` is **side-effect free**: the command disables the lazy provisioning of the inspected models through the container `lazy` entry (`LazyTrait`) before resolving them — nothing gets created during a report.
 - **Orphan views** (on the server, declared by no configured model) are listed as a report footnote — report only, removal always goes through an explicit `--drop`.
 - The exit code fails as soon as a model is `unreachable`, and with `--sync` as soon as a View could not be created nor updated, or its declaration is `invalid`. A difference seen by `--diff` does not fail.

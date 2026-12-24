@@ -4,6 +4,7 @@ namespace tests\oihana\arango\db\traits;
 
 use oihana\arango\clients\Database;
 use oihana\arango\clients\exceptions\ArangoException;
+use oihana\arango\clients\exceptions\NetworkException;
 use oihana\arango\clients\view\ArangoSearchLink;
 use oihana\arango\clients\view\View;
 use oihana\arango\db\enums\DiffStatus;
@@ -386,6 +387,125 @@ class ViewManagementTraitTest extends ArangoDBTestCase
         $this->assertSame( DiffStatus::DRIFTED , $report->status ) ;
         $this->assertFalse( $report->applied ) ;
         $this->assertContains( 'sync failed : boom' , $report->changes ) ;
+    }
+
+    // ---- viewSync, when the request is cut before the server has finished --
+
+    /**
+     * A View double whose update is cut by the delay of the request, and which
+     * then answers each of the given states in turn, the last one for ever.
+     *
+     * @param array<string, mixed> ...$then The payloads of `properties()` after the request was cut.
+     */
+    private function viewCutDuringItsUpdate( array ...$then ) :View
+    {
+        $states = [ $this->serverProperties( [ 'name' => [ 'analyzers' => [ 'text_en' ] ] ] ) ] ;
+
+        $view = $this->createMock( View::class ) ;
+        $view->method( 'exists'     )->willReturn( true ) ;
+        $view->method( 'properties' )->willReturnCallback( function() use ( &$states ) :array
+        {
+            return count( $states ) > 1 ? array_shift( $states ) : $states[ 0 ] ;
+        }) ;
+        $view->expects( $this->once() )->method( 'updateProperties' )->willReturnCallback( function() use ( &$states , $then ) :never
+        {
+            $states = $then ;
+            throw new NetworkException( 'Operation timed out' ) ;
+        }) ;
+
+        return $view ;
+    }
+
+    /**
+     * What the server answers while it builds the link again : the View without it.
+     *
+     * @return array<string, mixed>
+     */
+    private function withoutLink() :array
+    {
+        return [ ...$this->serverProperties( [] ) , 'links' => [] ] ;
+    }
+
+    public function testViewSyncWaitsForAServerThatFinishesAlone() :void
+    {
+        $view   = $this->viewCutDuringItsUpdate( $this->withoutLink() , $this->withoutLink() , $this->serverProperties( [ 'name' => [ 'analyzers' => [ 'text_fr' ] ] ] ) ) ;
+        $report = $this->newArangoDB( $this->databaseReturning( $view ) )->viewSync( 'placesView' , $this->declaredLinks() ) ;
+
+        $this->assertSame( DiffStatus::DRIFTED , $report->status ) ;
+        $this->assertTrue( $report->settled() ) ;
+        $this->assertSame( [ 'places.fields.name.analyzers : server ["text_en"] ≠ declared ["text_fr"]' ] , $report->changes ) ;
+    }
+
+    public function testViewSyncWaitsForAViewTheServerCreates() :void
+    {
+        $answers = [ false , true , true ] ;
+        $states  = [ $this->withoutLink() , $this->serverProperties( [ 'name' => [ 'analyzers' => [ 'text_fr' ] ] ] ) ] ;
+
+        $view = $this->createMock( View::class ) ;
+        $view->method( 'exists'     )->willReturnOnConsecutiveCalls( ...$answers ) ;
+        $view->method( 'properties' )->willReturnOnConsecutiveCalls( ...$states ) ;
+        $view->method( 'create'     )->willThrowException( new NetworkException( 'Operation timed out' ) ) ;
+
+        $report = $this->newArangoDB( $this->databaseReturning( $view ) )->viewSync( 'placesView' , $this->declaredLinks() ) ;
+
+        $this->assertSame( DiffStatus::MISSING , $report->status ) ;
+        $this->assertTrue( $report->settled() ) ;
+        $this->assertSame( [] , $report->changes ) ;
+    }
+
+    /**
+     * The View still has its former link : the server never began.
+     */
+    public function testViewSyncDoesNotWaitForAnUpdateTheServerNeverBegan() :void
+    {
+        $view   = $this->viewCutDuringItsUpdate( $this->serverProperties( [ 'name' => [ 'analyzers' => [ 'text_en' ] ] ] ) ) ;
+        $start  = microtime( true ) ;
+        $report = $this->newArangoDB( $this->databaseReturning( $view ) )->viewSync( 'placesView' , $this->declaredLinks() ) ;
+
+        $this->assertFalse( $report->settled() ) ;
+        $this->assertContains( 'sync failed : Operation timed out' , $report->changes ) ;
+        $this->assertLessThan( 0.1 , microtime( true ) - $start ) ;
+    }
+
+    public function testViewSyncDoesNotWaitForAViewTheServerNeverCreated() :void
+    {
+        $view = $this->createMock( View::class ) ;
+        $view->method( 'exists' )->willReturn( false ) ;
+        $view->method( 'create' )->willThrowException( new NetworkException( 'Operation timed out' ) ) ;
+
+        $report = $this->newArangoDB( $this->databaseReturning( $view ) )->viewSync( 'placesView' , $this->declaredLinks() ) ;
+
+        $this->assertFalse( $report->settled() ) ;
+        $this->assertSame( [ 'sync failed : Operation timed out' ] , $report->changes ) ;
+    }
+
+    public function testViewSyncTellsAServerThatNoLongerAnswers() :void
+    {
+        $view = $this->createMock( View::class ) ;
+        $view->method( 'exists' )->willReturnCallback( function() :bool
+        {
+            static $calls = 0 ;
+            return ++$calls === 1 ? true : throw new NetworkException( 'connection refused' ) ;
+        }) ;
+        $view->method( 'properties'       )->willReturn( $this->serverProperties( [ 'name' => [ 'analyzers' => [ 'text_en' ] ] ] ) ) ;
+        $view->method( 'updateProperties' )->willThrowException( new NetworkException( 'Operation timed out' ) ) ;
+
+        $report = $this->newArangoDB( $this->databaseReturning( $view ) )->viewSync( 'placesView' , $this->declaredLinks() ) ;
+
+        $this->assertFalse( $report->settled() ) ;
+        $this->assertContains( 'sync failed : Operation timed out' , $report->changes ) ;
+    }
+
+    public function testViewSyncTellsAServerThatIsStillAtWork() :void
+    {
+        $db = $this->newArangoDB( $this->databaseReturning( $this->viewCutDuringItsUpdate( $this->withoutLink() ) ) ) ;
+
+        $db->viewBuildTimeout = 0 ;
+
+        $report = $db->viewSync( 'placesView' , $this->declaredLinks() ) ;
+
+        $this->assertFalse( $report->settled() ) ;
+        $this->assertContains( 'sync not finished : the server has not built the View after 0 s' , $report->changes ) ;
     }
 
     // ---- search-alias views ----------------------------------------------

@@ -998,7 +998,9 @@ Raccourci composer : `composer arango:views` (drapeaux après `--`, ex. `compose
 
 ### Pourquoi
 
-Le provisioning des modèles ([recherche View](../db/search/overview.md)) est *create-if-missing* : changer le bloc `AQL::VIEW` ne met **pas** à jour une View existante — un champ ajouté n'est silencieusement pas indexé, un Analyzer changé ne matche presque plus rien. `views --diff` détecte ce drift, `views --sync` le répare via `updateProperties()` : la View reste interrogeable pendant que l'index inversé se reconstruit en arrière-plan, les options de la View (`commitIntervalMsec`, …) et les links d'autres collections ne sont pas touchés.
+Le provisioning des modèles ([recherche View](../db/search/overview.md)) est *create-if-missing* : changer le bloc `AQL::VIEW` ne met **pas** à jour une View existante — un champ ajouté n'est silencieusement pas indexé, un Analyzer changé ne matche presque plus rien. `views --diff` détecte ce drift, `views --sync` le répare via `updateProperties()` : les options de la View (`commitIntervalMsec`, …) ne sont pas touchées.
+
+> ⚠️ **Pendant la mise à jour, une recherche ne rend rien, puis une partie des documents.** Le serveur détache la collection et indexe tous ses documents de nouveau. À lancer quand personne ne cherche.
 
 ### Câbler `--diff` / `--sync` dans un projet hôte (notice)
 
@@ -1057,6 +1059,7 @@ $ php bin/console.php command:arangodb views --sync
 
 - Une **collection liée mais non déclarée** est détachée de la View : une recherche lit toute la View, et rendrait aussi ses documents. Une View appartient donc à **une seule** collection ; pour chercher dans plusieurs, voir la [recherche fédérée](../db/search/federated.md).
 - Quand le serveur **refuse** une View, sa raison est affichée sous la View (`sync failed : …`).
+- **Une grande View demande plus de temps que le délai d'une requête** (`timeout`). Le serveur finit alors seul, et la commande attend qu'il ait fini, dix minutes au plus ; au-delà, elle échoue avec `sync not finished : …`. En PHP, ce maximum se règle avec `$db->viewBuildTimeout`, en secondes.
 - `--diff` est **sans effet de bord** : la commande coupe le provisioning lazy des modèles inspectés via l'entrée `lazy` du conteneur (`LazyTrait`) avant de les résoudre — rien n'est créé pendant un rapport.
 - Les **Views orphelines** (sur le serveur, déclarées par aucun modèle configuré) sont listées en pied de rapport — rapport seul, la suppression passe toujours par un `--drop` explicite.
 - Le code de sortie est en échec dès qu'un modèle est `unreachable`, et avec `--sync` dès qu'une View n'a pas pu être créée ou mise à jour, ou que sa déclaration est `invalid`. Un écart vu par `--diff` ne fait pas échouer.

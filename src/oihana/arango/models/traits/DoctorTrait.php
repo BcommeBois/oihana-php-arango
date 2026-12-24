@@ -124,8 +124,8 @@ trait DoctorTrait
      *    rebuild opens a window where queries lose the index and a unique
      *    index may fail to recreate over duplicated data;
      * 3. the **View** is created or resynchronized through
-     *    {@see SearchTrait::viewSync()} (`updateProperties()`, the View
-     *    stays queryable while re-indexing).
+     *    {@see SearchTrait::viewSync()} (`updateProperties()` ; a
+     *    search is empty, then partial, until the server has finished).
      *
      * {@see DiffStatus::INVALID} and {@see DiffStatus::UNREACHABLE} reports
      * are never acted on; a drifted collection *type* is never repaired

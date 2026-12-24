@@ -113,6 +113,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-24** — **The update of a large View is no longer told as failed while the server finishes it.** A View is built
+  in one request. On a large collection it outlasts the `timeout` of the connection : `doctor --apply` and `views --sync`
+  said `sync failed`, and the server went on alone. `viewSync()` now follows the View until it is built, for
+  `$viewBuildTimeout` seconds at most, 600 by default. It does not wait for a View the server never began. The wiki said a
+  View can be searched while it is updated : a search is empty, then partial. Documented in `wiki/{fr,en}/commands/arangodb.md`.
 - **2026-12-24** — **The wiki says what the code does.** Imports and constants that do not exist, examples that announced
   another query than the one written — `aqlLimit()`, `trim()`, `append()`, `anyIn()`, `nullish()`, `concat()` —, `get()` called with
   `Arango::ID` instead of `Arango::VALUE`, the names of five `alt` functions, the policies of the capabilities, dead links.

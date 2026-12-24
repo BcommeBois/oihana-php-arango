@@ -17,6 +17,7 @@ use Devium\Toml\TomlError;
 use oihana\arango\clients\analyzer\enums\BuiltinAnalyzer;
 use oihana\arango\clients\Database;
 use oihana\arango\clients\exceptions\ArangoException;
+use oihana\arango\clients\options\ClientOptions;
 use oihana\arango\db\ArangoDB;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\ArangoConfig;
@@ -254,5 +255,41 @@ final class ViewSyncIntegrationTest extends IntegrationTestCase
 
         $this->assertTrue ( $model->analyzerExists( 'text_fr' ) ) ;
         $this->assertFalse( $model->analyzerExists( 'no_such_analyzer' ) ) ;
+    }
+
+    /**
+     * The View takes longer to build than the request may last : the server goes on alone, and the sync waits for it.
+     *
+     * @throws ArangoException
+     * @throws ReflectionException
+     * @throws Throwable
+     */
+    public function testASyncCutByItsDelayWaitsForTheServer() :void
+    {
+        $delay  = 0.5 ;
+        $places = self::$db->collection( 'many_places' ) ;
+        $places->create() ;
+        self::$db->query( "FOR i IN 1..25000 INSERT { name : CONCAT( 'atelier ' , MD5( i ) ) , description : CONCAT_SEPARATOR( ' ' , FOR k IN 1..12 RETURN MD5( i * k ) ) } INTO many_places" ) ;
+
+        $links = static fn( string ...$analyzers ) :array => [ 'many_places' => [ 'fields' =>
+        [
+            'name'        => [ 'analyzers' => $analyzers ] ,
+            'description' => [ 'analyzers' => $analyzers ] ,
+        ] ] ] ;
+
+        $config = initConfig( basePath: dirname( __DIR__ , 4 ) . DIRECTORY_SEPARATOR . 'configs' ) ;
+        $arango = is_array( $config[ 'arango' ] ?? null ) ? $config[ 'arango' ] : [] ;
+        $db     = new ArangoDB( [ ...$arango , ArangoConfig::DATABASE => static::$database , ClientOptions::REQUEST_TIMEOUT => $delay ] , new NullLogger() ) ;
+
+        foreach ( [ DiffStatus::MISSING => $links( 'text_fr' ) , DiffStatus::DRIFTED => $links( 'text_fr' , 'text_en' ) ] as $status => $declared )
+        {
+            $start  = microtime( true ) ;
+            $report = $db->viewSync( 'manyPlacesView' , $declared ) ;
+
+            $this->assertGreaterThan( $delay , microtime( true ) - $start , 'The request was not cut : more documents are needed.' ) ;
+            $this->assertSame( $status , $report->status ) ;
+            $this->assertTrue( $report->settled() , implode( ' ; ' , $report->changes ) ) ;
+            $this->assertTrue( $db->viewDiff( 'manyPlacesView' , $declared )->inSync() ) ;
+        }
     }
 }

@@ -3,6 +3,7 @@
 namespace oihana\arango\db\traits;
 
 use oihana\arango\clients\exceptions\ArangoException;
+use oihana\arango\clients\exceptions\NetworkException;
 use oihana\arango\clients\view\ArangoSearchLink;
 use oihana\arango\clients\view\enums\ViewField;
 use oihana\arango\clients\view\enums\ViewType;
@@ -24,6 +25,14 @@ use oihana\arango\db\results\DiffReport;
  */
 trait ViewManagementTrait
 {
+    /**
+     * How long {@see viewSync()} waits for a View the server is still building
+     * once the request was cut, in seconds.
+     *
+     * @var int
+     */
+    public int $viewBuildTimeout = 600 ;
+
     /**
      * Creates a `search-alias` view if it does not already exist.
      *
@@ -215,10 +224,16 @@ trait ViewManagementTrait
 
     /**
      * Reconciles a View with its declaration: creates it when missing,
-     * repairs a drift with `updateProperties()` (the View stays available
-     * while the inverted index rebuilds in the background — and PATCH
-     * replaces each declared collection link wholesale, so removed fields
-     * do unindex), does nothing when already in sync.
+     * repairs a drift with `updateProperties()` (PATCH replaces each declared
+     * collection link wholesale, so removed fields do unindex), does nothing
+     * when already in sync.
+     *
+     * ⚠️ The server takes the link out while it builds it again : until the end, a
+     * search answers nothing, then a part of the documents.
+     *
+     * On a large collection, that lasts longer than the delay of a request, and
+     * the server goes on alone. The View is then read until it is built, for
+     * {@see $viewBuildTimeout} seconds at most.
      *
      * The link of a collection that is not declared is removed : a search reads the whole View, and
      * would answer the documents of that collection too.
@@ -256,6 +271,12 @@ trait ViewManagementTrait
             $applied    = $view->updateProperties( [ ViewField::LINKS => [ ...$links , ...array_map( fn() => null , $undeclared ) ] ] ) !== [] ;
 
             return new DiffReport( $report->name , $report->status , $report->changes , $applied ) ;
+        }
+        catch ( NetworkException $exception )
+        {
+            $failure = $this->viewBuildFailure( $name , $links , $exception ) ;
+
+            return new DiffReport( $report->name , $report->status , $failure === null ? $report->changes : [ ...$report->changes , $failure ] , $failure === null ) ;
         }
         catch ( ArangoException $exception )
         {
@@ -481,5 +502,57 @@ trait ViewManagementTrait
         $entity->createSearchAlias( $view->getIndexes() , $view->options ) ;
 
         return true ;
+    }
+
+    /**
+     * Follows a View whose request was cut before the server answered.
+     *
+     * While it builds a link, the server gives the View without it. A View that has
+     * every link, and still differs, is one the server never began.
+     *
+     * @param string                                               $name      The name of the View.
+     * @param array<string, ArangoSearchLink|array<string, mixed>> $links     The declared links.
+     * @param NetworkException                                     $exception What cut the request.
+     *
+     * @return string|null What went wrong, or null when the server has finished the View.
+     */
+    private function viewBuildFailure( string $name , array $links , NetworkException $exception ) : ?string
+    {
+        $failure  = 'sync failed : ' . $exception->getMessage() ;
+        $deadline = microtime( true ) + $this->viewBuildTimeout ;
+
+        try
+        {
+            while ( true )
+            {
+                $properties = $this->loadViewProperties( $name , ViewType::ARANGOSEARCH ) ;
+                if ( $properties instanceof DiffReport )
+                {
+                    return $failure ;
+                }
+
+                $server = $properties[ ViewField::LINKS ] ?? [] ;
+                if ( $this->compareViewLinks( $links , $server ) === [] )
+                {
+                    return null ;
+                }
+
+                if ( array_diff_key( $links , $server ) === [] )
+                {
+                    return $failure ;
+                }
+
+                if ( microtime( true ) >= $deadline )
+                {
+                    return sprintf( 'sync not finished : the server has not built the View after %d s' , $this->viewBuildTimeout ) ;
+                }
+
+                usleep( 250_000 ) ; // 250 ms
+            }
+        }
+        catch ( ArangoException )
+        {
+            return $failure ;
+        }
     }
 }
