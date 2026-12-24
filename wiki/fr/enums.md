@@ -2,7 +2,7 @@
 
 Le dossier [`src/oihana/arango/db/enums/`](../../src/oihana/arango/db/enums/) regroupe **28 enums et traits** qui exposent les constantes typées du framework. Tous suivent la convention `oihana/php-enums` (`ConstantsTrait` pour `keys()` / `values()` / introspection), ce qui en fait des registres consultables à l'exécution.
 
-> Convention transverse : aucune chaîne brute dans le code applicatif. Toute clé de configuration, tout opérateur AQL, tout type d'index passe par une constante d'enum — discipline détaillée dans l'[Introduction](getting-started/introduction.md#la-philosophie-doihanaarango).
+> Convention transverse : aucune chaîne brute dans le code applicatif. Toute clé de configuration, tout opérateur AQL, tout type d'index passe par une constante d'enum — discipline détaillée dans l'[Introduction](getting-started/introduction.md#la-philosophie-doihanaphp-arango).
 
 ## Sommaire
 
@@ -40,7 +40,7 @@ Constantes utilisées dans plusieurs exemples du framework — voir [Construire 
 
 ### `ArangoConfig`
 
-Clés de configuration du constructeur [`ArangoDB`](db/quickstart.md#configuration--clés-arangoconfig). Une vingtaine de constantes qui mappent sur les options de connexion : `ENDPOINT`, `DATABASE`, `TYPE`, `USER`, `PASSWORD`, `CONNECTION`, `TIMEOUT`, `BATCH_SIZE`, `MAX_RUNTIME`.
+Clés de configuration du constructeur [`ArangoDB`](db/quickstart.md#configuration--clés-arangoconfig). Onze constantes : `ENDPOINT`, `DATABASE`, `TYPE`, `USER`, `PASSWORD`, `CONNECTION`, `TIMEOUT`, `BATCH_SIZE`, `MAX_RUNTIME`, `ENCRYPT`, `LAZY`.
 
 ## Grammaire AQL
 
@@ -74,7 +74,7 @@ Exemples d'usage : voir [`InsertOptions`](options.md#options-par-opération), [`
 | `DateFormat` | Tokens de format pour [`dateFormat()`](aql/aql-functions-dates.md#conversion-et-format) | `Y` (année), `M` (mois), `D` (jour), `H` (heure), `MI` (minute), `S` (seconde), `MS` (milliseconde), plus les variantes longues |
 | `WeekDay` | Jours de la semaine | `MONDAY`, `TUESDAY`, `WEDNESDAY`, `THURSDAY`, `FRIDAY`, `SATURDAY`, `SUNDAY` |
 
-`DateUnit::DAY` est l'argument par défaut de [`dateAdd()`](aql/aql-functions-dates.md#arithmétique), [`dateSubstract()`](aql/aql-functions-dates.md#arithmétique), [`dateDiff()`](aql/aql-functions-dates.md#arithmétique) et [`dateTrunc()`](aql/aql-functions-dates.md#arithmétique).
+`DateUnit::DAY` est l'argument par défaut de [`dateAdd()`](aql/aql-functions-dates.md#arithmétique), [`dateSubtract()`](aql/aql-functions-dates.md#arithmétique), [`dateDiff()`](aql/aql-functions-dates.md#arithmétique) et [`dateTrunc()`](aql/aql-functions-dates.md#arithmétique).
 
 ## Options — `enums/options/`
 

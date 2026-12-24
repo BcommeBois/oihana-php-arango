@@ -69,7 +69,7 @@ use DI\Container ;
 use oihana\arango\controllers\DocumentsController ;
 use oihana\arango\enums\Arango ;
 use oihana\controllers\enums\Skin ;
-use oihana\api\enums\HttpMethod ;
+use oihana\enums\http\HttpMethod ;
 
 return
 [
@@ -104,7 +104,7 @@ Deux clés permettent d'attacher un *skin* à un champ ou à une projection alte
 Sur un champ individuel de `AQL::FIELDS`, le marqueur `Field::SKINS` déclare la **liste des *skins* qui activent le champ**. Un champ sans marqueur est visible dans tous les *skins*. Un champ marqué `Skin::FULL` n'apparaît que dans la projection `full`. Le marqueur est honoré à **toute profondeur** : il peut aussi être posé sur un sous-champ imbriqué d'un `Filter::MAP` / `Filter::DOCUMENT` / `Filter::WRAP` — voir [`Field::SKINS` en profondeur](../projection.md#fieldskins-en-profondeur--sous-champs-imbriqués-filtermap--filterdocument--filterwrap).
 
 ```php
-use oihana\arango\enums\AQL    ;
+use oihana\arango\db\enums\AQL ;
 use oihana\arango\enums\Field  ;
 use oihana\arango\enums\Filter ;
 use Acme\enums\Skin       ;
@@ -230,8 +230,8 @@ Les middlewares serveur appellent le modèle directement, **en court-circuitant 
 ```php
 $user = $this->usersModel->get
 ([
-    Arango::ID   => $userKey      ,
-    Arango::SKIN => Skin::INTERNAL ,
+    Arango::VALUE => $userKey       ,
+    Arango::SKIN  => Skin::INTERNAL ,
 ]) ;
 ```
 

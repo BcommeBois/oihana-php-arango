@@ -225,7 +225,7 @@ Each filterable field is typed via `FilterType::*` in the model's `AQL::FILTERS`
 | Type | Server-side validation | Useful operators | Compatible `alt` examples |
 |---|---|---|---|
 | `FilterType::STRING` | Non-empty string | `eq`, `ne`, `like`, `in`, `nin` | `lower`, `upper`, `trim`, `substring`, `length`, `md5` |
-| `FilterType::NUMBER` | Integer or float | `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `in`, `nin` | `abs`, `round`, `ceil`, `floor` |
+| `FilterType::NUMBER` | Integer or float | `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `in`, `nin` | `abs`, `rnd`, `ceil`, `floor` |
 | `FilterType::DATE` | ISO 8601 or Unix timestamp ms | `eq`, `ne`, `gt`, `ge`, `lt`, `le` | `dateYear`, `dateMonth`, `dateDayOfWeek`, `dateFormat` |
 | `FilterType::BOOL` | `true` / `false` ; `null` = the documents without a value. Anything else, `"true"` and `1` included: `400` | `eq`, `ne` | None (booleans aren't transformable) |
 | `FilterType::ARRAY` | JSON array | `eq`, `in`, `nin`; quantified operators | `count`, `length`, `first`, `last`, `sum`, `avg` |
@@ -465,7 +465,7 @@ then the first of the file, not the one asked for.
 | `findLast` | Last-occurrence position (`-1` when absent) | `search`, `start`, `end` — the whole text by default |
 | `split` | Split into array | `separator`, `limit` |
 | `md5` / `sha1` / `sha256` / `sha512` | Hexadecimal *hash* | — |
-| `crc32` / `fnv64` | Hexadecimal fingerprint | — |
+| `fnv64` | Hexadecimal fingerprint | — |
 | `toBase64` | Base64 encoding | — |
 | `toHex` | Hex encoding | — |
 | `encodeURIComponent` | URL encoding | — |
@@ -483,7 +483,7 @@ written — `0` included, which AQL reads as "keep nothing": `["split", ",", 0]`
 | `abs` | Absolute value | — |
 | `ceil` | Upper rounding | — |
 | `floor` | Lower rounding | — |
-| `round` | Rounding | — |
+| `rnd` | Rounding | — |
 | `sqrt` | Square root | — |
 | `pow` | Power | `exponent` |
 | `exp` / `exp2` | Exponential | — |
@@ -492,8 +492,8 @@ written — `0` included, which AQL reads as "keep nothing": `["split", ",", 0]`
 | `asin` / `acos` / `atan` | Inverse trigonometry | — |
 | `atan2` | Two-argument arctangent | `x` |
 | `cosSimilarity` | Cosine similarity between two arrays | `y` **(required)**, a list of numbers |
-| `degrees` | Converts radians → degrees | — |
-| `radians` | Converts degrees → radians | — |
+| `deg` | Converts radians → degrees | — |
+| `rad` | Converts degrees → radians | — |
 
 #### Arrays
 
@@ -502,7 +502,7 @@ written — `0` included, which AQL reads as "keep nothing": `["split", ",", 0]`
 | `count` / `length` | Element count | — |
 | `countDistinct` | Distinct element count | — |
 | `sum` | Sum | — |
-| `average` | Average | — |
+| `avg` | Average | — |
 | `min` / `max` | Min / Max | — |
 | `median` | Median | — |
 | `percentile` | Percentile | `position` (0-100, `50` by default), `method` (`rank` by default, or `interpolation`) |
@@ -1148,8 +1148,8 @@ The same filter with the other quantifiers shows why the numeric quantifier is u
 
 | `quant` | Meaning | AQL | Result |
 |---|---|---|---|
-| `"any"` | at least **1** rating ≥ 4 | `doc.ratings ANY >= 4` | A, B, C |
-| `"all"` | **all** ratings ≥ 4 | `doc.ratings ALL >= 4` | C |
+| `"any"` | at least **1** rating ≥ 4 | `doc.ratings[? ANY FILTER CURRENT >= 4]` | A, B, C |
+| `"all"` | **all** ratings ≥ 4 | `doc.ratings[? ALL FILTER CURRENT >= 4]` | C |
 | `3` | **at least 3** ratings ≥ 4 | `doc.ratings[? AT LEAST (3) FILTER CURRENT >= 4]` | **A** |
 
 `ANY` is too broad, `ALL` too strict: `n` (at least n) expresses exactly "enough qualifying elements".

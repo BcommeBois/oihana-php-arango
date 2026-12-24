@@ -163,13 +163,13 @@ parseIdentifier( ?string $id ) : ?array
 ```
 
 Découpe un *document handle* en ses deux composants. Retourne `null` si l'entrée est
-`null` ou ne respecte pas la grammaire `<collection>/<key>`.
+`null` ou vide. Une clé seule, sans collection, est gardée comme clé.
 
 ```php
 use function oihana\arango\helpers\parseIdentifier ;
 
 parseIdentifier( 'users/42'    ) ;     // [ 'collection' => 'users' , 'key' => '42' ]
-parseIdentifier( 'invalid'     ) ;     // null
+parseIdentifier( '42'          ) ;     // [ 'collection' => null , 'key' => '42' ]
 parseIdentifier( null          ) ;     // null
 ```
 
@@ -186,7 +186,7 @@ de `parseIdentifier()`.
 use function oihana\arango\helpers\parseKey ;
 
 parseKey( 'users/42' ) ;       // '42'
-parseKey( 'invalid'  ) ;       // null
+parseKey( '42'       ) ;       // '42'
 parseKey( null       ) ;       // null
 ```
 
@@ -202,7 +202,7 @@ Renvoie uniquement le nom de la collection d'un *document handle*.
 use function oihana\arango\helpers\parseCollection ;
 
 parseCollection( 'users/42' ) ;        // 'users'
-parseCollection( 'invalid'  ) ;        // null
+parseCollection( '42'       ) ;        // null
 parseCollection( null       ) ;        // null
 ```
 
@@ -219,7 +219,7 @@ if ( $key === null )
     return $this->fail( HttpStatusCode::BAD_REQUEST , 'invalid_id' ) ;
 }
 
-$document = $this->model->get( [ Arango::ID => $key ] ) ;
+$document = $this->model->get( [ Arango::VALUE => $key ] ) ;
 ```
 
 ---
@@ -243,7 +243,7 @@ ou `null` si l'entrée est invalide (`$throwable = false`) ou lève une exceptio
 ```php
 use function oihana\arango\helpers\decodeRevision ;
 
-$parsed = decodeRevision( '_iVZdJZ--_S' ) ;
+$parsed = decodeRevision( '_lhXYHT--RQ' ) ;
 // [ 'date' => '2026-05-17T14:32:18.000Z' , 'count' => 1234 ]
 
 decodeRevision( null )      ;           // null
@@ -264,8 +264,8 @@ attendu par le moteur.
 ```php
 use function oihana\arango\helpers\encodeRevision ;
 
-encodeRevision( '2026-05-17T14:32:18.000Z' , 1234 ) ;  // '_iVZdJZ--_S'
-encodeRevision( '2026-05-17T14:32:18.000Z'        ) ;  // '_iVZdJZ--__'
+encodeRevision( '2026-05-17T14:32:18.000Z' , 1234 ) ;  // '_lhXYHT--RQ'
+encodeRevision( '2026-05-17T14:32:18.000Z'        ) ;  // '_lhXYHT----'
 ```
 
 **À ne pas faire** — utiliser le `_rev` pour de la logique applicative (timestamp,

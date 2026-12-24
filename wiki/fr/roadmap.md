@@ -121,7 +121,7 @@ un défaut (ainsi le passage de `?sort=` en liste blanche *fail-closed* en
   plusieurs idées en une phrase. Mesuré : 1174 lignes, 59 sections, 12 sections de
   niveau 2 — dont `alt` (345 lignes), les relations (211) et les cas pratiques
   (206). Méthode retenue : une idée par phrase, chaque terme expliqué à sa première
-  apparition ou lié au [glossaire](../getting-started/glossary.md), « La
+  apparition ou lié au [glossaire](getting-started/glossary.md), « La
   situation. » avant chaque exemple, et **rien de retiré** — la page contient des
   avertissements durement acquis (ReDoS, oracles de permission, subtilités de
   liaison) qu'une réécriture « pour la clarté » diluerait. À livrer par tranches,
@@ -144,16 +144,6 @@ un défaut (ainsi le passage de `?sort=` en liste blanche *fail-closed* en
 
 ### Recherche fédérée & ArangoSearch
 
-- **Parité `[*]` sur les compteurs de facettes** (effort **S**, *prochain*) — les
-  sous-champs avec expansion de tableau sont pris en charge par `?filter=` et par
-  la recherche View, mais **pas par les compteurs de facettes** (`?facetCounts=`) :
-  `FacetCountsQueryTrait` valide un attribut simple via `assertAttributeName`, ce
-  qui rejette `offers[*].priceCurrency`. Étendre la sous-requête de comptage avec
-  la même convention `Operator::ARRAY_EXPANSION` + `stripArrayExpansion()` — émettre
-  `FOR item IN doc.offers COLLECT value = item.priceCurrency …`. C'est de la pure
-  parité de notation (le côté comptage atteint les mêmes chemins que les côtés
-  filtre et recherche acceptent déjà) ; cela ne **couple pas** les facettes aux
-  filtres.
 - **Suites du moteur fédéré** (effort **M**, à cadrer) — les lots délibérément
   différés pendant la conception C1–C5 :
   - *Contrôles de classement / tri plus riches* — `find()` est figé sur un `BM25`

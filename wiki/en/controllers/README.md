@@ -92,9 +92,9 @@ Main configuration keys:
 Controllers are consumed by Slim *routes* defined in `definitions/routes.php`. Convention:
 
 ```php
-use oihana\api\routes\GetRoute  ;
-use oihana\api\routes\PostRoute ;
-use oihana\api\routes\DeleteRoute ;
+use oihana\routes\http\GetRoute    ;
+use oihana\routes\http\PostRoute   ;
+use oihana\routes\http\DeleteRoute ;
 
 return
 [

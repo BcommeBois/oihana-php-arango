@@ -71,6 +71,8 @@ The validator consumes **the already-prepared payload** (typed, *whitelisted*, n
 
 The `Arango::RULES` key accepts a **double-indexed** array: by HTTP method, then by field name. Same format as [`Arango::PAYLOAD`](payloads.md#arangopayload-definition-format) — the consistency is intentional.
 
+These functions come from the optional package [`oihana/php-validation`](https://github.com/BcommeBois/oihana-php-validation).
+
 ```php
 use function oihana\validations\rules\helpers\rules ;
 use function oihana\validations\rules\helpers\min   ;

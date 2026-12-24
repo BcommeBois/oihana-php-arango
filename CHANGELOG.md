@@ -102,6 +102,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-24** — **The wiki says what the code does.** Imports and constants that do not exist, examples that announced
+  another query than the one written — `aqlLimit()`, `trim()`, `append()`, `anyIn()`, `nullish()`, `concat()` —, `get()` called with
+  `Arango::ID` instead of `Arango::VALUE`, the names of five `alt` functions, the policies of the capabilities, dead links.
+  Added : `existIn()`, `Arango::REMOVE_KEYS`, `Filter::DISTANCE`, `UserMaxLevelResolver`, and what an empty object becomes. A test
+  now reads every page : its imports, the constants and methods it names, its links.
 - **2026-12-24** — **`insert()` and `insertEdge()` read their options.** ⚠️ `Arango::OPTIONS` was documented, and never reached
   the `INSERT` : `overwriteMode`, `ignoreErrors`, `waitForSync`… now apply. `InsertOptions` also takes `keepNull` and
   `mergeObjects`, for the `update` overwrite mode. See `UPGRADING.md`.

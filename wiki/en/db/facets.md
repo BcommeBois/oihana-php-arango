@@ -13,7 +13,7 @@ against the target collection.
 
 This page documents:
 
-1. [Facets vs filters](#facets-vs-filters) — which one to use.
+1. [Facets vs filters vs search](#facets-vs-filters-vs-search) — which one to use.
 2. The [URL syntax](#url-syntax) `?facets=`.
 3. The [model-side declaration](#model-side-declaration) (`Arango::FACETS` + `Facet::TYPE`).
 4. The [facet type catalogue](#facet-type-catalogue), with concrete examples and generated AQL.
@@ -100,7 +100,7 @@ $articles = new Documents
 ```
 
 > The URL key (`"withStatus"`) and the targeted **document property** may differ:
-> see [`Facet::PROPERTY`](#property-aliasing).
+> see `Facet::PROPERTY` below.
 
 Common configuration keys:
 
@@ -1023,7 +1023,7 @@ GET /products?facetCounts=category&metaOnly=true
 - Used **alone** (no `?facetCounts=`), it still returns the exact `total` with an
   empty `result` and no `facets` — a cheap "how many match?" probe.
 - **Permissions are enforced.** This mode's counts and `total` go through the
-  **same** `Field::REQUIRES` / `Facet::REQUIRES` gates as the normal path: a
+  **same** `Field::REQUIRES` gates, of the field and of the facet, as the normal path: a
   dimension hidden from a user stays hidden here. `?metaOnly=` is **not** a back
   door to the counts of a forbidden field.
 

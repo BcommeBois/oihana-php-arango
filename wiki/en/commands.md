@@ -185,15 +185,14 @@ use oihana\arango\commands\DocumentsCommand ;
 
 return
 [
-    Commands::USERS => fn( Container $c ) => new DocumentsCommand( $c ,
+    Commands::USERS => fn( Container $c ) => new DocumentsCommand( Commands::USERS , $c ,
     [
-        DocumentsCommandParam::NAME  => 'users'         ,
-        DocumentsCommandParam::MODEL => Models::USERS    ,
+        DocumentsCommandParam::DOCUMENTS => Models::USERS ,
     ]) ,
 ] ;
 ```
 
-One definition = one command = one collection. The `MODEL` is the DI identifier of the underlying [`Documents`](models.md) model. The command automatically inherits all configuration (filters, *skins*, *edges*) from the model.
+One definition = one command = one collection. `DOCUMENTS` gives the DI identifier of the underlying [`Documents`](models.md) model. The command automatically inherits all configuration (filters, *skins*, *edges*) from the model.
 
 ### CLI usage
 

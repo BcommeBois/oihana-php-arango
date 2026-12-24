@@ -143,10 +143,10 @@ C'est un *helper* interne — en pratique, on appelle `aqlBind()` ou `aqlBindCol
 L'idiome standard du framework : un tableau `$binds` local mutable, accumulé au fil de la composition d'une requête, puis transmis à `prepare()` :
 
 ```php
-use oihana\arango\enums\AQL ;
+use oihana\arango\db\enums\AQL ;
 use function oihana\arango\db\binds\aqlBind ;
 use function oihana\arango\db\binds\aqlBindCollection ;
-use function oihana\arango\db\helpers\functions\strings\contains ;
+use function oihana\arango\db\functions\strings\contains ;
 
 $binds = [] ;
 

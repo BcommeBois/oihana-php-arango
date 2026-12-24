@@ -17,7 +17,7 @@ PHP developers building an API or service on top of ArangoDB who want to:
 ## Quick start
 
 ```php
-use oihana\arango\enums\AQL      ;
+use oihana\arango\db\enums\AQL   ;
 use oihana\arango\enums\Arango   ;
 use oihana\arango\enums\Filter   ;
 use oihana\arango\models\Documents ;
@@ -35,7 +35,7 @@ $users = new Documents( $container ,
 ]) ;
 
 $list  = $users->list( [ Arango::LIMIT => 50    ] ) ;
-$first = $users->get ( [ Arango::ID    => 'abc' ] ) ;
+$first = $users->get ( [ Arango::VALUE => 'abc' ] ) ;
 ```
 
 For details (instantiating the `ArangoDB` client, query options, projection, edges, Slim controllers, CLI commands), see the table of contents below.

@@ -226,7 +226,7 @@ Chaque champ filtrable est typé via `FilterType::*` dans la déclaration `AQL::
 | Type | Validation côté serveur | Opérateurs utiles | Exemples d'`alt` compatibles |
 |---|---|---|---|
 | `FilterType::STRING` | Chaîne non vide | `eq`, `ne`, `like`, `in`, `nin` | `lower`, `upper`, `trim`, `substring`, `length`, `md5` |
-| `FilterType::NUMBER` | Entier ou réel | `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `in`, `nin` | `abs`, `round`, `ceil`, `floor` |
+| `FilterType::NUMBER` | Entier ou réel | `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `in`, `nin` | `abs`, `rnd`, `ceil`, `floor` |
 | `FilterType::DATE` | ISO 8601 ou timestamp Unix ms | `eq`, `ne`, `gt`, `ge`, `lt`, `le` | `dateYear`, `dateMonth`, `dateDayOfWeek`, `dateFormat` |
 | `FilterType::BOOL` | `true` / `false` ; `null` = les documents sans valeur. Tout le reste, `"true"` et `1` compris : `400` | `eq`, `ne` | Aucun (booléen non transformable) |
 | `FilterType::ARRAY` | Tableau JSON | `eq`, `in`, `nin` ; opérateurs quantifiés | `count`, `length`, `first`, `last`, `sum`, `avg` |
@@ -466,7 +466,7 @@ est la première du fichier, pas celle qu'on a demandée.
 | `findLast` | Position de la dernière occurrence (`-1` si absente) | `search`, `start`, `end` — tout le texte par défaut |
 | `split` | Découpe en tableau | `separator`, `limit` |
 | `md5` / `sha1` / `sha256` / `sha512` | *Hash* hexadécimal | — |
-| `crc32` / `fnv64` | Empreinte hexadécimale | — |
+| `fnv64` | Empreinte hexadécimale | — |
 | `toBase64` | Encode en Base64 | — |
 | `toHex` | Encode en hexadécimal | — |
 | `encodeURIComponent` | Encode pour URL | — |
@@ -484,7 +484,7 @@ quelle — y compris `0`, qu'AQL lit comme « ne garde rien » : `["split", ",",
 | `abs` | Valeur absolue | — |
 | `ceil` | Arrondi supérieur | — |
 | `floor` | Arrondi inférieur | — |
-| `round` | Arrondi | — |
+| `rnd` | Arrondi | — |
 | `sqrt` | Racine carrée | — |
 | `pow` | Puissance | `exponent` |
 | `exp` / `exp2` | Exponentielle | — |
@@ -493,8 +493,8 @@ quelle — y compris `0`, qu'AQL lit comme « ne garde rien » : `["split", ",",
 | `asin` / `acos` / `atan` | Trigonométrie inverse | — |
 | `atan2` | Arc tangente à 2 arguments | `x` |
 | `cosSimilarity` | Similarité cosinus entre deux tableaux | `y` **(requis)**, une liste de nombres |
-| `degrees` | Convertit radians → degrés | — |
-| `radians` | Convertit degrés → radians | — |
+| `deg` | Convertit radians → degrés | — |
+| `rad` | Convertit degrés → radians | — |
 
 #### Tableaux
 
@@ -503,7 +503,7 @@ quelle — y compris `0`, qu'AQL lit comme « ne garde rien » : `["split", ",",
 | `count` / `length` | Nombre d'éléments | — |
 | `countDistinct` | Nombre d'éléments uniques | — |
 | `sum` | Somme | — |
-| `average` | Moyenne | — |
+| `avg` | Moyenne | — |
 | `min` / `max` | Min / Max | — |
 | `median` | Médiane | — |
 | `percentile` | Percentile | `position` (0-100, `50` par défaut), `method` (`rank` par défaut, ou `interpolation`) |

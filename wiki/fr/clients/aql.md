@@ -147,9 +147,15 @@ Chaque `$row` est ce que produit votre clause `RETURN` — souvent un tableau, p
 
 ```php
 $names = $db->query( aql( 'FOR u IN users FILTER u.active == ? RETURN u' , true ) )
-    ->map  ( fn( array $u ) => $u[ 'name' ] )
-    ->forEach( fn( string $name ) => echo $name . PHP_EOL ) ;
+            ->map( fn( array $u ) => $u[ 'name' ] ) ;
+
+foreach ( $names as $name )
+{
+    echo $name . PHP_EOL ;
+}
 ```
+
+`map()` rend un générateur PHP, pas un curseur : il se lit avec `foreach`, et `forEach()` ne s'y enchaîne pas.
 
 Ou eagerly avec `reduce` :
 

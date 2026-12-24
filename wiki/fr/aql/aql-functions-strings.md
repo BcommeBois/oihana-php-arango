@@ -41,12 +41,12 @@ upper( 'doc.code'  ) ;   // "UPPER(doc.code)"
 | `ltrim` | `(string $value, ?string $chars = null)` | `LTRIM(<value>[, <chars>])` |
 | `rtrim` | `(string $value, ?string $chars = null)` | `RTRIM(<value>[, <chars>])` |
 
-Pour `trim`, le second paramètre est soit un entier (`0` = les deux côtés, `1` = gauche, `2` = droite), soit une chaîne de caractères à supprimer.
+Pour `trim`, le second paramètre est soit un entier (`0` = les deux côtés, `1` = gauche, `2` = droite), soit une expression AQL qui donne les caractères à supprimer : un texte s'écrit avec ses guillemets, `'"/"'`.
 
 ```php
 trim ( 'doc.name'        ) ;        // "TRIM(doc.name)"
-trim ( 'doc.path' , '/'  ) ;        // "TRIM(doc.path, '/')"
-ltrim( 'doc.code' , 'X'  ) ;        // "LTRIM(doc.code, 'X')"
+trim ( 'doc.path' , '"/"' ) ;       // 'TRIM(doc.path,"/")'
+ltrim( 'doc.code' , '"X"' ) ;       // 'LTRIM(doc.code,"X")'
 ```
 
 ## Extraction et concaténation

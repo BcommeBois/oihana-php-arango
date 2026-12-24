@@ -41,7 +41,7 @@ HTTP request
   → PrepareSkin                                  set $init[ Arango::SKIN ]
   → enforceParam(?skin=)                         validate the skin VALUE (this page)
   → enforceFilterKeys(?filter=...)               validate the filter KEYS (this page)
-  → enforceFields($payload)                      validate the body FIELDS (this page)
+  → enforceFields($body)                         validate the body FIELDS (this page)
   → hasCapability(?bench=true)                   gate a cross-cutting action (this page)
   → preparePayload + validator                   cf. payloads.md + rules.md
   → buildAuthorizer($request) → $init[ AUTHORIZER ]
@@ -78,7 +78,7 @@ Reading:
 
 - `Capability::OBJECT => '/products'` — common Casbin subject for the whole block. Permissions below are prefixed with `products:` by convention.
 - `ControllerParam::SKIN` — points to the URL parameter `?skin=`. The pattern works the same for `?filter=`, `?bench=`, `?search=`, etc.
-- `Capability::POLICY` — policy applied when the *capability* is refused. Possible values: `SILENT_DOWNGRADE` (replace with `FALLBACK`), `REJECT_403` (return 403), `IGNORE` (let it through), `THROW` (exception).
+- `Capability::POLICY` — policy applied when the *capability* is refused. Two values: `SILENT_DOWNGRADE` (replace with `FALLBACK`, the default) and `STRICT` (return `403`).
 - `Capability::FALLBACK` — replacement value when the policy is `SILENT_DOWNGRADE`.
 - `Capability::VALUES` — map `accepted value → required Casbin permission`. Each entry can be:
   - a **string** = `REQUIRE` short form (the permission is required to allow the value),
@@ -89,7 +89,7 @@ Reading:
 ```php
 ControllerParam::FILTER =>
 [
-    Capability::POLICY  => CapabilityPolicy::REJECT_403 ,
+    Capability::POLICY  => CapabilityPolicy::STRICT ,
     Capability::KEYS    =>
     [
         'offers.priceBuying'  => 'products:filter.offers.priceBuying' ,
@@ -109,16 +109,16 @@ ControllerParam::FILTER =>
 | `Capability::KEYS` | `array<string,string\|array>` | Key → permission mapping for *map* parameters (`?filter=`). |
 | `Capability::REQUIRE` | `string` | Required permission (long form of a `VALUES`/`KEYS` entry). |
 | `Capability::DENY` | `string` | Permission that **forbids** a value or a key (negation of `REQUIRE`). |
-| `Capability::FALLBACKS` | `array<string,string>` | For `KEYS`: refused-key → substitution-key map (instead of drop, remap). |
+| `Capability::FALLBACKS` | `array<string,string>` | Refused value or key → the next one to try, step by step, before `FALLBACK`. |
+| `Capability::SUBJECT` | `string` | Permission of a binary parameter (`?bench=`, `?search=`) or of an action read by `hasCapability()`. |
+| `Capability::FIELDS` | `array` | Block of the body fields, next to `ControllerParam::SKIN`: its `VALUES` reads `permission => fields`. |
 
 ## `CapabilityPolicy::*` policy catalog
 
 | Policy | Behavior when permission is missing |
 |---|---|
 | `SILENT_DOWNGRADE` | Replace the value with `FALLBACK` (or drop if no fallback). No error returned — practical to not break a UI when a user loses a permission. |
-| `REJECT_403` | Immediate `403 Forbidden` response. To use when the client must know the value is forbidden (e.g. `?bench=true` on a non-admin endpoint). |
-| `IGNORE` | Let it through without gating. Equivalent to not configuring the *capability* — exposed for runtime *feature flags*. |
-| `THROW` | Throws a server exception. For application *bugs*: if we get here, there's a hole in the declaration. |
+| `STRICT` | Immediate `403 Forbidden` response. To use when the client must know the value is forbidden (e.g. `?bench=true` on a non-admin endpoint). |
 
 ## The 7 Capability traits
 
@@ -128,36 +128,30 @@ Enforcement is implemented by seven traits exposed by [`oihana/php-auth`](https:
 |---|---|---|
 | `CapabilityGuardTrait` | **Facade** aggregating the six specialized traits (except `CapabilityAuthorizerTrait`). | Controller consuming several types of *capabilities* — the standard case. |
 | `CapabilityContextTrait` | Shared state: `$capabilities`, *kill-switch*, injected *enforcer*. **Required** as soon as another Capability trait is used. | Always via `CapabilityGuardTrait` — no need to touch it directly. |
-| `CapabilityParamTrait` | `enforceParam( $request , $paramName )` for **enumerated-value** parameters (`?skin=`). | When you have a closed list of allowed values and you want to gate each one individually. |
-| `CapabilityFilterKeysTrait` | `enforceFilterKeys( $request )` for *map*-type parameters (`?filter=`). Gates the filter **keys**. | On resources with sensitive filterable fields (prices, private data). |
-| `CapabilityFieldsTrait` | `enforceFields( $payload )` to gate the **body fields** on `PATCH` / `POST` / `PUT`. | When a field must only be modifiable by some users (e.g. `level` on `/roles`). |
+| `CapabilityParamTrait` | `enforceParam( $request , $paramName , $value )` for **enumerated-value** parameters (`?skin=`). | When you have a closed list of allowed values and you want to gate each one individually. |
+| `CapabilityFilterKeysTrait` | `enforceFilterKeys( $request , $paramName , $filters )` for *map*-type parameters (`?filter=`). Gates the filter **keys**. | On resources with sensitive filterable fields (prices, private data). |
+| `CapabilityFieldsTrait` | `enforceFields( $request , $body )` to gate the **body fields** on `PATCH` / `POST` / `PUT`. | When a field must only be modifiable by some users (e.g. `level` on `/roles`). |
 | `CapabilityBinaryTrait` | `hasCapability( $request , $paramName )` for **binary** parameters (`?bench=true`) or **cross-cutting actions**. | For *features* not mapped on a value but on the presence of a parameter. |
 | `CapabilityAuthorizerTrait` | `buildAuthorizer( $request )` produces a **request-scoped** `Closure(string $subject): bool` that reads the string as a **capability discriminator** (`PARAM:<name>` action). | For an ad-hoc *capability* check inside controller logic. ⚠ **Not** for `AQL::REQUIRES`: that gating uses permission labels, guarded by `buildPermissionAuthorizer` — posed automatically by the base (see below). |
 
 Standard usage pattern in a custom controller:
 
+`DocumentsController` already gates `?skin=`, `?filter=` and `?search=`: the `Arango::CAPABILITIES` block is enough. An action of the project is gated by hand, here a reserved export. Without a permission declared in the block, `hasCapability()` answers yes:
+
 ```php
 use oihana\arango\controllers\DocumentsController ;
-use oihana\controllers\traits\CapabilityGuardTrait ;
+use oihana\exceptions\http\Error403 ;
 use Psr\Http\Message\ServerRequestInterface as Request ;
 
 final class ProductsController extends DocumentsController
 {
-    use CapabilityGuardTrait ;
-
-    protected function beforeModelCall( ?Request $request , array &$init ) : void
+    // The action to gate, and its permission: 'export' => [ Capability::SUBJECT => 'products:export' ]
+    protected function assertExportAllowed( ?Request $request ) : void
     {
-        parent::beforeModelCall( $request , $init ) ;
-
-        // Gate the value of ?skin= against Casbin permissions
-        $this->enforceParam( $request , ControllerParam::SKIN , $init ) ;
-
-        // Gate the keys of ?filter=
-        $this->enforceFilterKeys( $request , $init ) ;
-
-        // The permission authorizer that guards AQL::REQUIRES / Field::REQUIRES
-        // is posed automatically by the base (buildPermissionAuthorizer) —
-        // nothing to inject here. See "The authorizer — toward the model" below.
+        if ( !$this->hasCapability( $request , 'export' ) )
+        {
+            throw new Error403( 'Exporting products is not allowed.' ) ;
+        }
     }
 }
 ```

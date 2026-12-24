@@ -10,7 +10,7 @@ Le sous-dossier [`src/oihana/arango/db/functions/dates/`](../../../src/oihana/ar
 |---|---|
 | Extraction de composants | `dateYear`, `dateMonth`, `dateDay`, `dateHour`, `dateMinute`, `dateSecond`, `dateMillisecond` |
 | Informations dérivées | `dateDayOfWeek`, `dateDayOfYear`, `dateDaysInMonth`, `dateIsoWeek`, `dateIsoWeekYear`, `dateLeapYear`, `dateQuarter` |
-| Arithmétique | `dateAdd`, `dateSubstract`, `dateDiff`, `dateTrunc`, `dateCompare` |
+| Arithmétique | `dateAdd`, `dateSubtract`, `dateDiff`, `dateTrunc`, `dateCompare` |
 | Conversion et format | `dateFormat`, `dateISO8601`, `dateTimeStamp`, `dateTimezone`, `dateTimezones`, `dateLocalToUTC`, `dateUTCToLocal` |
 | Dates relatives | `dateNow`, `tomorrow`, `yesterday` |
 | Unité | `timeUnit` |
@@ -55,21 +55,19 @@ Même signature, mais retournent une information calculée plutôt qu'un composa
 | Fonction | Signature | Sortie AQL |
 |---|---|---|
 | `dateAdd` | `(null\|string\|int $date, string\|int $amount, string $unit = DateUnit::DAY)` | `DATE_ADD(<date>, <amount>, <unit>)` |
-| `dateSubstract` | `(null\|string\|int $date, string\|int $amount, string $unit = DateUnit::DAY)` | `DATE_SUBTRACT(<date>, <amount>, <unit>)` |
+| `dateSubtract` | `(null\|string\|int $date, string\|int $amount, string $unit = DateUnit::DAY)` | `DATE_SUBTRACT(<date>, <amount>, <unit>)` |
 | `dateDiff` | `(date1, date2, unit, decimals)` | `DATE_DIFF(<a>, <b>, <unit>[, <decimals>])` |
 | `dateTrunc` | `(null\|string\|int $date, ?string $unit = DateUnit::MONTH)` | `DATE_TRUNC(<date>, <unit>)` |
 | `dateCompare` | comparaison partielle de deux dates | `DATE_COMPARE(<a>, <b>, <granularity>)` |
-
-> Le nom `dateSubstract` (avec un `s` en trop) est une faute de frappe historique côté vendor — la fonction produit néanmoins `DATE_SUBTRACT()` AQL correct. La signature peut être renommée plus tard avec un alias de rétro-compatibilité.
 
 ```php
 use oihana\arango\db\enums\DateUnit ;
 use function oihana\arango\db\functions\dates\dateAdd ;
 use function oihana\arango\db\functions\dates\dateDiff ;
 
-dateAdd ( 'doc.created' , 7 , DateUnit::DAY  ) ;     // "DATE_ADD(doc.created, 7, 'day')"
+dateAdd ( 'doc.created' , 7 , DateUnit::DAY  ) ;     // 'DATE_ADD(doc.created,7,"day")'
 dateDiff( 'doc.startDate' , 'doc.endDate' , DateUnit::HOUR ) ;
-// "DATE_DIFF(doc.startDate, doc.endDate, 'hour')"
+// 'DATE_DIFF(doc.startDate,doc.endDate,"hour",false)'
 ```
 
 ## Conversion et format
@@ -111,18 +109,18 @@ Filtrer les documents créés dans les 30 derniers jours :
 ```php
 use function oihana\arango\db\operators\greaterThan      ;
 use function oihana\arango\db\operations\aqlFilter       ;
-use function oihana\arango\db\functions\dates\dateNow    ;
-use function oihana\arango\db\functions\dates\dateSubstract ;
+use function oihana\arango\db\functions\dates\dateNow      ;
+use function oihana\arango\db\functions\dates\dateSubtract ;
 
 aqlFilter
 (
     greaterThan
     (
         'doc.created' ,
-        dateSubstract( dateNow() , 30 , DateUnit::DAY )
+        dateSubtract( dateNow() , 30 , DateUnit::DAY )
     )
 ) ;
-// "FILTER doc.created > DATE_SUBTRACT(DATE_NOW(), 30, 'day')"
+// 'FILTER doc.created > DATE_SUBTRACT(DATE_NOW(),30,"day")'
 ```
 
 ## Voir aussi

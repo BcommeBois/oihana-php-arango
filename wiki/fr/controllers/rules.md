@@ -71,6 +71,8 @@ Le validateur consomme **le payload déjà préparé** (typé, *whitelisté*, no
 
 La clé `Arango::RULES` accepte un tableau **double-indexé** : par méthode HTTP, puis par nom de champ. Même format que [`Arango::PAYLOAD`](payloads.md#format-de-définition-arangopayload) — la cohérence est volontaire.
 
+Ces fonctions viennent du paquet optionnel [`oihana/php-validation`](https://github.com/BcommeBois/oihana-php-validation).
+
 ```php
 use function oihana\validations\rules\helpers\rules ;
 use function oihana\validations\rules\helpers\min   ;

@@ -322,14 +322,14 @@ aqlDesc( 'created', 'doc' ) ;  // "doc.created DESC"
 ### `aqlLimit()`
 
 ```php
-function aqlLimit( ... ) : string
+function aqlLimit( int $limit , int $offset = 0 , ?array &$binds = null ) : string
 ```
 
-Construit la clause `LIMIT <count>` (depuis le début) ou `LIMIT <offset>, <count>` (avec décalage). Les deux formes sont gérées par les arguments.
+Construit la clause `LIMIT <count>` (depuis le début) ou `LIMIT <offset>, <count>` (avec décalage). La limite vient en premier, le décalage ensuite. Une limite de `0` n'écrit aucune clause : la requête rend tout.
 
 ```php
-aqlLimit( 50      ) ;  // "LIMIT 50"
-aqlLimit( 0  , 50 ) ;  // "LIMIT 0, 50"
+aqlLimit( 50       ) ;  // "LIMIT 50"
+aqlLimit( 50 , 100 ) ;  // "LIMIT 100, 50"
 ```
 
 Doc officielle : [`LIMIT`](https://docs.arangodb.com/stable/aql/high-level-operations/limit/).

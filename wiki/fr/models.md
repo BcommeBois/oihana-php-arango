@@ -11,7 +11,7 @@ Les classes sont composées par agrégation de **~50 traits à responsabilité u
 | `Documents` | Modèle générique pour une collection ArangoDB de **documents**. | — |
 | `Edges` | Spécialisation pour une collection d'**arêtes** (vertex `_from` → vertex `_to`). | `Documents` |
 
-Les deux classes consomment massivement les traits du sous-dossier `traits/`, qui couvrent chacun une responsabilité (`DocumentsGetTrait`, `FilterTrait`, `SortTrait`, ...). On peut consommer un trait isolé pour une *use case* spécifique sans hériter de tout `Documents` — voir [Composition fine](#composition-fine-réutiliser-un-trait-isolé).
+Les deux classes consomment massivement les traits du sous-dossier `traits/`, qui couvrent chacun une responsabilité (`DocumentsGetTrait`, `FilterTrait`, `SortTrait`, ...). On peut consommer un trait isolé pour une *use case* spécifique sans hériter de tout `Documents` — voir [Composition fine](#composition-fine--réutiliser-un-trait-isolé).
 
 ## La classe `Documents`
 
@@ -19,7 +19,7 @@ Les deux classes consomment massivement les traits du sous-dossier `traits/`, qu
 
 ```php
 use oihana\arango\models\Documents ;
-use oihana\arango\enums\AQL ;
+use oihana\arango\db\enums\AQL ;
 use oihana\arango\enums\Filter ;
 
 $users = new Documents( $container ,
@@ -117,6 +117,7 @@ Détail des trois notations, du contrôle d'autorisation et du tri par distance 
 | `last( $init )` | `?object` | Le dernier document modifié (ou selon `Arango::PROPERTY`) parmi ceux que `list()` lit pour le même `$init`. |
 | `count( $init )` | `int` | Nombre de documents matchant les filtres. |
 | `exist( $init )` | `bool` | Existence d'une ou de plusieurs valeurs de `_key`, ou de l'attribut `Arango::KEY`. Toutes doivent être trouvées ; une seule suffit avec `Arango::MATCH => ArrayComparator::ANY`. |
+| `existIn( $values , $match , $init )` | `bool` | Existence de plusieurs `_key` : toutes par défaut, une seule avec `ArrayComparator::ANY`. |
 | `existByKey( $key , $init )` | `bool` | Existence du document de ce `_key`. |
 | `insert( $init )` | `?object` | Insertion d'un nouveau document. |
 | `update( $init )` | `?object` | Mise à jour partielle. |
@@ -138,7 +139,7 @@ $users->list([
     Arango::SORT   => '-created,email' ,
 ]) ;
 
-$users->get( [ Arango::ID => 'abc' , Arango::SKIN => Skin::FULL ] ) ;
+$users->get( [ Arango::VALUE => 'abc' , Arango::SKIN => Skin::FULL ] ) ;
 
 $total = $users->count( [ Arango::FILTER => [ 'key' => 'active' , 'val' => true ] ] ) ;
 ```
@@ -328,6 +329,19 @@ $model->update
 
 Seul `insert()` continue de tamponner sans condition.
 
+### Ne pas écrire certaines clés — `Arango::REMOVE_KEYS`
+
+`insert()`, `update()`, `replace()`, `upsert()` et `repsert()` retirent du document les clés données, à toute profondeur :
+
+```php
+$users->insert( [ Arango::DOC => [ 'name' => 'Ann' , 'token' => 'x' ] , Arango::REMOVE_KEYS => [ 'token' ] ] ) ;
+// { "name" : "Ann" }
+```
+
+### Un objet vide devient une liste vide
+
+PHP lit `{}` et `[]` comme le même tableau vide. Un champ qui vaut `{}` dans la base est donc servi `[]`, et le réécrire après l'avoir lu le range en `[]`. Une écriture qui donne un tableau vide ou `new stdClass` range aussi `[]`. Seule une expression AQL garde l'objet : `Arango::DOC => '{ settings : {} }'`.
+
 ### Mettre à jour plusieurs documents, tout ou rien — `updateMany()`
 
 `updateMany()` change plusieurs documents en **une seule requête AQL** : chaque changement est fusionné dans
@@ -402,6 +416,7 @@ $userHasRoles->deleteEdge( 'ann' , null , [ ...$old , AQL::FIRST => false ] ) ; 
 - `deleteEdge()` sans bout ni condition lève une `InvalidArgumentException` : elle viderait la collection. `truncate()` le fait, et le dit.
 - `insertEdge()` lit `AQL::FILTER` et `AQL::BINDS` pour savoir quelle arête existante compte comme un doublon (`409`).
 - `insertEdge()` ne vérifie pas que les deux documents existent.
+- Deux créations simultanées de la même arête passent toutes les deux : la recherche du doublon et l'écriture sont deux requêtes. Seul un index unique sur `_from` et `_to` l'empêche ([`AQL::INDEXES`](indexes.md)).
 - `insert()` et `insertEdge()` passent `Arango::OPTIONS` à l'`INSERT` ([`InsertOptions`](options.md#options-par-opération)) : `overwriteMode`, `ignoreErrors`, `waitForSync`… Avec `overwriteMode: "ignore"`, un document qui existe déjà est gardé, et la méthode rend `null`.
 
 ## Architecture des traits

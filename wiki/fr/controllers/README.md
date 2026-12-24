@@ -92,9 +92,9 @@ Clés de configuration principales :
 Les contrôleurs sont consommés par les *routes* Slim définies dans `definitions/routes.php`. Convention :
 
 ```php
-use oihana\api\routes\GetRoute  ;
-use oihana\api\routes\PostRoute ;
-use oihana\api\routes\DeleteRoute ;
+use oihana\routes\http\GetRoute    ;
+use oihana\routes\http\PostRoute   ;
+use oihana\routes\http\DeleteRoute ;
 
 return
 [

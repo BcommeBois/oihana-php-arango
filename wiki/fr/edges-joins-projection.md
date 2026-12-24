@@ -199,7 +199,7 @@ promeneur de relations imbriquées :
   `Field::REQUIRES` du côté proche. Déclarer `INBOUND` ou `OUTBOUND`, ou deux relations.
   > Cette restriction ne concerne qu'une relation **projetée**, qui a un modèle à
   > résoudre. Une **facette** liée déclare une *collection* d'arêtes, pas un modèle :
-  > `ANY` y reste sans restriction — voir [Sens de traversée](db/facets.md#traversal-direction-aqldirection).
+  > `ANY` y reste sans restriction — voir [Sens de traversée](db/facets.md#sens-de-traversée-aqldirection).
 - **Un `ANY` projeté ne double pas, une facette liée si.** Un sommet lié au document
   dans les **deux** sens est atteint par deux arêtes, donc `ANY` y marche deux fois —
   mais le constructeur d'arêtes émet toujours `uniqueVertices: "global"`, qui
@@ -275,7 +275,7 @@ $tree = buildTree( $flat , parentSource: 'broader' , rootKey: 'animals' ) ; // c
 Pour que l'arbre soit livré **automatiquement** dans la réponse, câblez `buildTreeAlter()` en `Alter::MAP` sur le champ hiérarchique. L'altération s'exécute après la requête, lit la racine depuis le `_key` du document englobant et remplace la liste à plat par l'arbre imbriqué :
 
 ```php
-use oihana\arango\models\enums\Alter ;
+use oihana\models\enums\Alter ;
 use function oihana\arango\models\helpers\buildTreeAlter ;
 
 AQL::FIELDS =>
@@ -725,12 +725,12 @@ AQL::EDGES =>
         [
             'warehouse' =>
             [
-                AQL::MODEL  => Edges::WAREHOUSE ,   // arête source → warehouses
+                AQL::MODEL  => 'has_warehouse' ,   // arête source → warehouses
                 AQL::FIELDS => [ '_key' => Filter::DEFAULT , 'name' => Filter::DEFAULT ] ,
             ] ,
             'company' =>
             [
-                AQL::MODEL  => Edges::COMPANY ,     // arête source → subsidiaries
+                AQL::MODEL  => 'has_company' ,     // arête source → subsidiaries
                 AQL::FIELDS => [ '_key' => Filter::DEFAULT , 'name' => Filter::DEFAULT ] ,
             ] ,
         ] ,

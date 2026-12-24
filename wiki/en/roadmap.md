@@ -111,7 +111,7 @@ Forward-looking items not yet scheduled, roughly by theme.
   sentence. Measured: 1174 lines, 59 headings, 12 top-level sections — `alt` alone
   is 345 lines, relations 211, practical cases 206. Method: one idea per sentence,
   every term explained where it first appears or linked to the
-  [glossary](../getting-started/glossary.md), "The situation." before each example,
+  [glossary](getting-started/glossary.md), "The situation." before each example,
   and **nothing removed** — the page carries hard-won warnings (ReDoS, permission
   oracles, binding subtleties) that a rewrite "for clarity" would dilute. To be
   delivered in slices, one commit each. Prompted by a note on `sw`/`ew`/`contains`
@@ -132,14 +132,6 @@ Forward-looking items not yet scheduled, roughly by theme.
 
 ### Federated search & ArangoSearch
 
-- **`[*]` parity on facet counts** (effort **S**, *next up*) — array-expansion
-  sub-fields are supported by `?filter=` and by View search, but **not by facet
-  counts** (`?facetCounts=`): `FacetCountsQueryTrait` validates a plain attribute
-  via `assertAttributeName`, which rejects `offers[*].priceCurrency`. Extend the
-  count sub-query with the same `Operator::ARRAY_EXPANSION` + `stripArrayExpansion()`
-  convention — emit `FOR item IN doc.offers COLLECT value = item.priceCurrency …`.
-  This is pure notation parity (the count side reaching the same paths the filter
-  and search sides already accept); it does **not** couple facets to filters.
 - **Federated search follow-ups** (effort **M**, needs scoping) — the lots
   deliberately deferred during the C1–C5 design:
   - *Richer ranking / sort controls* — `find()` is hardcoded to global `BM25`

@@ -41,7 +41,7 @@ HTTP request
   → PrepareSkin                                  fixe $init[ Arango::SKIN ]
   → enforceParam(?skin=)                         valide la VALEUR du skin (cette page)
   → enforceFilterKeys(?filter=...)               valide les CLÉS du filtre (cette page)
-  → enforceFields($payload)                      valide les CHAMPS du body (cette page)
+  → enforceFields($body)                         valide les CHAMPS du body (cette page)
   → hasCapability(?bench=true)                   contrôle une action transverse (cette page)
   → preparePayload + validator                   cf. payloads.md + rules.md
   → buildAuthorizer($request) → $init[ AUTHORIZER ]
@@ -78,7 +78,7 @@ Lecture :
 
 - `Capability::OBJECT => '/products'` — sujet Casbin commun à tout le bloc. Les permissions ci-dessous sont préfixées par `products:` par convention.
 - `ControllerParam::SKIN` — désigne le paramètre URL `?skin=`. Le pattern fonctionne pareil pour `?filter=`, `?bench=`, `?search=`, etc.
-- `Capability::POLICY` — politique appliquée quand la *capability* est refusée. Valeurs possibles : `SILENT_DOWNGRADE` (remplace par `FALLBACK`), `REJECT_403` (renvoie 403), `IGNORE` (laisse passer), `THROW` (exception).
+- `Capability::POLICY` — politique appliquée quand la *capability* est refusée. Deux valeurs : `SILENT_DOWNGRADE` (remplace par `FALLBACK`, le défaut) et `STRICT` (renvoie `403`).
 - `Capability::FALLBACK` — valeur de remplacement quand la politique est `SILENT_DOWNGRADE`.
 - `Capability::VALUES` — map `valeur acceptée → permission Casbin requise`. Chaque entrée peut être :
   - une **chaîne** = forme courte `REQUIRE` (la permission est requise pour autoriser la valeur),
@@ -89,7 +89,7 @@ Lecture :
 ```php
 ControllerParam::FILTER =>
 [
-    Capability::POLICY  => CapabilityPolicy::REJECT_403 ,
+    Capability::POLICY  => CapabilityPolicy::STRICT ,
     Capability::KEYS    =>
     [
         'offers.priceBuying'  => 'products:filter.offers.priceBuying' ,
@@ -109,16 +109,16 @@ ControllerParam::FILTER =>
 | `Capability::KEYS` | `array<string,string\|array>` | Mapping clé → permission pour les paramètres *map* (`?filter=`). |
 | `Capability::REQUIRE` | `string` | Permission requise (forme longue d'une entrée `VALUES`/`KEYS`). |
 | `Capability::DENY` | `string` | Permission qui **interdit** une valeur ou une clé (négation de `REQUIRE`). |
-| `Capability::FALLBACKS` | `array<string,string>` | Pour `KEYS` : map clé refusée → clé de substitution (au lieu de drop, on remappe). |
+| `Capability::FALLBACKS` | `array<string,string>` | Valeur ou clé refusée → la suivante à essayer, de proche en proche, avant `FALLBACK`. |
+| `Capability::SUBJECT` | `string` | Permission d'un paramètre binaire (`?bench=`, `?search=`) ou d'une action lue par `hasCapability()`. |
+| `Capability::FIELDS` | `array` | Bloc des champs du body, à côté de `ControllerParam::SKIN` : son `VALUES` se lit `permission => champs`. |
 
 ## Catalogue des politiques `CapabilityPolicy::*`
 
 | Politique | Comportement quand la permission manque |
 |---|---|
 | `SILENT_DOWNGRADE` | Remplace la valeur par `FALLBACK` (ou drop si pas de fallback). Aucune erreur retournée — pratique pour ne pas casser une UI quand un user perd une permission. |
-| `REJECT_403` | Réponse `403 Forbidden` immédiate. À utiliser quand le client doit savoir que la valeur est interdite (par exemple `?bench=true` sur un endpoint non-admin). |
-| `IGNORE` | Laisse passer sans gating. Équivalent de ne pas configurer la *capability* — exposé pour les *features flags* runtime. |
-| `THROW` | Lance une exception serveur. Pour les *bugs* applicatifs : si on arrive là, c'est qu'il y a un trou dans la déclaration. |
+| `STRICT` | Réponse `403 Forbidden` immédiate. À utiliser quand le client doit savoir que la valeur est interdite (par exemple `?bench=true` sur un endpoint non-admin). |
 
 ## Les 7 traits Capability
 
@@ -128,36 +128,30 @@ L'enforcement est implémenté par sept traits exposés par [`oihana/php-auth`](
 |---|---|---|
 | `CapabilityGuardTrait` | **Façade** qui agrège les six traits spécialisés (sauf `CapabilityAuthorizerTrait`). | Contrôleur qui consomme plusieurs types de *capabilities* — c'est le cas standard. |
 | `CapabilityContextTrait` | État partagé : `$capabilities`, *kill-switch*, *enforcer* injecté. **Obligatoire** dès qu'un autre trait Capability est utilisé. | Toujours via `CapabilityGuardTrait` — pas besoin d'y toucher directement. |
-| `CapabilityParamTrait` | `enforceParam( $request , $paramName )` pour les paramètres à **valeur énumérée** (`?skin=`). | Quand on a une liste fermée de valeurs autorisées et qu'on veut contrôler chacune individuellement. |
-| `CapabilityFilterKeysTrait` | `enforceFilterKeys( $request )` pour les paramètres de type *map* (`?filter=`). Contrôle les **clés** du filtre. | Sur les ressources avec des champs filtrables sensibles (prix, données privées). |
-| `CapabilityFieldsTrait` | `enforceFields( $payload )` pour contrôler les **champs du body** sur `PATCH` / `POST` / `PUT`. | Quand un champ ne doit être modifiable que par certains utilisateurs (par exemple `level` sur `/roles`). |
+| `CapabilityParamTrait` | `enforceParam( $request , $paramName , $value )` pour les paramètres à **valeur énumérée** (`?skin=`). | Quand on a une liste fermée de valeurs autorisées et qu'on veut contrôler chacune individuellement. |
+| `CapabilityFilterKeysTrait` | `enforceFilterKeys( $request , $paramName , $filters )` pour les paramètres de type *map* (`?filter=`). Contrôle les **clés** du filtre. | Sur les ressources avec des champs filtrables sensibles (prix, données privées). |
+| `CapabilityFieldsTrait` | `enforceFields( $request , $body )` pour contrôler les **champs du body** sur `PATCH` / `POST` / `PUT`. | Quand un champ ne doit être modifiable que par certains utilisateurs (par exemple `level` sur `/roles`). |
 | `CapabilityBinaryTrait` | `hasCapability( $request , $paramName )` pour les paramètres **binaires** (`?bench=true`) ou les **actions transverses**. | Pour les *features* qu'on ne mappe pas sur une valeur mais sur la présence d'un paramètre. |
 | `CapabilityAuthorizerTrait` | `buildAuthorizer( $request )` produit un `Closure(string $subject): bool` **request-scoped** qui lit la string comme un **discriminant de *capability*** (action `PARAM:<name>`). | Pour un contrôle *capability* ad-hoc dans la logique du contrôleur. ⚠ **Pas** pour `AQL::REQUIRES` : ce *gating* utilise des libellés de permission, gardés par `buildPermissionAuthorizer` — posé automatiquement par la base (voir ci-dessous). |
 
 Pattern d'usage standard dans un contrôleur custom :
 
+`DocumentsController` contrôle déjà `?skin=`, `?filter=` et `?search=` : le bloc `Arango::CAPABILITIES` suffit. Une action propre au projet se contrôle à la main, ici un export réservé. Sans permission déclarée dans le bloc, `hasCapability()` répond oui :
+
 ```php
 use oihana\arango\controllers\DocumentsController ;
-use oihana\controllers\traits\CapabilityGuardTrait ;
+use oihana\exceptions\http\Error403 ;
 use Psr\Http\Message\ServerRequestInterface as Request ;
 
 final class ProductsController extends DocumentsController
 {
-    use CapabilityGuardTrait ;
-
-    protected function beforeModelCall( ?Request $request , array &$init ) : void
+    // L'action à contrôler, et sa permission : 'export' => [ Capability::SUBJECT => 'products:export' ]
+    protected function assertExportAllowed( ?Request $request ) : void
     {
-        parent::beforeModelCall( $request , $init ) ;
-
-        // Contrôle la valeur de ?skin= contre les permissions Casbin
-        $this->enforceParam( $request , ControllerParam::SKIN , $init ) ;
-
-        // Contrôle les clés de ?filter=
-        $this->enforceFilterKeys( $request , $init ) ;
-
-        // L'authorizer de permission qui garde AQL::REQUIRES / Field::REQUIRES
-        // est posé automatiquement par la base (buildPermissionAuthorizer) —
-        // rien à injecter ici. Voir « L'authorizer — vers le modèle » ci-dessous.
+        if ( !$this->hasCapability( $request , 'export' ) )
+        {
+            throw new Error403( 'Exporting products is not allowed.' ) ;
+        }
     }
 }
 ```

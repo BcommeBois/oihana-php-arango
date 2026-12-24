@@ -38,16 +38,16 @@ use function oihana\core\arrays\isAssociative;
  *
  * @example Basic usage with array:
  * ```php
- * options([AQL::OPTIONS => ["fullCount" => true]]) ; // → "OPTIONS {\"fullCount\":true}"
+ * aqlOptions( [ AQL::OPTIONS => [ 'waitForSync' => true ] ] ) ; // OPTIONS {"waitForSync":true}
  * ```
  *
  * @example Usage with schema hydration:
  * ```php
- * options
+ * aqlOptions
  * (
- *     [ AQL::OPTIONS => ["fullCount" => true, "batchSize" => 500 ] ],
- *     QueryOptions::class
- * );
+ *     [ AQL::OPTIONS => [ 'waitForSync' => true , 'keepNul' => false ] ] ,
+ *     UpdateOptions::class
+ * ) ; // OPTIONS {"waitForSync":true} : an option the class does not declare is left out
  * ```
  *
  * @package oihana\arango\db\operations

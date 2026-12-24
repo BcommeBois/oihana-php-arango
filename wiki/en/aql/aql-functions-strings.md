@@ -41,12 +41,12 @@ upper( 'doc.code'  ) ;   // "UPPER(doc.code)"
 | `ltrim` | `(string $value, ?string $chars = null)` | `LTRIM(<value>[, <chars>])` |
 | `rtrim` | `(string $value, ?string $chars = null)` | `RTRIM(<value>[, <chars>])` |
 
-For `trim`, the second parameter is either an integer (`0` = both sides, `1` = left, `2` = right) or a string of characters to remove.
+For `trim`, the second parameter is either an integer (`0` = both sides, `1` = left, `2` = right) or an AQL expression that gives the characters to remove: a text is written with its quotes, `'"/"'`.
 
 ```php
 trim ( 'doc.name'        ) ;        // "TRIM(doc.name)"
-trim ( 'doc.path' , '/'  ) ;        // "TRIM(doc.path, '/')"
-ltrim( 'doc.code' , 'X'  ) ;        // "LTRIM(doc.code, 'X')"
+trim ( 'doc.path' , '"/"' ) ;       // 'TRIM(doc.path,"/")'
+ltrim( 'doc.code' , '"X"' ) ;       // 'LTRIM(doc.code,"X")'
 ```
 
 ## Extraction and concatenation

@@ -78,10 +78,10 @@ Trois cas typiques :
 Injecter directement les conditions AQL et les *bind variables* dans l'appel au modèle :
 
 ```php
-use oihana\arango\enums\AQL ;
-use oihana\arango\enums\Boolean ;
+use oihana\arango\db\enums\AQL ;
+use oihana\enums\Boolean ;
 use function oihana\arango\db\binds\aqlBind ;
-use function oihana\arango\db\helpers\functions\key ;
+use function oihana\core\strings\key ;
 use function oihana\arango\db\operators\equal ;
 
 $binds = [] ;

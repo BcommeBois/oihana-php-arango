@@ -145,6 +145,8 @@ comme défauts persistants dans deux sections facultatives de `config.toml` :
 Les clés sont les **noms de propriété** des options de `ArangoDumpOptions` /
 `ArangoRestoreOptions` (camelCase). Les clés inconnues sont ignorées silencieusement.
 
+> `splitFiles` dépend de la version de l'outil : un `arangodump` qui ne connaît pas `--split-files` s'arrête sur une erreur.
+
 ```toml
 [arango.dump]
 threads                  = 4
@@ -1065,7 +1067,7 @@ $ php bin/console.php command:arangodb views --sync
 ## `analyzers` — gestion des analyzers custom
 
 Gère les analyzers **custom** déclarés dans le registre `analyzers` (clé
-`ArangoCommandParam::ANALYZERS` — voir [le câblage hôte](#câblage-côté-projet-hôte)).
+`ArangoCommandParam::ANALYZERS` — voir [le câblage hôte](#intégration-dans-un-projet-hôte)).
 Pour comprendre ce qu'est un analyzer et comment le déclarer, voir la page
 dédiée [Analyzers](../db/analyzers.md).
 

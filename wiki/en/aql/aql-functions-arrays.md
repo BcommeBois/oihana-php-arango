@@ -93,9 +93,10 @@ The `$unique = true` parameter prevents adding an element already present in the
 ```php
 use function oihana\arango\db\functions\arrays\push   ;
 use function oihana\arango\db\functions\arrays\append ;
+use function oihana\arango\db\helpers\aqlArray        ;
 
 push  ( 'doc.tags' , "'urgent'" , true        ) ;     // "PUSH(doc.tags, 'urgent', true)"
-append( 'doc.tags' , [ "'a'" , "'b'" ]        ) ;     // "APPEND(doc.tags, ['a', 'b'])"
+append( 'doc.tags' , aqlArray( [ 'a' , 'b' ] ) ) ;    // "APPEND(doc.tags,[\"a\",\"b\"])"
 ```
 
 ## Removal

@@ -125,6 +125,9 @@ composer require \
 For optional sub-modules:
 
 ```bash
+# Functions that write the validation rules — rules(), min(), max()…
+composer require oihana/php-validation:dev-main
+
 # Slim controllers
 composer require slim/slim:^4.0 php-di/php-di:^7.0
 

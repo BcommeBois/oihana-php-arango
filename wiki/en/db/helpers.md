@@ -276,7 +276,8 @@ Composes a complete `RETURN { ... }` expression from an array of field definitio
 | `aqlFieldArrayCount` | `Filter::ARRAY_COUNT` | Number of elements in the array. |
 | `aqlFieldArrayFirst` | `Filter::ARRAY_FIRST` | First element of the array. |
 | `aqlFieldDocument` | `Filter::DOCUMENT` | Nested document (with sub-projection). |
-| `aqlFieldObject` | `Filter::OBJECT` | Object or first element of an array. |
+| `aqlFieldObject` | `Filter::EDGE`, `Filter::JOIN` | Object or first element of an array. |
+| — | `Filter::DISTANCE` | Writes `key: distance`, the variable `distance` of the query. A hand-written query has to declare it (`LET distance = DISTANCE( … )`): no read of a model does, and its query would fail. |
 | `aqlFieldMap` | `Filter::MAP` | Mapping of an array to structured documents. |
 | `aqlFieldTranslate` | `Filter::TRANSLATE` | Translated field (current *locale* selection), guarded by `IS_OBJECT()` — see below. |
 | `aqlFieldUrl` | `Filter::URL` | Document URL with dynamic *placeholders* (and optional per-type routing). |

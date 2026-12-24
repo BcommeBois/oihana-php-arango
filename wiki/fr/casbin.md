@@ -205,6 +205,21 @@ avant. Il n'écrit rien sans rôle de base, pour le rôle de base lui-même, ni 
 porte le nom du rôle de base, il l'écrit au journal. Un rôle supprimé perd sa ligne avec les autres.
 La reconstruction doit écrire la même ligne pour chaque rôle.
 
+## Le niveau d'un utilisateur — `UserMaxLevelResolver`
+
+`UserMaxLevelResolver` range sur chaque utilisateur le plus haut `level` de ses rôles, dans `maxLevel`. Une route compare alors deux utilisateurs sans relire leurs rôles.
+
+```php
+use oihana\arango\auth\UserMaxLevelResolver ;
+
+$resolver = new UserMaxLevelResolver( $users , $userHasRoles , $roles , $logger ) ;
+
+$resolver->register()    ; // recalcule quand un rôle est donné, retiré, ou change de niveau
+$resolver->backfillAll() ; // une fois, pour les utilisateurs qui existent déjà
+```
+
+Un utilisateur sans rôle a le niveau `0`. `recompute( $userKeys )` recalcule quelques utilisateurs.
+
 ## Pièges connus
 
 ### `savePolicy()` réinitialise tout

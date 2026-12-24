@@ -125,6 +125,9 @@ composer require \
 Pour les sous-modules optionnels :
 
 ```bash
+# Fonctions qui écrivent les règles de validation — rules(), min(), max()…
+composer require oihana/php-validation:dev-main
+
 # Contrôleurs Slim
 composer require slim/slim:^4.0 php-di/php-di:^7.0
 

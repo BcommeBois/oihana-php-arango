@@ -276,7 +276,8 @@ Compose une expression `RETURN { ... }` complète à partir d'un tableau de déf
 | `aqlFieldArrayCount` | `Filter::ARRAY_COUNT` | Nombre d'éléments du tableau. |
 | `aqlFieldArrayFirst` | `Filter::ARRAY_FIRST` | Premier élément du tableau. |
 | `aqlFieldDocument` | `Filter::DOCUMENT` | Document imbriqué (avec sous-projection). |
-| `aqlFieldObject` | `Filter::OBJECT` | Objet ou premier élément d'un tableau. |
+| `aqlFieldObject` | `Filter::EDGE`, `Filter::JOIN` | Objet ou premier élément d'un tableau. |
+| — | `Filter::DISTANCE` | Écrit `key: distance`, la variable `distance` de la requête. À une requête écrite à la main de la déclarer (`LET distance = DISTANCE( … )`) : aucune lecture d'un modèle ne le fait, et sa requête échouerait. |
 | `aqlFieldMap` | `Filter::MAP` | Mapping d'un tableau vers des documents structurés. |
 | `aqlFieldTranslate` | `Filter::TRANSLATE` | Champ traduit (sélection de la *locale* courante), gardé par `IS_OBJECT()` — voir plus bas. |
 | `aqlFieldUrl` | `Filter::URL` | URL d'un document avec *placeholders* dynamiques (et routage par type optionnel). |

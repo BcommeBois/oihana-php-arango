@@ -163,13 +163,13 @@ parseIdentifier( ?string $id ) : ?array
 ```
 
 Splits a *document handle* into its two components. Returns `null` if the input is
-`null` or doesn't match the `<collection>/<key>` grammar.
+`null` or empty. A key alone, without its collection, is kept as the key.
 
 ```php
 use function oihana\arango\helpers\parseIdentifier ;
 
 parseIdentifier( 'users/42'    ) ;     // [ 'collection' => 'users' , 'key' => '42' ]
-parseIdentifier( 'invalid'     ) ;     // null
+parseIdentifier( '42'          ) ;     // [ 'collection' => null , 'key' => '42' ]
 parseIdentifier( null          ) ;     // null
 ```
 
@@ -186,7 +186,7 @@ of `parseIdentifier()`.
 use function oihana\arango\helpers\parseKey ;
 
 parseKey( 'users/42' ) ;       // '42'
-parseKey( 'invalid'  ) ;       // null
+parseKey( '42'       ) ;       // '42'
 parseKey( null       ) ;       // null
 ```
 
@@ -202,7 +202,7 @@ Returns only the collection name of a *document handle*.
 use function oihana\arango\helpers\parseCollection ;
 
 parseCollection( 'users/42' ) ;        // 'users'
-parseCollection( 'invalid'  ) ;        // null
+parseCollection( '42'       ) ;        // null
 parseCollection( null       ) ;        // null
 ```
 
@@ -219,7 +219,7 @@ if ( $key === null )
     return $this->fail( HttpStatusCode::BAD_REQUEST , 'invalid_id' ) ;
 }
 
-$document = $this->model->get( [ Arango::ID => $key ] ) ;
+$document = $this->model->get( [ Arango::VALUE => $key ] ) ;
 ```
 
 ---
@@ -244,7 +244,7 @@ or `null` if the input is invalid (`$throwable = false`) or throws an exception
 ```php
 use function oihana\arango\helpers\decodeRevision ;
 
-$parsed = decodeRevision( '_iVZdJZ--_S' ) ;
+$parsed = decodeRevision( '_lhXYHT--RQ' ) ;
 // [ 'date' => '2026-05-17T14:32:18.000Z' , 'count' => 1234 ]
 
 decodeRevision( null )      ;           // null
@@ -265,8 +265,8 @@ by the engine.
 ```php
 use function oihana\arango\helpers\encodeRevision ;
 
-encodeRevision( '2026-05-17T14:32:18.000Z' , 1234 ) ;  // '_iVZdJZ--_S'
-encodeRevision( '2026-05-17T14:32:18.000Z'        ) ;  // '_iVZdJZ--__'
+encodeRevision( '2026-05-17T14:32:18.000Z' , 1234 ) ;  // '_lhXYHT--RQ'
+encodeRevision( '2026-05-17T14:32:18.000Z'        ) ;  // '_lhXYHT----'
 ```
 
 **Don't** — use `_rev` for application logic (timestamp, write order). ArangoDB

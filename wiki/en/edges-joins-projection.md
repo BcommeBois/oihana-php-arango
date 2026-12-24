@@ -275,7 +275,7 @@ $tree = buildTree( $flat , parentSource: 'broader' , rootKey: 'animals' ) ; // s
 To have the tree delivered **automatically** in the response, wire `buildTreeAlter()` as an `Alter::MAP` on the hierarchy field. The alteration runs after the query, reads the root from the enclosing document's `_key`, and replaces the flat list with the nested tree:
 
 ```php
-use oihana\arango\models\enums\Alter ;
+use oihana\models\enums\Alter ;
 use function oihana\arango\models\helpers\buildTreeAlter ;
 
 AQL::FIELDS =>
@@ -725,12 +725,12 @@ AQL::EDGES =>
         [
             'warehouse' =>
             [
-                AQL::MODEL  => Edges::WAREHOUSE ,   // source edge → warehouses
+                AQL::MODEL  => 'has_warehouse' ,   // source edge → warehouses
                 AQL::FIELDS => [ '_key' => Filter::DEFAULT , 'name' => Filter::DEFAULT ] ,
             ] ,
             'company' =>
             [
-                AQL::MODEL  => Edges::COMPANY ,     // source edge → subsidiaries
+                AQL::MODEL  => 'has_company' ,     // source edge → subsidiaries
                 AQL::FIELDS => [ '_key' => Filter::DEFAULT , 'name' => Filter::DEFAULT ] ,
             ] ,
         ] ,

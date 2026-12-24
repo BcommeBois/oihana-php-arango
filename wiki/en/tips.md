@@ -55,8 +55,8 @@ layer:
 ```php
 $user = $this->usersModel->get
 ([
-    Arango::ID   => $userKey ,
-    Arango::SKIN => Skin::INTERNAL ,
+    Arango::VALUE => $userKey       ,
+    Arango::SKIN  => Skin::INTERNAL ,
 ]) ;
 ```
 

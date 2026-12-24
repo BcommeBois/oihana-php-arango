@@ -204,6 +204,21 @@ which fires before. It writes nothing without a base role, for the base role its
 role bears the name of the base role, it says so in the log. A role deleted loses its row with the
 others. The rebuild must write the same row for every role.
 
+## The level of a user — `UserMaxLevelResolver`
+
+`UserMaxLevelResolver` stores on each user the highest `level` of its roles, in `maxLevel`. A route then compares two users without reading their roles again.
+
+```php
+use oihana\arango\auth\UserMaxLevelResolver ;
+
+$resolver = new UserMaxLevelResolver( $users , $userHasRoles , $roles , $logger ) ;
+
+$resolver->register()    ; // computes again when a role is given, taken away, or changes its level
+$resolver->backfillAll() ; // once, for the users that already exist
+```
+
+A user without a role has the level `0`. `recompute( $userKeys )` computes a few users again.
+
 ## Known pitfalls
 
 ### `savePolicy()` resets everything

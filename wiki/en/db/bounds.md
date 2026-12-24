@@ -128,7 +128,7 @@ RETURN MERGE( __bounds, { price: price } )
 
 - The aggregates are **conjunctive**: computed over the **already-filtered** set (same `?filter` / `?facets` / `?search` as the list). With an active [View search](search/overview.md), the sub-query iterates the View with the **same `SEARCH`** as the list, so the bounds reflect exactly the displayed set.
 - **Each `[*]` is a `FOR` loop**; nested arrays unwind one hop per marker (`offers[*].tiers[*].amount`).
-- The container and the sub-field are guarded by [`assertAttributeName`](helpers.md#anti-injection-guard--isattributename--assertattributename): a dangerous path fails the bound, never reaching the AQL.
+- The container and the sub-field are guarded by [`assertAttributeName`](helpers.md#injection-guard--isattributename--assertattributename): a dangerous path fails the bound, never reaching the AQL.
 
 > This is the optimum reachable through `COLLECT`: bounding six flat fields costs **one** pass, not six. To turn the list itself into an aggregation, see [Grouping `?groupBy=`](grouping.md).
 
@@ -235,7 +235,7 @@ When the edges leave the document, `AQL::DIRECTION => Traversal::OUTBOUND` follo
 - ⚠ **Two relations on one bound are refused**, as is a relation without
   `Bound::VALUE` — a declaration that cannot be honoured shows rather than
   compiling to something meaning less than it says. Declared names are guarded by
-  [`assertAttributeName`](helpers.md#anti-injection-guard--isattributename--assertattributename).
+  [`assertAttributeName`](helpers.md#injection-guard--isattributename--assertattributename).
 - ⚠ **Permission**: the collection does not lead to the related model. A linked
   bound therefore follows the `Bound::REQUIRES` declared **on the bound itself**,
   and the locks of the related model when it names it (`AQL::MODEL`) — see below.

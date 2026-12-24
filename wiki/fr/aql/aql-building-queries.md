@@ -35,7 +35,7 @@ L'écho de toute la chaîne — un `FOR ... RETURN` minimal :
 ```php
 use function oihana\arango\db\operations\aqlFor    ;
 use function oihana\arango\db\operations\aqlReturn ;
-use oihana\arango\enums\AQL ;
+use oihana\arango\db\enums\AQL ;
 
 $query = aqlFor
 ([
@@ -72,14 +72,14 @@ $query = implode( ' ' ,
         greaterThan( 'doc.age'    , aqlBind( 18   , $binds , 'minAge' ) ) ,
     ]) ,
     aqlSort  ( 'doc.created DESC'   ) ,
-    aqlLimit ( 0 , 50               ) ,
+    aqlLimit ( 50                   ) ,
     aqlReturn( 'doc'                ) ,
 ]) ;
 
 // FOR doc IN users
 //   FILTER doc.active == @active && doc.age > @minAge
 //   SORT doc.created DESC
-//   LIMIT 0, 50
+//   LIMIT 50
 //   RETURN doc
 
 // $binds === [ 'active' => true , 'minAge' => 18 ]
@@ -98,6 +98,8 @@ Le pattern `FOR ... UPDATE` :
 ```php
 use function oihana\arango\db\helpers\aqlDocument ;
 use function oihana\arango\db\operations\aqlUpdate ;
+
+$binds = [] ;
 
 $query = implode( ' ' ,
 [
@@ -125,21 +127,23 @@ Le pattern `FOR v, e, p IN min..max <DIRECTION> <start> GRAPH 'g'` est encapsul�
 use function oihana\arango\db\operations\aqlTraversal ;
 use oihana\arango\db\enums\Traversal ;
 
+$binds = [] ;
+
 $query = aqlTraversal
 ([
-    AQL::VERTEX    => 'v'                                                ,
-    AQL::EDGE      => 'e'                                                ,
-    AQL::PATH      => 'p'                                                ,
-    AQL::MIN       => 1                                                  ,
-    AQL::MAX       => 3                                                  ,
-    AQL::DIRECTION => Traversal::OUTBOUND                                ,
-    AQL::START     => aqlBind( 'users/42' , $binds , 'startVertex' )    ,
-    AQL::GRAPH     => 'social'                                           ,
-])
+    AQL::VERTEX_REF   => 'v'                 ,
+    AQL::EDGE_REF     => 'e'                 ,
+    AQL::PATH_REF     => 'p'                 ,
+    AQL::MIN_DEPTH    => 1                   ,
+    AQL::MAX_DEPTH    => 3                   ,
+    AQL::DIRECTION    => Traversal::OUTBOUND ,
+    AQL::START_VERTEX => 'users/42'          ,
+    AQL::GRAPH        => 'social'            ,
+] , $binds )
 . ' ' . aqlFilter( equal( 'v.active' , 'true' ) )
 . ' ' . aqlReturn( 'v' ) ;
 
-// FOR v, e, p IN 1..3 OUTBOUND @startVertex GRAPH 'social'
+// FOR v, e, p IN @minDepth..@maxDepth OUTBOUND @startVertex GRAPH @graph
 //   FILTER v.active == true
 //   RETURN v
 ```
@@ -156,7 +160,7 @@ Cinq familles :
 - **Quantifiés `NONE`** — `noneEqual`, `noneGreaterThan`, ... — vrai si **aucun** élément ne satisfait.
 - **Logiques** — `logicalAnd`, `logicalOr`, `logicalNot`, `ternary`, `nullish`, `rangeOperator`.
 
-Le catalogue complet est dans [Opérateurs](aql-operators.md). Tous ces opérateurs retournent simplement une chaîne et peuvent donc être enchaînés dans un `aqlFilter()`, un `aqlReturn(['result' => ...])`, ou n'importe quel autre point d'insertion AQL.
+Le catalogue complet est dans [Opérateurs](aql-operators.md). Tous ces opérateurs retournent simplement une chaîne et peuvent donc être enchaînés dans un `aqlFilter()`, un `aqlReturn( aqlDocument( [ 'result' => ... ] ) )`, ou n'importe quel autre point d'insertion AQL.
 
 ## Le rôle des fonctions
 
@@ -168,15 +172,17 @@ Chaque fonction PHP prend un ou plusieurs arguments (typiquement une référence
 use function oihana\arango\db\functions\strings\concat ;
 use function oihana\arango\db\functions\strings\lower  ;
 use function oihana\arango\db\functions\dates\dateNow  ;
+use function oihana\arango\db\helpers\aqlDocument       ;
 
 aqlFilter( equal( lower( 'doc.email' ) , aqlBind( strtolower( $email ) , $binds , 'email' ) ) ) ;
 // FILTER LOWER(doc.email) == @email
 
-aqlReturn( [
-    'fullName' => concat( 'doc.firstName' , "' '" , 'doc.lastName' ) ,
+aqlReturn( aqlDocument
+([
+    'fullName' => concat( [ 'doc.firstName' , ' ' , 'doc.lastName' ] ) ,
     'now'      => dateNow() ,
-] ) ;
-// RETURN { fullName: CONCAT(doc.firstName, ' ', doc.lastName), now: DATE_NOW() }
+]) ) ;
+// RETURN {fullName:CONCAT(doc.firstName,' ',doc.lastName),now:DATE_NOW()}
 ```
 
 Les catalogues complets, par type, sont dans les pages [Fonctions de chaînes](aql-functions-strings.md), [Fonctions de dates](aql-functions-dates.md), [Fonctions numériques](aql-functions-numerics.md), [Fonctions de tableaux](aql-functions-arrays.md), [Fonctions binaires](aql-functions-bit.md), [Fonctions ArangoSearch](aql-functions-search.md) et [Fonctions documents et vérifications](aql-functions-checks.md).

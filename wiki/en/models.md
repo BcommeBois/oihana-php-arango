@@ -19,7 +19,7 @@ Both classes consume the `traits/` sub-folder traits massively, each covering on
 
 ```php
 use oihana\arango\models\Documents ;
-use oihana\arango\enums\AQL ;
+use oihana\arango\db\enums\AQL ;
 use oihana\arango\enums\Filter ;
 
 $users = new Documents( $container ,
@@ -117,6 +117,7 @@ The three notations, the permission gate and distance sorting `?near=` are detai
 | `last( $init )` | `?object` | The last modified document (or by `Arango::PROPERTY`) among the ones `list()` reads for the same `$init`. |
 | `count( $init )` | `int` | Number of documents matching the filters. |
 | `exist( $init )` | `bool` | Existence of one or several values of `_key`, or of the attribute `Arango::KEY`. All of them must be found; one is enough with `Arango::MATCH => ArrayComparator::ANY`. |
+| `existIn( $values , $match , $init )` | `bool` | Existence of several `_key`: all of them by default, only one with `ArrayComparator::ANY`. |
 | `existByKey( $key , $init )` | `bool` | Existence of the document of this `_key`. |
 | `insert( $init )` | `?object` | New document insertion. |
 | `update( $init )` | `?object` | Partial update. |
@@ -138,7 +139,7 @@ $users->list([
     Arango::SORT   => '-created,email' ,
 ]) ;
 
-$users->get( [ Arango::ID => 'abc' , Arango::SKIN => Skin::FULL ] ) ;
+$users->get( [ Arango::VALUE => 'abc' , Arango::SKIN => Skin::FULL ] ) ;
 
 $total = $users->count( [ Arango::FILTER => [ 'key' => 'active' , 'val' => true ] ] ) ;
 ```
@@ -325,6 +326,19 @@ $model->update
 
 Only `insert()` keeps stamping unconditionally.
 
+### Leaving some keys out of a write — `Arango::REMOVE_KEYS`
+
+`insert()`, `update()`, `replace()`, `upsert()` and `repsert()` remove the given keys from the document, at any depth:
+
+```php
+$users->insert( [ Arango::DOC => [ 'name' => 'Ann' , 'token' => 'x' ] , Arango::REMOVE_KEYS => [ 'token' ] ] ) ;
+// { "name" : "Ann" }
+```
+
+### An empty object becomes an empty list
+
+PHP reads `{}` and `[]` as the same empty array. A field that holds `{}` in the database is therefore served as `[]`, and writing it back after reading it stores `[]`. A write that gives an empty array or `new stdClass` stores `[]` too. Only an AQL expression keeps the object: `Arango::DOC => '{ settings : {} }'`.
+
 ### Updating several documents, all or none — `updateMany()`
 
 `updateMany()` changes several documents in **one AQL query** : each change is merged into the stored
@@ -398,6 +412,7 @@ $userHasRoles->deleteEdge( 'ann' , null , [ ...$old , AQL::FIRST => false ] ) ; 
 - `deleteEdge()` without any end nor condition throws an `InvalidArgumentException`: it would empty the collection. `truncate()` does it, and says so.
 - `insertEdge()` reads `AQL::FILTER` and `AQL::BINDS` to know which existing edge is a duplicate (`409`).
 - `insertEdge()` does not check that both documents exist.
+- Two simultaneous creations of the same edge both succeed: the search of the duplicate and the write are two queries. Only a unique index on `_from` and `_to` prevents it ([`AQL::INDEXES`](indexes.md)).
 - `insert()` and `insertEdge()` pass `Arango::OPTIONS` to the `INSERT` ([`InsertOptions`](options.md#options-per-operation)): `overwriteMode`, `ignoreErrors`, `waitForSync`… With `overwriteMode: "ignore"`, a document that already exists is kept, and the method returns `null`.
 
 ## Trait architecture

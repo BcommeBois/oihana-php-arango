@@ -39,11 +39,11 @@ aqlFor( [ AQL::DOC_REF => 'doc' , AQL::IN => 'users' , AQL::OPTIONS => $opts ] )
 
 ## Options per operation
 
-Nine classes each target a specific AQL operation.
+Eight classes each target an AQL operation, on a common base.
 
 | Class | Host operation | Main options (excerpt) |
 |---|---|---|
-| `QueryOptions` | All (at the query level) | `cache`, `count`, `fullCount`, `maxRuntime`, `memoryLimit`, `profile`, `stream` |
+| `QueryOptions` | — | The base class of the eight others: it carries no option. Those of the cursor (`count`, `fullCount`, `maxRuntime`, `profile`…) go through [`Arango::CURSOR_OPTIONS`](models.md#cursor-options--arangocursor_options). |
 | `ForOptions` | `aqlFor` (loop) | `indexHint`, `forceIndexHint`, `disableIndex`, `useCache`, `lookahead` |
 | `CollectOptions` | `aqlCollect` (aggregation) | `method` (`sorted`, `hash`) |
 | `InsertOptions` | `aqlInsert` | `ignoreErrors`, `waitForSync`, `overwriteMode`, `keepNull`, `mergeObjects` |
@@ -51,7 +51,7 @@ Nine classes each target a specific AQL operation.
 | `ReplaceOptions` | `aqlReplace` | `ignoreErrors`, `waitForSync`, `ignoreRevs`, `exclusive` |
 | `RemoveOptions` | `aqlRemove` | `ignoreErrors`, `waitForSync`, `ignoreRevs`, `exclusive` |
 | `UpsertOptions` | `aqlUpsert` | Combination of Insert + Update (`ignoreErrors`, `keepNull`, `mergeObjects`, `exclusive`, ...) |
-| `TraversalOptions` | `aqlTraversal` | `order` (`bfs`, `dfs`, `weighted`), `uniqueVertices`, `uniqueEdges`, `bfs` (deprecated) |
+| `TraversalOptions` | `aqlTraversal` | `order` (`bfs`, `dfs`, `weighted`), `uniqueVertices`, `uniqueEdges`, `parallelism` |
 
 > Each class exposes the official options of the corresponding ArangoDB operation. When ArangoDB adds an option (e.g. `parallelism` for traversals), it is enough to add the property in the class — no other layer to touch.
 
@@ -98,10 +98,10 @@ use oihana\arango\db\enums\options\TraversalUniqueVertices ;
 
 aqlTraversal
 ([
-    AQL::START     => '@startVertex' ,
-    AQL::GRAPH     => 'social'        ,
-    AQL::DIRECTION => Traversal::OUTBOUND ,
-    AQL::OPTIONS   =>
+    AQL::START_VERTEX => '@startVertex'      ,
+    AQL::GRAPH        => 'social'            ,
+    AQL::DIRECTION    => Traversal::OUTBOUND ,
+    AQL::OPTIONS      =>
     [
         'order'          => TraversalOrder::BFS         ,
         'uniqueVertices' => TraversalUniqueVertices::PATH ,

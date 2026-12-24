@@ -143,6 +143,8 @@ persistent defaults in two optional sections of `config.toml`:
 The keys are the option **property names** of `ArangoDumpOptions` /
 `ArangoRestoreOptions` (camelCase). Unknown keys are silently ignored.
 
+> `splitFiles` depends on the version of the tool: an `arangodump` that does not know `--split-files` stops on an error.
+
 ```toml
 [arango.dump]
 threads                  = 4
@@ -1048,7 +1050,7 @@ Worth knowing:
 ## `analyzers` — custom analyzer management
 
 Manages the **custom** analyzers declared in the `analyzers` registry (the
-`ArangoCommandParam::ANALYZERS` key — see [host wiring](#host-project-wiring)).
+`ArangoCommandParam::ANALYZERS` key — see [host wiring](#host-project-integration)).
 For what an analyzer is and how to declare one, see the dedicated
 [Analyzers](../db/analyzers.md) page.
 

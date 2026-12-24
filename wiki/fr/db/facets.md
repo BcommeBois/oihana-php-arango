@@ -6,7 +6,7 @@ Le client envoie son intention en JSON dans le paramètre URL `?facets=`, le fra
 
 Cette page documente :
 
-1. [Facettes vs filtres](#facettes-vs-filtres) — laquelle utiliser.
+1. [Facettes vs filtres vs recherche](#facettes-vs-filtres-vs-recherche) — laquelle utiliser.
 2. La [syntaxe URL](#syntaxe-url) `?facets=`.
 3. La [déclaration côté modèle](#déclaration-côté-modèle) (`Arango::FACETS` + `Facet::TYPE`).
 4. Le [catalogue des types de facettes](#catalogue-des-types-de-facettes), avec exemples concrets et AQL généré.
@@ -85,7 +85,7 @@ $articles = new Documents
 ]) ;
 ```
 
-> La clé d'URL (`"withStatus"`) et la **propriété document** ciblée peuvent différer : voir [`Facet::PROPERTY`](#alias-de-propriété).
+> La clé d'URL (`"withStatus"`) et la **propriété document** ciblée peuvent différer : voir `Facet::PROPERTY` ci-dessous.
 
 Clés de configuration communes :
 
@@ -970,7 +970,7 @@ GET /products?facetCounts=category&metaOnly=true
   avec un `result` vide et sans `facets` — une sonde « combien y en a-t-il ? » peu
   coûteuse.
 - **Permissions respectées.** Les compteurs et le `total` de ce mode passent par
-  les **mêmes contrôles d'autorisation** `Field::REQUIRES` / `Facet::REQUIRES` que
+  les **mêmes contrôles** `Field::REQUIRES`, du champ et de la facette, que
   le mode normal : une dimension masquée à un utilisateur reste masquée ici.
   `?metaOnly=` n'est **pas** une porte dérobée vers les comptes d'un champ interdit.
 

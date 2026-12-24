@@ -71,7 +71,10 @@ Vrai si **au moins un** élément satisfait. Produit `<left> ANY <op> <right>`.
 | `anyNotIn` | `[...] ANY NOT IN [...]` | Au moins un élément hors de la liste. |
 
 ```php
-anyIn( 'doc.tags' , [ 'urgent' , 'critical' ] ) ;
+use function oihana\arango\db\helpers\aqlArray ;
+use function oihana\arango\db\operators\anyIn  ;
+
+anyIn( 'doc.tags' , aqlArray( [ 'urgent' , 'critical' ] ) ) ;
 // "doc.tags ANY IN [\"urgent\",\"critical\"]"
 ```
 
@@ -105,7 +108,7 @@ Doc officielle pour `ALL` / `ANY` / `NONE` : [Array comparison operators](https:
 | `logicalOr` | `(mixed $a , mixed $b)` | `<a> \|\| <b>` | Disjonction. |
 | `logicalNot` | `(mixed $a)` | `!<a>` | Négation. |
 | `ternary` | `(mixed $cond , mixed $then , mixed $else)` | `<cond> ? <then> : <else>` | Conditionnel ternaire. |
-| `nullish` | `(mixed $a , mixed $fallback)` | `<a> ?? <fallback>` | Coalescence : `$fallback` si `$a` est `null`. |
+| `nullish` | `(mixed $a , mixed $fallback)` | `<a> ? : <fallback>` | `$fallback` si `$a` est faux au sens d'AQL : `null`, `false`, `0` ou `""`. |
 | `rangeOperator` | `(mixed $low , mixed $high)` | `<low>..<high>` | Plage inclusive (utile pour `aqlTraversalRange` ou les itérations sur entiers). |
 
 ```php
@@ -116,7 +119,7 @@ ternary( equal( 'doc.role' , "'admin'" ) , "'full'" , "'limited'" ) ;
 // "doc.role == 'admin' ? 'full' : 'limited'"
 
 nullish( 'doc.nickname' , "'Anonymous'" ) ;
-// "doc.nickname ?? 'Anonymous'"
+// "doc.nickname ? : 'Anonymous'"
 
 rangeOperator( 1 , 10 ) ;
 // "1..10"

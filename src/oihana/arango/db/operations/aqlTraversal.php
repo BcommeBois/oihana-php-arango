@@ -134,9 +134,9 @@ use function oihana\core\strings\compile;
  * ([
  *     AQL::GRAPH         => 'companyGraph',
  *     AQL::START_VERTEX  => 'departments/1',
- *     AQL::OPTIONS       => ['bfs' => true, 'uniqueVertices' => 'global'],
+ *     AQL::OPTIONS       => ['order' => 'bfs', 'uniqueVertices' => 'global'],
  * ]);
- * // FOR vertex IN OUTBOUND 'departments/1' GRAPH 'companyGraph' OPTIONS { "bfs": true, "uniqueVertices": "global" }
+ * // FOR vertex IN OUTBOUND 'departments/1' GRAPH 'companyGraph' OPTIONS { "order": "bfs", "uniqueVertices": "global" }
  * ```
  *
  * @param array{
