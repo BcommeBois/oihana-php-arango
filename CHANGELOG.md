@@ -92,6 +92,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-24** — **A response that cannot be read is an error, no longer an empty result.** ⚠️ A response cut, empty or
+  not JSON gave an empty list with a `200`, or half of the list when the second batch was the one cut. It now raises an
+  `HttpException` with the code `502`, as does a query whose response holds no result. The error is never retried : a write
+  may have been done. `request()` expects JSON too : a caller of another format asks for it with the `Accept` header, and
+  reads `raw`. See `UPGRADING.md`.
+- **2026-12-24** — **The second endpoint is tried when the first cannot be reached.** With several `endpoints`, a server that
+  was down raised an error although the next one answered. The next endpoint is now tried, each of them once, `login()`
+  included. The request must never have left : a server that received it without answering may have done the write, and is
+  the only one called. With a single endpoint nothing changes. Documented in `wiki/{fr,en}/clients/resilience.md`.
 - **2026-12-24** — **A text written by `aqlValue()` comes back as it was.** A backslash was left as it is : `C:\new` came back
   with a line break, and a text that holds one could leave its quotes. `'one' and 'two'` was taken for code. A float lost its
   digits after the fourteenth, and an infinite number was read as a collection : it is now refused. `aqlTraversal()` and

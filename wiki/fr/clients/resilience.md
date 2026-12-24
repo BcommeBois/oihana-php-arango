@@ -74,7 +74,8 @@ Les erreurs transitoires sont retentées automatiquement. La `RetryPolicy` du tr
 |---|---|
 | ArangoDB `errorNum` **1200** (`ARANGO_CONFLICT`) | Conflit d'écriture sur la même révision. HTTP 409. |
 | ArangoDB `errorNum` **3002** (`CLUSTER_BACKEND_UNAVAILABLE`) | DBServer temporairement indisponible pendant une maintenance cluster. HTTP 503. |
-| Erreurs réseau | `ConnectException`, `GuzzleException` de transport (DNS, TCP refusé, timeouts). |
+
+Une erreur réseau n'est **pas** retentée sur le même serveur : il a pu recevoir la requête et faire l'écriture. Quand plusieurs serveurs sont déclarés, un serveur injoignable laisse la place au suivant (voir [Failover multi-hôtes](#failover-multi-hôtes)).
 
 **Budget de retry** — défauts :
 
@@ -83,6 +84,18 @@ Les erreurs transitoires sont retentées automatiquement. La `RetryPolicy` du tr
 - L'auto-refresh sur 401 est **séparé** de ce budget.
 
 Quand toutes les tentatives sont épuisées, la dernière exception remonte.
+
+## Réponses illisibles
+
+Une réponse coupée, vide, ou qui n'est pas du JSON (la page HTML d'un serveur placé devant ArangoDB, par exemple) lève une `HttpException` de code **502**. Une requête AQL dont la réponse ne contient pas de résultat aussi, au premier paquet comme aux suivants. Une panne ne passe donc jamais pour un résultat vide.
+
+L'erreur n'est pas retentée : une écriture a pu être faite, même si sa réponse est illisible.
+
+`request()` attend du JSON. Pour appeler une route qui répond autre chose, demandez-le avec l'en-tête `Accept`, puis lisez le texte brut dans `raw` :
+
+```php
+$metrics = $client->request( 'GET' , '/_admin/metrics/v2' , headers : [ 'Accept' => 'text/plain' ] )->raw ;
+```
 
 ## Failover multi-hôtes
 
@@ -101,7 +114,14 @@ $client = new ArangoClient( new ClientOptions(
 ) ) ;
 ```
 
-Quand une requête échoue avec une erreur transport retryable, le transport appelle `HostRing::next()` pour avancer le curseur avant de réessayer. Le ring reste sur l'hôte qui faillit si un retry réussit — le curseur ne bouge que quand quelque chose casse réellement. L'état persiste pour la durée de vie de l'instance `ArangoClient`.
+Le transport passe au serveur suivant dans deux cas :
+
+- **Le serveur est injoignable** (connexion refusée, nom inconnu, machine éteinte) : la requête n'est jamais partie, elle est envoyée au suivant. Chaque serveur est essayé une fois. Ce passage ne compte pas dans le budget de retry.
+- **ArangoDB répond par une erreur transitoire** (conflit, maintenance) : la tentative suivante se fait sur le serveur suivant.
+
+Un serveur qui a reçu la requête et ne répond pas ne laisse **pas** la place au suivant : l'écriture serait peut-être faite deux fois. L'erreur remonte.
+
+Le ring reste sur le serveur qui a répondu, pour toute la durée de vie de l'instance `ArangoClient`.
 
 > Les schémas d'URL legacy sont normalisés : `tcp://` → `http://`, `ssl://`/`tls://` → `https://`. Mixer les protocoles dans un même ring fonctionne, mais c'est plus clair de les uniformiser.
 

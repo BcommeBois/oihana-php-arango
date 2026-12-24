@@ -6,13 +6,16 @@ use Countable ;
 use Generator ;
 use IteratorAggregate ;
 use RuntimeException ;
+use SensitiveParameter ;
 
 use oihana\enums\http\HttpMethod ;
+use oihana\enums\http\HttpStatusCode ;
 
 use oihana\arango\clients\Database ;
 use oihana\arango\clients\cursor\enums\CursorField ;
 use oihana\arango\clients\enums\ArangoRoute ;
 use oihana\arango\clients\exceptions\ArangoException ;
+use oihana\arango\clients\exceptions\HttpException ;
 
 /**
  * Iterator over the result of an AQL query.
@@ -52,6 +55,8 @@ class Cursor implements IteratorAggregate , Countable
     /**
      * @param Database             $database        Parent database (used to fetch subsequent batches and to close the server-side cursor).
      * @param array<string, mixed> $initialResponse Decoded body of the initial `POST /_api/cursor` response.
+     *
+     * @throws HttpException An error 502, when the response holds no result : it is not an empty one.
      */
     public function __construct
     (
@@ -59,7 +64,7 @@ class Cursor implements IteratorAggregate , Countable
         array           $initialResponse ,
     )
     {
-        $this->batch      = is_array( $initialResponse[ CursorField::RESULT ] ?? null ) ? $initialResponse[ CursorField::RESULT ] : [] ;
+        $this->batch      = $this->readRows( $initialResponse ) ;
         $this->cursorId   = isset( $initialResponse[ CursorField::ID ] ) ? (string) $initialResponse[ CursorField::ID ] : null ;
         $this->extra      = is_array( $initialResponse[ CursorField::EXTRA ] ?? null ) ? $initialResponse[ CursorField::EXTRA ] : [] ;
         $this->hasMore    = (bool) ( $initialResponse[ CursorField::HAS_MORE ] ?? false ) ;
@@ -392,7 +397,7 @@ class Cursor implements IteratorAggregate , Countable
     /**
      * Fetches the next batch from the server and updates the internal state.
      *
-     * @throws ArangoException When the request fails.
+     * @throws ArangoException When the request fails, or when its response holds no result.
      */
     private function fetchNextBatch() : void
     {
@@ -404,7 +409,7 @@ class Cursor implements IteratorAggregate , Countable
 
         $body = is_array( $response->body ) ? $response->body : [] ;
 
-        $this->batch   = is_array( $body[ CursorField::RESULT ] ?? null ) ? $body[ CursorField::RESULT ] : [] ;
+        $this->batch   = $this->readRows( $body ) ;
         $this->hasMore = (bool) ( $body[ CursorField::HAS_MORE ] ?? false ) ;
 
         if ( isset( $body[ CursorField::EXTRA ] ) && is_array( $body[ CursorField::EXTRA ] ) )
@@ -417,5 +422,21 @@ class Cursor implements IteratorAggregate , Countable
         {
             $this->cursorId = null ;
         }
+    }
+
+    /**
+     * Reads the rows of a response of the server.
+     *
+     * @param array<string, mixed> $body Decoded body of the response.
+     *
+     * @return array<int, mixed>
+     *
+     * @throws HttpException An error 502, when the response holds no result.
+     */
+    private function readRows( #[SensitiveParameter] array $body ) : array
+    {
+        return is_array( $body[ CursorField::RESULT ] ?? null )
+             ? $body[ CursorField::RESULT ]
+             : throw new HttpException( message : 'The response of ArangoDB holds no result.' , httpStatus : HttpStatusCode::BAD_GATEWAY ) ;
     }
 }

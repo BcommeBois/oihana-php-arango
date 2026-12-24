@@ -869,18 +869,6 @@ class HttpTransportTest extends TestCase
         $this->assertSame( '' , $response->raw ) ;
     }
 
-    public function testInvalidJsonBodyDecodesToNullButKeepsRaw() :void
-    {
-        $client = $this->mockClient( [ new Response( 200 , [] , 'not-json{' ) ] ) ;
-
-        $options  = new ClientOptions( endpoints : [ 'http://127.0.0.1:8529' ] ) ;
-        $response = $this->transport( $options , $client )->request( HttpMethod::GET , '/_api/version' ) ;
-
-        $this->assertSame( 200 , $response->status ) ;
-        $this->assertNull( $response->body ) ;
-        $this->assertSame( 'not-json{' , $response->raw ) ;
-    }
-
     // =========================================================================
     // Default Guzzle client + extra failure mappings
     // =========================================================================

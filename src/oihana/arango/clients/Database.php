@@ -718,7 +718,7 @@ readonly class Database
      * @return Cursor
      *
      * @throws InvalidArgumentException When `$query` is an {@see AqlQuery} and `$bindVars` is not empty.
-     * @throws ArangoException          When the server returns an error.
+     * @throws ArangoException          When the server returns an error, or a response without result.
      */
     public function query
     (

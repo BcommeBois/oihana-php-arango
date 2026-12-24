@@ -12,15 +12,19 @@ use GuzzleHttp\Psr7\Response ;
 
 use Psr\Http\Message\RequestInterface ;
 
+use oihana\enums\http\HttpStatusCode ;
+
 use oihana\arango\clients\ArangoClient ;
 use oihana\arango\clients\Database ;
 use oihana\arango\clients\cursor\Cursor ;
+use oihana\arango\clients\exceptions\HttpException ;
 use oihana\arango\clients\http\HostRing ;
 use oihana\arango\clients\http\HttpTransport ;
 use oihana\arango\clients\http\RetryPolicy ;
 use oihana\arango\clients\options\ClientOptions ;
 
 use PHPUnit\Framework\Attributes\CoversClass ;
+use PHPUnit\Framework\Attributes\DataProvider ;
 use PHPUnit\Framework\TestCase ;
 
 /**
@@ -63,6 +67,50 @@ class CursorTest extends TestCase
         $client = new ArangoClient( options : $options , transport : $transport ) ;
 
         return $client->database( $name ) ;
+    }
+
+    // =========================================================================
+    // A response without result
+    // =========================================================================
+
+    /**
+     * @return array<string,array{0:string}>
+     */
+    public static function withoutResult() :array
+    {
+        return
+        [
+            'another answer' => [ '{"ok":true}'     ] ,
+            'null'           => [ 'null'            ] ,
+            'not a list'     => [ '{"result":"ok"}' ] ,
+        ] ;
+    }
+
+    #[DataProvider( 'withoutResult' )]
+    public function testAResponseWithoutResultIsAnError( string $body ) :void
+    {
+        $this->expectException( HttpException::class ) ;
+        $this->expectExceptionCode( HttpStatusCode::BAD_GATEWAY ) ;
+
+        $this->makeDatabase( [ new Response( 201 , [] , $body ) ] )->query( 'RETURN 1' ) ;
+    }
+
+    /**
+     * Half of a list never passes for the whole.
+     */
+    #[DataProvider( 'withoutResult' )]
+    public function testANextBatchWithoutResultIsAnError( string $body ) :void
+    {
+        $cursor = $this->makeDatabase
+        ([
+            new Response( 201 , [] , '{"result":[1,2],"hasMore":true,"id":"7"}' ) ,
+            new Response( 200 , [] , $body ) ,
+        ])->query( 'RETURN 1' ) ;
+
+        $this->expectException( HttpException::class ) ;
+        $this->expectExceptionCode( HttpStatusCode::BAD_GATEWAY ) ;
+
+        $cursor->all() ;
     }
 
     // =========================================================================

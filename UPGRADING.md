@@ -383,6 +383,25 @@ A list or a federated search that fails logs the files, the lines and the functi
 
 The logs already written still hold these values, and may have to be purged. See `wiki/en/clients/resilience.md`.
 
+#### 34. A response that cannot be read raises an error 502
+
+A response of ArangoDB that is cut, empty or not JSON gave `null`, read as an empty list or an empty document. It now
+raises an `HttpException` with the code `502`. So does `new Cursor()` on a response without `result`.
+
+A direct call to a route that does not answer JSON must say so, otherwise it raises this error :
+
+```php
+$client->request( 'GET' , '/_admin/metrics/v2' , headers : [ 'Accept' => 'text/plain' ] )->raw ;
+```
+
+The same goes for an asynchronous call (`x-arango-async`), whose response is empty. The responses to `HEAD`, the `204` and
+the `304` stay readable without a body.
+
+#### 35. Several endpoints : the next one is tried when one cannot be reached
+
+Nothing to do. With several `endpoints`, a server that is down no longer raises an error as long as another one answers. An
+application that did this itself may drop its code. See `wiki/en/clients/resilience.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

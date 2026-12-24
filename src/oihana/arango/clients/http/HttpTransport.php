@@ -3,12 +3,12 @@
 namespace oihana\arango\clients\http ;
 
 use SensitiveParameter ;
-use Throwable ;
 
 use GuzzleHttp\Client ;
 use GuzzleHttp\Exception\BadResponseException ;
 use GuzzleHttp\Exception\ConnectException ;
 use GuzzleHttp\Exception\GuzzleException ;
+use GuzzleHttp\Exception\RequestException ;
 
 use Psr\Http\Message\ResponseInterface ;
 
@@ -16,6 +16,8 @@ use oihana\enums\Boolean ;
 use oihana\enums\http\AuthScheme ;
 use oihana\enums\http\GuzzleOption ;
 use oihana\enums\http\HttpHeader ;
+use oihana\enums\http\HttpMethod ;
+use oihana\enums\http\HttpStatusCode ;
 use oihana\files\enums\FileMimeType ;
 
 use oihana\arango\clients\enums\ArangoRoute ;
@@ -29,10 +31,12 @@ use oihana\arango\clients\options\ClientOptions ;
  * HTTP transport used by the ArangoDB client.
  *
  * Wraps a Guzzle {@see Client} and composes it with three policies:
- * - {@see HostRing} — round-robin failover over the configured endpoints,
+ * - {@see HostRing} — round-robin failover over the configured endpoints : the next one is tried when a request never left,
  * - {@see RetryPolicy} — capped exponential back-off on transient errors,
  * - {@see ClientOptions} — base configuration (auth, timeout, connection mode,
  *   target database, …).
+ *
+ * A successful response that cannot be read is an error (502), never an empty one : see {@see decodeBody()}.
  *
  * The transport is intentionally low-level: it speaks JSON, returns
  * {@see HttpResponse} value objects, and never throws non-Arango
@@ -116,6 +120,16 @@ class HttpTransport
      * @see https://docs.arangodb.com/stable/develop/http-api/databases/
      */
     private const string DATABASE_PATH_PREFIX = '/_db/' ;
+
+    /**
+     * The mark of JSON in the media types of an `Accept` header.
+     */
+    private const string JSON_MEDIA_TYPE = 'json' ;
+
+    /**
+     * The number of bytes of the request that left, in what curl tells of a transfer.
+     */
+    private const string REQUEST_SIZE = 'request_size' ;
 
     /**
      * Currently active auth scheme (`BASIC` or `JWT`). Seeded from
@@ -205,17 +219,18 @@ class HttpTransport
         $this->refreshingAuth = true ;
         try
         {
-            $response = $this->httpClient->request
+            $response = $this->send
             (
-                'POST' ,
-                $this->buildUrl( $this->hostRing->current() , ArangoRoute::OPEN_AUTH , '' ) ,
+                HttpMethod::POST ,
+                ArangoRoute::OPEN_AUTH ,
+                '' ,
                 [
                     GuzzleOption::HEADERS => [ HttpHeader::ACCEPT => FileMimeType::JSON , HttpHeader::CONTENT_TYPE => FileMimeType::JSON ] ,
                     GuzzleOption::JSON    => [ 'username' => $user , 'password' => $password ] ,
                 ] ,
             ) ;
 
-            $body = $this->decodeBody( (string) $response->getBody() ) ;
+            $body = $this->decodeBody( (string) $response->getBody() , true ) ;
             $jwt  = is_array( $body ) && is_string( $body[ 'jwt' ] ?? null ) ? $body[ 'jwt' ] : '' ;
 
             if ( $jwt === '' )
@@ -252,10 +267,16 @@ class HttpTransport
     /**
      * Sends an HTTP request to the ArangoDB server and returns the parsed response.
      *
-     * On transient failures (network errors, write-write conflict, cluster
+     * On transient failures (write-write conflict, cluster
      * maintenance, …) the request is retried according to the configured
      * {@see RetryPolicy}. When multiple endpoints are configured the ring
-     * cursor is advanced between attempts.
+     * cursor is advanced between attempts, and an endpoint that cannot be
+     * reached gives way to the next one ({@see send()}).
+     *
+     * A successful response that is not JSON raises an error 502, which is
+     * not retried : a write may have been done. A caller that expects another
+     * format asks for it with the `Accept` header, and reads
+     * {@see HttpResponse::$raw}.
      *
      * @param string                           $method           HTTP verb (`GET`, `POST`, …).
      * @param string                           $path             API path beginning with `/`. Prefixed with `/_db/{database}` according to `$databaseOverride`.
@@ -297,14 +318,12 @@ class HttpTransport
         while ( true )
         {
             $attempt++ ;
-            $endpoint = $this->hostRing->current() ;
-            $url      = $this->buildUrl( $endpoint , $path , $databaseOverride ) ;
 
             try
             {
                 $guzzleOptions = $this->mergeOptions( $body , $query , $headers ) ;
-                $response      = $this->httpClient->request( $method , $url , $guzzleOptions ) ;
-                return $this->mapResponse( $response ) ;
+                $response      = $this->send( $method , $path , $databaseOverride , $guzzleOptions ) ;
+                return $this->mapResponse( $response , $method !== HttpMethod::HEAD && $this->expectsJson( $headers ) ) ;
             }
             catch ( ConnectException $e )
             {
@@ -502,27 +521,29 @@ class HttpTransport
     }
 
     /**
-     * Decodes a JSON body string into PHP, returning null when the body is
-     * empty or cannot be parsed.
+     * Decodes a JSON body string into PHP.
      *
-     * @param string $raw Raw response body.
+     * @param string $raw    Raw response body.
+     * @param bool   $strict Whether a body that is not JSON is an error, rather than null.
      *
-     * @return mixed Decoded value (array / scalar / null) or null on parse failure.
+     * @return mixed Decoded value (array / scalar / null), or null on parse failure.
+     *
+     * @throws HttpException An error 502, when `$strict` is true and the body is empty, cut or not JSON.
      */
-    private function decodeBody( string $raw ) : mixed
+    private function decodeBody( #[SensitiveParameter] string $raw , bool $strict = false ) : mixed
     {
-        if ( $raw === '' )
+        $body = json_decode( $raw , associative : true ) ;
+
+        if ( $strict && json_last_error() !== JSON_ERROR_NONE )
         {
-            return null ;
+            throw new HttpException
+            (
+                message    : 'The response of ArangoDB is not readable, JSON expected : ' . ( $raw === '' ? 'it is empty' : json_last_error_msg() ) . '.' ,
+                httpStatus : HttpStatusCode::BAD_GATEWAY ,
+            ) ;
         }
-        try
-        {
-            return json_decode( $raw , associative : true , flags : JSON_THROW_ON_ERROR ) ;
-        }
-        catch ( Throwable )
-        {
-            return null ;
-        }
+
+        return $body ;
     }
 
     /**
@@ -552,6 +573,20 @@ class HttpTransport
         }
 
         return $headers ;
+    }
+
+    /**
+     * Tells whether the caller of a request expects JSON, which is the default.
+     *
+     * @param array<string, string> $headers The headers the caller gave.
+     *
+     * @return bool False when its `Accept` header asks for another format, or for any.
+     */
+    private function expectsJson( array $headers ) : bool
+    {
+        $accept = array_change_key_case( $headers )[ strtolower( HttpHeader::ACCEPT ) ] ?? FileMimeType::JSON ;
+
+        return str_contains( strtolower( $accept ) , self::JSON_MEDIA_TYPE ) ;
     }
 
     /**
@@ -598,17 +633,21 @@ class HttpTransport
      * value object.
      *
      * @param ResponseInterface $response PSR-7 response from Guzzle.
+     * @param bool              $json     Whether the response must hold JSON. A `204` and a `304` never do.
      *
      * @return HttpResponse Decoded response carrying status, headers, body and raw payload.
+     *
+     * @throws HttpException An error 502, when the response must hold JSON and does not.
      */
-    private function mapResponse( ResponseInterface $response ) : HttpResponse
+    private function mapResponse( ResponseInterface $response , bool $json ) : HttpResponse
     {
-        $raw  = (string) $response->getBody() ;
-        $body = $this->decodeBody( $raw ) ;
+        $status = $response->getStatusCode() ;
+        $raw    = (string) $response->getBody() ;
+        $body   = $this->decodeBody( $raw , $json && !in_array( $status , [ HttpStatusCode::NO_CONTENT , HttpStatusCode::NOT_MODIFIED ] , true ) ) ;
 
         return new HttpResponse
         (
-            status  : $response->getStatusCode() ,
+            status  : $status ,
             headers : $response->getHeaders() ,
             body    : $body ,
             raw     : $raw ,
@@ -654,5 +693,60 @@ class HttpTransport
         }
 
         return $options ;
+    }
+
+    /**
+     * Tells whether a request that failed never left : not one byte of it was sent.
+     *
+     * The name of the error is not enough. Guzzle gives the same one to a refused connection and to a server that received
+     * the request without answering, and this one may have written the document. A handler that does not tell the size of
+     * the request leaves the question open : the answer is then no.
+     *
+     * @param GuzzleException $error
+     *
+     * @return bool
+     */
+    private function neverLeft( GuzzleException $error ) : bool
+    {
+        $context = $error instanceof ConnectException || $error instanceof RequestException ? $error->getHandlerContext() : [] ;
+
+        return ( $context[ self::REQUEST_SIZE ] ?? null ) === 0 ;
+    }
+
+    /**
+     * Sends a request to the current endpoint of the ring, then to the next ones as long as it never leaves
+     * ({@see neverLeft()}), each of them once.
+     *
+     * The ring stays on the endpoint that answered. Changing endpoint is not a new attempt for the {@see RetryPolicy}.
+     *
+     * @param string               $method           HTTP verb.
+     * @param string               $path             API path.
+     * @param string|null          $databaseOverride Database scope override, see {@see buildUrl()}.
+     * @param array<string, mixed> $options          The Guzzle options.
+     *
+     * @return ResponseInterface
+     *
+     * @throws GuzzleException The error of the last endpoint tried.
+     */
+    private function send( string $method , string $path , ?string $databaseOverride , #[SensitiveParameter] array $options ) : ResponseInterface
+    {
+        $left = $this->hostRing->size() ;
+
+        while ( true )
+        {
+            try
+            {
+                return $this->httpClient->request( $method , $this->buildUrl( $this->hostRing->current() , $path , $databaseOverride ) , $options ) ;
+            }
+            catch ( GuzzleException $error )
+            {
+                if ( --$left === 0 || !$this->neverLeft( $error ) )
+                {
+                    throw $error ;
+                }
+
+                $this->hostRing->next() ;
+            }
+        }
     }
 }
