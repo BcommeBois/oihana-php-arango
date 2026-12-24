@@ -205,19 +205,19 @@ Quatre choses à savoir :
 - **Une jointure polymorphe ne le connaît pas** : sur une liste, `Field::ELSE` y est refusé avec un
   message qui nomme le champ.
 
-### Un littéral ambigu — `betweenQuotes()`
+### Un littéral ambigu — `aqlString()`
 
 Un littéral chaîne est quoté automatiquement… **sauf s'il ressemble déjà à de l'AQL**. C'est
 volontaire : c'est ce qui permet d'écrire `[ 'price' , 'gt' , 'doc.minPrice' ]` et de comparer
 deux attributs plutôt qu'un attribut à du texte. Mais quelques littéraux métier tombent dans
 le même filet — `N/A` a la forme d'un *document handle* (`collection/clé`), `en/US` aussi.
 
-Pour lever l'ambiguïté, dis-le explicitement avec `betweenQuotes()` :
+Pour lever l'ambiguïté, dis-le explicitement avec `aqlString()` :
 
 ```php
-use function oihana\core\strings\betweenQuotes ;
+use function oihana\arango\db\helpers\aqlString ;
 
-Field::ELSE => betweenQuotes( 'N/A' ) ,   // →  : 'N/A'
+Field::ELSE => aqlString( 'N/A' ) ,   // →  : 'N/A'
 Field::ELSE => 'N/A' ,                    // →  : N/A   ⛔
 ```
 
@@ -233,7 +233,7 @@ RETURN { p: false ? 1 : 'N/A' }  → OK  [ { "p": "N/A" } ]
 
 L'échec est donc franc et immédiat, jamais une valeur fausse qui passerait inaperçue. La règle
 tient en une phrase : **un littéral qui contient un `/` ou un `.` se déclare avec
-`betweenQuotes()`**. Les autres (`'inconnu'`, `'Non renseigné'`, `0`, `null`) n'en ont pas besoin.
+`aqlString()`**. Les autres (`'inconnu'`, `'Non renseigné'`, `0`, `null`) n'en ont pas besoin.
 
 ## Combinaison avec les autres options
 

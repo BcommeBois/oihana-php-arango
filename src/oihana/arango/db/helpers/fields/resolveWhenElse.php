@@ -27,11 +27,11 @@ use function oihana\core\strings\key;
  * reads as code and refuses (error 1203). A numeric string that is an AQL number (`'123'`,
  * `'1e3'`) and `'true'` / `'false'` are emitted raw too, and read as a number or a boolean.
  * Declare an ambiguous literal — one containing a `/` or a `.`, or one that must stay a string
- * although it reads as a number or a boolean — with {@see \oihana\core\strings\betweenQuotes()},
+ * although it reads as a number or a boolean — with {@see \oihana\arango\db\helpers\aqlString()},
  * the explicit « this really is a string » form, which passes through untouched:
  *
  * ```php
- * Field::ELSE => betweenQuotes( 'N/A' ) ,   // →  : 'N/A'
+ * Field::ELSE => aqlString( 'N/A' ) ,   // →  : 'N/A'
  * ```
  *
  * @param mixed $else The `Field::ELSE` descriptor (default `null`).

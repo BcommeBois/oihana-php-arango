@@ -6,6 +6,7 @@ use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Operation;
 use oihana\arango\db\enums\Operator;
 use oihana\enums\Char;
+use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
 
 use function oihana\arango\db\helpers\aqlAssignments;
@@ -80,6 +81,7 @@ use function oihana\core\strings\compile;
  * @return string The compiled AQL `WINDOW` clause, or an empty string when no
  *                aggregate is supplied (a `WINDOW` without aggregation is meaningless).
  *
+ * @throws UnsupportedOperationException When a bound is infinite or not a number.
  * @throws ValidationException When the name of an aggregate is not an identifier.
  *
  * @see https://docs.arangodb.com/stable/aql/high-level-operations/window/

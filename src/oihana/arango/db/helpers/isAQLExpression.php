@@ -10,7 +10,7 @@ namespace oihana\arango\db\helpers;
  * - Document references: doc.field, user.name, etc.
  * - Bind parameters: @userId, @filter.name, etc.
  * - Collection paths: users/12345, etc.
- * - Already quoted strings ('hello'), booleans ('true', 'false') and AQL numbers ('123', '+5', '0.5', '1e3')
+ * - Already quoted strings ('hello', see {@see isAQLString()}), booleans ('true', 'false') and AQL numbers ('123', '+5', '0.5', '1e3')
  *
  * What is taken for a number : a string that follows the AQL number grammar — an
  * optional sign, no leading zero before a digit, at least one digit after a dot, an
@@ -21,8 +21,7 @@ namespace oihana\arango\db\helpers;
  * - `'12.50'` is written `12.5` ;
  * - past 64-bit integers a value is rounded (`'12345678901234567890'` → `1.2345678901234567e+19`) ;
  * - `'true'` / `'false'` become booleans.
- * To keep such a value a string, declare it with {@see \oihana\core\strings\betweenQuotes()} :
- * `betweenQuotes( '123' )` → `'123'`.
+ * To keep such a value a string, write it with {@see aqlString()} : `aqlString( '123' )` → `'123'`.
  *
  * What is NOT detected : compound expressions (`i + 1`, `x.y == 1`, `(1 + 2)`) and
  * parenthesized subqueries (`(FOR x IN things RETURN x)`). The detection decides
@@ -102,8 +101,7 @@ function isAQLExpression( mixed $value ) :bool
         return false ;
     }
 
-    // Strings already quoted (single or double) are considered AQL expressions
-    if ( preg_match( "/^'.*'$/s" , $value ) )
+    if ( isAQLString( $value ) )
     {
         return true ;
     }

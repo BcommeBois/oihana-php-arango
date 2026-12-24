@@ -239,8 +239,8 @@ class AqlDocumentTest extends TestCase
     public function testStringEscaping()
     {
         $input = ["quote" => "O'Reilly", "backslash" => "back\\slash"];
-        $expected = "{quote:'O\\'Reilly',backslash:'back\\slash'}";
-        $expectedSpace = "{ quote:'O\\'Reilly', backslash:'back\\slash' }";
+        $expected = "{quote:'O\\'Reilly',backslash:'back\\\\slash'}";
+        $expectedSpace = "{ quote:'O\\'Reilly', backslash:'back\\\\slash' }";
         $this->assertSame($expected, aqlDocument($input));
         $this->assertSame($expectedSpace, aqlDocument($input,  [ AQL::USE_SPACE => true ]));
     }

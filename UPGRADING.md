@@ -364,6 +364,18 @@ gains the documents it lost.
 
 See `wiki/en/db/filter.md`.
 
+#### 32. `aqlValue()` escapes the backslashes
+
+`aqlValue()` and `aqlDocument()` left a backslash as it is. They now escape it, so that the text comes back as it was.
+
+- A code that doubled its backslashes to work around it writes them once.
+- An expression that starts and ends with a text, `'a' < 'b'`, is no longer taken for code : declare it in
+  `AQL::RAW_VALUES` or `AQL::RAW_KEYS`.
+- `INF` and `NAN` throw an `UnsupportedOperationException`.
+- To keep `'123'` or `doc.name` a text, prefer `aqlString()` to `betweenQuotes()`, which escapes nothing.
+
+See `wiki/en/db/helpers.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

@@ -11,16 +11,16 @@ The [`src/oihana/arango/db/helpers/`](../../../src/oihana/arango/db/helpers/) fo
 
 ## Categories
 
-The folder counts 29 functions, organized in five categories:
+The folder counts 31 functions, organized in five categories:
 
 | Category | Functions | Role |
 |---|---|---|
-| Value encoding | `aqlValue`, `aqlExpression`, `aqlDocument`, `aqlArray`, `aqlSafeArray` | Turn a PHP value into an AQL fragment. |
+| Value encoding | `aqlValue`, `aqlString`, `aqlExpression`, `aqlDocument`, `aqlArray`, `aqlSafeArray` | Turn a PHP value into an AQL fragment. |
 | Fragment composition | `aqlAssignments`, `aqlSerialize` | Serialize *key/value* pairs. |
 | CUD sub-expressions | `aqlInsertExpression`, `aqlUpdateExpression`, `aqlReplaceExpression`, `aqlUpsertExpression` | Build the body of `INSERT` / `UPDATE` / `REPLACE` / `UPSERT` operations. |
 | *Field builders* (`fields/`) | `aqlFields` + 12 typed `aqlField*` | Build `RETURN { key: doc.value, ... }`. |
 | Searched text | `escapeLike` | Search a text as it is written. |
-| Introspection and projection | `isAQLExpression`, `isAQLFunction`, `isAQLId`, `isAttributeName`, `assertAttributeName`, `matchesSkin`, `resolveSkinFields` | Detect, validate and route. |
+| Introspection and projection | `isAQLExpression`, `isAQLFunction`, `isAQLId`, `isAQLString`, `isAttributeName`, `assertAttributeName`, `matchesSkin`, `resolveSkinFields` | Detect, validate and route. |
 
 ## Value encoding
 
@@ -30,7 +30,7 @@ The folder counts 29 functions, organized in five categories:
 function aqlValue( mixed $value , array $rawValues = [] ) : string
 ```
 
-Turns a PHP value into a safe AQL expression. This is the most used function of the folder — every other directly or indirectly depends on it.
+Turns a PHP value into an AQL expression. This is the most used function of the folder — every other directly or indirectly depends on it.
 
 For strings, the function first attempts automatic detection: if the string looks like an **AQL expression** (function call like `CONCAT(...)`, document reference `doc.field`, *bind variable* `@var`, *document handle* `users/123`), it is returned as-is. Otherwise, it is escaped and wrapped in single *quotes*.
 
@@ -56,6 +56,10 @@ The second `$rawValues` parameter allows forcing *raw* treatment for strings tha
 aqlValue( 'my_variable' )                       ; // "'my_variable'" (quoted)
 aqlValue( 'my_variable' , [ 'my_variable' ] )   ; // 'my_variable'   (raw, forced)
 ```
+
+> **Never for a value that comes from outside.** `ref/12` or `www.example` look like a reference, and `LENGTH(x)` like a call: they are read as code. A value received from a request, a form or a file goes through `aqlBind()`.
+
+A float is written with all its digits (`1234567890.1234567`). An infinite number, or `NAN`, has no form in AQL: `UnsupportedOperationException`.
 
 #### What the detection does not recognize
 
@@ -91,14 +95,29 @@ A string that **is** an AQL number is read as a number — the trap that stays, 
 | `'true'` / `'false'` | `true` | a boolean |
 | `'12345678901234567890'` | same | `1.2345678901234567e+19` (past 64-bit integers, rounded) |
 
-To keep such a value a string, declare it with `betweenQuotes()`:
+To keep such a value a string, declare it with `aqlString()`:
 
 ```php
-aqlDocument( [ '_key' => '123' ] ) ;                    // "{_key:123}"    ✗ a number, refused as a key
-aqlDocument( [ '_key' => betweenQuotes( '123' ) ] ) ;   // "{_key:'123'}"  ✓ a string
+aqlDocument( [ '_key' => '123' ] ) ;                // "{_key:123}"    ✗ a number, refused as a key
+aqlDocument( [ '_key' => aqlString( '123' ) ] ) ;   // "{_key:'123'}"  ✓ a string
 ```
 
 Associative arrays are delegated to `aqlDocument()`, objects to `aqlDocument(get_object_vars(...))`, indexed arrays are serialized as `[v1,v2,v3]`. Any unsupported type throws `oihana\exceptions\UnsupportedOperationException`.
+
+### `aqlString()` — a text, always
+
+```php
+function aqlString( string $value ) : string
+```
+
+Writes a text between apostrophes, and escapes its own ones along with its backslashes. Unlike `aqlValue()`, nothing is read as code. A text already written in AQL (`isAQLString()`) comes back as it is.
+
+```php
+aqlString( "it's"     ) ;   // 'it\'s'
+aqlString( 'C:\new'   ) ;   // 'C:\\new'
+aqlString( 'doc.name' ) ;   // 'doc.name'
+aqlString( "'hello'"  ) ;   // 'hello'
+```
 
 ### `aqlExpression()` — simplified entry point
 

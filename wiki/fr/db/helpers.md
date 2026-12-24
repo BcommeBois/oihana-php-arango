@@ -11,16 +11,16 @@ Le dossier [`src/oihana/arango/db/helpers/`](../../../src/oihana/arango/db/helpe
 
 ## Catégories
 
-Le dossier compte 29 fonctions, organisées en cinq catégories :
+Le dossier compte 31 fonctions, organisées en cinq catégories :
 
 | Catégorie | Fonctions | Rôle |
 |---|---|---|
-| Encodage de valeurs | `aqlValue`, `aqlExpression`, `aqlDocument`, `aqlArray`, `aqlSafeArray` | Transformer une valeur PHP en fragment AQL. |
+| Encodage de valeurs | `aqlValue`, `aqlString`, `aqlExpression`, `aqlDocument`, `aqlArray`, `aqlSafeArray` | Transformer une valeur PHP en fragment AQL. |
 | Composition de fragments | `aqlAssignments`, `aqlSerialize` | Sérialiser des paires *key/value*. |
 | Sous-expressions CUD | `aqlInsertExpression`, `aqlUpdateExpression`, `aqlReplaceExpression`, `aqlUpsertExpression` | Construire le corps des opérations `INSERT` / `UPDATE` / `REPLACE` / `UPSERT`. |
 | *Field builders* (`fields/`) | `aqlFields` + 12 `aqlField*` typés | Construire les `RETURN { key: doc.value, ... }`. |
 | Texte cherché | `escapeLike` | Chercher un texte comme il est écrit. |
-| Introspection et projection | `isAQLExpression`, `isAQLFunction`, `isAQLId`, `isAttributeName`, `assertAttributeName`, `matchesSkin`, `resolveSkinFields` | Détecter, valider et router. |
+| Introspection et projection | `isAQLExpression`, `isAQLFunction`, `isAQLId`, `isAQLString`, `isAttributeName`, `assertAttributeName`, `matchesSkin`, `resolveSkinFields` | Détecter, valider et router. |
 
 ## Encodage de valeurs
 
@@ -30,7 +30,7 @@ Le dossier compte 29 fonctions, organisées en cinq catégories :
 function aqlValue( mixed $value , array $rawValues = [] ) : string
 ```
 
-Transforme une valeur PHP en expression AQL sûre. C'est la fonction la plus utilisée du dossier — toutes les autres en dépendent directement ou indirectement.
+Transforme une valeur PHP en expression AQL. C'est la fonction la plus utilisée du dossier — toutes les autres en dépendent directement ou indirectement.
 
 Pour les chaînes, la fonction tente d'abord une détection automatique : si la chaîne ressemble à une **expression AQL** (appel de fonction comme `CONCAT(...)`, référence document `doc.field`, *bind variable* `@var`, *document handle* `users/123`), elle est retournée telle quelle. Sinon, elle est échappée et entourée de *quotes* simples.
 
@@ -56,6 +56,10 @@ Le second paramètre `$rawValues` permet de forcer le traitement *raw* pour des 
 aqlValue( 'my_variable' )                       ; // "'my_variable'" (quotée)
 aqlValue( 'my_variable' , [ 'my_variable' ] )   ; // 'my_variable'   (raw, forcée)
 ```
+
+> **Jamais pour une valeur qui vient de l'extérieur.** `ref/12` ou `www.exemple` ont la forme d'une référence, et `LENGTH(x)` celle d'un appel : ils sont lus comme du code. Une valeur reçue d'une requête, d'un formulaire ou d'un fichier passe par `aqlBind()`.
+
+Un nombre à virgule est écrit avec tous ses chiffres (`1234567890.1234567`). Un nombre infini, ou `NAN`, n'a pas de forme en AQL : `UnsupportedOperationException`.
 
 #### Ce que la détection ne reconnaît pas
 
@@ -91,14 +95,29 @@ Une chaîne qui **est** un nombre AQL est lue comme un nombre — le piège qui 
 | `'true'` / `'false'` | `true` | un booléen |
 | `'12345678901234567890'` | idem | `1.2345678901234567e+19` (au-delà des entiers 64 bits, arrondi) |
 
-Pour garder une telle valeur en chaîne, la déclarer avec `betweenQuotes()` :
+Pour garder une telle valeur en chaîne, la déclarer avec `aqlString()` :
 
 ```php
-aqlDocument( [ '_key' => '123' ] ) ;                    // "{_key:123}"    ✗ un nombre, refusé comme clé
-aqlDocument( [ '_key' => betweenQuotes( '123' ) ] ) ;   // "{_key:'123'}"  ✓ une chaîne
+aqlDocument( [ '_key' => '123' ] ) ;                // "{_key:123}"    ✗ un nombre, refusé comme clé
+aqlDocument( [ '_key' => aqlString( '123' ) ] ) ;   // "{_key:'123'}"  ✓ une chaîne
 ```
 
 Les tableaux associatifs sont délégués à `aqlDocument()`, les objets à `aqlDocument(get_object_vars(...))`, les tableaux indexés sont sérialisés en `[v1,v2,v3]`. Tout type non pris en charge lève `oihana\exceptions\UnsupportedOperationException`.
+
+### `aqlString()` — un texte, toujours
+
+```php
+function aqlString( string $value ) : string
+```
+
+Écrit un texte entre apostrophes, et protège les siennes ainsi que ses barres obliques inverses. Contrairement à `aqlValue()`, rien n'est lu comme du code. Un texte déjà écrit en AQL (`isAQLString()`) revient tel quel.
+
+```php
+aqlString( "l'été"    ) ;   // 'l\'été'
+aqlString( 'C:\new'   ) ;   // 'C:\\new'
+aqlString( 'doc.name' ) ;   // 'doc.name'
+aqlString( "'hello'"  ) ;   // 'hello'
+```
 
 ### `aqlExpression()` — point d'entrée simplifié
 

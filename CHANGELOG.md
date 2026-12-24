@@ -92,6 +92,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-24** — **A text written by `aqlValue()` comes back as it was.** A backslash was left as it is : `C:\new` came back
+  with a line break, and a text that holds one could leave its quotes. `'one' and 'two'` was taken for code. A float lost its
+  digits after the fourteenth, and an infinite number was read as a collection : it is now refused. `aqlTraversal()` and
+  `aqlWindow()` write their texts the same way : a traversal can start from a `_key` that holds an apostrophe. New :
+  `aqlString()`, a text that is never read as code, and `isAQLString()`. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/db/helpers.md`.
 - **2026-12-23** — **The statistics of a read are its own.** `getStats()`, `getProfile()` and `getExtra()` of a model asked
   the shared connection, which only knows the last query : a list whose `AQL::ALTERS` read the database again told the
   statistics of that second read. Each model now keeps the measures of its own last read, as it keeps its total, and never

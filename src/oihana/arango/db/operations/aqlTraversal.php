@@ -17,9 +17,9 @@ use oihana\reflect\exceptions\ConstantException;
 use function oihana\arango\db\binds\aqlBind;
 
 use function oihana\arango\db\binds\aqlBindCollection;
+use function oihana\arango\db\helpers\aqlString;
 use function oihana\arango\db\helpers\isAQLId;
 use function oihana\core\arrays\toArray;
-use function oihana\core\strings\betweenQuotes;
 use function oihana\core\strings\compile;
 
 /**
@@ -198,12 +198,12 @@ function aqlTraversal( array $init = [] , ?array &$binds = null ): string
 
     if( isAQLId( $startVertex ) )
     {
-        $startVertex = $hasBinds ? aqlBind( $startVertex , $binds , AQL::START_VERTEX ) : betweenQuotes( $startVertex ) ;
+        $startVertex = $hasBinds ? aqlBind( $startVertex , $binds , AQL::START_VERTEX ) : aqlString( $startVertex ) ;
     }
 
     if( !empty( $graph ) )
     {
-        $graph = $hasBinds ? aqlBind( $graph  , $binds , AQL::GRAPH ) : betweenQuotes( $graph ) ;
+        $graph = $hasBinds ? aqlBind( $graph  , $binds , AQL::GRAPH ) : aqlString( $graph ) ;
     }
     else if ( !empty( $edgeCollection ) )
     {

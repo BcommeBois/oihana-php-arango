@@ -3,6 +3,7 @@
 namespace tests\oihana\arango\db\helpers;
 
 use oihana\exceptions\UnsupportedOperationException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use function oihana\arango\db\helpers\aqlValue;
 
@@ -16,7 +17,47 @@ class AqlValueTest extends TestCase
         $this->assertEquals("'hello'", aqlValue('hello'));
         $this->assertEquals("'it\\'s fine'", aqlValue("it's fine"));
         $this->assertEquals("'a\\'b\\'c'", aqlValue("a'b'c"));
-        $this->assertEquals("'back\\slash'", aqlValue("back\\slash"));
+        $this->assertSame( "'back\\\\slash'" , aqlValue( "back\\slash" ) ) ;
+        $this->assertSame( "'ends\\\\'"      , aqlValue( "ends\\" ) ) ;
+    }
+
+    /**
+     * A text that holds an apostrophe before a backslash must not close its own quotes.
+     *
+     * @throws UnsupportedOperationException
+     */
+    public function testATextNeverLeavesItsQuotes() :void
+    {
+        $this->assertSame( "'a\\\\\\' b'"              , aqlValue( "a\\' b"          ) ) ;
+        $this->assertSame( "'\\'one\\' and \\'two\\''" , aqlValue( "'one' and 'two'" ) ) ;
+        $this->assertSame( "'one'"                     , aqlValue( "'one'"           ) , 'A text already written in AQL stays as it is.' ) ;
+    }
+
+    /**
+     * @throws UnsupportedOperationException
+     */
+    public function testAFloatKeepsItsDigits() :void
+    {
+        $this->assertSame( '1234567890.1234567' , aqlValue( 1234567890.1234567 ) ) ;
+        $this->assertSame( '0.1'                , aqlValue( 0.1 ) ) ;
+        $this->assertSame( '1.0e+25'            , aqlValue( 1e25 ) ) ;
+        $this->assertSame( '12'                 , aqlValue( 12.0 ) ) ;
+    }
+
+    #[DataProvider( 'notFinite' )]
+    public function testANumberAqlCannotWriteIsRefused( float $value ) :void
+    {
+        $this->expectException( UnsupportedOperationException::class ) ;
+
+        aqlValue( [ 'x' => [ $value ] ] ) ;
+    }
+
+    /**
+     * @return array<string,array{0:float}>
+     */
+    public static function notFinite() :array
+    {
+        return [ 'infinite' => [ INF ] , 'infinite, negative' => [ -INF ] , 'not a number' => [ NAN ] ] ;
     }
 
     /**

@@ -19,7 +19,10 @@ use function oihana\core\arrays\isAssociative;
  *
  * A numeric string is emitted raw only when it is an AQL number (`'123'`, `'+5'`, `'1e3'`) ;
  * one the server would refuse (`'007'`, `'01000'`, `'5.'`) is quoted. A raw number is read as
- * a number : to keep `'123'` or `'true'` a string, use {@see \oihana\core\strings\betweenQuotes()}.
+ * a number : to keep `'123'` or `'true'` a string, use {@see aqlString()}.
+ *
+ * A text that looks like a reference (`ref/12`, `www.example`) or like a call is code too : a value that comes from
+ * outside goes through {@see \oihana\arango\db\binds\aqlBind()}, never through this function.
  *
  * String handling flow:
  * ```
@@ -70,7 +73,7 @@ use function oihana\core\arrays\isAssociative;
  *
  * @return string AQL expression representing the value
  *
- * @throws UnsupportedOperationException If the value type is unsupported.
+ * @throws UnsupportedOperationException If the value type is unsupported, or if a number is infinite or not a number.
  *
  * @example
  * Basic usage
@@ -193,7 +196,7 @@ function aqlValue( mixed $value , array $rawValues = [] ): string
             return $value;
         }
 
-        return "'" . str_replace("'", "\\'", $value) . "'";
+        return aqlString( $value ) ;
     }
 
     if ( is_bool( $value ) )
@@ -206,9 +209,19 @@ function aqlValue( mixed $value , array $rawValues = [] ): string
         return 'null';
     }
 
-    if ( is_numeric( $value ) )
+    if ( is_int( $value ) )
     {
         return (string) $value ;
+    }
+
+    if ( is_float( $value ) )
+    {
+        if ( !is_finite( $value ) )
+        {
+            throw new UnsupportedOperationException( 'Unsupported number for aqlValue(): ' . $value . ' has no AQL form.' ) ;
+        }
+
+        return json_encode( $value , JSON_THROW_ON_ERROR ) ; // (string) rounds to 14 digits
     }
 
     if ( is_array( $value ) )

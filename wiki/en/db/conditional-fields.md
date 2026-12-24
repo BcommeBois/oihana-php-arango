@@ -199,19 +199,19 @@ Four things to know:
 - **A polymorphic join does not know it**: on a list, `Field::ELSE` is refused there with a message
   naming the field.
 
-### An ambiguous literal — `betweenQuotes()`
+### An ambiguous literal — `aqlString()`
 
 A string literal is quoted automatically… **unless it already looks like AQL**. That is
 deliberate: it is what lets you write `[ 'price' , 'gt' , 'doc.minPrice' ]` and compare two
 attributes rather than an attribute to some text. But a few real-world literals fall into the
 same net — `N/A` has the shape of a *document handle* (`collection/key`), and so does `en/US`.
 
-To lift the ambiguity, say so explicitly with `betweenQuotes()`:
+To lift the ambiguity, say so explicitly with `aqlString()`:
 
 ```php
-use function oihana\core\strings\betweenQuotes ;
+use function oihana\arango\db\helpers\aqlString ;
 
-Field::ELSE => betweenQuotes( 'N/A' ) ,   // →  : 'N/A'
+Field::ELSE => aqlString( 'N/A' ) ,   // →  : 'N/A'
 Field::ELSE => 'N/A' ,                    // →  : N/A   ⛔
 ```
 
@@ -227,7 +227,7 @@ RETURN { p: false ? 1 : 'N/A' }  → OK  [ { "p": "N/A" } ]
 
 The failure is therefore loud and immediate, never a wrong value slipping through unnoticed.
 The rule fits in one sentence: **a literal containing a `/` or a `.` is declared with
-`betweenQuotes()`**. The others (`'unknown'`, `'not set'`, `0`, `null`) need nothing.
+`aqlString()`**. The others (`'unknown'`, `'not set'`, `0`, `null`) need nothing.
 
 ## Combining with other options
 

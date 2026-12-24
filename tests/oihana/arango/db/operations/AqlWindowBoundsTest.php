@@ -30,9 +30,16 @@ final class AqlWindowBoundsTest extends TestCase
         $this->assertSame( "{ preceding: 'unbounded', following: 0 }" , aqlWindowBounds( 'unbounded' , 0 ) );
     }
 
+    public function testATextIsWrittenOnceAndNeverLeavesItsQuotes(): void
+    {
+        $this->assertSame( "{ preceding: 'PT1H' }"      , aqlWindowBounds( "'PT1H'" , null ) );
+        $this->assertSame( "{ preceding: 'a\\\\\\'b' }" , aqlWindowBounds( "a\\'b"  , null ) );
+    }
+
     public function testFloatBound(): void
     {
         $this->assertSame( '{ preceding: 1.5 }' , aqlWindowBounds( 1.5 , null ) );
+        $this->assertSame( '{ preceding: 1234567890.1234567 }' , aqlWindowBounds( 1234567890.1234567 , null ) );
     }
 
     public function testNoBoundsEmitsEmptyObject(): void

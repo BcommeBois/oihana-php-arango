@@ -397,4 +397,15 @@ class AqlTraversalTest extends TestCase
         $this->assertCount(1, $collectionBinds);
         $this->assertContains('myEdges', $collectionBinds);
     }
+
+    /**
+     * An apostrophe is allowed in the `_key` of a document.
+     */
+    public function testATextIsWrittenOnceAndNeverLeavesItsQuotes(): void
+    {
+        $write = fn( string $start ) :string => aqlTraversal( [ AQL::START_VERTEX => $start , AQL::GRAPH => "my'Graph" ] ) ;
+
+        $this->assertSame( "FOR vertex IN OUTBOUND 'users/o\\'neil' GRAPH 'my\\'Graph'" , $write( "users/o'neil" ) ) ;
+        $this->assertSame( "FOR vertex IN OUTBOUND 'users/1' GRAPH 'my\\'Graph'"        , $write( "'users/1'"    ) ) ;
+    }
 }

@@ -4,8 +4,10 @@ namespace oihana\arango\db\operations;
 
 use oihana\arango\db\enums\AQL;
 use oihana\enums\Char;
+use oihana\exceptions\UnsupportedOperationException;
 
-use function oihana\core\strings\betweenQuotes;
+use function oihana\arango\db\helpers\aqlString;
+use function oihana\arango\db\helpers\aqlValue;
 
 /**
  * Serializes the `{ preceding: …, following: … }` bounds object of a `WINDOW` clause.
@@ -26,6 +28,8 @@ use function oihana\core\strings\betweenQuotes;
  *
  * @return string The bounds object literal, e.g. `{ preceding: 1, following: 1 }`.
  *
+ * @throws UnsupportedOperationException If a bound is infinite or not a number.
+ *
  * @see aqlWindow()
  *
  * @since   1.0.0
@@ -35,7 +39,7 @@ use function oihana\core\strings\betweenQuotes;
 function aqlWindowBounds( int|float|string|null $preceding , int|float|string|null $following ) :string
 {
     $format = static fn( int|float|string $value ) :string
-        => is_string( $value ) ? betweenQuotes( $value ) : (string) $value ;
+        => is_string( $value ) ? aqlString( $value ) : aqlValue( $value ) ;
 
     $entries = [] ;
 
