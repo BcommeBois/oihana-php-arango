@@ -2,6 +2,8 @@
 
 namespace oihana\arango\commands\traits;
 
+use SensitiveParameter;
+
 use Symfony\Component\Console\Input\InputInterface;
 
 use oihana\arango\commands\enums\ArangoCommandParam;
@@ -49,7 +51,7 @@ trait ArangoOptionsTrait
      * @param array $init
      * @return static
      */
-    public function initializeArangoOptions( array $init = [] ) :static
+    public function initializeArangoOptions( #[SensitiveParameter] array $init = [] ) :static
     {
         $dump = $init[ ArangoCommandParam::DUMP ] ?? null ;
         if( is_array( $dump ) )

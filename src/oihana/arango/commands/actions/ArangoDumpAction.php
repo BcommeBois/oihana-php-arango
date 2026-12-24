@@ -4,6 +4,7 @@ namespace oihana\arango\commands\actions;
 
 use DateInvalidOperationException;
 use InvalidArgumentException;
+use SensitiveParameter;
 use oihana\commands\enums\ExitCode;
 use Random\RandomException;
 use ReflectionException;
@@ -465,7 +466,7 @@ trait ArangoDumpAction
      * @param string $database
      * @return array<int,string>
      */
-    private function dumpAvailableCollections( string $endpoint , string $username , string $password , string $database ) :array
+    private function dumpAvailableCollections( string $endpoint , string $username , #[SensitiveParameter] string $password , string $database ) :array
     {
         $db = $this->buildDatabase( $endpoint , $username , $password , $database ) ;
         if( $db === null )
@@ -494,7 +495,7 @@ trait ArangoDumpAction
      * @param string $database
      * @return array<int,string>
      */
-    private function dumpCompleteCollections( string $endpoint , string $username , string $password , string $database ) :array
+    private function dumpCompleteCollections( string $endpoint , string $username , #[SensitiveParameter] string $password , string $database ) :array
     {
         $db = $this->buildDatabase( $endpoint , $username , $password , $database ) ;
         if( $db === null )

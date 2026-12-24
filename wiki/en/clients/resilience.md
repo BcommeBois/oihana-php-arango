@@ -54,6 +54,18 @@ $client->login( 'admin' , 'newsecret' ) ;           // Basic → JWT in one call
 
 Basic credentials remain stored even when you switch to Bearer — that's what keeps the 401 auto-refresh working.
 
+### Secrets in the traces of the errors
+
+The trace of a PHP error keeps the values every function received. The library marks its own `#[SensitiveParameter]`: the password, the token and the connection configuration are replaced there.
+
+Guzzle, which sends the requests, does not mark its own: the `Authorization` header stays in the trace of its error, the "previous" one (`getPrevious()`) of the error the library throws. A log that writes the whole chain of traces, with their values, would show it. To drop them everywhere, in the production `php.ini`:
+
+```ini
+zend.exception_ignore_args = On
+```
+
+To log where an error comes from, without any value, `exceptionPath( $error )` (`oihana\arango\helpers`) gives the files, the lines and the functions. A list or a search that fails logs its own this way.
+
 ## Retry policy
 
 Transient errors are retried automatically. The transport's `RetryPolicy` decides what counts as "transient":

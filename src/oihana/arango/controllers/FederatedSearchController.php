@@ -28,6 +28,8 @@ use oihana\controllers\traits\PrepareParamTrait;
 use oihana\enums\http\HttpStatusCode;
 use oihana\enums\Output;
 
+use function oihana\arango\helpers\exceptionPath;
+
 /**
  * The read-only HTTP entry point of the federated multi-collection search.
  *
@@ -171,7 +173,7 @@ class FederatedSearchController extends Controller
         }
         catch( Exception $e )
         {
-            $this->warning( json_encode( $e->getTrace() , JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ) ;
+            $this->warning( json_encode( exceptionPath( $e ) , JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ) ;
             return $this->fail
             (
                 request  : $request ,

@@ -30,6 +30,8 @@ HTTP, identifiants de documents, formats de révision.
 - [Encodage des révisions `_rev`](#encodage-des-révisions-_rev)
   - [`decodeRevision()`](#decoderevision)
   - [`encodeRevision()`](#encoderevision)
+- [Origine d'une erreur](#origine-dune-erreur)
+  - [`exceptionPath()`](#exceptionpath)
 
 ---
 
@@ -271,3 +273,25 @@ ordre d'écriture). ArangoDB **garantit l'unicité du `_rev` par document**, mai
 garantit pas qu'il soit interprétable comme un timestamp monotone. Pour l'horodatage
 métier, ajouter un champ `modified` explicite (la convention `Schema::MODIFIED` du
 package [`oihana/php-schema`](getting-started/dependencies.md), alignée sur Schema.org).
+
+## Origine d'une erreur
+
+### `exceptionPath()`
+
+```php
+exceptionPath( Throwable $error ) : array
+```
+
+Dit d'où vient une erreur : sa classe et sa place, puis les appels qui y ont mené. Contrairement à `getTrace()`, elle
+laisse de côté les valeurs reçues par chaque fonction, qu'un journal ne doit pas garder. Voir
+[Les secrets dans les traces d'erreur](clients/resilience.md#les-secrets-dans-les-traces-derreur).
+
+```php
+use function oihana\arango\helpers\exceptionPath ;
+
+exceptionPath( $error ) ;
+// [
+//     [ 'class' => 'RuntimeException' , 'file' => '/app/src/Books.php' , 'line' => 42 ] ,
+//     [ 'file' => '/app/src/Shelf.php' , 'line' => 12 , 'function' => 'find' , 'class' => 'app\Books' , 'type' => '->' ] ,
+// ]
+```

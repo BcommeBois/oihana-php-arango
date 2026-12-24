@@ -2,6 +2,8 @@
 
 namespace oihana\arango\clients\commands\tests\traits ;
 
+use SensitiveParameter ;
+
 use Symfony\Component\Console\Input\InputInterface ;
 use Symfony\Component\Console\Input\InputOption ;
 use Symfony\Component\Console\Style\SymfonyStyle ;
@@ -119,7 +121,7 @@ trait ArangoClientTestTrait
      *
      * @param array<string, mixed> $init
      */
-    protected function initializeArangoTestClient( array $init ) : void
+    protected function initializeArangoTestClient( #[SensitiveParameter] array $init ) : void
     {
         $config = $init[ self::ARANGO_CONFIG ] ?? null ;
         $this->arangoConfig = is_array( $config ) ? $config : [] ;

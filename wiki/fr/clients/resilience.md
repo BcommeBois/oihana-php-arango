@@ -54,6 +54,18 @@ $client->login( 'admin' , 'newsecret' ) ;           // Basic → JWT en un appel
 
 Les identifiants Basic restent stockés même quand vous basculez en Bearer — c'est ce qui maintient l'auto-refresh sur 401.
 
+### Les secrets dans les traces d'erreur
+
+La trace d'une erreur PHP garde les valeurs que chaque fonction a reçues. La bibliothèque marque les siennes `#[SensitiveParameter]` : le mot de passe, le jeton et la configuration de connexion y sont remplacés.
+
+Guzzle, qui envoie les requêtes, ne marque pas les siennes : l'en-tête `Authorization` reste dans la trace de son erreur, la « précédente » (`getPrevious()`) de celle que la bibliothèque lève. Un journal qui écrit toute la chaîne des traces, avec leurs valeurs, la montrerait. Pour les effacer partout, dans le `php.ini` de production :
+
+```ini
+zend.exception_ignore_args = On
+```
+
+Pour écrire dans un journal d'où vient une erreur, sans aucune valeur, `exceptionPath( $error )` (`oihana\arango\helpers`) rend les fichiers, les lignes et les fonctions. Une liste ou une recherche qui échoue écrit la sienne ainsi.
+
 ## Politique de retry
 
 Les erreurs transitoires sont retentées automatiquement. La `RetryPolicy` du transport décide ce qui compte comme « transitoire » :

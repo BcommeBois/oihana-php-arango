@@ -273,6 +273,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **2026-12-24** — **The trace of an error no longer shows the credentials of the database, nor the log of a list its values.**
+  The passwords, the tokens and the connection configuration are marked `#[SensitiveParameter]` : a refused connection, or a
+  wrong configuration, carried them. A list or a federated search that failed logged every value its functions received,
+  such as the searched text and the identifiers : it now logs the files, the lines and the functions, with the new
+  `exceptionPath()`. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/clients/resilience.md` and `helpers.md`.
 - **2026-12-23** — **A locked field can no longer be guessed through a parameter.** `Field::REQUIRES` was looked up under
   the name a parameter asked for, and missed a field served under another name, locked in one skin only, or held by an
   object asked for as a whole. Filters, facets and their counts, bounds, sort, search, groups and aggregates now share one

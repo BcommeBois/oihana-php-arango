@@ -2,6 +2,7 @@
 
 namespace oihana\arango\commands\traits;
 
+use SensitiveParameter;
 use UnexpectedValueException;
 
 use oihana\arango\db\enums\ArangoConfig;
@@ -69,7 +70,7 @@ trait ArangoConfigTrait
      * @return void
      * @throws UnexpectedValueException
      */
-    public function assertPassword( ?string $password ):void
+    public function assertPassword( #[SensitiveParameter] ?string $password ):void
     {
         if ( $password === null )
         {
@@ -140,7 +141,7 @@ trait ArangoConfigTrait
      * @param array $init
      * @return static
      */
-    public function initializeArangoDB( array $init = [] ):static
+    public function initializeArangoDB( #[SensitiveParameter] array $init = [] ):static
     {
         $this->database = $init[ ArangoConfig::DATABASE ] ?? $this->database ;
         $this->endpoint = $init[ ArangoConfig::ENDPOINT ] ?? $this->endpoint ;

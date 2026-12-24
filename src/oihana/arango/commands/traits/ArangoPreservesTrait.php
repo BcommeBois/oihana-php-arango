@@ -3,6 +3,7 @@
 namespace oihana\arango\commands\traits;
 
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use oihana\arango\clients\aql\AqlQuery;
 use oihana\arango\clients\Database;
@@ -47,7 +48,7 @@ trait ArangoPreservesTrait
      * @param array $init
      * @return static
      */
-    public function initializeArangoPreserves( array $init = [] ) :static
+    public function initializeArangoPreserves( #[SensitiveParameter] array $init = [] ) :static
     {
         $preserves = $init[ ArangoCommandParam::PRESERVES ] ?? null ;
         if( is_array( $preserves ) )

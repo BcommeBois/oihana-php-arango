@@ -15,6 +15,10 @@ use PHPUnit\Framework\Attributes\CoversClass;
 
 use Psr\Http\Message\ServerRequestInterface as Request;
 
+use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
+
+use tests\oihana\arango\auth\mocks\SpyLogger;
 use tests\oihana\arango\controllers\mocks\ThrowingDocuments;
 use tests\oihana\arango\models\traits\documents\mocks\MockDocuments;
 
@@ -103,6 +107,28 @@ class DocumentsControllerReadTest extends ControllerTestCase
 
         $this->assertSame( $model->documentsResult , $result ) ;
         $this->assertStringContainsString( 'FOR doc IN' , $model->lastQuery ) ;
+    }
+
+    /**
+     * The searched text stays out of the log, along with the values the functions received.
+     */
+    public function testAListThatFailsLogsWhereItComesFromWithoutTheValues() :void
+    {
+        $logger                = new SpyLogger() ;
+        [ $container , $init ] = $this->controllerArgsOf( new ThrowingDocuments( 'users' ) ) ;
+        $container->set( LoggerInterface::class , $logger ) ;
+
+        $ignoreArgs = (string) ini_set( 'zend.exception_ignore_args' , '0' ) ;
+
+        new DocumentsController( $container , $init )->list( $this->makeRequest( [ 'search' => 'dupont' ] ) , $this->makeResponse() , [] ) ;
+
+        ini_set( 'zend.exception_ignore_args' , $ignoreArgs ) ;
+
+        [ $log ] = $logger->messages( LogLevel::WARNING ) ;
+
+        $this->assertStringContainsString( 'RuntimeException' , $log ) ;
+        $this->assertStringContainsString( '"function": "list"' , $log ) ;
+        $this->assertStringNotContainsString( 'dupont' , $log ) ;
     }
 
     public function testListWithLimitAppliesLimitAndUsesFoundRows() :void

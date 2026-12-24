@@ -2,6 +2,8 @@
 
 namespace oihana\arango\clients\commands\tests ;
 
+use SensitiveParameter ;
+
 use DI\Container ;
 use DI\DependencyException ;
 use DI\NotFoundException ;
@@ -111,7 +113,7 @@ class ArangoTestClientsCommand extends Kernel
      * @throws ContainerExceptionInterface
      * @throws NotFoundExceptionInterface
      */
-    public function __construct( ?string $name , ?Container $container = null , array $init = [] )
+    public function __construct( ?string $name , ?Container $container = null , #[SensitiveParameter] array $init = [] )
     {
         parent::__construct( $name , $container , $init ) ;
         $this->initializeArangoTestClient( $init ) ;

@@ -5,6 +5,7 @@ namespace oihana\arango\db ;
 use Closure ;
 use Generator ;
 use ReflectionException ;
+use SensitiveParameter ;
 use Throwable ;
 
 use Psr\Log\LoggerInterface ;
@@ -56,7 +57,7 @@ class ArangoDB
      *
      * @throws Throwable When the underlying ArangoClient / Database cannot be built.
      */
-    public function __construct( array $config = [] , ?LoggerInterface $logger = null )
+    public function __construct( #[SensitiveParameter] array $config = [] , ?LoggerInterface $logger = null )
     {
         try
         {
@@ -138,7 +139,7 @@ class ArangoDB
      *
      * @throws ArangoException When the login request fails (401, network, …).
      */
-    public function login( string $user , string $password ) : string
+    public function login( string $user , #[SensitiveParameter] string $password ) : string
     {
         return $this->client->login( $user , $password ) ;
     }
@@ -154,7 +155,7 @@ class ArangoDB
      *
      * @return void
      */
-    public function useBasicAuth( string $user , string $password ) : void
+    public function useBasicAuth( string $user , #[SensitiveParameter] string $password ) : void
     {
         $this->client->useBasicAuth( $user , $password ) ;
     }
@@ -170,7 +171,7 @@ class ArangoDB
      *
      * @return void
      */
-    public function useBearerAuth( ?string $token ) : void
+    public function useBearerAuth( #[SensitiveParameter] ?string $token ) : void
     {
         $this->client->useBearerAuth( $token ) ;
     }

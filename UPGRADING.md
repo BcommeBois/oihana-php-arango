@@ -376,6 +376,13 @@ See `wiki/en/db/filter.md`.
 
 See `wiki/en/db/helpers.md`.
 
+#### 33. The log of a list that fails holds no value
+
+A list or a federated search that fails logs the files, the lines and the functions, starting with the error itself. The
+`args` of each call are gone : a script that read the searched text or the filters there finds them no more.
+
+The logs already written still hold these values, and may have to be purged. See `wiki/en/clients/resilience.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

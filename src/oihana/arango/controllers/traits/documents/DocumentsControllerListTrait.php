@@ -27,6 +27,8 @@ use oihana\enums\http\HttpStatusCode;
 use oihana\enums\Output;
 use oihana\models\traits\ModelTrait;
 
+use function oihana\arango\helpers\exceptionPath;
+
 trait DocumentsControllerListTrait
 {
     use BenchTrait ,
@@ -149,7 +151,7 @@ trait DocumentsControllerListTrait
         }
         catch( Exception $e )
         {
-            $this->warning( json_encode( $e->getTrace() , JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ) ;
+            $this->warning( json_encode( exceptionPath( $e ) , JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ) ;
             return $this->fail
             (
                 request  : $request ,

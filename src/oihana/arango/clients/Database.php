@@ -3,6 +3,7 @@
 namespace oihana\arango\clients ;
 
 use InvalidArgumentException ;
+use SensitiveParameter ;
 use Throwable ;
 
 use oihana\enums\Boolean ;
@@ -59,7 +60,7 @@ readonly class Database
      * @param ArangoClient $client Parent client (used for the shared transport and for server-level admin operations).
      * @param string       $name   Name of the target database on the server.
      */
-    public function __construct( public ArangoClient $client , public string $name ) {}
+    public function __construct( #[SensitiveParameter] public ArangoClient $client , public string $name ) {}
 
     /**
      * Field carrying the collections-scope object on `POST /_api/transaction/begin`.

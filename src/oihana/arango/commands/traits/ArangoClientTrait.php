@@ -2,6 +2,7 @@
 
 namespace oihana\arango\commands\traits;
 
+use SensitiveParameter;
 use Throwable;
 
 use Symfony\Component\Console\Input\InputInterface;
@@ -53,7 +54,7 @@ trait ArangoClientTrait
      * @param string $database The target database name.
      * @return Database|null
      */
-    protected function buildDatabase( string $endpoint , string $username , string $password , string $database ) :?Database
+    protected function buildDatabase( string $endpoint , string $username , #[SensitiveParameter] string $password , string $database ) :?Database
     {
         if ( $endpoint === Char::EMPTY || $database === Char::EMPTY )
         {

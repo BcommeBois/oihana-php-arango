@@ -2,6 +2,7 @@
 
 namespace oihana\arango\clients\http ;
 
+use SensitiveParameter ;
 use Throwable ;
 
 use GuzzleHttp\Client ;
@@ -62,7 +63,9 @@ class HttpTransport
      */
     public function __construct
     (
+        #[SensitiveParameter]
         public readonly ClientOptions $options ,
+
         ?Client                       $httpClient  = null ,
         ?RetryPolicy                  $retryPolicy = null ,
         ?HostRing                     $hostRing    = null ,
@@ -197,7 +200,7 @@ class HttpTransport
      *
      * @throws ArangoException When the request fails (network or 4xx/5xx response).
      */
-    public function login( string $user , string $password ) : string
+    public function login( string $user , #[SensitiveParameter] string $password ) : string
     {
         $this->refreshingAuth = true ;
         try
@@ -375,7 +378,7 @@ class HttpTransport
      *
      * @return void
      */
-    public function setBasicAuth( string $user , string $password ) : void
+    public function setBasicAuth( string $user , #[SensitiveParameter] string $password ) : void
     {
         $this->currentAuthType      = AuthType::BASIC ;
         $this->currentBasicPassword = $password ;
@@ -397,7 +400,7 @@ class HttpTransport
      *
      * @return void
      */
-    public function setBearerToken( ?string $token ) : void
+    public function setBearerToken( #[SensitiveParameter] ?string $token ) : void
     {
         $this->currentAuthType    = $token === null ? AuthType::BASIC : AuthType::JWT ;
         $this->currentBearerToken = $token ;

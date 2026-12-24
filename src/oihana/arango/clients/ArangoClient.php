@@ -3,6 +3,7 @@
 namespace oihana\arango\clients ;
 
 use InvalidArgumentException ;
+use SensitiveParameter ;
 
 use oihana\enums\http\HttpMethod ;
 
@@ -61,7 +62,10 @@ readonly class ArangoClient
      */
     public function __construct
     (
+        #[SensitiveParameter]
         public ClientOptions $options ,
+
+        #[SensitiveParameter]
         ?HttpTransport       $transport = null ,
     )
     {
@@ -235,7 +239,7 @@ readonly class ArangoClient
      *
      * @throws ArangoException When the login request fails (401, network, …).
      */
-    public function login( string $user , string $password ) : string
+    public function login( string $user , #[SensitiveParameter] string $password ) : string
     {
         return $this->transport->login( $user , $password ) ;
     }
@@ -320,7 +324,7 @@ readonly class ArangoClient
      *
      * @return void
      */
-    public function useBasicAuth( string $user , string $password ) : void
+    public function useBasicAuth( string $user , #[SensitiveParameter] string $password ) : void
     {
         $this->transport->setBasicAuth( $user , $password ) ;
     }
@@ -339,7 +343,7 @@ readonly class ArangoClient
      *
      * @return void
      */
-    public function useBearerAuth( ?string $token ) : void
+    public function useBearerAuth( #[SensitiveParameter] ?string $token ) : void
     {
         $this->transport->setBearerToken( $token ) ;
     }

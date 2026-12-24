@@ -30,6 +30,8 @@ HTTP grammar, document identifiers, revision formats.
 - [`_rev` revision encoding](#_rev-revision-encoding)
   - [`decodeRevision()`](#decoderevision)
   - [`encodeRevision()`](#encoderevision)
+- [Origin of an error](#origin-of-an-error)
+  - [`exceptionPath()`](#exceptionpath)
 
 ---
 
@@ -272,3 +274,25 @@ encodeRevision( '2026-05-17T14:32:18.000Z'        ) ;  // '_iVZdJZ--__'
 interpreted as a monotonic timestamp. For business timestamping, add an explicit
 `modified` field (the `Schema::MODIFIED` convention from the
 [`oihana/php-schema`](getting-started/dependencies.md) package, aligned with Schema.org).
+
+## Origin of an error
+
+### `exceptionPath()`
+
+```php
+exceptionPath( Throwable $error ) : array
+```
+
+Tells where an error comes from: its class and its place, then the calls that led to it. Unlike `getTrace()`, it leaves
+out the values every function received, which a log must not keep. See
+[Secrets in the traces of the errors](clients/resilience.md#secrets-in-the-traces-of-the-errors).
+
+```php
+use function oihana\arango\helpers\exceptionPath ;
+
+exceptionPath( $error ) ;
+// [
+//     [ 'class' => 'RuntimeException' , 'file' => '/app/src/Books.php' , 'line' => 42 ] ,
+//     [ 'file' => '/app/src/Shelf.php' , 'line' => 12 , 'function' => 'find' , 'class' => 'app\Books' , 'type' => '->' ] ,
+// ]
+```

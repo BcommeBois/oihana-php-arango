@@ -2,6 +2,8 @@
 
 namespace oihana\arango\commands\traits;
 
+use SensitiveParameter;
+
 use oihana\arango\commands\enums\ArangoCommandParam;
 
 /**
@@ -24,7 +26,7 @@ trait DirectoryTrait
      * @param array $init The init definition, possibly containing {@see ArangoCommandParam::DIRECTORY}.
      * @return static
      */
-    public function initializeDirectory( array $init = [] ) :static
+    public function initializeDirectory( #[SensitiveParameter] array $init = [] ) :static
     {
         $this->directory = $init[ ArangoCommandParam::DIRECTORY ] ?? $this->directory ;
         return $this ;

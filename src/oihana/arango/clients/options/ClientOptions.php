@@ -2,6 +2,8 @@
 
 namespace oihana\arango\clients\options ;
 
+use SensitiveParameter ;
+
 use oihana\arango\clients\enums\AuthType ;
 use oihana\arango\clients\enums\ConnectionMode ;
 
@@ -65,8 +67,13 @@ class ClientOptions
         public readonly array          $endpoints      = [] ,
         public readonly string         $authType       = AuthType::BASIC ,
         public readonly ?string        $user           = null ,
+
+        #[SensitiveParameter]
         public readonly ?string        $password       = null ,
+
+        #[SensitiveParameter]
         public readonly ?string        $token          = null ,
+
         public readonly string         $connection     = ConnectionMode::KEEP_ALIVE ,
         public readonly int|float      $timeout        = self::DEFAULT_TIMEOUT ,
         public readonly int|float      $connectTimeout = self::DEFAULT_CONNECT_TIMEOUT ,
@@ -224,7 +231,7 @@ class ClientOptions
      * @param array<string, mixed> $config
      * @return self
      */
-    public static function fromArray( array $config ) : self
+    public static function fromArray( #[SensitiveParameter] array $config ) : self
     {
         $endpoints = $config[ self::ENDPOINTS ] ?? [] ;
         if ( !is_array( $endpoints ) )

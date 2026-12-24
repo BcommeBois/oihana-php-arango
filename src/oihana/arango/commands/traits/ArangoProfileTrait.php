@@ -3,6 +3,7 @@
 namespace oihana\arango\commands\traits;
 
 use RuntimeException;
+use SensitiveParameter;
 
 use oihana\arango\commands\enums\ArangoCommandParam;
 use oihana\arango\db\enums\ArangoConfig;
@@ -49,7 +50,7 @@ trait ArangoProfileTrait
      * @param array $init
      * @return static
      */
-    public function initializeArangoProfiles( array $init = [] ) :static
+    public function initializeArangoProfiles( #[SensitiveParameter] array $init = [] ) :static
     {
         $profiles = $init[ ArangoCommandParam::PROFILES ] ?? null ;
         if( is_array( $profiles ) )

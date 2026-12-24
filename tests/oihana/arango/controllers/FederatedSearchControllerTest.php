@@ -18,6 +18,9 @@ use oihana\enums\Output ;
 
 use Psr\Http\Message\ServerRequestInterface as Request ;
 
+use Psr\Log\LoggerInterface ;
+use Psr\Log\LogLevel ;
+
 use RuntimeException ;
 
 use PHPUnit\Framework\Attributes\CoversClass ;
@@ -26,6 +29,8 @@ use PHPUnit\Framework\TestCase ;
 use Slim\Factory\AppFactory ;
 use Slim\Psr7\Factory\ResponseFactory ;
 use Slim\Psr7\Factory\ServerRequestFactory ;
+
+use tests\oihana\arango\auth\mocks\SpyLogger ;
 
 /**
  * Unit coverage for the {@see FederatedSearchController} — the read-only HTTP
@@ -211,6 +216,26 @@ final class FederatedSearchControllerTest extends TestCase
         $result = $this->makeController( $engine )->search( $this->request() , $response , [] , [ ControllerParam::SEARCH => 'dupont' ] ) ;
 
         $this->assertSame( 500 , $result->getStatusCode() ) ;
+    }
+
+    /**
+     * The searched text stays out of the log, along with the values the functions received.
+     */
+    public function testAFailureLogsWhereItComesFromWithoutTheValues() :void
+    {
+        $logger     = new SpyLogger() ;
+        $controller = $this->makeController( new FakeFederatedSearch( throws : true ) , [ LoggerInterface::class => $logger ] ) ;
+        $ignoreArgs = (string) ini_set( 'zend.exception_ignore_args' , '0' ) ;
+
+        $controller->search( $this->request() , new ResponseFactory()->createResponse() , [] , [ ControllerParam::SEARCH => 'dupont' ] ) ;
+
+        ini_set( 'zend.exception_ignore_args' , $ignoreArgs ) ;
+
+        [ $log ] = $logger->messages( LogLevel::WARNING ) ;
+
+        $this->assertStringContainsString( 'RuntimeException' , $log ) ;
+        $this->assertStringContainsString( '"function": "search"' , $log ) ;
+        $this->assertStringNotContainsString( 'dupont' , $log ) ;
     }
 }
 
