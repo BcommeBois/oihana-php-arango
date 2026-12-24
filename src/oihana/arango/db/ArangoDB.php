@@ -417,7 +417,8 @@ class ArangoDB
     }
 
     /**
-     * Returns a generator yielding documents one by one from the current cursor.
+     * Returns a generator yielding documents one by one from the current cursor : the one of the
+     * last query run, even if the loop starts after another query.
      *
      * When the generator ends — drained, abandoned, or stopped by an error — it closes
      * and releases **its own** cursor, and leaves the façade's slot alone : like any
@@ -437,37 +438,7 @@ class ArangoDB
      */
     public function streamDocuments( null|SchemaResolver|Closure|string $schema = null , string $hydration = Hydration::CONSTRUCTOR ) : Generator
     {
-        if ( !isset( $this->cursor ) )
-        {
-            return ;
-        }
-
-        // Its own cursor : by the time the generator is released, another query may own
-        // the slot.
-        $cursor = $this->cursor ;
-
-        try
-        {
-            foreach ( $cursor as $document )
-            {
-                yield $this->hydrateDocument( $document , $schema , $hydration ) ;
-            }
-        }
-        finally
-        {
-            // Never thrown : it would replace the error that stopped the loop, or surface
-            // wherever the generator happens to be released.
-            try
-            {
-                $cursor->close() ;
-            }
-            catch ( ArangoException $e )
-            {
-                $this->logger?->warning( __METHOD__ . ' could not close an abandoned cursor: ' . $e->getMessage() ) ;
-            }
-
-            $cursor->release() ;
-        }
+        return $this->streamCursor( $this->cursor ?? null , $schema , $hydration ) ;
     }
 
     // --- Internal Helpers ---
@@ -524,5 +495,47 @@ class ArangoDB
         }
 
         return is_array( $document ) ? (object) $document : $document ;
+    }
+
+    /**
+     * Yields the documents of a cursor, then closes and releases it.
+     *
+     * @param Cursor|null                        $cursor    The cursor of the stream, `null` when no query was run.
+     * @param null|SchemaResolver|Closure|string $schema    Optional class / resolver / closure to map the documents.
+     * @param string                             $hydration How a document is turned into its schema object, one of the {@see Hydration} modes.
+     *
+     * @return Generator<mixed>
+     *
+     * @throws ReflectionException
+     */
+    private function streamCursor( ?Cursor $cursor , null|SchemaResolver|Closure|string $schema , string $hydration ) : Generator
+    {
+        if ( $cursor === null )
+        {
+            return ;
+        }
+
+        try
+        {
+            foreach ( $cursor as $document )
+            {
+                yield $this->hydrateDocument( $document , $schema , $hydration ) ;
+            }
+        }
+        finally
+        {
+            // Never thrown : it would replace the error that stopped the loop, or surface
+            // wherever the generator happens to be released.
+            try
+            {
+                $cursor->close() ;
+            }
+            catch ( ArangoException $e )
+            {
+                $this->logger?->warning( __METHOD__ . ' could not close an abandoned cursor: ' . $e->getMessage() ) ;
+            }
+
+            $cursor->release() ;
+        }
     }
 }

@@ -16,6 +16,7 @@ use Psr\Log\LoggerInterface;
 
 use oihana\arango\clients\collection\indexes\InvertedIndex;
 use oihana\arango\clients\cursor\enums\CursorField;
+use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\ArangoDB;
 use oihana\arango\db\binds\AqlBindReference;
 use oihana\arango\db\enums\AQL;
@@ -745,6 +746,31 @@ class ArangoTraitTest extends TestCase
         $host->initializeIndexes([ Arango::INDEXES => $list ]) ;
 
         $this->assertSame( $list , $host->indexes ) ;
+    }
+
+    /**
+     * A server that does not answer says nothing of the collection : the model is built, nothing is created.
+     */
+    public function testALazyModelIsBuiltWhenTheServerDoesNotAnswer() :void
+    {
+        $db = $this->getMockBuilder( ArangoDB::class )
+            ->disableOriginalConstructor()
+            ->onlyMethods([ 'collectionExists' , 'collectionCreate' , 'createIndex' ])
+            ->getMock() ;
+
+        $db->method( 'collectionExists' )->willThrowException( new ArangoException( 'no route' ) ) ;
+        $db->expects( $this->never() )->method( 'collectionCreate' ) ;
+        $db->expects( $this->never() )->method( 'createIndex' ) ;
+
+        $logger = $this->createMock( LoggerInterface::class ) ;
+        $logger->expects( $this->once() )->method( 'error' )->with( $this->stringContains( 'no route' ) ) ;
+
+        $host = new ArangoTraitHost( $db ) ;
+        $host->setLogger( $logger ) ;
+
+        $host->initializeCollection([ Arango::COLLECTION => 'things' , Arango::INDEXES => [ [ 'type' => 'persistent' , 'fields' => [ 'x' ] ] ] ]) ;
+
+        $this->assertSame( 'things' , $host->collection ) ;
     }
 
     public function testInitializeCollectionSkipsCreationWhenNotLazy() :void

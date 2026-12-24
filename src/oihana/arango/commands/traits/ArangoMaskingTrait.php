@@ -18,6 +18,7 @@ use oihana\masking\enums\MaskingMode;
 use oihana\masking\enums\MaskingOption;
 use oihana\masking\enums\MaskingRule;
 
+use function oihana\arango\helpers\keepJsonObjects;
 use function oihana\files\getFileLinesGenerator;
 use function oihana\masking\maskDocument;
 
@@ -188,9 +189,18 @@ trait ArangoMaskingTrait
             foreach( file( $dataFile , FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES ) ?: [] as $line )
             {
                 $document = json_decode( $line , true ) ;
-                $lines[]  = is_array( $document )
-                          ? json_encode( maskDocument( $document , $maskings , self::SYSTEM_ATTRIBUTES ) , JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE )
-                          : $line ;
+
+                if( !is_array( $document ) )
+                {
+                    $lines[] = $line ;
+                    continue ;
+                }
+
+                $lines[] = json_encode
+                (
+                    keepJsonObjects( maskDocument( $document , $maskings , self::SYSTEM_ATTRIBUTES ) , $line ) ,
+                    JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+                ) ;
             }
 
             file_put_contents( $dataFile , $lines === [] ? '' : implode( "\n" , $lines ) . "\n" ) ;

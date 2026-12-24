@@ -101,6 +101,7 @@ trait ArangoTrait
      * always reported).
      * @param string $name The name of the analyzer.
      * @return bool
+     * @throws ArangoException When the server does not answer, or refuses the question.
      */
     public function analyzerExists( string $name ) :bool
     {
@@ -146,6 +147,7 @@ trait ArangoTrait
      * Check if collection exists
      * @param string $name The name of the collection
      * @return bool
+     * @throws ArangoException When the server does not answer, or refuses the question.
      */
     public function collectionExists( string $name ) :bool
     {
@@ -585,7 +587,7 @@ trait ArangoTrait
         $lazy    = $this->initializeLazy( $init )->isLazy() ;
         $options = $init[ AQL::OPTIONS ] ?? [] ;
 
-        if( $lazy && !empty( $this->collection ) && !$this->collectionExists( $this->collection ) )
+        if( $lazy && !empty( $this->collection ) && $this->isMissing( $this->collection , $this->collectionExists( ... ) ) )
         {
             $this->collectionCreate
             (
@@ -972,9 +974,34 @@ trait ArangoTrait
      * Checks if a View exists.
      * @param string $name The name of the View.
      * @return bool
+     * @throws ArangoException When the server does not answer, or refuses the question.
      */
     public function viewExists( string $name ) :bool
     {
         return $this->arangodb?->viewExists( $name ) ?? false ;
+    }
+
+    /**
+     * Whether the server answers that a declared object does not exist, so that it can be created.
+     *
+     * A server that does not answer says nothing : the model is built, nothing is created, and the
+     * reason is written in the log.
+     *
+     * @param string                 $name   The name of the collection or of the View.
+     * @param callable(string): bool $exists The question to ask.
+     *
+     * @return bool
+     */
+    protected function isMissing( string $name , callable $exists ) :bool
+    {
+        try
+        {
+            return !$exists( $name ) ;
+        }
+        catch ( ArangoException $exception )
+        {
+            $this->logger?->error( sprintf( '"%s" could not be looked for, nothing was created : %s' , $name , $exception->getMessage() ) ) ;
+            return false ;
+        }
     }
 }

@@ -115,12 +115,13 @@ class CollectionManagementTraitTest extends ArangoDBTestCase
         $this->assertTrue( $this->newArangoDB( $this->databaseReturning( $collection ) )->collectionExists( 'users' ) ) ;
     }
 
-    public function testCollectionExistsReturnsFalseOnClientException() :void
+    public function testCollectionExistsThrowsWhenTheServerDoesNotAnswer() :void
     {
         $database = $this->createMock( Database::class ) ;
         $database->method( 'collection' )->willThrowException( new ArangoException() ) ;
 
-        $this->assertFalse( $this->newArangoDB( $database )->collectionExists( 'users' ) ) ;
+        $this->expectException( ArangoException::class ) ;
+        $this->newArangoDB( $database )->collectionExists( 'users' ) ;
     }
 
     // ---- collectionRename -----------------------------------------------

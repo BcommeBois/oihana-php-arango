@@ -201,6 +201,39 @@ class CursorTest extends TestCase
         $this->assertSame( 'http://127.0.0.1:8529/_db/mydb/_api/cursor/c-7' , (string) $first->getUri() ) ;
     }
 
+    public function testRowsReceivedAtOnceAreReadAgain() :void
+    {
+        $cursor = new Cursor( $this->makeDatabase( [] ) , [ 'result' => [ 1 , 2 ] , 'hasMore' => false ] ) ;
+
+        $this->assertSame( [ 1 , 2 ] , $cursor->all() ) ;
+        $this->assertSame( [ 1 , 2 ] , $cursor->all() ) ;
+        $this->assertSame( [ 1 , 2 ] , iterator_to_array( $cursor , false ) ) ;
+    }
+
+    public function testRowsAlreadyLetGoAreNotAnsweredInPart() :void
+    {
+        $db     = $this->makeDatabase( [ new Response( 200 , [] , '{"result":[3],"hasMore":false}' ) ] ) ;
+        $cursor = new Cursor( $db , [ 'result' => [ 1 , 2 ] , 'hasMore' => true , 'id' => 'c-7' ] ) ;
+
+        $this->assertSame( [ 1 , 2 , 3 ] , $cursor->all() ) ;
+
+        $this->expectException( RuntimeException::class ) ;
+        $cursor->all() ;
+    }
+
+    public function testALoopLeftInTheFirstBatchLosesNothing() :void
+    {
+        $db     = $this->makeDatabase( [ new Response( 200 , [] , '{"result":[3],"hasMore":false}' ) ] ) ;
+        $cursor = new Cursor( $db , [ 'result' => [ 1 , 2 ] , 'hasMore' => true , 'id' => 'c-7' ] ) ;
+
+        foreach ( $cursor as $row )
+        {
+            break ;
+        }
+
+        $this->assertSame( [ 1 , 2 , 3 ] , $cursor->all() ) ;
+    }
+
     public function testHasMoreBecomesFalseAfterLastBatch() :void
     {
         $db = $this->makeDatabase

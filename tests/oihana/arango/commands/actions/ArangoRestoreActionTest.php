@@ -438,16 +438,18 @@ class ArangoRestoreActionTest extends TestCase
         $this->assertTrue( $options[ ArangoRestoreOption::INCLUDE_SYSTEM_COLLECTIONS ] ) ;
     }
 
-    public function testThreadsAndAllDatabasesFlagsForward() :void
+    public function testEveryDatabaseAtOnceIsRefused() :void
     {
-        $options = $this->captureOptions
-        ([
-            '--' . ArangoCommandOption::THREADS       => '6' ,
-            '--' . ArangoCommandOption::ALL_DATABASES => true ,
-        ]) ;
+        $this->expectException( InvalidArgumentException::class ) ;
+        $this->expectExceptionMessageIsOrContains( '--database' ) ;
+        $this->captureOptions( [ '--' . ArangoCommandOption::ALL_DATABASES => true ] ) ;
+    }
+
+    public function testThreadsFlagForwards() :void
+    {
+        $options = $this->captureOptions( [ '--' . ArangoCommandOption::THREADS => '6' ] ) ;
 
         $this->assertSame( 6 , $options[ ArangoRestoreOption::THREADS ] ) ;
-        $this->assertTrue( $options[ ArangoRestoreOption::ALL_DATABASES ] ) ;
     }
 
     public function testViewFlagSplitsCommaSeparatedNames() :void

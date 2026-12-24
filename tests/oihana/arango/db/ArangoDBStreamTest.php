@@ -87,6 +87,23 @@ final class ArangoDBStreamTest extends ArangoDBTestCase
         return [ 'stats' => [ 'fullCount' => $fullCount ] , 'profile' => [ 'executing' => 0.1 ] ] ;
     }
 
+    /**
+     * The stream is the one of the query run when it was asked for, even if its loop starts later.
+     */
+    public function testAStreamReadsItsOwnQuery() :void
+    {
+        $http = $this->http( [] ) ;
+        $db   = $this->facade( [ new Cursor( $http , [ 'result' => [ 1 , 2 ] ] ) , new Cursor( $http , [ 'result' => [ 9 ] ] ) ] ) ;
+
+        $this->execute( $db , 'stream' ) ;
+        $stream = $db->streamDocuments() ;
+
+        $this->execute( $db , 'another' ) ;
+
+        $this->assertSame( [ 1 , 2 ] , iterator_to_array( $stream ) ) ;
+        $this->assertSame( [ 9 ] , $db->getResult() ) ;
+    }
+
     public function testTheTotalAndTheProfileOutliveACompleteStream() :void
     {
         $history = [] ;

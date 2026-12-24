@@ -2,6 +2,7 @@
 
 namespace oihana\arango\commands\traits;
 
+use InvalidArgumentException;
 use SensitiveParameter;
 
 use Symfony\Component\Console\Input\InputInterface;
@@ -69,6 +70,27 @@ trait ArangoOptionsTrait
     }
 
     /**
+     * Refuses to dump or restore every database at once : the masking, the collections and the name of an archive
+     * are the ones of a single database.
+     *
+     * @param array          $config The `[arango.dump]` or `[arango.restore]` config defaults.
+     * @param InputInterface $input  The current console input.
+     *
+     * @return void
+     *
+     * @throws InvalidArgumentException When every database is asked for, on the command line or in the configuration.
+     *
+     * @since 1.12.0
+     */
+    protected function assertSingleDatabase( #[SensitiveParameter] array $config , InputInterface $input ) :void
+    {
+        if( $input->getOption( ArangoCommandOption::ALL_DATABASES ) || ( $config[ ArangoDumpOption::ALL_DATABASES ] ?? false ) )
+        {
+            throw new InvalidArgumentException( 'An archive holds one database : --all-databases is not supported. Run the command once per database, with --database.' ) ;
+        }
+    }
+
+    /**
      * Layers the explicit dump options over the `[arango.dump]` config defaults,
      * then lets the curated CLI flags override everything.
      * @param array $explicit The options resolved by the action (connection, output directory, collection targeting).
@@ -94,11 +116,6 @@ trait ArangoOptionsTrait
         if( $input->getOption( ArangoCommandOption::NO_VIEWS ) )
         {
             $options[ ArangoDumpOption::DUMP_VIEWS ] = false ;
-        }
-
-        if( $input->getOption( ArangoCommandOption::ALL_DATABASES ) )
-        {
-            $options[ ArangoDumpOption::ALL_DATABASES ] = true ;
         }
 
         if( $input->getOption( ArangoCommandOption::OVERWRITE ) )
@@ -132,11 +149,6 @@ trait ArangoOptionsTrait
         if( $input->getOption( ArangoCommandOption::INCLUDE_SYSTEM ) )
         {
             $options[ ArangoRestoreOption::INCLUDE_SYSTEM_COLLECTIONS ] = true ;
-        }
-
-        if( $input->getOption( ArangoCommandOption::ALL_DATABASES ) )
-        {
-            $options[ ArangoRestoreOption::ALL_DATABASES ] = true ;
         }
 
         $threads = $input->getOption( ArangoCommandOption::THREADS ) ;

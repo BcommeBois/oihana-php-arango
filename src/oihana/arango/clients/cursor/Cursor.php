@@ -78,6 +78,11 @@ class Cursor implements IteratorAggregate , Countable
     private array $batch ;
 
     /**
+     * Whether rows already handed over have been let go of, to make room for the next batch.
+     */
+    private bool $dropped = false ;
+
+    /**
      * Server-side cursor identifier when more batches are available, null otherwise.
      */
     private ?string $cursorId ;
@@ -104,9 +109,13 @@ class Cursor implements IteratorAggregate , Countable
      * Use this for small result sets where streaming is overkill — for
      * large queries prefer iterating with `foreach`.
      *
+     * The cursor does not keep them, so that they are not in memory twice : keep the array to read
+     * them again.
+     *
      * @return array<int, mixed>
      *
-     * @throws ArangoException When fetching a subsequent batch fails.
+     * @throws ArangoException  When fetching a subsequent batch fails.
+     * @throws RuntimeException When rows have already been let go of : the answer would hold a part of them only.
      */
     public function all() : array
     {
@@ -280,12 +289,21 @@ class Cursor implements IteratorAggregate , Countable
      * Lazy generator: yields each result row exactly once, fetching
      * subsequent batches from the server as needed.
      *
+     * A batch takes the place of the one before : once the second one is fetched, the rows
+     * cannot be read from the first again. Keep the array of {@see all()} to read them several times.
+     *
      * @return Generator<int, mixed>
      *
-     * @throws ArangoException When fetching a subsequent batch fails.
+     * @throws ArangoException  When fetching a subsequent batch fails.
+     * @throws RuntimeException When rows have already been let go of : the answer would hold a part of them only.
      */
     public function getIterator() : Generator
     {
+        if ( $this->dropped )
+        {
+            throw new RuntimeException( 'The first rows of this cursor are gone : read it once, and keep the array of Cursor::all() to read them again.' ) ;
+        }
+
         while ( true )
         {
             foreach ( $this->batch as $row )
@@ -391,7 +409,8 @@ class Cursor implements IteratorAggregate , Countable
      */
     public function release() : void
     {
-        $this->batch = [] ;
+        $this->batch   = [] ;
+        $this->dropped = false ;
     }
 
     /**
@@ -409,6 +428,7 @@ class Cursor implements IteratorAggregate , Countable
 
         $body = is_array( $response->body ) ? $response->body : [] ;
 
+        $this->dropped = $this->dropped || $this->batch !== [] ;
         $this->batch   = $this->readRows( $body ) ;
         $this->hasMore = (bool) ( $body[ CursorField::HAS_MORE ] ?? false ) ;
 

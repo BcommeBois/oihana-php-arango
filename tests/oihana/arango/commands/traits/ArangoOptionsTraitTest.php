@@ -108,14 +108,12 @@ class ArangoOptionsTraitTest extends TestCase
         ([
             ArangoCommandOption::INCLUDE_SYSTEM => true ,
             ArangoCommandOption::NO_VIEWS       => true ,
-            ArangoCommandOption::ALL_DATABASES  => true ,
             ArangoCommandOption::OVERWRITE      => true ,
             ArangoCommandOption::THREADS        => '4' ,
         ]) ) ;
 
         $this->assertTrue ( $options[ ArangoDumpOption::INCLUDE_SYSTEM_COLLECTIONS ] ) ;
         $this->assertFalse( $options[ ArangoDumpOption::DUMP_VIEWS ] ) ;
-        $this->assertTrue ( $options[ ArangoDumpOption::ALL_DATABASES ] ) ;
         $this->assertTrue ( $options[ ArangoDumpOption::OVERWRITE ] ) ;
         $this->assertSame ( 4 , $options[ ArangoDumpOption::THREADS ] ) ;
     }
@@ -153,13 +151,11 @@ class ArangoOptionsTraitTest extends TestCase
         $options = $host->resolveRestore( [] , $this->input
         ([
             ArangoCommandOption::INCLUDE_SYSTEM => true ,
-            ArangoCommandOption::ALL_DATABASES  => true ,
             ArangoCommandOption::THREADS        => '6' ,
             ArangoCommandOption::VIEW           => [ 'a_view, b_view' , 'c_view' ] ,
         ]) ) ;
 
         $this->assertTrue( $options[ ArangoRestoreOption::INCLUDE_SYSTEM_COLLECTIONS ] ) ;
-        $this->assertTrue( $options[ ArangoRestoreOption::ALL_DATABASES ] ) ;
         $this->assertSame( 6 , $options[ ArangoRestoreOption::THREADS ] ) ;
         $this->assertSame( [ 'a_view' , 'b_view' , 'c_view' ] , $options[ ArangoRestoreOption::VIEW ] ) ;
     }

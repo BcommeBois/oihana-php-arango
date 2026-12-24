@@ -135,12 +135,13 @@ class AnalyzerManagementTraitTest extends ArangoDBTestCase
         $this->assertFalse( $this->newArangoDB( $this->databaseReturning( $this->analyzer( false ) ) )->analyzerExists( 'unknown' ) ) ;
     }
 
-    public function testAnalyzerExistsReturnsFalseOnClientException() :void
+    public function testAnalyzerExistsThrowsWhenTheServerDoesNotAnswer() :void
     {
         $database = $this->createMock( Database::class ) ;
         $database->method( 'analyzer' )->willThrowException( new ArangoException() ) ;
 
-        $this->assertFalse( $this->newArangoDB( $database )->analyzerExists( 'text_fr' ) ) ;
+        $this->expectException( ArangoException::class ) ;
+        $this->newArangoDB( $database )->analyzerExists( 'text_fr' ) ;
     }
 
     // ---- analyzerDiff -----------------------------------------------------

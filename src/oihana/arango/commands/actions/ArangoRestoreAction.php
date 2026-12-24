@@ -130,6 +130,8 @@ trait ArangoRestoreAction
             return $this->listDumps( $input , $output ) ;
         }
 
+        $this->assertSingleDatabase( $this->restoreConfig , $input ) ;
+
         $io = $this->getIO( $input , $output ) ;
 
         // 01 - Initialize the process

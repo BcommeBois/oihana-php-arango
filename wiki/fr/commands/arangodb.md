@@ -253,7 +253,7 @@ $application->addCommand( $container->get( ArangoCommand::NAME ) ) ;
 | `--include-system` | — | dump, restore | Inclut les collections système (`_analyzers`, `_graphs`, …). |
 | `--maskings` | — | dump | Chemin d'un fichier maskings JSON natif `arangodump` — anonymise le dump (gagne sur tout masking configuré). Voir [Masking](#masking--anonymisation-au-dump). |
 | `--no-views` | — | dump | Ignore les définitions de Views ArangoSearch (dumpées par défaut). |
-| `--all-databases` | — | dump, restore | Dump / restaure **toutes** les bases au lieu d'une seule. |
+| `--all-databases` | — | dump, restore | **Refusé** : une archive contient une seule base. Lance la commande une fois par base, avec `--database`. |
 | `--overwrite` | — | dump | Écrase le dossier de sortie s'il existe déjà. |
 | `--threads` | — | dump, restore | Nombre de threads parallèles. |
 | `--view` | — | restore | Restreint la restauration à ces Views (répétable / séparées par virgules). |
@@ -313,8 +313,10 @@ son archive.
 - **L'archive** est en `0600` : seul le compte qui l'a créée la lit. Pour la copier depuis un serveur, on utilise ce même
   compte.
 - **Le dossier de travail** est en `0700` : les documents y sont en clair tant que la commande tourne, même pour une
-  sauvegarde chiffrée. Chaque commande a le sien, dans le dossier temporaire du système, et l'efface à la fin. Ce qu'une
-  commande tuée a laissé est effacé par le `dump` ou le `restore` suivant, quand rien n'y a été écrit depuis un jour.
+  sauvegarde chiffrée. Chaque commande a le sien, dans le dossier temporaire du système, et l'efface à la fin.
+- **Une commande interrompue** (`Ctrl+C`, `kill`) arrête `arangodump` ou `arangorestore`, efface son dossier de travail,
+  puis se termine avec le code du signal : 130 pour `Ctrl+C`, 143 pour `kill`. Seul un `kill -9` ne lui en laisse pas le
+  temps : ce qu'il laisse est effacé par le `dump` ou le `restore` suivant, quand rien n'y a été écrit depuis un jour.
 - **Le mot de passe** de la base est donné à `arangodump` et `arangorestore` par leur entrée standard, jamais dans leurs
   arguments. L'outil affiche « Please specify a password » : il n'y a rien à taper.
 
@@ -1045,12 +1047,14 @@ $ php bin/console.php command:arangodb views --sync
 |---|---|---|
 | `inSync` | la View serveur correspond à la déclaration | aucun |
 | `missing` | déclarée mais absente du serveur | création |
-| `drifted` | champ non indexé, Analyzer différent, champ retiré encore indexé, … | `updateProperties()` |
+| `drifted` | champ non indexé, Analyzer différent, champ retiré encore indexé, collection liée mais non déclarée, … | `updateProperties()` |
 | `invalid` | déclaration mal formée, Analyzer ou collection introuvable, conflit de type | jamais touché |
 | `unreachable` | serveur injoignable | jamais touché |
 
 À savoir :
 
+- Une **collection liée mais non déclarée** est détachée de la View : une recherche lit toute la View, et rendrait aussi ses documents. Une View appartient donc à **une seule** collection ; pour chercher dans plusieurs, voir la [recherche fédérée](../db/search/federated.md).
+- Quand le serveur **refuse** une View, sa raison est affichée sous la View (`sync failed : …`).
 - `--diff` est **sans effet de bord** : la commande coupe le provisioning lazy des modèles inspectés via l'entrée `lazy` du conteneur (`LazyTrait`) avant de les résoudre — rien n'est créé pendant un rapport.
 - Les **Views orphelines** (sur le serveur, déclarées par aucun modèle configuré) sont listées en pied de rapport — rapport seul, la suppression passe toujours par un `--drop` explicite.
 - Le code de sortie est en échec dès qu'un modèle est `unreachable`, et avec `--sync` dès qu'une View n'a pas pu être créée ou mise à jour, ou que sa déclaration est `invalid`. Un écart vu par `--diff` ne fait pas échouer.
@@ -1368,7 +1372,7 @@ Deux `migrate` lancés en même temps ne passent pas deux fois la même migratio
 ### Sécurité
 
 - **Confirmation** : un `migrate` interactif affiche les migrations en attente puis demande `[y/N]`. `--yes` saute la confirmation (scripts) ; un run **non interactif sans `--yes` s'arrête** (jamais de migration de données silencieuse).
-- **Rollback LIFO** : `--down` rembobine **depuis la fin** (la pile), jamais une migration du milieu, ni une migration en échec ou non terminée, qui n'a pas été appliquée. Une migration sans `down()` (le défaut no-op) est dé-suivie sans effet sur les données.
+- **Rollback LIFO** : `--down` rembobine **depuis la fin** (la pile), jamais une migration du milieu, ni une migration en échec ou non terminée, qui n'a pas été appliquée. Une migration sans `down()` (le défaut no-op) est dé-suivie sans effet sur les données. Si le **fichier** d'une des migrations à annuler a disparu, la commande s'arrête, la nomme, et n'annule rien.
 - **`--forget`** est une opération de **secours** : elle retire une ligne de suivi **sans** exécuter le `down()` — pour réparer un suivi incohérent (migration défaite à la main) ou libérer une migration coupée en plein travail. Dangereux : la migration redevient « en attente ».
 
 ### Méthode de déploiement type

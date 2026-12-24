@@ -250,7 +250,7 @@ $application->addCommand( $container->get( ArangoCommand::NAME ) ) ;
 | `--include-system` | — | dump, restore | Include the system collections (`_analyzers`, `_graphs`, …). |
 | `--maskings` | — | dump | Path to a native `arangodump` maskings JSON file — anonymize the dump (wins over any configured masking). See [Masking](#masking--anonymizing-the-dump). |
 | `--no-views` | — | dump | Skip the ArangoSearch View definitions (dumped by default). |
-| `--all-databases` | — | dump, restore | Dump / restore **every** database instead of a single one. |
+| `--all-databases` | — | dump, restore | **Refused**: an archive holds one database. Run the command once per database, with `--database`. |
 | `--overwrite` | — | dump | Overwrite the output directory if it already exists. |
 | `--threads` | — | dump, restore | Number of parallel threads. |
 | `--view` | — | restore | Restrict the restore to these Views (repeatable / comma-separated). |
@@ -308,8 +308,10 @@ everything else: a scheduled dump is the one whose log most needs to say where i
 
 - **The archive** is in `0600`: only the account that made it reads it. To copy it from a server, use that same account.
 - **The working directory** is in `0700`: the documents are there in clear while the command runs, even for an encrypted
-  dump. Each run has its own, under the temporary directory of the system, and deletes it at the end. What a killed run
-  left is deleted by the next `dump` or `restore`, once nothing was written there for a day.
+  dump. Each run has its own, under the temporary directory of the system, and deletes it at the end.
+- **An interrupted run** (`Ctrl+C`, `kill`) stops `arangodump` or `arangorestore`, deletes its working directory, then
+  ends with the code of the signal: 130 for `Ctrl+C`, 143 for `kill`. Only a `kill -9` leaves it no time: what it leaves
+  is deleted by the next `dump` or `restore`, once nothing was written there for a day.
 - **The password** of the database is given to `arangodump` and `arangorestore` on their standard input, never among their
   arguments. The tool prints « Please specify a password »: there is nothing to type.
 
@@ -1028,12 +1030,14 @@ $ php bin/console.php command:arangodb views --sync
 |---|---|---|
 | `inSync` | the server View matches the declaration | none |
 | `missing` | declared but absent from the server | creation |
-| `drifted` | field not indexed, different Analyzer, removed field still indexed, … | `updateProperties()` |
+| `drifted` | field not indexed, different Analyzer, removed field still indexed, collection linked but not declared, … | `updateProperties()` |
 | `invalid` | malformed declaration, unknown Analyzer or collection, type conflict | never touched |
 | `unreachable` | server unreachable | never touched |
 
 Worth knowing:
 
+- A **collection linked but not declared** is detached from the View: a search reads the whole View, and would answer its documents too. A View therefore belongs to **one** collection; to search several, see the [federated search](../db/search/federated.md).
+- When the server **refuses** a View, its reason is printed under the View (`sync failed : …`).
 - `--diff` is **side-effect free**: the command disables the lazy provisioning of the inspected models through the container `lazy` entry (`LazyTrait`) before resolving them — nothing gets created during a report.
 - **Orphan views** (on the server, declared by no configured model) are listed as a report footnote — report only, removal always goes through an explicit `--drop`.
 - The exit code fails as soon as a model is `unreachable`, and with `--sync` as soon as a View could not be created nor updated, or its declaration is `invalid`. A difference seen by `--diff` does not fail.
@@ -1349,7 +1353,7 @@ Two `migrate` started at the same time do not run the same migration twice: the 
 ### Safety
 
 - **Confirmation**: an interactive `migrate` lists the pending migrations then asks `[y/N]`. `--yes` skips it (scripts); a **non-interactive run without `--yes` stops** (never a silent data migration).
-- **LIFO rollback**: `--down` rewinds **from the end** (the stack), never a migration in the middle, nor a failed or unfinished one, which was not applied. A migration with no `down()` (the no-op default) is un-tracked with no effect on the data.
+- **LIFO rollback**: `--down` rewinds **from the end** (the stack), never a migration in the middle, nor a failed or unfinished one, which was not applied. A migration with no `down()` (the no-op default) is un-tracked with no effect on the data. If the **file** of one of the migrations to roll back is gone, the command stops, names it, and rolls nothing back.
 - **`--forget`** is a **rescue** operation: it drops a tracking row **without** running `down()` — to repair a drifted tracking (a migration undone by hand) or to release a migration that was cut short. Dangerous: the migration becomes pending again.
 
 ### Typical deployment

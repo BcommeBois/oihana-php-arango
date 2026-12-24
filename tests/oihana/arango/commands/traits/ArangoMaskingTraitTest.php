@@ -229,6 +229,25 @@ class ArangoMaskingTraitTest extends TestCase
         $this->assertStringContainsString( '"total":9' , $this->dataOf( $dir , 'orders' ) ) ;
     }
 
+    /**
+     * An object stays an object, empty or numbered : a list in its place would be another value.
+     */
+    public function testMaskDumpDirectoryKeepsTheObjects() :void
+    {
+        $line = '{"_key":"a","email":"real@example.com","meta":{},"list":[],"deep":[{"empty":{},"n":1}],"rank":{"0":"x","1":"y"},"note":"{}"}' ;
+        $dir  = $this->dumpDirWith( [ 'people' => [ $line ] ] ) ;
+
+        $this->host()->maskDumpDirectory( $dir , $this->host()->compileMaskings( [ 'people.email' => 'email' ] ) ) ;
+
+        $masked   = json_decode( $this->dataOf( $dir , 'people' ) ) ;
+        $expected = json_decode( $line ) ;
+
+        $this->assertNotSame( $expected->email , $masked->email ) ;
+
+        $expected->email = $masked->email ;
+        $this->assertSame( json_encode( $expected ) , json_encode( $masked ) ) ;
+    }
+
     public function testMaskDumpDirectoryKeepsNonJsonLines() :void
     {
         $dir = $this->dumpDirWith( [ 'people' => [ 'not-json' , json_encode( [ 'email' => 'real@example.com' ] ) ] ] ) ;

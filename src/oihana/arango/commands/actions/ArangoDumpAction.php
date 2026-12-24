@@ -145,6 +145,8 @@ trait ArangoDumpAction
             return ExitCode::SUCCESS ;
         }
 
+        $this->assertSingleDatabase( $this->dumpConfig , $input ) ;
+
         // 00 - Initialize the process
 
         $action = $input->getArgument( CommandArg::ACTION ) ?? Char::EMPTY ;
@@ -404,10 +406,16 @@ trait ArangoDumpAction
             $explicit[ ArangoDumpOption::MASKINGS ] = $nativeMaskingsCli ;
         }
 
-        // PHP masking post-processes the dumped data files, so keep them plain.
+        // PHP masking post-processes the dumped data files, so keep them plain JSON.
         if( $usePhpMasking )
         {
             $explicit[ ArangoDumpOption::COMPRESS_OUTPUT ] = false ;
+
+            // Only when it was asked for : arangodump knows this option since the version 3.12.
+            if( $this->dumpConfig[ ArangoDumpOption::DUMP_VPACK ] ?? false )
+            {
+                $explicit[ ArangoDumpOption::DUMP_VPACK ] = false ;
+            }
         }
 
         // Layer the [arango.dump] config defaults under the resolved

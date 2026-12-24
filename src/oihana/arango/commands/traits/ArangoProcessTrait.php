@@ -8,9 +8,13 @@ use SensitiveParameter;
 
 use oihana\arango\commands\options\ArangoDumpOption;
 
+use oihana\commands\enums\ExitCode;
+
 use oihana\enums\Char;
 use oihana\options\Option;
 use oihana\options\Options;
+
+use function oihana\commands\helpers\terminateProcessTree;
 
 /**
  * Builds and runs the `arangodump` / `arangorestore` external processes
@@ -35,6 +39,17 @@ use oihana\options\Options;
  */
 trait ArangoProcessTrait
 {
+    /**
+     * The identifier of the running process, `null` when none runs.
+     * @var int|null
+     */
+    private static ?int $processId = null ;
+
+    /**
+     * The time between two looks at the running process, in microseconds.
+     */
+    private const int WATCH_DELAY = 50_000 ;
+
     /**
      * Converts an {@see Options} object into a flat argument vector, using
      * the same flag mapping as the string serializer (prefix +
@@ -134,6 +149,36 @@ trait ArangoProcessTrait
             fclose( $pipes[ 0 ] ) ;
         }
 
-        return proc_close( $process ) ;
+        // Watched rather than waited for : a signal is handled between two looks, not after the end of the process.
+        $status = proc_get_status( $process ) ;
+
+        self::$processId = $status[ 'pid' ] ;
+
+        while ( $status[ 'running' ] )
+        {
+            usleep( self::WATCH_DELAY ) ;
+            $status = proc_get_status( $process ) ;
+        }
+
+        self::$processId = null ;
+
+        proc_close( $process ) ;
+
+        return $status[ 'signaled' ] ? ExitCode::TERMINATED_BY_SIGNAL + $status[ 'termsig' ] : $status[ 'exitcode' ] ;
+    }
+
+    /**
+     * Stops the running process and the ones it started, if any.
+     *
+     * @return void
+     *
+     * @since 1.12.0
+     */
+    protected static function stopProcess() :void
+    {
+        if ( self::$processId !== null )
+        {
+            terminateProcessTree( self::$processId ) ;
+        }
     }
 }

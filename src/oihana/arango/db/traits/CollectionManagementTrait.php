@@ -131,18 +131,13 @@ trait CollectionManagementTrait
      *
      * @param string $name The name of the collection.
      *
-     * @return bool
+     * @return bool `false` when the server answers that it does not exist.
+     *
+     * @throws ArangoException When the server does not answer, or refuses the question.
      */
     public function collectionExists( string $name ) : bool
     {
-        try
-        {
-            return $this->database->collection( $name )->exists() ;
-        }
-        catch ( ArangoException )
-        {
-            return false ;
-        }
+        return $this->database->collection( $name )->exists() ;
     }
 
     /**

@@ -16,6 +16,7 @@ use ReflectionException;
 use ReflectionMethod;
 
 use oihana\arango\clients\view\ArangoSearchLink;
+use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\ArangoDB;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\DiffStatus;
@@ -138,6 +139,26 @@ class ViewSearchTest extends TestCase
             AQL::LAZY        => true ,
             AQL::VIEW        => [ Search::NAME => 'placesView' , Search::FIELDS => [ 'name' => 1 ] ] ,
         ]) ;
+    }
+
+    /**
+     * A server that does not answer says nothing of the View : the model is built, and `viewDiff()` tells it.
+     */
+    public function testAModelIsBuiltWhenTheServerDoesNotAnswer() :void
+    {
+        $facade = $this->createMock( ArangoDB::class ) ;
+        $facade->method( 'collectionExists' )->willReturn( true ) ;
+        $facade->method( 'viewExists'       )->willThrowException( new ArangoException( 'no route' ) ) ;
+        $facade->method( 'analyzerExists'   )->willThrowException( new ArangoException( 'no route' ) ) ;
+        $facade->method( 'viewDiff'         )->willReturn( new DiffReport( 'placesView' , DiffStatus::MISSING ) ) ;
+        $facade->expects( $this->never() )->method( 'viewCreate' ) ;
+
+        $model = $this->model( [ Arango::DATABASE => $facade , AQL::LAZY => true , AQL::VIEW => [ Search::NAME => 'placesView' , Search::FIELDS => [ 'name' => 1 ] ] ] ) ;
+
+        $report = $model->viewDiff() ;
+
+        $this->assertSame( DiffStatus::UNREACHABLE , $report->status ) ;
+        $this->assertSame( [ 'no route' ] , $report->changes ) ;
     }
 
     public function testViewDelegationsAreNullSafeWithoutDatabase() :void
@@ -2370,6 +2391,19 @@ class ViewSearchTest extends TestCase
 
         $this->assertSame( DiffStatus::INVALID , $report->status ) ;
         $this->assertContains( "analyzer 'autocomplete' not found on the server" , $report->changes ) ;
+    }
+
+    public function testAnInvalidReportKeepsTheNameOfTheViewWhenAFieldDeclaresSeveralAnalyzers() :void
+    {
+        $facade = $this->createMock( ArangoDB::class ) ;
+        $facade->method( 'analyzerExists'   )->willReturnCallback( fn( string $a ) => $a === 'text_fr' ) ;
+        $facade->method( 'collectionExists' )->willReturn( true ) ;
+        $facade->method( 'viewDiff'         )->willReturn( new DiffReport( 'placesView' , DiffStatus::IN_SYNC ) ) ;
+
+        $report = $this->facadeModel( $facade , [ Search::FIELDS => [ 'name' => [ Search::ANALYZER => [ 'text_fr' , 'unknown' ] ] ] ] )->viewDiff() ;
+
+        $this->assertSame( DiffStatus::INVALID , $report->status ) ;
+        $this->assertSame( 'placesView' , $report->name ) ;
     }
 
     public function testViewDiffIsInvalidWhenTheCollectionIsUnknownAndKeepsTheDriftLines() :void

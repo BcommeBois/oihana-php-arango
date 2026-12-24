@@ -173,18 +173,13 @@ trait AnalyzerManagementTrait
      *
      * @param string $name The name of the analyzer.
      *
-     * @return bool
+     * @return bool `false` when the server answers that it does not exist.
+     *
+     * @throws ArangoException When the server does not answer, or refuses the question.
      */
     public function analyzerExists( string $name ) : bool
     {
-        try
-        {
-            return $this->database->analyzer( $name )->exists() ;
-        }
-        catch ( ArangoException )
-        {
-            return false ;
-        }
+        return $this->database->analyzer( $name )->exists() ;
     }
 
     /**

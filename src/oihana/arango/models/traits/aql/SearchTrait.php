@@ -3,6 +3,7 @@
 namespace oihana\arango\models\traits\aql;
 
 use oihana\arango\clients\analyzer\enums\AnalyzerType;
+use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\clients\view\ArangoSearchLink;
 use oihana\arango\clients\view\enums\ViewField;
 use oihana\arango\db\enums\AQL;
@@ -233,7 +234,7 @@ trait SearchTrait
         $name = is_array( $this->view ) ? ( $this->view[ Search::NAME ] ?? null ) : null ;
         $lazy = $this->initializeLazy( $init )->isLazy() ;
 
-        if( $lazy && is_string( $name ) && $name !== Char::EMPTY && !empty( $this->collection ) && !$this->viewExists( $name ) )
+        if( $lazy && is_string( $name ) && $name !== Char::EMPTY && !empty( $this->collection ) && $this->isMissing( $name , $this->viewExists( ... ) ) )
         {
             $this->viewCreate( $name , [ $this->collection => $this->buildViewLink() ] ) ;
         }
@@ -631,9 +632,9 @@ trait SearchTrait
             {
                 // A field may declare a single Analyzer or a list — flatten both.
                 $declared = $spec[ Search::ANALYZER ] ;
-                foreach( is_array( $declared ) ? $declared : [ $declared ] as $name )
+                foreach( is_array( $declared ) ? $declared : [ $declared ] as $analyzer )
                 {
-                    $analyzers[] = $name ;
+                    $analyzers[] = $analyzer ;
                 }
             }
 
@@ -642,16 +643,24 @@ trait SearchTrait
                 $analyzers[] = $spec[ Search::NGRAM ][ Search::ANALYZER ] ;
             }
         }
-        foreach( array_unique( $analyzers ) as $analyzer )
+
+        try
         {
-            if( !$this->analyzerExists( $analyzer ) )
+            foreach( array_unique( $analyzers ) as $analyzer )
             {
-                $errors[] = sprintf( "analyzer '%s' not found on the server" , $analyzer ) ;
+                if( !$this->analyzerExists( $analyzer ) )
+                {
+                    $errors[] = sprintf( "analyzer '%s' not found on the server" , $analyzer ) ;
+                }
+            }
+            if( !$this->collectionExists( $this->collection ) )
+            {
+                $errors[] = sprintf( "collection '%s' not found on the server" , $this->collection ) ;
             }
         }
-        if( !$this->collectionExists( $this->collection ) )
+        catch( ArangoException $exception )
         {
-            $errors[] = sprintf( "collection '%s' not found on the server" , $this->collection ) ;
+            return new DiffReport( $name , DiffStatus::UNREACHABLE , [ $exception->getMessage() ] ) ;
         }
 
         if( $errors !== [] )

@@ -319,8 +319,8 @@ readonly class View
      *
      * The merge is additive on `links`: sending
      * `links: { collA: {...} }` updates `collA` but leaves any
-     * other linked collection untouched. To drop links, use
-     * {@see replaceProperties()} with an empty `links` map.
+     * other linked collection untouched. A `null` link drops the
+     * one of its collection : `links: { collB: null }`.
      *
      * `$properties['links']` may carry {@see ArangoSearchLink}
      * value objects, plain arrays, or a mix — they are normalised

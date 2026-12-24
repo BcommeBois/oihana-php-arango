@@ -218,6 +218,25 @@ final class ViewSyncIntegrationTest extends IntegrationTestCase
     }
 
     /**
+     * A link nothing declares is removed by the sync, and the options of the View stay.
+     */
+    public function testALinkThatIsNotDeclaredIsRemoved() :void
+    {
+        $model = $this->model( [ 'name' => 1 ] , view : 'formerView' ) ;
+        $view  = self::$db->view( 'formerView' ) ;
+
+        self::$db->collection( 'former' )->create() ;
+        $view->updateProperties( [ 'commitIntervalMsec' => 1234 , 'links' => [ 'former' => [ 'includeAllFields' => true ] ] ] ) ;
+
+        $this->assertSame( [ 'former : linked on the server but not declared' ] , $model->viewDiff()->changes ) ;
+        $this->assertTrue( $model->viewSync()->settled() ) ;
+
+        $this->assertSame( DiffStatus::IN_SYNC , $model->viewDiff()->status ) ;
+        $this->assertSame( [ self::COLLECTION ] , array_keys( $view->properties()[ 'links' ] ) ) ;
+        $this->assertSame( 1234 , $view->properties()[ 'commitIntervalMsec' ] ) ;
+    }
+
+    /**
      * An unknown analyzer resolves to an INVALID report (with the analyzer
      * named in the changes) and never creates a broken View.
      */

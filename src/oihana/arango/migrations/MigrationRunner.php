@@ -159,10 +159,12 @@ class MigrationRunner
 
     /**
      * Rolls back the `$count` most recently applied migrations (LIFO): runs
-     * each `down()` then removes its tracking row. A migration whose file is
-     * gone, or whose `down()` is the default no-op, is skipped from the
-     * rollback effect but still un-tracked. A failed or an unfinished migration
-     * was not applied : it is left alone.
+     * each `down()` then removes its tracking row. A `down()` that does nothing
+     * is still un-tracked. A failed or an unfinished migration was not applied :
+     * it is left alone.
+     *
+     * A migration whose file is gone cannot be undone : nothing is rolled back,
+     * and it stays applied. {@see forget()} drops its row on purpose.
      *
      * @param int $count The number of migrations to roll back (the last ones).
      *
@@ -170,6 +172,7 @@ class MigrationRunner
      *
      * @throws ArangoException When the tracking collection cannot be read or written.
      * @throws ReflectionException
+     * @throws RuntimeException When the file of one of these migrations is missing.
      */
     public function down( int $count = 1 ) : array
     {
@@ -177,15 +180,20 @@ class MigrationRunner
         $applied    = array_keys( $this->store->applied() ) ;
         rsort( $applied ) ; // most recent first
 
+        $versions   = array_slice( $applied , 0 , max( 0 , $count ) ) ;
         $rolledBack = [] ;
 
-        foreach ( array_slice( $applied , 0 , max( 0 , $count ) ) as $version )
+        foreach ( $versions as $version )
         {
-            if ( isset( $discovered[ $version ] ) )
+            if ( !isset( $discovered[ $version ] ) )
             {
-                $discovered[ $version ]->down() ;
+                throw new RuntimeException( sprintf( 'The file of the migration %s is missing : nothing was rolled back. Put the file back, or drop its tracking row with `migrate --forget=%s`.' , $version , $version ) ) ;
             }
+        }
 
+        foreach ( $versions as $version )
+        {
+            $discovered[ $version ]->down() ;
             $this->store->remove( $version ) ;
             $rolledBack[] = $version ;
         }

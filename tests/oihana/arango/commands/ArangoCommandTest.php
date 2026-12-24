@@ -182,9 +182,10 @@ class ArangoCommandTest extends TestCase
         $this->assertContains( SIGTERM , $signals ) ;
     }
 
-    public function testHandleSignalReturnsFalseToContinueExecution() :void
+    public function testASignalEndsTheCommandWithItsOwnCode() :void
     {
-        $this->assertFalse( $this->command()->handleSignal( SIGINT ) ) ;
+        $this->assertSame( ExitCode::SIGINT  , $this->command()->handleSignal( SIGINT  ) ) ;
+        $this->assertSame( ExitCode::SIGTERM , $this->command()->handleSignal( SIGTERM ) ) ;
     }
 
     // -------------------------------------------------------------- execute

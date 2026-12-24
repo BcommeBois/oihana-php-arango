@@ -366,6 +366,28 @@ class MigrationRunnerTest extends TestCase
         $this->assertSame( [] , Version20260101000000_Alpha::$ran , 'Alpha must not be rolled back when count is 1.' ) ;
     }
 
+    /**
+     * Nothing is undone, not even the migrations that still have their file : the order matters.
+     */
+    public function testDownStopsOnAMigrationWithoutItsFile() :void
+    {
+        $store = $this->storeApplied( [ '20260102000000_Beta' => new MigrationAction() , '20260101500000_Gone' => new MigrationAction() ] ) ;
+        $store->expects( $this->never() )->method( 'remove' ) ;
+
+        try
+        {
+            $this->runner( $this->okDir , self::OK_NS , $store )->down( 2 ) ;
+            $this->fail( 'A migration without its file was rolled back.' ) ;
+        }
+        catch ( RuntimeException $exception )
+        {
+            $this->assertStringContainsString( '20260101500000_Gone' , $exception->getMessage() ) ;
+            $this->assertStringContainsString( '--forget=20260101500000_Gone' , $exception->getMessage() ) ;
+        }
+
+        $this->assertSame( [] , Version20260102000000_Beta::$ran ) ;
+    }
+
     public function testDownIsNoOpWhenNothingApplied() :void
     {
         $this->assertSame( [] , $this->runner( $this->okDir , self::OK_NS , $this->storeApplied() )->down( 3 ) ) ;

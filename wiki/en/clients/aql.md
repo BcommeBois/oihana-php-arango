@@ -119,6 +119,8 @@ foreach ( $cursor as $row )
 
 Each `$row` is whatever your `RETURN` clause produces — often an array, sometimes a scalar, sometimes the raw `Document`-shaped associative array.
 
+> Each batch takes the place of the one before. Once the second one is fetched, a new read of the same cursor throws a `RuntimeException`: it would only answer the last rows. To read the result several times, keep the array `all()` returns.
+
 ### Eager helpers
 
 | Method | What it does |

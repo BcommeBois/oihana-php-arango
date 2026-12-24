@@ -109,6 +109,9 @@ $view->updateProperties([
     ] ,
 ]) ;
 
+// Un link `null` détache sa collection, et laisse le reste de la vue.
+$view->updateProperties( [ 'links' => [ 'comments' => null ] ] ) ;
+
 // Remplacement complet — les champs absents reviennent à leurs défauts.
 $view->replaceProperties([
     'links' => [

@@ -34,6 +34,11 @@ class ArangoDumpOption extends Option
      */
     public static function getCommandOption( string $option ):string
     {
-        return static::hasGroup( $option ) ? dotKebab( $option ) : hyphenate( $option ) ;
+        return match( true )
+        {
+            $option === self::DUMP_VPACK => 'dump-vpack' , // hyphenate() reads two words in « VPack »
+            static::hasGroup( $option )  => dotKebab( $option ) ,
+            default                      => hyphenate( $option ) ,
+        } ;
     }
 }

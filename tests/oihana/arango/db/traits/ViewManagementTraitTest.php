@@ -112,12 +112,13 @@ class ViewManagementTraitTest extends ArangoDBTestCase
         $this->assertTrue( $this->newArangoDB( $this->databaseReturning( $view ) )->viewExists( 'placesView' ) ) ;
     }
 
-    public function testViewExistsReturnsFalseOnClientException() :void
+    public function testViewExistsThrowsWhenTheServerDoesNotAnswer() :void
     {
         $database = $this->createMock( Database::class ) ;
         $database->method( 'view' )->willThrowException( new ArangoException() ) ;
 
-        $this->assertFalse( $this->newArangoDB( $database )->viewExists( 'placesView' ) ) ;
+        $this->expectException( ArangoException::class ) ;
+        $this->newArangoDB( $database )->viewExists( 'placesView' ) ;
     }
 
     // ---- viewDiff ---------------------------------------------------------
@@ -314,6 +315,35 @@ class ViewManagementTraitTest extends ArangoDBTestCase
 
         $this->assertSame( DiffStatus::MISSING , $report->status ) ;
         $this->assertTrue( $report->applied ) ;
+    }
+
+    public function testViewSyncTellsWhyAViewIsRefused() :void
+    {
+        $view = $this->createMock( View::class ) ;
+        $view->method( 'exists' )->willReturn( false ) ;
+        $view->method( 'create' )->willThrowException( new ArangoException( 'unknown analyzer' ) ) ;
+
+        $report = $this->newArangoDB( $this->databaseReturning( $view ) )->viewSync( 'placesView' , $this->declaredLinks() ) ;
+
+        $this->assertSame( DiffStatus::MISSING , $report->status ) ;
+        $this->assertFalse( $report->applied ) ;
+        $this->assertContains( 'sync failed : unknown analyzer' , $report->changes ) ;
+    }
+
+    public function testViewSyncRemovesALinkThatIsNotDeclared() :void
+    {
+        $links      = $this->declaredLinks() ;
+        $properties = $this->serverProperties( [ 'name' => [ 'analyzers' => [ 'text_fr' ] ] ] ) ;
+
+        $properties[ 'links' ][ 'former' ] = [ 'fields' => [] ] ;
+
+        $view = $this->viewWithProperties( $properties ) ;
+        $view->expects( $this->once() )
+             ->method( 'updateProperties' )
+             ->with( [ 'links' => [ ...$links , 'former' => null ] ] )
+             ->willReturn( [ 'links' => [] ] ) ;
+
+        $this->assertTrue( $this->newArangoDB( $this->databaseReturning( $view ) )->viewSync( 'placesView' , $links )->settled() ) ;
     }
 
     public function testViewSyncRepairsADriftWithUpdateProperties() :void

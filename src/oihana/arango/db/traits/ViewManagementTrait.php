@@ -204,18 +204,13 @@ trait ViewManagementTrait
      *
      * @param string $name The name of the View.
      *
-     * @return bool
+     * @return bool `false` when the server answers that it does not exist.
+     *
+     * @throws ArangoException When the server does not answer, or refuses the question.
      */
     public function viewExists( string $name ) : bool
     {
-        try
-        {
-            return $this->database->view( $name )->exists() ;
-        }
-        catch ( ArangoException )
-        {
-            return false ;
-        }
+        return $this->database->view( $name )->exists() ;
     }
 
     /**
@@ -225,27 +220,40 @@ trait ViewManagementTrait
      * replaces each declared collection link wholesale, so removed fields
      * do unindex), does nothing when already in sync.
      *
+     * The link of a collection that is not declared is removed : a search reads the whole View, and
+     * would answer the documents of that collection too.
+     *
      * `updateProperties()` is preferred over `replaceProperties()` because
-     * it leaves the view-level options (`commitIntervalMsec`, …) and the
-     * links of undeclared collections untouched.
+     * it leaves the view-level options (`commitIntervalMsec`, …) untouched.
      *
      * @param string                                               $name  The name of the View.
      * @param array<string, ArangoSearchLink|array<string, mixed>> $links Desired per-collection link map (collection name → link definition).
      *
-     * @return DiffReport The {@see viewDiff()} report, with `$applied` set when the View has been created or updated.
+     * @return DiffReport The {@see viewDiff()} report, with `$applied` set when the View has been created or updated,
+     *                    or the reason of the server when it refuses.
      */
     public function viewSync( string $name , array $links ) : DiffReport
     {
         $report = $this->viewDiff( $name , $links ) ;
 
+        if ( $report->status !== DiffStatus::MISSING && $report->status !== DiffStatus::DRIFTED )
+        {
+            return $report ;
+        }
+
         try
         {
-            $applied = match( $report->status )
+            $view = $this->database->view( $name ) ;
+
+            if ( $report->status === DiffStatus::MISSING )
             {
-                DiffStatus::MISSING => $this->viewCreate( $name , $links ) ,
-                DiffStatus::DRIFTED => $this->database->view( $name )->updateProperties( [ ViewField::LINKS => $links ] ) !== [] ,
-                default                 => false ,
-            } ;
+                $view->create( $links ) ;
+
+                return new DiffReport( $report->name , $report->status , $report->changes , true ) ;
+            }
+
+            $undeclared = array_diff_key( $view->properties()[ ViewField::LINKS ] ?? [] , $links ) ;
+            $applied    = $view->updateProperties( [ ViewField::LINKS => [ ...$links , ...array_map( fn() => null , $undeclared ) ] ] ) !== [] ;
 
             return new DiffReport( $report->name , $report->status , $report->changes , $applied ) ;
         }

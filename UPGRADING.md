@@ -476,6 +476,32 @@ throw an `UnexpectedValueException`. A maximum alone, which failed too, starts a
 It only applied to the update. The attributes it names are now left out of the document created as well, and an empty list
 keeps the `null` values, as in `insert()`. Without the option, nothing changes.
 
+#### 45. A question on the existence of an object may throw
+
+`collectionExists()`, `viewExists()` and `analyzerExists()`, of a model or of `ArangoDB`, throw an `ArangoException` when the
+server does not answer or refuses the account. `false` now means that the object does not exist. A script that ran on after
+a `false` stops : this is the point. Catch the exception where going on is right.
+
+#### 46. `migrate --down` refuses a migration without its file
+
+Nothing is rolled back, and the command ends on 1. Put the file back, or run `migrate --forget=<version>` to drop its
+tracking row without undoing anything.
+
+#### 47. The sync of a View detaches the collections nothing declares
+
+`viewSync()`, `views --sync` and `doctor --apply` remove the link of a collection the declaration does not name. Run
+`views --diff` first : it lists them as « linked on the server but not declared ». Two models on two collections cannot
+share one View, each sync would detach the collection of the other : give each its own.
+
+#### 48. An interrupted command ends with the code of the signal
+
+130 on `Ctrl+C`, 143 on `kill`. A script that reads the exit code of `command:arangodb` may meet them.
+
+#### 49. A result received in several batches is read once
+
+A second read of the same cursor, or a second `getResult()` for the same query, answered the last batch only. It now throws
+a `RuntimeException`. Keep the array of the first read. A result that fits in one batch is still read again.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

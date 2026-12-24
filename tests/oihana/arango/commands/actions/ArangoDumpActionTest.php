@@ -587,18 +587,42 @@ class ArangoDumpActionTest extends TestCase
         $this->assertSame( 4 , $host->capturedDumpOptions[ ArangoDumpOption::THREADS ] ) ;
     }
 
-    public function testAllDatabasesAndOverwriteFlagsForwardTrue() :void
+    /**
+     * The collections, the masking and the name of the archive are read from one database.
+     */
+    public function testEveryDatabaseAtOnceIsRefusedBeforeAnythingRuns() :void
+    {
+        foreach ( [ [ '--' . ArangoCommandOption::ALL_DATABASES => true ] , [] ] as $flags )
+        {
+            $host = $this->host() ;
+
+            if ( $flags === [] )
+            {
+                $host->initializeArangoOptions( [ ArangoCommandParam::DUMP => [ ArangoDumpOption::ALL_DATABASES => true ] ] ) ;
+            }
+
+            try
+            {
+                $host->dump( $this->input( $flags ) , new BufferedOutput() ) ;
+                $this->fail( 'Every database was accepted.' ) ;
+            }
+            catch ( InvalidArgumentException $exception )
+            {
+                $this->assertStringContainsString( '--database' , $exception->getMessage() ) ;
+            }
+        }
+    }
+
+    public function testOverwriteFlagForwardsTrue() :void
     {
         $host   = $this->host() ;
         $output = new BufferedOutput() ;
 
         $host->dump( $this->input
         ([
-            '--' . ArangoCommandOption::ALL_DATABASES => true ,
-            '--' . ArangoCommandOption::OVERWRITE     => true ,
+            '--' . ArangoCommandOption::OVERWRITE => true ,
         ]) , $output ) ;
 
-        $this->assertTrue( $host->capturedDumpOptions[ ArangoDumpOption::ALL_DATABASES ] ) ;
         $this->assertTrue( $host->capturedDumpOptions[ ArangoDumpOption::OVERWRITE ] ) ;
     }
 
@@ -962,12 +986,26 @@ class ArangoDumpActionTest extends TestCase
     public function testDumpMaskingDefaultUsesThePhpEngine() :void
     {
         $host = $this->maskingHost() ;
-        $host->initializeArangoOptions( [ ArangoCommandParam::DUMP => [ ArangoCommandParam::MASKING => [ 'people.email' => 'email' ] ] ] ) ;
+        $host->initializeArangoOptions( [ ArangoCommandParam::DUMP => [ ArangoDumpOption::DUMP_VPACK => true , ArangoCommandParam::MASKING => [ 'people.email' => 'email' ] ] ] ) ;
 
         $host->dump( $this->input() , new BufferedOutput() ) ;
 
         $this->assertFalse( $host->capturedDumpOptions[ ArangoDumpOption::COMPRESS_OUTPUT ] ) ;
+        $this->assertFalse( $host->capturedDumpOptions[ ArangoDumpOption::DUMP_VPACK      ] ) ;
         $this->assertStringNotContainsString( 'real@example.com' , $this->dumpedPeopleData( $host ) ) ;
+    }
+
+    /**
+     * `arangodump` knows `--dump-vpack` since the version 3.12 : naming it, even to turn it off, fails before.
+     */
+    public function testAMaskedDumpDoesNotNameTheVPackOptionOnItsOwn() :void
+    {
+        $host = $this->maskingHost() ;
+        $host->initializeArangoOptions( [ ArangoCommandParam::DUMP => [ ArangoCommandParam::MASKING => [ 'people.email' => 'email' ] ] ] ) ;
+
+        $host->dump( $this->input() , new BufferedOutput() ) ;
+
+        $this->assertArrayNotHasKey( ArangoDumpOption::DUMP_VPACK , $host->capturedDumpOptions ) ;
     }
 
     public function testProfileMaskingOverridesTheDumpDefault() :void

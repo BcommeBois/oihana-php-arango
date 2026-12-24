@@ -102,7 +102,7 @@ class ArangoCommand extends Kernel
         $this->addOption   ( CommandOption::PASS_PHRASE  , 'p'   , InputOption::VALUE_OPTIONAL  , 'The encryption passphrase to dump/restore the database.' ) ;
 
         $this->addOption   ( ArangoCommandOption::ALL               , null  , InputOption::VALUE_NONE      , 'List every collection, including system ones (collections action).' ) ;
-        $this->addOption   ( ArangoCommandOption::ALL_DATABASES     , null  , InputOption::VALUE_NONE      , 'Dump or restore every database instead of a single one (dump/restore actions).' ) ;
+        $this->addOption   ( ArangoCommandOption::ALL_DATABASES     , null  , InputOption::VALUE_NONE      , 'Not supported : an archive holds one database, see --database (dump/restore actions).' ) ;
         $this->addOption   ( ArangoCommandOption::APPLY             , null  , InputOption::VALUE_NONE      , 'Repair the declared structure: create what is missing, resync the Views (doctor action).' ) ;
         $this->addOption   ( ArangoCommandOption::CREATE            , null  , InputOption::VALUE_REQUIRED  , 'Generate an empty migration shell with this description (migrate action).' ) ;
         $this->addOption   ( ArangoCommandOption::COLLECTION        , 'c'   , InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY , 'Restrict the dump/restore/preserve/reinject to these collections (repeatable or comma-separated).' ) ;
@@ -222,13 +222,15 @@ class ArangoCommand extends Kernel
     }
 
     /**
-     * The method will be called when the application is signaled.
-     * @return int|false The exit code to return or false to continue the normal execution
+     * Stops the command : the external process it runs, then its working directory, which holds data in clear.
+     * Going on without them would fail later, or leave the external process alone.
+     * @return int The exit code of a command stopped by this signal.
      * @throws DirectoryException
      */
-    public function handleSignal( int $signal, int|false $previousExitCode = 0 ) : int|false
+    public function handleSignal( int $signal, int|false $previousExitCode = 0 ) : int
     {
+        static::stopProcess() ;
         $this->cleanup() ;
-        return false;
+        return ExitCode::TERMINATED_BY_SIGNAL + $signal ;
     }
 }

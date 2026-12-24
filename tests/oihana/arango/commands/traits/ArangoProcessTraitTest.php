@@ -26,6 +26,11 @@ class ArangoProcessTraitStub
     {
         return static::runProcess( $arguments , $silent , $password ) ;
     }
+
+    public static function stop() :void
+    {
+        static::stopProcess() ;
+    }
 }
 
 /**
@@ -64,6 +69,11 @@ class ArangoProcessTraitTest extends TestCase
         $this->assertSame( [ '--dump-data' ] , ArangoProcessTraitStub::arguments( $options ) ) ;
     }
 
+    public function testTheVPackOptionBearsTheNameArangodumpKnows() :void
+    {
+        $this->assertSame( [ '--dump-vpack' ] , ArangoProcessTraitStub::arguments( ArangoDumpOptions::create( [ ArangoDumpOption::DUMP_VPACK => true ] ) ) ) ;
+    }
+
     public function testMetacharacterValueStaysOneArgument() :void
     {
         // The crux: a value with shell metacharacters must remain a single,
@@ -96,6 +106,41 @@ class ArangoProcessTraitTest extends TestCase
 
         $this->assertSame( 0 , ArangoProcessTraitStub::run( [ 'true' ]  , true ) ) ;
         $this->assertNotSame( 0 , ArangoProcessTraitStub::run( [ 'false' ] , true ) ) ;
+    }
+
+    public function testARunningProcessIsStopped() :void
+    {
+        if ( !function_exists( 'pcntl_alarm' ) )
+        {
+            $this->markTestSkipped( 'The pcntl extension is required.' ) ;
+        }
+
+        $async   = pcntl_async_signals( true ) ;
+        $handler = pcntl_signal_get_handler( SIGALRM ) ;
+
+        pcntl_signal( SIGALRM , static fn() => ArangoProcessTraitStub::stop() ) ;
+        pcntl_alarm( 1 ) ;
+
+        $start = microtime( true ) ;
+
+        try
+        {
+            $this->assertNotSame( 0 , ArangoProcessTraitStub::run( [ 'sleep' , '20' ] , true ) ) ;
+            $this->assertLessThan( 10 , microtime( true ) - $start ) ;
+        }
+        finally
+        {
+            pcntl_alarm( 0 ) ;
+            pcntl_signal( SIGALRM , $handler ) ;
+            pcntl_async_signals( $async ) ;
+        }
+    }
+
+    public function testStoppingWithoutProcessIsNotAnError() :void
+    {
+        ArangoProcessTraitStub::stop() ;
+
+        $this->assertSame( 0 , ArangoProcessTraitStub::run( [ 'true' ] , true ) ) ;
     }
 
     /**

@@ -119,6 +119,8 @@ foreach ( $cursor as $row )
 
 Chaque `$row` est ce que produit votre clause `RETURN` — souvent un tableau, parfois un scalaire, parfois le tableau associatif type `Document`.
 
+> Chaque batch prend la place du précédent. Une fois le deuxième chargé, une nouvelle lecture du même curseur lève une `RuntimeException` : elle ne rendrait que les dernières lignes. Pour lire plusieurs fois le résultat, garde le tableau rendu par `all()`.
+
 ### Helpers eager (consomment toute la suite)
 
 | Méthode | Effet |

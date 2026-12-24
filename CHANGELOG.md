@@ -92,6 +92,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-24** — **« Does it exist ? » no longer answers no when the server is stopped.** ⚠️ `collectionExists()`,
+  `viewExists()` and `analyzerExists()` answered `false` on any error : a stopped server, a refused account. They now
+  throw. A model is still built without its server : nothing is created, and the log says why. See `UPGRADING.md`.
+- **2026-12-24** — **A cursor no longer answers a part of its rows on a second read.** ⚠️ A result received in several
+  batches answered its last one only : it now throws. `streamDocuments()` reads the query run when it was called, where a
+  query run before its loop took its place. See `UPGRADING.md`.
+- **2026-12-24** — **`migrate --down` stops on a migration whose file is gone.** ⚠️ It erased its tracking row without
+  undoing anything, and said it was rolled back. It now names it and rolls nothing back. See `UPGRADING.md`.
+- **2026-12-24** — **The repair of a View does what it says.** ⚠️ A collection linked but not declared stayed, and the View
+  was told repaired : it is now detached. A View the server refuses is told with the reason of the server. The report of a
+  field with several Analyzers bears the name of the View, no longer the one of the last Analyzer. See `UPGRADING.md`.
+- **2026-12-24** — **An interrupted dump or restore really stops.** On `Ctrl+C` or `kill`, the command deleted its working
+  directory, then went on, and left `arangodump` run alone. It stops it, cleans, and ends with the code of the signal.
+- **2026-12-24** — **A masked dump keeps its empty objects.** `{}` was written `[]`, and `{"0":"a"}` became a list. New :
+  `keepJsonObjects()`.
+- **2026-12-24** — **`dumpVPack` bears the name `arangodump` knows.** It was sent as `--dump-v-pack`, and every dump failed.
+  A masked dump turns it off : the masking reads JSON only.
+- **2026-12-24** — **`--all-databases` is refused with a clear sentence**, on the command line or in the configuration.
+  `arangodump` always refused it, since a database is named too.
 - **2026-12-24** — **A facet through a relation compares the type it receives.** `Facet::EDGE` and `Facet::JOIN` turned
   every value into a text, and ArangoDB ranks the numbers before the texts : « 100 at most » answered every document. A
   number and a boolean now keep their type ; a number sent for `_key` is still read as a text. New : `facetFieldTerm()`.

@@ -141,7 +141,7 @@ Après `execute()`, trois *getters* exposent les métadonnées :
 |---|---|
 | `collectionCreate( $name , $options )` | Crée la collection si elle n'existe pas. Retourne `true` si créée, `false` sinon. |
 | `collectionDrop( $name )` | Supprime la collection si elle existe. |
-| `collectionExists( $name )` | `true` si la collection existe. |
+| `collectionExists( $name )` | `true` si la collection existe, `false` si le serveur répond qu'elle n'existe pas. Un serveur arrêté ou un compte refusé lève une `ArangoException`. `viewExists()` et `analyzerExists()` font de même. |
 | `collectionRename( $oldName , $newName )` | Renomme. |
 | `collectionTruncate( $name )` | Vide sans supprimer. |
 
