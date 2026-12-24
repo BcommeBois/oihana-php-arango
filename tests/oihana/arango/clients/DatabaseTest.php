@@ -20,6 +20,8 @@ use oihana\arango\clients\aql\AqlQuery ;
 use oihana\arango\clients\collection\Collection ;
 use oihana\arango\clients\collection\EdgeCollection ;
 use oihana\arango\clients\cursor\Cursor ;
+use oihana\arango\clients\exceptions\ArangoException ;
+use oihana\arango\clients\exceptions\NetworkException ;
 use oihana\arango\clients\http\HostRing ;
 use oihana\arango\clients\http\HttpTransport ;
 use oihana\arango\clients\http\RetryPolicy ;
@@ -1202,5 +1204,99 @@ class DatabaseTest extends TestCase
         $this->assertSame( 'articles_view' , $body[ 'name' ] ) ;
         $this->assertSame( 'arangosearch'  , $body[ 'type' ] ) ;
         $this->assertSame( [ 'analyzers' => [ 'text_en' ] ] , $body[ 'links' ][ 'articles' ] ) ;
+    }
+
+    // =========================================================================
+    // requestInBackground()
+    // =========================================================================
+
+    /**
+     * What the server answers to a request it takes as a job.
+     */
+    private function accepted( string $id = '42' ) : Response
+    {
+        return new Response( 202 , [ 'x-arango-async-id' => $id ] , '' ) ;
+    }
+
+    public function testRequestInBackgroundAsksForTheResultUntilItIsThere() :void
+    {
+        $history = [] ;
+        $client  = $this->makeClient
+        (
+            $this->defaultOptions() ,
+            [
+                $this->accepted() ,
+                new Response( 204 ) ,
+                new Response( 204 ) ,
+                new Response( 201 , [ 'x-arango-async-id' => '42' ] , '{"id":"users/1"}' ) ,
+            ] ,
+            $history ,
+        ) ;
+
+        $response = new Database( $client , 'mydb' )->requestInBackground( HttpMethod::POST , '/_api/index' , [ 'type' => 'persistent' ] , [ 'collection' => 'users' ] ) ;
+
+        $this->assertSame( 201 , $response->status ) ;
+        $this->assertSame( [ 'id' => 'users/1' ] , $response->body ) ;
+        $this->assertCount( 4 , $history ) ;
+
+        $sent = $history[ 0 ][ 'request' ] ;
+        $this->assertSame( 'store' , $sent->getHeaderLine( 'x-arango-async' ) ) ;
+        $this->assertSame( 'http://127.0.0.1:8529/_db/mydb/_api/index?collection=users' , (string) $sent->getUri() ) ;
+
+        $asked = $history[ 3 ][ 'request' ] ;
+        $this->assertSame( HttpMethod::PUT , $asked->getMethod() ) ;
+        $this->assertSame( 'http://127.0.0.1:8529/_db/mydb/_api/job/42' , (string) $asked->getUri() ) ;
+        $this->assertSame( '' , $asked->getHeaderLine( 'x-arango-async' ) ) ;
+    }
+
+    public function testRequestInBackgroundTellsARefusalWithItsReason() :void
+    {
+        $client = $this->makeClient
+        (
+            $this->defaultOptions() ,
+            [
+                $this->accepted() ,
+                new Response( 204 ) ,
+                new Response( 400 , [ 'x-arango-async-id' => '42' ] , '{"error":true,"code":400,"errorNum":1210,"errorMessage":"unique constraint violated"}' ) ,
+            ] ,
+        ) ;
+
+        $this->expectException( ArangoException::class ) ;
+        $this->expectExceptionMessage( 'unique constraint violated' ) ;
+
+        new Database( $client , 'mydb' )->requestInBackground( HttpMethod::POST , '/_api/index' ) ;
+    }
+
+    /**
+     * A `204` with the number of the job is its result ; without, the job is not done.
+     */
+    public function testRequestInBackgroundReadsAResultWithoutContent() :void
+    {
+        $client = $this->makeClient
+        (
+            $this->defaultOptions() ,
+            [ $this->accepted() , new Response( 204 , [ 'x-arango-async-id' => '42' ] ) ] ,
+        ) ;
+
+        $this->assertSame( 204 , new Database( $client , 'mydb' )->requestInBackground( HttpMethod::DELETE , '/_api/any' )->status ) ;
+    }
+
+    public function testRequestInBackgroundReturnsAnAnswerGivenAtOnce() :void
+    {
+        $history = [] ;
+        $client  = $this->makeClient( $this->defaultOptions() , [ new Response( 201 , [] , '{"id":"users/1"}' ) ] , $history ) ;
+
+        $this->assertSame( [ 'id' => 'users/1' ] , new Database( $client , 'mydb' )->requestInBackground( HttpMethod::POST , '/_api/index' )->body ) ;
+        $this->assertCount( 1 , $history ) ;
+    }
+
+    public function testRequestInBackgroundGivesUpAfterItsTimeout() :void
+    {
+        $client = $this->makeClient( $this->defaultOptions() , [ $this->accepted() , new Response( 204 ) ] ) ;
+
+        $this->expectException( NetworkException::class ) ;
+        $this->expectExceptionMessage( 'the server has not finished after 0 s' ) ;
+
+        new Database( $client , 'mydb' )->requestInBackground( HttpMethod::POST , '/_api/index' , timeout : 0 ) ;
     }
 }

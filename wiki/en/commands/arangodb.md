@@ -1164,6 +1164,8 @@ Each index is on its own: one the server refuses does not stop the others. The r
 
 What was created stays. Correct the cause — here, two books share a code — then run the command again.
 
+**A large index takes longer than the timeout of a request** (`timeout`). The command therefore hands its creation over to the server, then asks for the result, ten minutes at most. Beyond that, it says it had no answer: the server goes on alone, and running `doctor` again later is enough. With `--force`, the former index is then not put back, because the new one may still come. In PHP, `$db->indexBuildTimeout` sets that maximum, in seconds.
+
 ### The notes
 
 A note points at a declaration worth reading again. It may be on purpose: it never fails the command.

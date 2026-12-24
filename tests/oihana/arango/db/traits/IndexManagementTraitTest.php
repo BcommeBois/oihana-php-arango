@@ -7,6 +7,7 @@ use oihana\arango\clients\collection\Collection;
 use oihana\arango\clients\collection\indexes\IndexDefinition;
 use oihana\arango\clients\collection\indexes\InvertedIndex;
 use oihana\arango\clients\exceptions\ArangoException;
+use oihana\arango\clients\exceptions\NetworkException;
 use oihana\arango\db\enums\DiffKind;
 use oihana\arango\db\enums\DiffStatus;
 use oihana\arango\db\options\indexes\IndexOptions;
@@ -615,6 +616,67 @@ class IndexManagementTraitTest extends ArangoDBTestCase
 
         $this->assertFalse  ( $report->applied ) ;
         $this->assertContains( 'id : not rebuilt : locked ; the former index is still there' , $report->remaining ) ;
+    }
+
+    // ---- an index that takes long to build ------------------------------------
+
+    public function testIndexesSyncGivesTheServerTimeToBuildAnIndex() :void
+    {
+        $collection = $this->collectionWithIndexes( [] ) ;
+        $collection->expects( $this->once() )->method( 'createIndex' )->with( $this->isInstanceOf( IndexDefinition::class ) , 90 )->willReturn( [ 'id' => 'places/2' ] ) ;
+
+        $db = $this->newArangoDB( $this->databaseReturning( $collection ) ) ;
+
+        $this->assertSame( 600 , $db->indexBuildTimeout ) ;
+
+        $db->indexBuildTimeout = 90 ;
+
+        $this->assertTrue( $db->indexesSync( 'places' , $this->declaredIndexes() )->settled() ) ;
+    }
+
+    public function testCreateIndexDoesNotWaitBeyondTheRequest() :void
+    {
+        $collection = $this->createMock( Collection::class ) ;
+        $collection->expects( $this->once() )->method( 'createIndex' )->with( $this->isInstanceOf( IndexDefinition::class ) , null )->willReturn( [ 'id' => 'places/2' ] ) ;
+
+        $this->newArangoDB( $this->databaseReturning( $collection ) )->createIndex( 'places' , $this->declaredIndexes()[ 0 ] ) ;
+    }
+
+    public function testIndexesSyncDoesNotSayThatAnIndexWithoutAnswerIsNotCreated() :void
+    {
+        $collection = $this->collectionWithIndexes( [] ) ;
+        $collection->method( 'createIndex' )->willThrowException( new NetworkException( 'the server has not finished after 600 s' ) ) ;
+
+        $report = $this->newArangoDB( $this->databaseReturning( $collection ) )->indexesSync( 'places' , $this->declaredIndexes() ) ;
+
+        $this->assertFalse( $report->applied ) ;
+        $this->assertSame ( [ 'id : missing on the server — no answer to its creation : the server has not finished after 600 s' ] , $report->remaining ) ;
+    }
+
+    /**
+     * The server may still be building the new index : the former would take its name, or stay beside it.
+     */
+    public function testIndexesSyncWithForceDoesNotPutTheFormerIndexBackWithoutARefusal() :void
+    {
+        $collection = $this->collectionWithIndexes( [ $this->serverIndex( [ 'unique' => false ] ) ] ) ;
+        $collection->expects( $this->once() )->method( 'createIndex' )->willThrowException( new NetworkException( 'the server has not finished after 600 s' ) ) ;
+
+        $report = $this->newArangoDB( $this->databaseReturning( $collection ) )->indexesSync( 'places' , $this->declaredIndexes() , force : true ) ;
+
+        $this->assertFalse  ( $report->applied ) ;
+        $this->assertContains( 'id : no answer to its rebuild : the server has not finished after 600 s ; the former index is dropped, the new one may still come' , $report->remaining ) ;
+    }
+
+    public function testIndexesSyncWithForceCreatesNothingWhenTheRemovalHasNoAnswer() :void
+    {
+        $collection = $this->collectionWithIndexes( [ $this->serverIndex( [ 'unique' => false ] ) ] ) ;
+        $collection->expects( $this->once()  )->method( 'dropIndex' )->with( 'places/1' , 600 )->willThrowException( new NetworkException( 'the server has not finished after 600 s' ) ) ;
+        $collection->expects( $this->never() )->method( 'createIndex' ) ;
+
+        $report = $this->newArangoDB( $this->databaseReturning( $collection ) )->indexesSync( 'places' , $this->declaredIndexes() , force : true ) ;
+
+        $this->assertFalse  ( $report->applied ) ;
+        $this->assertContains( 'id : not rebuilt : the server has not finished after 600 s ; the former index may still be dropped' , $report->remaining ) ;
     }
 
     // ---- inverted indexes ---------------------------------------------------

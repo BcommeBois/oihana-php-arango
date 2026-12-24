@@ -5,6 +5,7 @@ namespace oihana\arango\db\traits ;
 use ReflectionException ;
 
 use oihana\arango\clients\exceptions\ArangoException ;
+use oihana\arango\clients\exceptions\NetworkException ;
 
 use oihana\arango\clients\collection\Collection ;
 use oihana\arango\clients\collection\indexes\enums\IndexField ;
@@ -36,6 +37,14 @@ use oihana\arango\db\results\DiffReport ;
 trait IndexManagementTrait
 {
     use CollectionManagementTrait ;
+
+    /**
+     * How long {@see indexesSync()} waits for the server to drop or to build an
+     * index, in seconds.
+     *
+     * @var int
+     */
+    public int $indexBuildTimeout = 600 ;
 
     /**
      * Creates an index on a collection.
@@ -236,6 +245,9 @@ trait IndexManagementTrait
      * left, with the reason of the server. A rebuild that is refused puts the
      * former index back.
      *
+     * An index may take longer to build than the timeout of the connection : the
+     * server is given {@see $indexBuildTimeout} seconds, and its real answer is told.
+     *
      * @param string                                                          $collection The name of the collection.
      * @param array<int, IndexDefinition|IndexOptions|array<string, mixed>>    $indexes    The declared indexes (the model `AQL::INDEXES` list).
      * @param bool                                                            $force      Allow the drop + recreate of drifted indexes.
@@ -271,8 +283,13 @@ trait IndexManagementTrait
                 {
                     try
                     {
-                        $this->buildIndex( $collection , $declared ) ;
+                        $this->buildIndex( $collection , $declared , $this->indexBuildTimeout ) ;
                         $repaired[] = $label . ' : created' ;
+                    }
+                    catch ( NetworkException $exception )
+                    {
+                        $this->logger?->warning( $exception->getMessage() ) ;
+                        $remaining[] = $label . ' : missing on the server — no answer to its creation : ' . $exception->getMessage() ;
                     }
                     catch ( ArangoException $exception )
                     {
@@ -303,7 +320,7 @@ trait IndexManagementTrait
                 }
                 else
                 {
-                    $remaining = [ ...$remaining , ...$drift , $label . ' : not rebuilt : ' . $failure ] ;
+                    $remaining = [ ...$remaining , ...$drift , $label . ' : ' . $failure ] ;
                 }
             }
 
@@ -330,13 +347,14 @@ trait IndexManagementTrait
      *
      * @param string                                            $collection The name of the collection.
      * @param IndexDefinition|IndexOptions|array<string, mixed> $index      The declared index.
+     * @param int|null                                          $timeout    How long to wait for a long build, in seconds — as long as a request when null.
      *
      * @return array<string, mixed> The server response.
      *
      * @throws ArangoException     When the server refuses the index.
      * @throws ReflectionException When the {@see IndexOptions} cannot be serialised.
      */
-    private function buildIndex( string $collection , IndexDefinition|IndexOptions|array $index ) : array
+    private function buildIndex( string $collection , IndexDefinition|IndexOptions|array $index , ?int $timeout = null ) : array
     {
         $definition = match( true )
         {
@@ -345,7 +363,7 @@ trait IndexManagementTrait
             default                           => new RawIndexDefinition( $index ) ,
         } ;
 
-        return $this->database->collection( $collection )->createIndex( $definition ) ;
+        return $this->database->collection( $collection )->createIndex( $definition , $timeout ) ;
     }
 
     /**
@@ -637,13 +655,14 @@ trait IndexManagementTrait
     /**
      * Drops an index and creates its new definition. When the server refuses the
      * new one, the former is created again from its own description : a rebuild
-     * that fails must not cost the index in place.
+     * that fails must not cost the index in place. Without an answer, it is not :
+     * the new one may still come.
      *
      * @param string                                            $collection The name of the collection.
      * @param IndexDefinition|IndexOptions|array<string, mixed> $declared   The new definition.
      * @param array<string, mixed>                              $former     The index in place, as the server describes it.
      *
-     * @return string|null Null when the index is rebuilt, the reason and the fate of the former one otherwise.
+     * @return string|null Null when the index is rebuilt, what happened and the fate of the former one otherwise.
      *
      * @throws ReflectionException When the {@see IndexOptions} cannot be serialised.
      */
@@ -651,30 +670,40 @@ trait IndexManagementTrait
     {
         try
         {
-            $this->database->collection( $collection )->dropIndex( $former[ IndexField::ID ] ?? $former[ IndexField::NAME ] ?? '' ) ;
+            $this->database->collection( $collection )->dropIndex( $former[ IndexField::ID ] ?? $former[ IndexField::NAME ] ?? '' , $this->indexBuildTimeout ) ;
+        }
+        catch ( NetworkException $exception )
+        {
+            $this->logger?->warning( $exception->getMessage() ) ;
+            return 'not rebuilt : ' . $exception->getMessage() . ' ; the former index may still be dropped' ;
         }
         catch ( ArangoException $exception )
         {
             $this->logger?->warning( $exception->getMessage() ) ;
-            return $exception->getMessage() . ' ; the former index is still there' ;
+            return 'not rebuilt : ' . $exception->getMessage() . ' ; the former index is still there' ;
         }
 
         try
         {
-            $this->buildIndex( $collection , $declared ) ;
+            $this->buildIndex( $collection , $declared , $this->indexBuildTimeout ) ;
             return null ;
+        }
+        catch ( NetworkException $exception )
+        {
+            $this->logger?->warning( $exception->getMessage() ) ;
+            return 'no answer to its rebuild : ' . $exception->getMessage() . ' ; the former index is dropped, the new one may still come' ;
         }
         catch ( ArangoException $exception )
         {
             $this->logger?->warning( $exception->getMessage() ) ;
-            $reason = $exception->getMessage() ;
+            $reason = 'not rebuilt : ' . $exception->getMessage() ;
         }
 
         unset( $former[ IndexField::ID ] ) ;
 
         try
         {
-            $this->buildIndex( $collection , $former ) ;
+            $this->buildIndex( $collection , $former , $this->indexBuildTimeout ) ;
             return $reason . ' ; the former index is back' ;
         }
         catch ( ArangoException $exception )

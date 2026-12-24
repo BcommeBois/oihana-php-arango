@@ -1208,6 +1208,27 @@ class CollectionTest extends TestCase
     // createIndex() / dropIndex() / indexes() — Lot 5.3
     // =========================================================================
 
+    public function testCreateIndexFollowsALongBuildWhenItIsGivenATime() :void
+    {
+        $history = [] ;
+        $col     = $this->makeCollection
+        (
+            [
+                new Response( 202 , [ 'x-arango-async-id' => '7' ] , '' ) ,
+                new Response( 204 ) ,
+                new Response( 201 , [ 'x-arango-async-id' => '7' ] , '{"id":"users/idx_email","type":"persistent"}' ) ,
+            ] ,
+            $history ,
+        ) ;
+
+        $meta = $col->createIndex( new PersistentIndex( fields : [ 'email' ] ) , timeout : 5 ) ;
+
+        $this->assertSame ( 'users/idx_email' , $meta[ 'id' ] ) ;
+        $this->assertCount( 3 , $history ) ;
+        $this->assertSame ( 'store' , $history[ 0 ][ 'request' ]->getHeaderLine( 'x-arango-async' ) ) ;
+        $this->assertSame ( 'http://127.0.0.1:8529/_db/mydb/_api/index?collection=users' , (string) $history[ 0 ][ 'request' ]->getUri() ) ;
+    }
+
     public function testCreateIndexPostsDefinitionPayload() :void
     {
         $history = [] ;
@@ -1322,6 +1343,27 @@ class CollectionTest extends TestCase
             'http://127.0.0.1:8529/_db/mydb/_api/index/users/12345' ,
             (string) $sent->getUri() ,
         ) ;
+    }
+
+    public function testDropIndexFollowsALongRemovalWhenItIsGivenATime() :void
+    {
+        $history = [] ;
+        $col     = $this->makeCollection
+        (
+            [
+                new Response( 202 , [ 'x-arango-async-id' => '7' ] , '' ) ,
+                new Response( 204 ) ,
+                new Response( 200 , [ 'x-arango-async-id' => '7' ] , '{}' ) ,
+            ] ,
+            $history ,
+        ) ;
+
+        $col->dropIndex( 'users/12345' , timeout : 5 ) ;
+
+        $this->assertCount( 3 , $history ) ;
+        $this->assertSame ( HttpMethod::DELETE , $history[ 0 ][ 'request' ]->getMethod() ) ;
+        $this->assertSame ( 'store' , $history[ 0 ][ 'request' ]->getHeaderLine( 'x-arango-async' ) ) ;
+        $this->assertSame ( 'http://127.0.0.1:8529/_db/mydb/_api/index/users/12345' , (string) $history[ 0 ][ 'request' ]->getUri() ) ;
     }
 
     public function testDropIndexAcceptsBareKeyAndPrefixesCollection() :void

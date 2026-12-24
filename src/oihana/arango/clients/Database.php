@@ -7,7 +7,9 @@ use SensitiveParameter ;
 use Throwable ;
 
 use oihana\enums\Boolean ;
+use oihana\enums\http\HttpHeader ;
 use oihana\enums\http\HttpMethod ;
+use oihana\enums\http\HttpStatusCode ;
 
 use oihana\arango\clients\analyzer\Analyzer ;
 use oihana\arango\clients\analyzer\AnalyzerOptions ;
@@ -20,6 +22,7 @@ use oihana\arango\clients\cursor\Cursor ;
 use oihana\arango\clients\cursor\enums\CursorField ;
 use oihana\arango\clients\enums\ArangoRoute ;
 use oihana\arango\clients\exceptions\ArangoException ;
+use oihana\arango\clients\exceptions\NetworkException ;
 use oihana\arango\clients\graph\EdgeDefinition ;
 use oihana\arango\clients\graph\Graph ;
 use oihana\arango\clients\http\HttpResponse ;
@@ -63,6 +66,31 @@ readonly class Database
     public function __construct( #[SensitiveParameter] public ArangoClient $client , public string $name ) {}
 
     /**
+     * How long {@see requestInBackground()} waits for a result by default, in seconds.
+     */
+    public const int DEFAULT_BACKGROUND_TIMEOUT = 600 ;
+
+    /**
+     * The `Accept` header of a request whose answer may be empty.
+     */
+    private const string ANY_MEDIA_TYPE = '*/*' ;
+
+    /**
+     * Header that hands a request over to the server as a job.
+     */
+    private const string ASYNC_HEADER = 'x-arango-async' ;
+
+    /**
+     * Header of the number of a job, on the answer that takes it and on its result.
+     */
+    private const string ASYNC_ID_HEADER = 'x-arango-async-id' ;
+
+    /**
+     * The value of {@see ASYNC_HEADER} that keeps the result of the job.
+     */
+    private const string ASYNC_STORE = 'store' ;
+
+    /**
      * Field carrying the collections-scope object on `POST /_api/transaction/begin`.
      */
     private const string COLLECTIONS_FIELD = 'collections' ;
@@ -71,6 +99,16 @@ readonly class Database
      * Query parameter used by `GET /_api/collection` to skip system collections.
      */
     private const string EXCLUDE_SYSTEM_PARAM = 'excludeSystem' ;
+
+    /**
+     * The longest pause between two questions about a job, in microseconds.
+     */
+    private const int MAX_POLL_DELAY = 250_000 ;
+
+    /**
+     * The first pause between two questions about a job, in microseconds : doubled each time, a short job is not slowed down.
+     */
+    private const int MIN_POLL_DELAY = 5_000 ;
 
     /**
      * Field carrying the transaction id on `/_api/transaction/*` responses.
@@ -799,6 +837,70 @@ readonly class Database
             databaseOverride : $this->name ,
             transactionId    : $transactionId ,
         ) ;
+    }
+
+    /**
+     * Sends a request the server takes as a job, and asks for its result until it is there.
+     *
+     * A request that outlasts the timeout of the connection is cut, and nothing tells what the server made of it. Here,
+     * each exchange is short : the server says at once that it took the request, then gives its real answer, or its
+     * refusal, once it is done. For the operations that may be long, such as the creation of an index.
+     *
+     * @param string                           $method  HTTP verb.
+     * @param string                           $path    API path beginning with `/`.
+     * @param array<string, mixed>|string|null $body    Request body, as in {@see request()}.
+     * @param array<string, mixed>             $query   Query string parameters.
+     * @param int                              $timeout How long to wait for the result, in seconds.
+     *
+     * @return HttpResponse The answer of the server to the request.
+     *
+     * @throws NetworkException When the server has not finished in time — it goes on alone —, or cannot be reached.
+     * @throws ArangoException  When the server refuses the request.
+     *
+     * @see https://docs.arangodb.com/stable/develop/http-api/jobs/
+     */
+    public function requestInBackground
+    (
+        string            $method ,
+        string            $path ,
+        array|string|null $body    = null ,
+        array             $query   = [] ,
+        int               $timeout = self::DEFAULT_BACKGROUND_TIMEOUT ,
+    )
+    : HttpResponse
+    {
+        // The server takes the request with an empty answer : the transport must not expect JSON.
+        $headers  = [ self::ASYNC_HEADER => self::ASYNC_STORE , HttpHeader::ACCEPT => self::ANY_MEDIA_TYPE ] ;
+        $response = $this->request( $method , $path , $body , $query , $headers ) ;
+        $job      = $response->header( self::ASYNC_ID_HEADER ) ;
+
+        if ( $job === null )
+        {
+            return $response ; // answered at once
+        }
+
+        $deadline = microtime( true ) + $timeout ;
+        $delay    = self::MIN_POLL_DELAY ;
+
+        while ( true )
+        {
+            $response = $this->request( HttpMethod::PUT , ArangoRoute::JOB . '/' . rawurlencode( $job ) ) ;
+
+            // Without the number of the job, a 204 is not its result : it is not done.
+            if ( $response->status !== HttpStatusCode::NO_CONTENT || $response->header( self::ASYNC_ID_HEADER ) !== null )
+            {
+                return $response ;
+            }
+
+            if ( microtime( true ) >= $deadline )
+            {
+                throw new NetworkException( sprintf( 'the server has not finished after %d s' , $timeout ) ) ;
+            }
+
+            usleep( $delay ) ;
+
+            $delay = min( $delay * 2 , self::MAX_POLL_DELAY ) ;
+        }
     }
 
     /**

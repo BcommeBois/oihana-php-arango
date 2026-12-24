@@ -7,9 +7,12 @@ use Devium\Toml\TomlError;
 use oihana\arango\clients\collection\indexes\InvertedIndex;
 use oihana\arango\clients\collection\indexes\enums\IndexType;
 use oihana\arango\clients\Database;
+use oihana\arango\clients\enums\ArangoRoute;
 use oihana\arango\db\ArangoDB;
 use oihana\arango\db\enums\ArangoConfig;
 use oihana\arango\db\enums\DiffStatus;
+use oihana\enums\http\HttpHeader;
+use oihana\enums\http\HttpMethod;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -63,13 +66,15 @@ final class IndexSyncIntegrationTest extends IntegrationTestCase
     /**
      * A façade wired to the disposable database.
      *
+     * @param array<string, mixed> $options What it changes in the connection.
+     *
      * @throws TomlError
      */
-    private function facade() :ArangoDB
+    private function facade( array $options = [] ) :ArangoDB
     {
         $config = initConfig( basePath: dirname( __DIR__ , 4 ) . DIRECTORY_SEPARATOR . 'configs' ) ;
 
-        return new ArangoDB( [ ...( $config[ 'arango' ] ?? [] ) , ArangoConfig::DATABASE => self::$database ] , new NullLogger() ) ;
+        return new ArangoDB( [ ...( $config[ 'arango' ] ?? [] ) , ArangoConfig::DATABASE => self::$database , ...$options ] , new NullLogger() ) ;
     }
 
     /**
@@ -188,5 +193,78 @@ final class IndexSyncIntegrationTest extends IntegrationTestCase
         $this->assertTrue( $report->settled() ) ;
         $this->assertSame( [ 'byTitle : rebuilt' ] , $report->repaired ) ;
         $this->assertTrue( $this->definitions()[ 'byTitle' ][ 'unique' ] ) ;
+    }
+
+    /**
+     * A façade whose requests are cut long before the server can build an index : a query holds the collection for a second,
+     * and the build waits for its turn.
+     *
+     * @throws TomlError
+     */
+    private function hurriedFacade() :ArangoDB
+    {
+        self::$db->request
+        (
+            method  : HttpMethod::POST ,
+            path    : ArangoRoute::CURSOR ,
+            body    : [ 'query' => 'FOR book IN ' . self::COLLECTION . ' LIMIT 1 FILTER SLEEP( 1 ) == null UPDATE book WITH { x : 1 } IN ' . self::COLLECTION ] ,
+            headers : [ 'x-arango-async' => 'true' , HttpHeader::ACCEPT => '*/*' ]
+        ) ;
+
+        usleep( 100_000 ) ; // the query takes the collection first
+
+        return $this->facade( [ ArangoConfig::TIMEOUT => 0.4 ] ) ;
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: string}> The declared name of the index, and its label.
+     */
+    public static function names() :array
+    {
+        return
+        [
+            'named'   => [ [ 'name' => 'byTitle' ] , 'byTitle' ] ,
+            'unnamed' => [ []                      , 'persistent(title)' ] ,
+        ] ;
+    }
+
+    /**
+     * @param array<string, mixed> $name
+     */
+    #[DataProvider( 'names' )]
+    public function testAnIndexLongerThanTheRequestIsWaitedFor( array $name , string $label ) :void
+    {
+        $report = $this->hurriedFacade()->indexesSync( self::COLLECTION , [ [ 'type' => 'persistent' , 'fields' => [ 'title' ] , ...$name ] ] ) ;
+
+        $this->assertSame( [] , $report->remaining ) ;
+        $this->assertSame( [ $label . ' : created' ] , $report->repaired ) ;
+        $this->assertCount( 1 , $this->indexes() ) ;
+    }
+
+    /**
+     * @param array<string, mixed> $name
+     */
+    #[DataProvider( 'names' )]
+    public function testARebuildLongerThanTheRequestIsWaitedFor( array $name , string $label ) :void
+    {
+        $this->facade()->createIndex( self::COLLECTION , [ 'type' => 'persistent' , 'fields' => [ 'title' ] , 'estimates' => true , ...$name ] ) ;
+
+        $drifted = [ [ 'type' => 'persistent' , 'fields' => [ 'title' ] , 'estimates' => false , ...$name ] ] ;
+        $report  = $this->hurriedFacade()->indexesSync( self::COLLECTION , $drifted , force : true ) ;
+
+        $this->assertSame ( [] , $report->remaining ) ;
+        $this->assertSame ( [ $label . ' : rebuilt' ] , $report->repaired ) ;
+        $this->assertCount( 1 , $this->indexes() ) ;
+        $this->assertFalse( $this->indexes()[ 0 ][ 'estimates' ] ) ;
+    }
+
+    public function testAnIndexRefusedAfterTheRequestIsToldWithItsReason() :void
+    {
+        $report = $this->hurriedFacade()->indexesSync( self::COLLECTION , [ [ 'type' => 'persistent' , 'name' => 'byCode' , 'fields' => [ 'code' ] , 'unique' => true ] ] ) ;
+
+        $this->assertFalse( $report->applied ) ;
+        $this->assertStringStartsWith( 'byCode : missing on the server — not created : ' , $report->remaining[ 0 ] ) ;
+        $this->assertStringContainsString( 'unique constraint violated' , $report->remaining[ 0 ] ) ;
+        $this->assertSame( [] , $this->indexes() ) ;
     }
 }

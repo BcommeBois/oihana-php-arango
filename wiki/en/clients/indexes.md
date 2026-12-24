@@ -24,14 +24,23 @@ $users->dropIndex( 'idx_email' ) ;
 
 | Method | Returns | Wraps |
 |---|---|---|
-| `createIndex( IndexDefinition $def )` | `array` — server response with `id`, `type`, `fields`, type-specific metadata | `POST /_api/index` |
-| `dropIndex( string $idOrHandle )` | `void` | `DELETE /_api/index/{handle}` |
+| `createIndex( IndexDefinition $def , ?int $timeout )` | `array` — server response with `id`, `type`, `fields`, type-specific metadata | `POST /_api/index` |
+| `dropIndex( string $idOrHandle , ?int $timeout )` | `void` | `DELETE /_api/index/{handle}` |
 | `index( string $idOrHandle )` | `array` — raw definition | `GET /_api/index/{handle}` |
 | `indexes()` | `array` — list of raw definitions, including the built-in `primary` and `edge` indexes | `GET /_api/index?collection=…` |
 
 `idOrHandle` accepts either a full handle (`users/idx_email`) or just the key/name part (`idx_email`) — the collection name is prepended automatically.
 
 All four methods throw `ArangoException` on transport or server error. `index()` throws if the index doesn't exist.
+
+**An index that takes long to build.** By default, the request is cut at the timeout of the connection (`requestTimeout`): it fails, while the server goes on and finishes the index. Give a `timeout`, in seconds, to hand the work over to the server and wait for its real answer:
+
+```php
+$users->createIndex( new PersistentIndex( fields : [ 'email' ] ) , timeout : 600 ) ;
+$users->dropIndex( 'idx_email' , timeout : 600 ) ; // the removal waits for the writes in progress
+```
+
+Beyond that time, a `NetworkException` says the server has not finished; it goes on alone. For another long operation, `Database::requestInBackground()` follows the same method.
 
 ## Typed index classes
 

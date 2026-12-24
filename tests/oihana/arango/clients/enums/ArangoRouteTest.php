@@ -27,6 +27,7 @@ class ArangoRouteTest extends TestCase
         $this->assertSame( '/_api/gharial'               , ArangoRoute::GHARIAL            ) ;
         $this->assertSame( '/_api/import'                , ArangoRoute::IMPORT             ) ;
         $this->assertSame( '/_api/index'                 , ArangoRoute::INDEX              ) ;
+        $this->assertSame( '/_api/job'                   , ArangoRoute::JOB                ) ;
         $this->assertSame( '/_open/auth'                 , ArangoRoute::OPEN_AUTH          ) ;
         $this->assertSame( '/_api/query'                 , ArangoRoute::QUERY              ) ;
         $this->assertSame( '/_api/transaction'           , ArangoRoute::TRANSACTION        ) ;
@@ -49,6 +50,7 @@ class ArangoRouteTest extends TestCase
             '/_api/gharial' ,
             '/_api/import' ,
             '/_api/index' ,
+            '/_api/job' ,
             '/_open/auth' ,
             '/_api/query' ,
             '/_api/transaction' ,

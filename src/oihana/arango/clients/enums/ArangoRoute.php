@@ -106,6 +106,13 @@ class ArangoRoute
     public const string INDEX = '/_api/index' ;
 
     /**
+     * Asynchronous jobs endpoint — `PUT /_api/job/{id}` gives the result of a
+     * request the server took as a job, once it is done
+     * ({@see \oihana\arango\clients\Database::requestInBackground()}).
+     */
+    public const string JOB = '/_api/job' ;
+
+    /**
      * Unauthenticated authentication endpoint — `POST /_open/auth`. Trades
      * a `{username, password}` payload for a JWT.
      */

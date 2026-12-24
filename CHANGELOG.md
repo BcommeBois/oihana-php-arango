@@ -113,6 +113,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-24** — **An index that takes long to build is no longer told as not created.** The request was cut at the timeout
+  of the connection, while the server went on and built the index : `doctor --apply` failed, and with `--force` the former
+  index was put back in place of the new one, or beside it. `indexesSync()` now hands the removal and the
+  creation over to the server as a job, and asks for its real answer, `$indexBuildTimeout` seconds at most, 600 by default.
+  Without an answer, the report says so, and the former index is not put back. New : `Database::requestInBackground()`, a
+  `$timeout` on `Collection::createIndex()` and `dropIndex()`, `ArangoRoute::JOB`. Documented in
+  `wiki/{fr,en}/commands/arangodb.md` and `wiki/{fr,en}/clients/indexes.md`.
 - **2026-12-24** — **The stop conditions of a traversal are kept whole too.** `aqlPrune()`, behind `AQL::PRUNE`, joined its
   conditions as `aqlFilter()` did : next to `vertex.hidden != true`, a condition that holds an "or" cut branches the other one
   keeps. Both now go through a new function, `joinConditions()`. Documented in `wiki/{fr,en}/aql/aql-operations.md`.

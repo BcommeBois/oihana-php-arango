@@ -1183,6 +1183,8 @@ Chaque index est traité à part : un index refusé par le serveur n'arrête pas
 
 Ce qui a été créé reste. On corrige la cause — ici, deux livres portent le même code — puis on relance la commande.
 
+**Un gros index demande plus de temps que le délai d'une requête** (`timeout`). La commande confie donc sa création au serveur, puis lui demande le résultat, dix minutes au plus. Au-delà, elle dit qu'elle n'a pas eu de réponse : le serveur continue seul, et il suffit de relancer `doctor` plus tard. Avec `--force`, l'ancien index n'est alors pas remis, car le nouveau peut encore arriver. En PHP, ce maximum se règle avec `$db->indexBuildTimeout`, en secondes.
+
 ### Les notes
 
 Une note signale une déclaration à relire. Elle peut être voulue : elle ne fait jamais échouer la commande.

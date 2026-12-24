@@ -248,20 +248,20 @@ readonly class Collection
      * Creates a secondary index on this collection.
      *
      * @param IndexDefinition $definition Index definition built from one of the {@see indexes} value objects (PersistentIndex, GeoIndex, TtlIndex, FulltextIndex, …).
+     * @param int|null        $timeout    How long to wait for a long build, in seconds ({@see Database::requestInBackground()}). When null, the request is cut at the timeout of the connection, and the server goes on alone.
      *
      * @return array<string, mixed> Raw server response (carries the assigned `id`, the resolved type, the indexed fields, …).
      *
      * @throws ArangoException When the request fails.
      */
-    public function createIndex( IndexDefinition $definition ) : array
+    public function createIndex( IndexDefinition $definition , ?int $timeout = null ) : array
     {
-        $response = $this->database->request
-        (
-            method : HttpMethod::POST ,
-            path   : ArangoRoute::INDEX ,
-            body   : $definition->toArray() ,
-            query  : [ self::COLLECTION_QUERY_PARAM => $this->name ] ,
-        ) ;
+        $body  = $definition->toArray() ;
+        $query = [ self::COLLECTION_QUERY_PARAM => $this->name ] ;
+
+        $response = $timeout === null
+                  ? $this->database->request            ( HttpMethod::POST , ArangoRoute::INDEX , $body , $query )
+                  : $this->database->requestInBackground( HttpMethod::POST , ArangoRoute::INDEX , $body , $query , $timeout ) ;
 
         return is_array( $response->body ) ? $response->body : [] ;
     }
@@ -327,13 +327,14 @@ readonly class Collection
      * `idx_email_unique`) — the collection name is prefixed
      * automatically when missing.
      *
-     * @param string $idOrName Full handle or key/name of the index to drop.
+     * @param string   $idOrName Full handle or key/name of the index to drop.
+     * @param int|null $timeout  How long to wait when the collection is busy, in seconds, as in {@see createIndex()}.
      *
      * @return void
      *
      * @throws ArangoException When the request fails.
      */
-    public function dropIndex( string $idOrName ) : void
+    public function dropIndex( string $idOrName , ?int $timeout = null ) : void
     {
         if ( !str_contains( $idOrName , '/' ) )
         {
@@ -342,11 +343,16 @@ readonly class Collection
 
         [ $collectionPart , $keyPart ] = explode( '/' , $idOrName , 2 ) ;
 
-        $this->database->request
-        (
-            method : HttpMethod::DELETE ,
-            path   : ArangoRoute::INDEX . '/' . rawurlencode( $collectionPart ) . '/' . rawurlencode( $keyPart ) ,
-        ) ;
+        $path = ArangoRoute::INDEX . '/' . rawurlencode( $collectionPart ) . '/' . rawurlencode( $keyPart ) ;
+
+        if ( $timeout === null )
+        {
+            $this->database->request( HttpMethod::DELETE , $path ) ;
+        }
+        else
+        {
+            $this->database->requestInBackground( HttpMethod::DELETE , $path , timeout : $timeout ) ;
+        }
     }
 
     /**
