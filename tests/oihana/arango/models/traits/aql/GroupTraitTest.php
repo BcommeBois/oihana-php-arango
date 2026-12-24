@@ -225,6 +225,19 @@ class GroupTraitTest extends TestCase
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
+    public function testAggregateNamedByItsFunctionAndItsField() :void
+    {
+        $stub  = $this->stub( [ 'category' => 'category' ] , [ 'amount' => 'amount' ] ) ;
+        $group = [ Arango::GROUP => [ Group::BY => 'category' , Group::AGG => [ 'total' => [ Group::FIELD => 'amount' , Group::FUNC => 'sum' ] ] ] ] ;
+
+        $this->assertSame( 'COLLECT category = doc.category AGGREGATE total = SUM(doc.amount)' , aqlCollect( $stub->prepareCollect( $group ) ) ) ;
+        $this->assertSame( [ 'total' ] , $stub->summedAggregates( $group ) ) ;
+    }
+
+    /**
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
     public function testUnknownAggregateCodeIsSkipped() :void
     {
         $spec = $this->stub( [ 'category' => 'category' ] , [ 'amount' => 'amount' ] )->prepareCollect(

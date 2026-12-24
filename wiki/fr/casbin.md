@@ -165,7 +165,8 @@ tenir deux permissions qui écrivent la même règle.
 Un retrait ne retire donc la *policy* que si **aucun autre chemin** ne la donne encore au sujet
 (`CasbinPolicySyncGrantTrait`) : détacher une politique d'un rôle qui tient aussi ses permissions en direct lui laisse
 ses droits. La suppression d'une politique ignore la politique supprimée, dont les *edges* sont encore là au moment
-du signal. La suppression d'une **permission**, elle, la retire de tous les sujets : le droit n'existe plus.
+du signal. La suppression d'une **permission** la retire de tous les sujets, sauf de ceux qui tiennent la même règle par
+une autre permission. Les permissions supprimées par le même appel ne comptent pas.
 
 Si le graphe ne peut pas être lu pendant la vérification, la *policy* est retirée quand même, et un avertissement est
 écrit dans le journal : un droit perdu revient à la prochaine reconstruction, un droit gardé par erreur resterait

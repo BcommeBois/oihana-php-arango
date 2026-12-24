@@ -447,6 +447,35 @@ ones that were shared.
 dumps : clean it with `dump --prune`, or delete the file yourself. `restore --last`, run twice, restores the same archive
 twice, where it used to take the previous one.
 
+#### 41. A facet through a relation compares the type it receives
+
+A `Facet::EDGE` or `Facet::JOIN` facet turned every value into a text. ArangoDB ranks the numbers before the texts, so
+`{"area":{"op":"le","val":100}}` answered every document. A number is now compared to a number, a boolean to a boolean, as
+in a `Facet::FIELD` facet.
+
+- A field that keeps digits in a text, a zip code for example, no longer answers a number : send `{"zip":"97400"}`, not
+  `{"zip":97400}`.
+- `_key`, `_id`, `_rev`, `_from` and `_to` are not concerned : a number sent for one of them is still read as a text.
+- A negative number is a value : `{"level":-2}` asks for the level −2, where it was read as an exclusion. On a field that
+  holds texts, exclude with the text `"-2"`. On a key, `-1234` still excludes.
+- A facet that turned the field into a text to make up for this, `Facet::ALT => 'toString'` for example, now compares that
+  text to a number, and answers nothing : remove the `Facet::ALT`, or send a text.
+
+#### 42. A deleted permission leaves the rule another one still gives
+
+Two permissions may write the same rule. Deleting one took the rule away from a subject that held the other. The rule now
+stays as long as one of them gives it : to remove a right, delete, or detach, every permission that writes it.
+
+#### 43. A traversal with a minimum depth and no maximum is refused
+
+`aqlTraversal()` and `aqlTraversalRange()` wrote `3..`, which ArangoDB does not read : the query already failed. They now
+throw an `UnexpectedValueException`. A maximum alone, which failed too, starts at the first level.
+
+#### 44. `Arango::OMIT_WHEN` holds for the document an `upsert()` creates
+
+It only applied to the update. The attributes it names are now left out of the document created as well, and an empty list
+keeps the `null` values, as in `insert()`. Without the option, nothing changes.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

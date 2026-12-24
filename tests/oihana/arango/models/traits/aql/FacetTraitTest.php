@@ -278,6 +278,43 @@ class FacetTraitTest extends TestCase
         $this->assertSame( [ 'location_0' => '1234' ] , $binds ) ;
     }
 
+    public function testEdgeKeepsTheTypeOfANumberAndABoolean() :void
+    {
+        $binds = [] ;
+        $this->assertSame
+        (
+            'LENGTH(FOR doc_area IN INBOUND doc orgs_places FILTER doc_area != null FILTER doc_area.area >= @area_0 RETURN doc_area._key) > 0' ,
+            $this->stub()->callEdge( 'area' , [ FilterParam::OP => 'ge' , FilterParam::VAL => 100 ] , $binds , [ AQL::EDGE => 'orgs_places' , AQL::FIELDS => 'area' ] , AQL::DOC ) ,
+        ) ;
+        $this->assertSame( [ 'area_0' => 100 ] , $binds ) ;
+
+        $binds = [] ;
+        $this->stub()->callEdge( 'open' , false , $binds , [ AQL::EDGE => 'orgs_places' , AQL::FIELDS => 'open' ] , AQL::DOC ) ;
+        $this->assertSame( [ 'open_0' => false ] , $binds ) ;
+    }
+
+    public function testANegativeNumberExcludesAKeyAndIsAValueAnywhereElse() :void
+    {
+        $binds = [] ;
+        $this->assertStringEndsWith( ' == 0' , $this->stub()->callEdge( 'location' , -1234 , $binds , [ AQL::EDGE => 'orgs_places' ] , AQL::DOC ) ) ;
+        $this->assertSame( [ 'location_0' => '1234' ] , $binds ) ;
+
+        $binds = [] ;
+        $this->assertStringEndsWith( ' > 0' , $this->stub()->callEdge( 'level' , -2 , $binds , [ AQL::EDGE => 'orgs_places' , AQL::FIELDS => 'level' ] , AQL::DOC ) ) ;
+        $this->assertSame( [ 'level_0' => -2 ] , $binds ) ;
+    }
+
+    public function testEdgeComparesANumberToAKeyAsATextAndToAnotherFieldAsANumber() :void
+    {
+        $binds = [] ;
+        $this->assertSame
+        (
+            'LENGTH(FOR doc_place IN INBOUND doc orgs_places FILTER doc_place != null FILTER (doc_place._key == @place_0 || doc_place.area == @place_0_1 || doc_place.floor == @place_0_1) RETURN doc_place._key) > 0' ,
+            $this->stub()->callEdge( 'place' , 1234 , $binds , [ AQL::EDGE => 'orgs_places' , AQL::FIELDS => '_key,area,floor' ] , AQL::DOC ) ,
+        ) ;
+        $this->assertSame( [ 'place_0' => '1234' , 'place_0_1' => 1234 ] , $binds ) ;
+    }
+
     public function testEdgeMultipleValuesAreOredInOneTraversal() :void
     {
         $binds = [] ;

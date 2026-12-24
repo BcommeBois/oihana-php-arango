@@ -20,6 +20,7 @@ use oihana\arango\db\enums\Comparator;
 use oihana\arango\enums\Arango;
 use oihana\arango\enums\Filter;
 use oihana\arango\models\enums\filters\FilterParam;
+use oihana\arango\models\Documents;
 use oihana\arango\models\Edges;
 use oihana\arango\exceptions\RequestValidationException;
 use oihana\enums\Boolean;
@@ -928,7 +929,7 @@ trait HasHierarchicalFilter
             throw new RuntimeException("No model for join: $relationRef at path: $pathStr" ) ;
         }
 
-        $documents  = $this->container->get( $model ) ;
+        $documents  = $model instanceof Documents ? $model : $this->container->get( $model ) ;
         $collection = $documents?->collection;
 
         if ( !$collection )

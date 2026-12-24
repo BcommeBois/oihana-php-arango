@@ -405,7 +405,6 @@ class TraversalController extends Controller
             {
                 $param = $request?->getQueryParams()[ self::DEPTH_PARAM ] ?? null ;
                 $depth = is_numeric( $param ) ? (int) $param : 0 ;
-                // A MAX_DEPTH without a MIN_DEPTH yields an invalid `IN ..N` traversal.
                 $modelInit[ AQL::MIN_DEPTH ] = 1 ;
                 $modelInit[ AQL::MAX_DEPTH ] = $depth > 0 ? min( $depth , self::DEFAULT_MAX_DEPTH ) : self::DEFAULT_MAX_DEPTH ;
             }

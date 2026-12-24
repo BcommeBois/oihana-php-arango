@@ -475,7 +475,7 @@ Official docs: [Graph traversals](https://docs.arangodb.com/stable/aql/graphs/tr
 function aqlTraversalRange( ... ) : string
 ```
 
-Builds the `<min>..<max>` fragment (e.g. `1..1`, `1..5`, `..2`, `3..`). Used internally by `aqlTraversal()` for the traversal scope; exposed independently for cases where you need to compute the range separately.
+Builds the `<min>..<max>` fragment (e.g. `1..1`, `1..5`). A maximum alone starts at the first level: `3` gives `1..3`. A minimum alone throws an `UnexpectedValueException`: ArangoDB has no open range. Used internally by `aqlTraversal()` for the traversal scope; exposed independently for cases where you need to compute the range separately.
 
 ## Vector search
 

@@ -67,6 +67,32 @@ trait CasbinPolicySyncGrantTrait
     public const int GRANT_LOOKUP_LIMIT = 10000 ;
 
     /**
+     * Tells whether another permission writes the same rule.
+     *
+     * @param object        $permission The permission.
+     * @param array<string> $ignored    The `_key` of the permissions that do not count.
+     *
+     * @return bool
+     *
+     * @throws Throwable When the permissions cannot be read.
+     */
+    protected function hasTwinPermission( object $permission , array $ignored ) :bool
+    {
+        [ , $object , $action ] = $this->ruleOf( $permission ) ;
+
+        $rule  = $this->ruleKey( $permission ) ;
+        $twins = $this->permissionsModel?->list
+        ([
+            Arango::CONDITIONS => [ 'doc.object == @object' , 'doc.action == @action' , 'doc._key NOT IN @ignored' ] ,
+            Arango::BINDS      => [ 'object' => $object , 'action' => $action , 'ignored' => $ignored ] ,
+            Arango::LIMIT      => self::GRANT_LOOKUP_LIMIT ,
+        ]) ?? [] ;
+
+        // The domain and the effect may be left to their default : the rule tells.
+        return array_any( $twins , fn( mixed $twin ) :bool => is_object( $twin ) && $this->ruleKey( $twin ) === $rule ) ;
+    }
+
+    /**
      * Removes from a subject the rules of the given permissions it no longer holds.
      *
      * @param string                   $subject     The Casbin subject.
@@ -100,40 +126,43 @@ trait CasbinPolicySyncGrantTrait
     /**
      * Lists the rules a role still holds through the graph.
      *
-     * @param string      $roleKey          The role ArangoDB `_key`.
-     * @param string|null $ignoredPolicyKey A policy whose permissions do not count (a policy being deleted).
+     * @param string        $roleKey               The role ArangoDB `_key`.
+     * @param string|null   $ignoredPolicyKey      A policy whose permissions do not count (a policy being deleted).
+     * @param array<string> $ignoredPermissionKeys The permissions that do not count (those being deleted).
      *
      * @return array<string, true>|null The keys of the held rules (see {@see CasbinPolicySyncRuleTrait::ruleKey()}), or `null` when the graph cannot be read.
      */
-    protected function roleHeldRules( string $roleKey , ?string $ignoredPolicyKey = null ) :?array
+    protected function roleHeldRules( string $roleKey , ?string $ignoredPolicyKey = null , array $ignoredPermissionKeys = [] ) :?array
     {
-        return $this->heldRules( "roles/$roleKey" , $this->roleHasPermissions , $this->roleHasPolicies , $ignoredPolicyKey ) ;
+        return $this->heldRules( "roles/$roleKey" , $this->roleHasPermissions , $this->roleHasPolicies , $ignoredPolicyKey , $ignoredPermissionKeys ) ;
     }
 
     /**
      * Lists the rules a service still holds through the graph.
      *
-     * @param string      $serviceKey       The service ArangoDB `_key`.
-     * @param string|null $ignoredPolicyKey A policy whose permissions do not count (a policy being deleted).
+     * @param string        $serviceKey            The service ArangoDB `_key`.
+     * @param string|null   $ignoredPolicyKey      A policy whose permissions do not count (a policy being deleted).
+     * @param array<string> $ignoredPermissionKeys The permissions that do not count (those being deleted).
      *
      * @return array<string, true>|null The keys of the held rules (see {@see CasbinPolicySyncRuleTrait::ruleKey()}), or `null` when the graph cannot be read.
      */
-    protected function serviceHeldRules( string $serviceKey , ?string $ignoredPolicyKey = null ) :?array
+    protected function serviceHeldRules( string $serviceKey , ?string $ignoredPolicyKey = null , array $ignoredPermissionKeys = [] ) :?array
     {
-        return $this->heldRules( "services/$serviceKey" , $this->serviceHasPermissions , $this->serviceHasPolicies , $ignoredPolicyKey ) ;
+        return $this->heldRules( "services/$serviceKey" , $this->serviceHasPermissions , $this->serviceHasPolicies , $ignoredPolicyKey , $ignoredPermissionKeys ) ;
     }
 
     /**
      * Lists the rules a user still holds directly : two permissions can write the same one. The rules of its roles do
      * not count, they belong to the roles.
      *
-     * @param string $userKey The user ArangoDB `_key`.
+     * @param string        $userKey               The user ArangoDB `_key`.
+     * @param array<string> $ignoredPermissionKeys The permissions that do not count (those being deleted).
      *
      * @return array<string, true>|null The keys of the held rules (see {@see CasbinPolicySyncRuleTrait::ruleKey()}), or `null` when the graph cannot be read.
      */
-    protected function userHeldRules( string $userKey ) :?array
+    protected function userHeldRules( string $userKey , array $ignoredPermissionKeys = [] ) :?array
     {
-        return $this->heldRules( "users/$userKey" , $this->userHasPermissions , null , null ) ;
+        return $this->heldRules( "users/$userKey" , $this->userHasPermissions , null , null , $ignoredPermissionKeys ) ;
     }
 
     /**
@@ -144,14 +173,15 @@ trait CasbinPolicySyncGrantTrait
      * the policy edges, the permissions of those policies, then the permission
      * documents themselves.
      *
-     * @param string      $subjectId        The subject `_id` (`roles/…`, `services/…`, `users/…`).
-     * @param Edges|null  $direct           The direct subject → permission edges.
-     * @param Edges|null  $viaPolicies      The subject → policy edges.
-     * @param string|null $ignoredPolicyKey A policy whose permissions do not count.
+     * @param string        $subjectId             The subject `_id` (`roles/…`, `services/…`, `users/…`).
+     * @param Edges|null    $direct                The direct subject → permission edges.
+     * @param Edges|null    $viaPolicies           The subject → policy edges.
+     * @param string|null   $ignoredPolicyKey      A policy whose permissions do not count.
+     * @param array<string> $ignoredPermissionKeys The permissions that do not count (those being deleted).
      *
      * @return array<string, true>|null The held rule keys, or `null` when a read failed.
      */
-    private function heldRules( string $subjectId , ?Edges $direct , ?Edges $viaPolicies , ?string $ignoredPolicyKey ) :?array
+    private function heldRules( string $subjectId , ?Edges $direct , ?Edges $viaPolicies , ?string $ignoredPolicyKey , array $ignoredPermissionKeys = [] ) :?array
     {
         if( !$this->permissionsModel )
         {
@@ -176,7 +206,7 @@ trait CasbinPolicySyncGrantTrait
                 $permissionKeys = [ ...$permissionKeys , ...$this->targetKeys( $this->policyHasPermissions , $policyIds ) ] ;
             }
 
-            $permissionKeys = array_values( array_unique( $permissionKeys ) ) ;
+            $permissionKeys = array_values( array_diff( array_unique( $permissionKeys ) , $ignoredPermissionKeys ) ) ;
 
             if( empty( $permissionKeys ) )
             {

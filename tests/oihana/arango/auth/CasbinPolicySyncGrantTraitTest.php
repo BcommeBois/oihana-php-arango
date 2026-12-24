@@ -3,6 +3,7 @@
 namespace tests\oihana\arango\auth;
 
 use oihana\arango\auth\CasbinPolicySync;
+use oihana\arango\enums\Arango;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 
@@ -79,6 +80,48 @@ class CasbinPolicySyncGrantTraitTest extends CasbinSyncTestCase
         ]) ;
 
         $this->assertSame( [] , $sync->invoke( 'roleHeldRules' , 'r1' , 'p1' ) ) ;
+    }
+
+    public function testAnIgnoredPermissionDoesNotCount() :void
+    {
+        $permissions = $this->permissionsByKey
+        ([
+            'k1' => $this->permission( 'my-api' , 'a' , 'read' ) ,
+            'k2' => $this->permission( 'my-api' , 'b' , 'read' ) ,
+        ]) ;
+
+        $sync = new MockCasbinPolicySync
+        ([
+            'domain'                => 'my-api' ,
+            'permissionsModel'      => $permissions ,
+            'roleHasPermissions'    => $this->edgesFrom( 'role_has_permissions'    , [ 'roles/r1'    => [ 'permissions/k1' , 'permissions/k2' ] ] ) ,
+            'serviceHasPermissions' => $this->edgesFrom( 'service_has_permissions' , [ 'services/s1' => [ 'permissions/k1' , 'permissions/k2' ] ] ) ,
+            'userHasPermissions'    => $this->edgesFrom( 'user_has_permissions'    , [ 'users/u1'    => [ 'permissions/k1' , 'permissions/k2' ] ] ) ,
+        ]) ;
+
+        $kept = [ $sync->invoke( 'ruleKey' , $this->permission( 'my-api' , 'b' , 'read' ) ) => true ] ;
+
+        $this->assertSame( $kept , $sync->invoke( 'roleHeldRules'    , 'r1' , null , [ 'k1' ] ) ) ;
+        $this->assertSame( $kept , $sync->invoke( 'serviceHeldRules' , 's1' , null , [ 'k1' ] ) ) ;
+        $this->assertSame( $kept , $sync->invoke( 'userHeldRules'    , 'u1' ,        [ 'k1' ] ) ) ;
+        $this->assertSame( []    , $sync->invoke( 'userHeldRules'    , 'u1' , [ 'k1' , 'k2' ] ) ) ;
+    }
+
+    public function testATwinWritesTheSameRule() :void
+    {
+        $permissions = $this->documents( 'permissions' ) ;
+        $permission  = $this->permission( 'my-api' , 'a' , 'read' ) ;
+
+        $sync = new MockCasbinPolicySync([ 'domain' => 'my-api' , 'permissionsModel' => $permissions ]) ;
+
+        $this->assertFalse( $sync->invoke( 'hasTwinPermission' , $permission , [ 'k1' ] ) ) ;
+        $this->assertSame( [ 'object' => 'a' , 'action' => 'read' , 'ignored' => [ 'k1' ] ] , $permissions->listCalls[ 0 ][ Arango::BINDS ] ) ;
+
+        $permissions->listResult = [ $this->permission( 'other-api' , 'a' , 'read' ) ] ;
+        $this->assertFalse( $sync->invoke( 'hasTwinPermission' , $permission , [ 'k1' ] ) ) ;
+
+        $permissions->listResult[] = $this->permission( 'my-api' , 'a' , 'read' ) ;
+        $this->assertTrue( $sync->invoke( 'hasTwinPermission' , $permission , [ 'k1' ] ) ) ;
     }
 
     public function testAnUnreadableGraphReturnsNullAndLogsAWarning() :void

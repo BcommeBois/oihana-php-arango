@@ -196,6 +196,13 @@ Opérateurs (de `FilterArrayComparator`) : `any.in` (défaut), `all.in`, `none.i
 ?facets={"location":"-1234"}         // LENGTH(…) == 0                                  (NON lié à 1234)
 ?facets={"location":"1234,-5678"}    // (LENGTH(…>0) && LENGTH(…==0))                   (lié à 1234 ET pas à 5678)
 ```
+**Le type de la valeur compte**, comme pour une facette `FIELD` : un nombre du JSON se compare à un nombre, un booléen à un booléen. Les attributs qu'ArangoDB écrit lui-même (`_key`, `_id`, `_rev`, `_from`, `_to`) sont toujours des textes : un nombre envoyé pour l'un d'eux y est lu comme un texte, et `-1234` l'exclut.
+```
+?facets={"area":{"op":"le","val":100}}   // AQL::FIELDS => 'area' : … doc_area.area <= 100   les surfaces de 100 au plus
+?facets={"area":{"op":"le","val":"100"}} // … doc_area.area <= "100"   toutes les surfaces : ArangoDB range les nombres avant les textes
+```
+Un champ qui garde des chiffres dans un texte (un code postal) se demande entre guillemets : `{"zip":"97400"}`.
+
 **Recherche multi-champs (l'ex-`THESAURUS`)** — chercher un terme dans plusieurs champs du sommet lié avec `like` :
 ```php
 'subjects' => [ Facet::TYPE => Facet::EDGE , AQL::EDGE => 'has_subject' ,
@@ -249,6 +256,7 @@ Le pendant **key-join** d'`EDGE` (pas d'edge : une jointure par attribut). « Ga
 ?facets={"author":"-spammer"}     // … == 0                                              (exclut les posts liés à "spammer")
 ?facets={"author":{"op":"like","val":"al"}}  // … doc_author.name LIKE @0 …
 ```
+- Le type de la valeur compte, comme pour [`EDGE`](#facetedge--existence-dun-sommet-lié-simple).
 - `AQL::KEY` : le champ côté collection jointe (défaut `_key`). `Facet::PROPERTY` : le champ côté document principal (défaut = la clé de facette).
 - `AQL::ARRAY => true` : la jointure devient `doc_join.<KEY> IN doc.<PROPERTY>` (le document principal porte un **tableau** de clés).
 

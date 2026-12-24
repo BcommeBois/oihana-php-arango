@@ -146,7 +146,7 @@ Quand un champ a besoin de plus que son type, on passe en forme tableau avec ces
 | Clé | Type | Rôle |
 |---|---|---|
 | `Arango::TYPE` | `AQLType::*` | Type du champ. Obligatoire si on est en forme tableau et qu'il n'y a pas de `Arango::VALUE`. |
-| `Arango::VALUE` | `mixed` | Valeur **fixe**, ignore complètement le body. Utile pour forcer un drapeau (`system: false` sur tout POST HTTP). |
+| `Arango::VALUE` | `mixed` | Valeur **fixe**, ignore complètement le body, sur le document entier comme sur un `PATCH` d'une seule propriété. Un `null` est une valeur. Utile pour forcer un drapeau (`system: false` sur tout POST HTTP). |
 | `Arango::DEFAULT` | `mixed` | Valeur de **fallback** si le champ est absent du body. Le body peut quand même fournir une valeur explicite. |
 | `Arango::NAME` | `string` | Nom du paramètre HTTP si différent de la clé d'objet (rare). |
 | `Arango::ALTER` | `callable\|array` | Transformation appliquée à la valeur extraite (lowercase, *trim*, *slugify*, custom...). |

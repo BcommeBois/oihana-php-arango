@@ -92,6 +92,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-24** — **A facet through a relation compares the type it receives.** `Facet::EDGE` and `Facet::JOIN` turned
+  every value into a text, and ArangoDB ranks the numbers before the texts : « 100 at most » answered every document. A
+  number and a boolean now keep their type ; a number sent for `_key` is still read as a text. New : `facetFieldTerm()`.
+  ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/facets.md`.
+- **2026-12-24** — **A deleted permission no longer takes away a right another one still gives.** Two permissions may write
+  the same rule, and Casbin keeps it once : deleting one removed it from the subjects that held the other, until the next
+  rebuild. The permissions deleted by the same call do not protect each other. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/casbin.md`.
+- **2026-12-24** — **Seven options answer what they say.**
+  - a bound through an edge ignored `AQL::DIRECTION` and always followed the edges `INBOUND` : it found nothing when they
+    leave the document. Documented in `wiki/{fr,en}/db/bounds.md` ;
+  - a filter through a join failed when `AQL::MODEL` held the model itself and not its name, and the relations of that
+    model were lost ;
+  - `PATCH` of a property declared with a fixed `Arango::VALUE` failed, and a fixed `null` was replaced by the body ;
+  - `Arango::OMIT_WHEN` on `upsert()` was ignored for the document created. ⚠️ See `UPGRADING.md` ;
+  - a traversal with only one of its two depths gave a query ArangoDB refuses. A maximum alone now starts at the first
+    level, a minimum alone is refused before the query. ⚠️ See `UPGRADING.md` ;
+  - `[ Group::FUNC => 'sum' , Group::FIELD => 'amount' ]` was ignored, and the total was missing from the rows ;
+  - `isAQLFunction()` kept in memory every text it was given, for the life of the process.
 - **2026-12-24** — **A restore keeps the archive it restored.** `restore` deleted the archive once restored, when it was not
   encrypted : the backup was lost with the first use. It is now always kept, and `dump --prune` does the cleaning. ⚠️ See
   `UPGRADING.md`. Documented in `wiki/{fr,en}/commands/arangodb.md` and `dump-restore-strategies.md`.

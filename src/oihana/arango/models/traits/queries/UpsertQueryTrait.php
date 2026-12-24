@@ -102,7 +102,7 @@ trait UpsertQueryTrait
             Operation::INSERT ,
             $bindVars ,
             $removeKeys ,
-            null ,
+            $init[ Arango::OMIT_WHEN ] ?? null , // as insert() : the null-compression applies unless the option says otherwise
             $insertEnsure ,
             $touch
         ) ;

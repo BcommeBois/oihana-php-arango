@@ -153,8 +153,8 @@ Take five reviews across four products, one of them a `0` that encodes
 The `0` of `r4` is the sentinel: the product exists, nobody rated it.
 
 **1. Declare the bound.** A bound reaches a relation by naming it, the same way a
-facet does. `AQL::COLLECTION` gives a key-join (`AQL::EDGE` an `INBOUND`
-traversal), and `Bound::VALUE` names the field of the **related** document to
+facet does. `AQL::COLLECTION` gives a key-join (`AQL::EDGE` a
+traversal, `INBOUND` unless `AQL::DIRECTION` says otherwise), and `Bound::VALUE` names the field of the **related** document to
 measure. Here the same relation is declared twice, once raw and once excluding
 the sentinel:
 
@@ -217,6 +217,9 @@ targeting the right vertices:
 ```php
 'rating' => [ AQL::EDGE => 'product_reviews' , Bound::VALUE => 'score' ] ,
 ```
+
+When the edges leave the document, `AQL::DIRECTION => Traversal::OUTBOUND` follows them that way, as in a
+[facet](facets.md#traversal-direction-aqldirection).
 
 - **`Bound::VALUE` is required, and has no default.** Unlike a facet bucket,
   which falls back on `_key`, there is no field a numeric extent could be

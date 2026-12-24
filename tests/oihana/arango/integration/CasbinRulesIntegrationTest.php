@@ -331,6 +331,38 @@ final class CasbinRulesIntegrationTest extends IntegrationTestCase
         $this->assertSame( [] , $this->rules() ) ;
     }
 
+    public function testADeletedPermissionLeavesTheRightAnotherOneStillGives() :void
+    {
+        $this->graph() ;
+        $this->sync() ;
+
+        $this->models[ 'user_has_permissions' ]->insertEdge( 'ann' , 'read' ) ;
+        $this->models[ 'user_has_permissions' ]->insertEdge( 'ann' , 'twin' ) ;
+        $this->models[ 'user_has_permissions' ]->insertEdge( 'bob' , 'read' ) ;
+        $this->models[ 'role_has_permissions' ]->insertEdge( 'editor' , 'read' ) ;
+        $this->models[ 'policy_has_permissions' ]->insertEdge( 'desk' , 'twin' ) ;
+        $this->models[ 'role_has_policies'      ]->insertEdge( 'editor' , 'desk' ) ;
+
+        $this->models[ 'permissions' ]->delete( [ Arango::VALUE => 'read' ] ) ;
+        $this->assertSame( [ 'p,editor,api,/a,GET,allow' , 'p,u-ann,api,/a,GET,allow' ] , $this->rules() ) ;
+
+        $this->models[ 'permissions' ]->delete( [ Arango::VALUE => 'twin' ] ) ;
+        $this->assertSame( [] , $this->rules() ) ;
+    }
+
+    public function testTwoIdenticalPermissionsDeletedTogetherLeaveNoRule() :void
+    {
+        $this->graph() ;
+        $this->sync() ;
+
+        $this->models[ 'user_has_permissions' ]->insertEdge( 'ann' , 'read' ) ;
+        $this->models[ 'user_has_permissions' ]->insertEdge( 'ann' , 'twin' ) ;
+
+        $this->models[ 'permissions' ]->delete( [ Arango::VALUE => [ 'read' , 'twin' ] ] ) ;
+
+        $this->assertSame( [] , $this->rules() ) ;
+    }
+
     public function testADetachedPolicyTriesEveryRuleAndThrows() :void
     {
         $this->graph() ;

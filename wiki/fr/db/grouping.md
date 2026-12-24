@@ -108,6 +108,9 @@ $model->list
 // COLLECT year = DATE_YEAR(doc.created) AGGREGATE total = SUM(doc.amount), moy = AVERAGE(doc.amount) RETURN { year, total, moy }
 ```
 
+Un agrégat s'écrit de trois façons, qui donnent la même requête : `'sum:amount'` , `[ 'sum' , 'amount' ]` ou
+`[ Group::FUNC => 'sum' , Group::FIELD => 'amount' ]`.
+
 > **Comptage + agrégats.** `AGGREGATE` et `WITH COUNT INTO` sont mutuellement exclusifs en AQL. Quand un `count` accompagne des agrégats, il est émis comme `n = LENGTH(1)` (et non `WITH COUNT`).
 
 ## Ce que rend une requête groupée

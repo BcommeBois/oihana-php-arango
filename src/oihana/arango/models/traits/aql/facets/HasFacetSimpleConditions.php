@@ -24,6 +24,7 @@ use function oihana\arango\db\operators\equal;
 use function oihana\arango\db\operators\greaterThan;
 use function oihana\arango\models\helpers\buildComparison;
 use function oihana\arango\models\helpers\facets\assertFacetOperator;
+use function oihana\arango\models\helpers\facets\facetFieldTerm;
 use function oihana\arango\models\helpers\facets\facetTargetProjections;
 use function oihana\arango\models\helpers\facets\readFacetTerm;
 use function oihana\arango\models\helpers\facets\resolveFacetValue;
@@ -50,6 +51,7 @@ use function oihana\core\strings\predicates;
  *   `_key`); a value matches when ANY of the fields satisfies the operator (OR);
  * - a facet that names the model of the related document (`AQL::MODEL`) leaves
  *   out the fields the caller may not read, and answers `false` without any;
+ * - a number or a boolean is compared with its type (see {@see facetFieldTerm()});
  * - comma-separated values are OR-ed; a leading `-` negates a value, excluding
  *   the document via a `LENGTH(...) == 0` clause.
  *
@@ -133,25 +135,42 @@ trait HasFacetSimpleConditions
             return Boolean::FALSE ;
         }
 
-        // Values are matched as strings (keys / labels); typed comparisons live
-        // in the complex facets. A string is split on commas, a list is kept.
-        $values = is_array( $value ) ? array_values( $value ) : explode( Char::COMMA , (string) $value ) ;
+        // A string is split on commas, a list is kept, a scalar keeps its type — as in a FIELD facet.
+        $values = match( true )
+        {
+            is_array ( $value ) => array_values( $value ) ,
+            is_string( $value ) => explode( Char::COMMA , $value ) ,
+            default             => [ $value ] ,
+        } ;
 
         $bound     = [ Arango::BINDER => $this->binder( $binds ) ] ;
+        $keysOnly  = array_all( $fields , static fn( string $field ) :bool => is_string( facetFieldTerm( $field , 0 ) ) ) ;
         $positives = [] ;
         $negatives = [] ;
 
         foreach( $values as $index => $item )
         {
-            [ $item , $negative ] = readFacetTerm( $item ) ;
+            [ $item , $negative ] = readFacetTerm( $item , $keysOnly ) ; // `-12` excludes a key, and is a value anywhere else
 
-            $bind = alterExpression( $this->bind( $item , $binds , $key . Char::UNDERLINE . $index ) , $valChain , $bound ) ;
-
+            $name  = $key . Char::UNDERLINE . $index ;
+            $terms = [] ; // a value is bound once for each type its fields hold
             $group = [] ;
+
             foreach( $fields as $field )
             {
-                $group[] = buildComparison( alterExpression( key( $field , $docRef ) , $keyChain , $bound ) , $comparator , $bind ) ;
+                $term = facetFieldTerm( $field , $item ) ;
+                $type = get_debug_type( $term ) ;
+
+                $terms[ $type ] ??= alterExpression
+                (
+                    $this->bind( $term , $binds , $terms === [] ? $name : $name . Char::UNDERLINE . count( $terms ) ) ,
+                    $valChain ,
+                    $bound
+                ) ;
+
+                $group[] = buildComparison( alterExpression( key( $field , $docRef ) , $keyChain , $bound ) , $comparator , $terms[ $type ] ) ;
             }
+
             $term = count( $group ) > 1 ? betweenParentheses( predicates( $group , Logic::OR ) , trim : false ) : $group[ 0 ] ;
 
             if( $negative ) { $negatives[] = $term ; }

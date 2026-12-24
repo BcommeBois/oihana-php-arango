@@ -108,6 +108,9 @@ $model->list
 // COLLECT year = DATE_YEAR(doc.created) AGGREGATE total = SUM(doc.amount), avg = AVERAGE(doc.amount) RETURN { year, total, avg }
 ```
 
+An aggregate is written in three ways, which give the same query: `'sum:amount'` , `[ 'sum' , 'amount' ]` or
+`[ Group::FUNC => 'sum' , Group::FIELD => 'amount' ]`.
+
 > **Count + aggregates.** `AGGREGATE` and `WITH COUNT INTO` are mutually exclusive in AQL. When a `count` accompanies aggregates, it is emitted as `n = LENGTH(1)` (not `WITH COUNT`).
 
 ## What a grouped query returns

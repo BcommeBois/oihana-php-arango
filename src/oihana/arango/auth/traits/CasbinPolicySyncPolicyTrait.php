@@ -132,7 +132,7 @@ trait CasbinPolicySyncPolicyTrait
         $values  = $context[ Arango::VALUE ] ?? [] ;
         $keys    = is_array( $values ) ? $values : [ $values ] ;
 
-        attemptAll( $keys , function( mixed $key ) :void
+        attemptAll( $keys , function( mixed $key ) use ( $keys ) :void
         {
             if( !$key )
             {
@@ -141,7 +141,7 @@ trait CasbinPolicySyncPolicyTrait
 
             try
             {
-                $this->cleanupPermissionDerivedPolicies( (string) $key ) ;
+                $this->cleanupPermissionDerivedPolicies( (string) $key , $keys ) ;
             }
             catch( Throwable $e )
             {
@@ -215,11 +215,15 @@ trait CasbinPolicySyncPolicyTrait
      *      the indirect "policy materialised on subject" path that no direct
      *      edge expresses).
      *
+     * Two permissions can write the same rule : a subject that still holds another
+     * one keeps it.
+     *
      * This method must be called **before** the permission vertex is removed
      * from Arango — once the cascade fires, the inbound edges are gone and
      * we can no longer enumerate the subjects to purge.
      *
-     * @param string $permissionKey The `_key` of the permission about to be deleted.
+     * @param string       $permissionKey The `_key` of the permission about to be deleted.
+     * @param array<mixed> $deleted       The `_key` of every permission deleted by the same call : none of them gives a right any more.
      *
      * @return void
      *
@@ -230,7 +234,7 @@ trait CasbinPolicySyncPolicyTrait
      * @throws ReflectionException
      * @throws ValidationException
      */
-    public function cleanupPermissionDerivedPolicies( string $permissionKey ) :void
+    public function cleanupPermissionDerivedPolicies( string $permissionKey , array $deleted = [] ) :void
     {
         if( !$this->enforcer || !$this->permissionsModel )
         {
@@ -254,6 +258,16 @@ trait CasbinPolicySyncPolicyTrait
         $purges       = [] ;
         $purged       = 0 ;
 
+        // A subject that holds the same rule through another permission keeps it. Reading what each one holds is only worth
+        // it when such a permission exists.
+        $deleted = [ ...array_map( strval( ... ) , $deleted ) , $permissionKey ] ;
+        $rule    = $this->ruleKey( $permission ) ;
+        $twin    = $this->hasTwinPermission( $permission , $deleted ) ;
+
+        $role    = fn( string $key ) :?string => $twin && isset( $this->roleHeldRules   ( $key , null , $deleted )[ $rule ] ) ? null : $this->resolveRoleSubject   ( $key ) ;
+        $service = fn( string $key ) :?string => $twin && isset( $this->serviceHeldRules( $key , null , $deleted )[ $rule ] ) ? null : $this->resolveServiceSubject( $key ) ;
+        $user    = fn( string $key ) :?string => $twin && isset( $this->userHeldRules   ( $key ,        $deleted )[ $rule ] ) ? null : $this->resolveUserIdentifier( $key ) ;
+
         // Direct subjects: role, user, service
         if( $this->roleHasPermissions )
         {
@@ -261,7 +275,7 @@ trait CasbinPolicySyncPolicyTrait
             (
                 $this->roleHasPermissions ,
                 $permissionId ,
-                fn( string $key ) => $this->resolveRoleSubject( $key ) ,
+                $role ,
                 $domain , $object , $action , $effect
             ) ;
         }
@@ -272,7 +286,7 @@ trait CasbinPolicySyncPolicyTrait
             (
                 $this->userHasPermissions ,
                 $permissionId ,
-                fn( string $key ) => $this->resolveUserIdentifier( $key ) ,
+                $user ,
                 $domain , $object , $action , $effect
             ) ;
         }
@@ -283,7 +297,7 @@ trait CasbinPolicySyncPolicyTrait
             (
                 $this->serviceHasPermissions ,
                 $permissionId ,
-                fn( string $key ) => $this->resolveServiceSubject( $key ) ,
+                $service ,
                 $domain , $object , $action , $effect
             ) ;
         }
@@ -291,7 +305,7 @@ trait CasbinPolicySyncPolicyTrait
         // Indirect subjects: policy_has_permissions → (service_has_policies | role_has_policies)
         if( $this->policyHasPermissions && ( $this->serviceHasPolicies || $this->roleHasPolicies ) )
         {
-            $purges[] = fn() :int => $this->purgePoliciesViaPolicy( $permissionId , $domain , $object , $action , $effect ) ;
+            $purges[] = fn() :int => $this->purgePoliciesViaPolicy( $permissionId , $service , $role , $domain , $object , $action , $effect ) ;
         }
 
         attemptAll( $purges , function( callable $purge ) use ( &$purged ) :void { $purged += $purge() ; } ) ;
@@ -552,7 +566,7 @@ trait CasbinPolicySyncPolicyTrait
      * @param Edges    $edges        The inbound edge relation.
      * @param string   $permissionId The permission's `_id` (e.g. `permissions/123`).
      * @param callable $resolver     Maps an Arango `_key` to its Casbin subject string,
-     *                               or null if the subject cannot be resolved.
+     *                               or null if the subject cannot be resolved, or keeps the rule.
      * @param string   $domain
      * @param string   $object
      * @param string   $action
@@ -617,11 +631,13 @@ trait CasbinPolicySyncPolicyTrait
      * `service_has_permissions` / `role_has_permissions` edge ever
      * existed.
      *
-     * @param string $permissionId
-     * @param string $domain
-     * @param string $object
-     * @param string $action
-     * @param string $effect
+     * @param string   $permissionId
+     * @param callable $service Maps the `_key` of a service to its Casbin subject, or null when it has none or keeps the rule.
+     * @param callable $role    Maps the `_key` of a role to its Casbin subject, or null when it has none or keeps the rule.
+     * @param string   $domain
+     * @param string   $object
+     * @param string   $action
+     * @param string   $effect
      *
      * @return int The number of policies actually removed.
      *
@@ -634,11 +650,13 @@ trait CasbinPolicySyncPolicyTrait
      */
     private function purgePoliciesViaPolicy
     (
-        string $permissionId ,
-        string $domain ,
-        string $object ,
-        string $action ,
-        string $effect
+        string   $permissionId ,
+        callable $service ,
+        callable $role ,
+        string   $domain ,
+        string   $object ,
+        string   $action ,
+        string   $effect
     )
     :int
     {
@@ -663,8 +681,8 @@ trait CasbinPolicySyncPolicyTrait
         attemptAll( edgeEndKeys( $policyRows , Schema::_FROM ) , fn( string $policyKey ) => attemptAll
         (
             [
-                fn() => attemptAll( $this->resolveServicesForPolicy( $policyKey ) , fn( string $key ) => $purge( $this->resolveServiceSubject( $key ) ) ) ,
-                fn() => attemptAll( $this->resolveRolesForPolicy   ( $policyKey ) , fn( string $key ) => $purge( $this->resolveRoleSubject   ( $key ) ) ) ,
+                fn() => attemptAll( $this->resolveServicesForPolicy( $policyKey ) , fn( string $key ) => $purge( $service( $key ) ) ) ,
+                fn() => attemptAll( $this->resolveRolesForPolicy   ( $policyKey ) , fn( string $key ) => $purge( $role   ( $key ) ) ) ,
             ] ,
             fn( callable $removal ) => $removal()
         )) ;

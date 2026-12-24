@@ -26,8 +26,9 @@ class Group
     use ConstantsTrait ;
 
     /**
-     * The aggregates: `[ outName => 'func:field' ]` or `[ outName => [ func, field ] ]`,
-     * where `func` is a {@see \oihana\arango\models\enums\facets\FacetAggregator} code
+     * The aggregates: `[ outName => 'func:field' ]`, `[ outName => [ func, field ] ]` or
+     * `[ outName => [ Group::FUNC => func , Group::FIELD => field ] ]`, where `func` is a
+     * {@see \oihana\arango\models\enums\facets\FacetAggregator} code
      * (`sum`, `avg`, `min`, `max`). E.g. `[ 'total' => 'sum:amount' ]` → `total = SUM(doc.amount)`.
      */
     public const string AGG = 'group_agg' ;
@@ -60,13 +61,14 @@ class Group
     public const string COUNT_NAME = 'count' ;
 
     /**
-     * The aggregate function code inside an array aggregate definition
+     * The aggregated field inside an array aggregate definition
      * (`[ Group::FUNC => 'sum', Group::FIELD => 'amount' ]`).
      */
     public const string FIELD = 'field' ;
 
     /**
-     * @see Group::FIELD
+     * The aggregate function code inside an array aggregate definition,
+     * beside {@see Group::FIELD}.
      */
     public const string FUNC = 'func' ;
 

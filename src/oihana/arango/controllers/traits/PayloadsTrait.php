@@ -530,7 +530,7 @@ trait PayloadsTrait
 
         if( array_key_exists( Arango::VALUE , $definition ) )
         {
-            return $definition[ Arango::VALUE ] ?? null ;
+            return [ $property => $definition[ Arango::VALUE ] ] ;
         }
 
         $body    = (array) ( $request->getParsedBody() ?? [] );
@@ -850,7 +850,7 @@ trait PayloadsTrait
             return true ;
         }
 
-        return is_array( $definition ) && isAssociative( $definition ) && ( isset( $definition[ Arango::TYPE ] ) || isset( $definition[ Arango::VALUE ] ) );
+        return is_array( $definition ) && isAssociative( $definition ) && ( isset( $definition[ Arango::TYPE ] ) || array_key_exists( Arango::VALUE , $definition ) ) ;
     }
 
     /**

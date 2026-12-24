@@ -165,7 +165,8 @@ two permissions that write the same rule.
 A removal therefore removes the *policy* only when **no other path** still grants it to the subject
 (`CasbinPolicySyncGrantTrait`): detaching a policy from a role that also holds its permissions directly leaves the role
 its rights. Deleting a policy ignores the deleted policy, whose *edges* are still there when the signal runs. Deleting a
-**permission** removes it from every subject: the right no longer exists.
+**permission** removes it from every subject, except those that hold the same rule through another permission. The
+permissions deleted by the same call do not count.
 
 When the graph cannot be read during the check, the *policy* is removed anyway and a warning is logged: a lost right
 comes back at the next rebuild, while a right kept by mistake would stay granted.

@@ -221,6 +221,15 @@ traversal follows `AQL::DIRECTION` — `INBOUND` by default, see
 ?facets={"location":"-1234"}         // LENGTH(…) == 0                                  (NOT linked to 1234)
 ?facets={"location":"1234,-5678"}    // (LENGTH(…>0) && LENGTH(…==0))                   (linked to 1234 AND not to 5678)
 ```
+**The type of the value counts**, as in a `FIELD` facet: a number of the JSON is compared to a number, a boolean to a
+boolean. The attributes ArangoDB writes itself (`_key`, `_id`, `_rev`, `_from`, `_to`) are always texts: a number sent
+for one of them is read there as a text, and `-1234` excludes it.
+```
+?facets={"area":{"op":"le","val":100}}   // AQL::FIELDS => 'area' : … doc_area.area <= 100   the areas of 100 at most
+?facets={"area":{"op":"le","val":"100"}} // … doc_area.area <= "100"   every area: ArangoDB ranks the numbers before the texts
+```
+A field that keeps digits in a text (a zip code) is asked for between quotes: `{"zip":"97400"}`.
+
 **Multi-field search (the former `THESAURUS`)** — search a term across several
 vertex fields with `like`:
 ```php
@@ -284,6 +293,7 @@ The join is `doc_join.<KEY> == doc.<PROPERTY>`.
 ?facets={"author":"-spammer"}     // … == 0                                              (excludes posts linked to "spammer")
 ?facets={"author":{"op":"like","val":"al"}}  // … doc_author.name LIKE @0 …
 ```
+- The type of the value counts, as for [`EDGE`](#facetedge--existence-of-a-linked-vertex-simple).
 - `AQL::KEY`: the field on the joined collection (default `_key`). `Facet::PROPERTY`:
   the field on the main document (default the facet key).
 - `AQL::ARRAY => true`: the join becomes `doc_join.<KEY> IN doc.<PROPERTY>` (the main

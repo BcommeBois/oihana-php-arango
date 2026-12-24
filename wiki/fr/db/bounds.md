@@ -154,7 +154,7 @@ Le `0` de `r4` est la sentinelle : le produit existe, personne ne l'a noté.
 
 **1. Déclarer la borne.** Une borne atteint une relation en la nommant, comme le
 fait une facette. `AQL::COLLECTION` donne une jointure par clé (`AQL::EDGE` une
-traversée `INBOUND`), et `Bound::VALUE` nomme le champ du document **lié** à
+traversée, `INBOUND` sauf si `AQL::DIRECTION` dit autre chose), et `Bound::VALUE` nomme le champ du document **lié** à
 mesurer. Ici la même relation est déclarée deux fois, une fois brute et une fois
 en excluant la sentinelle :
 
@@ -218,6 +218,9 @@ traversée visant déjà les bons sommets :
 ```php
 'rating' => [ AQL::EDGE => 'product_reviews' , Bound::VALUE => 'score' ] ,
 ```
+
+Quand les arêtes partent du document, `AQL::DIRECTION => Traversal::OUTBOUND` les suit dans ce sens, comme dans une
+[facette](facets.md#sens-de-traversée-aqldirection).
 
 - **`Bound::VALUE` est obligatoire, et sans défaut.** Contrairement au bucket
   d'une facette, qui se rabat sur `_key`, aucun champ ne peut être deviné pour y

@@ -326,6 +326,8 @@ $model->update
 ]) ;
 ```
 
+On an `upsert()` it holds for the two halves: the document created and the one updated.
+
 `Arango::CONDITIONS` is still honoured on the four writes when it carries callables, with a deprecation logged so a migration can be measured rather than guessed. A mixed array is split rather than refused: the callables compress the payload, the strings go to the `FILTER`.
 
 If you need to tell reads from writes inside a hook anyway — to pose a predicate only on reads, or a different one on each — write inits carry `Arango::DOC`, the payload about to be written, and read inits never do:

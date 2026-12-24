@@ -3,18 +3,21 @@
 namespace oihana\arango\db\operations;
 
 use oihana\arango\db\enums\AQL;
+use oihana\arango\db\enums\Operator;
 use oihana\enums\Char;
 use oihana\exceptions\BindException;
+
+use UnexpectedValueException;
 
 use function oihana\arango\db\binds\aqlBind;
 
 /**
- * Builds an AQL traversal range clause (e.g., `1..1`, `1..5`, `..2`, `3..`).
+ * Builds an AQL traversal range clause (e.g., `1..1`, `1..5`).
  *
  * ### Supports
  *
  * - Fixed ranges (`1..1`, `2..5`).
- * - Open-ended ranges (`1..` for "1 or more", `..3` for "up to 3").
+ * - A maximum alone, which starts at the first level (`3` gives `1..3`).
  * - Bind parameters to avoid query plan cache invalidation.
  *
  * ### AQL Syntax
@@ -22,9 +25,10 @@ use function oihana\arango\db\binds\aqlBind;
  * ```aql
  * FOR v, e, p IN 1..1 OUTBOUND ...
  * FOR v, e, p IN 1..5 OUTBOUND ...
- * FOR v, e, p IN ..3 OUTBOUND ...  // 0 to 3
- * FOR v, e, p IN 2.. OUTBOUND ...  // 2 or more
  * ```
+ *
+ * ArangoDB has no open range : a minimum alone is refused here, a traversal without an end may follow a cycle for ever.
+ *
  * ### Why use bind parameters?
  *
  * Using placeholders like `@minDepth` and `@maxDepth` allows ArangoDB to reuse
@@ -36,13 +40,9 @@ use function oihana\arango\db\binds\aqlBind;
  * echo aqlTraversalRange(1, 1);
  * // 1..1
  *
- * // Open-ended max
- * echo aqlTraversalRange(1, null);
- * // 1..
- *
- * // Open-ended min
+ * // Only a maximum
  * echo aqlTraversalRange(null, 3);
- * // ..3
+ * // 1..3
  *
  * // With bind parameters
  * $binds = [];
@@ -61,13 +61,14 @@ use function oihana\arango\db\binds\aqlBind;
  * draws a name of its own (`@minDepth_123456`) : the fixed name would have refused it
  * with a {@see BindException}, a valid request failing on a name nobody chose.
  *
- * @param int|null    $minDepth     Minimum depth (inclusive). If null, no lower bound.
- * @param int|null    $maxDepth     Maximum depth (inclusive). If null, no upper bound.
+ * @param int|null    $minDepth     Minimum depth (inclusive). If null, the first level.
+ * @param int|null    $maxDepth     Maximum depth (inclusive). Required with a minimum.
  * @param array|null &$binds        Optional reference to a binds array for parameterized queries.
  * @param string      $defaultRange The default range if $minDepth=null && $maxDepth=null (Default "").
  *
  * @return string AQL traversal range (e.g., "1..1", "@minDepth..@maxDepth").
- * @throws BindException If parameter binding fails.
+ * @throws BindException            If parameter binding fails.
+ * @throws UnexpectedValueException If a minimum is given without a maximum.
  *
  * @package oihana\arango\db\operations
  * @since   1.0.0
@@ -82,6 +83,23 @@ function aqlTraversalRange
 )
 : string
 {
+    if ( $minDepth === null && $maxDepth === null )
+    {
+        return $defaultRange ;
+    }
+
+    if ( $maxDepth === null )
+    {
+        throw new UnexpectedValueException( __FUNCTION__ . ' failed, a minimum depth requires a maximum : ArangoDB has no open range.' ) ;
+    }
+
+    $minDepth ??= min( 1 , $maxDepth ) ; // a maximum of 0 is the start vertex alone
+
+    if ( !is_array( $binds ) )
+    {
+        return $minDepth . Operator::RANGE . $maxDepth ;
+    }
+
     $bind = static function( int $depth , string $name ) use ( &$binds ) :string
     {
         $taken = array_key_exists( $name , $binds ) && $binds[ $name ] !== $depth ;
@@ -89,19 +107,5 @@ function aqlTraversalRange
         return aqlBind( $depth , $binds , $taken ? null : $name , $name ) ;
     } ;
 
-    $min = $minDepth !== null
-         ? ( is_array( $binds ) ? $bind( $minDepth , AQL::MIN_DEPTH ) : (string) $minDepth )
-         : null ;
-
-    $max = $maxDepth !== null
-         ? ( is_array( $binds ) ? $bind( $maxDepth , AQL::MAX_DEPTH ) : (string) $maxDepth )
-         : null ;
-
-    return match (true)
-    {
-        $min !== null && $max !== null => "$min..$max",
-        $min !== null                  => "$min..",
-        $max !== null                  => "..$max",
-        default                        => $defaultRange ,
-    };
+    return $bind( $minDepth , AQL::MIN_DEPTH ) . Operator::RANGE . $bind( $maxDepth , AQL::MAX_DEPTH ) ;
 }

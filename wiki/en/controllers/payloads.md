@@ -146,7 +146,7 @@ When a field needs more than its type, switch to array form with these keys:
 | Key | Type | Role |
 |---|---|---|
 | `Arango::TYPE` | `AQLType::*` | Field type. Required if in array form and no `Arango::VALUE` is set. |
-| `Arango::VALUE` | `mixed` | **Fixed** value, completely ignores the body. Useful to force a flag (`system: false` on every HTTP POST). |
+| `Arango::VALUE` | `mixed` | **Fixed** value, completely ignores the body, on the whole document as on a `PATCH` of one property. A `null` is a value. Useful to force a flag (`system: false` on every HTTP POST). |
 | `Arango::DEFAULT` | `mixed` | **Fallback** value if the field is absent from the body. The body can still provide an explicit value. |
 | `Arango::NAME` | `string` | HTTP parameter name if different from the object key (rare). |
 | `Arango::ALTER` | `callable\|array` | Transformation applied to the extracted value (lowercase, *trim*, *slugify*, custom...). |

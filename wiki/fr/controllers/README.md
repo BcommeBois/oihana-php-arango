@@ -326,6 +326,8 @@ $model->update
 ]) ;
 ```
 
+Sur un `upsert()`, elle vaut pour les deux moitiés : le document créé comme le document mis à jour.
+
 `Arango::CONDITIONS` reste honoré sur les quatre écritures quand il porte des callables, avec une dépréciation loguée — de quoi mesurer une migration au lieu de la deviner. Un tableau mixte est séparé plutôt que refusé : les callables compressent le payload, les chaînes partent au `FILTER`.
 
 Si vous avez malgré tout besoin de distinguer lectures et écritures dans un hook — pour ne poser un prédicat que sur les lectures, ou un différent sur chacune — les `$init` d'écriture portent `Arango::DOC`, le payload sur le point d'être écrit, et ceux de lecture jamais :

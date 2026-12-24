@@ -290,4 +290,40 @@ class UpsertQueryTraitTest extends TestCase
         $this->assertStringContainsString($expectedReturn, $aql);
     }
 
+    /**
+     * The attributes `OMIT_WHEN` drops are dropped from the document created as from the one updated.
+     *
+     * @throws DateMalformedStringException
+     * @throws DateInvalidTimeZoneException
+     * @throws UnsupportedOperationException
+     * @throws BindException
+     * @throws ReflectionException
+     */
+    public function testOmitWhenAppliesToTheTwoHalves(): void
+    {
+        $init =
+        [
+            Arango::SEARCH    => [ '_key' => 'a' ] ,
+            Arango::INSERT    => [ '_key' => 'a' , 'name' => '' , 'note' => null , 'rank' => 1 ] ,
+            Arango::UPDATE    => [ 'name' => '' , 'note' => null , 'rank' => 1 ] ,
+            Arango::OMIT_WHEN => [ static fn( mixed $value ) :bool => $value === '' ] ,
+            Arango::TOUCH     => false ,
+        ] ;
+
+        $binds = [] ;
+        $this->tester->buildUpsertQuery( AQL::UPDATE , $init , $binds ) ;
+
+        $this->assertSame( [ '_key' => 'a' , 'note' => null , 'rank' => 1 ] , $binds[ 'insert' ] ) ;
+        $this->assertSame( [ 'note' => null , 'rank' => 1 ] , $binds[ 'update' ] ) ;
+
+        // Nothing to drop : the document is created with its nulls. Without the option, they are left out.
+        $binds = [] ;
+        $this->tester->buildUpsertQuery( AQL::UPDATE , [ ...$init , Arango::OMIT_WHEN => [] ] , $binds ) ;
+        $this->assertSame( [ '_key' => 'a' , 'name' => '' , 'note' => null , 'rank' => 1 ] , $binds[ 'insert' ] ) ;
+
+        unset( $init[ Arango::OMIT_WHEN ] ) ;
+        $binds = [] ;
+        $this->tester->buildUpsertQuery( AQL::UPDATE , $init , $binds ) ;
+        $this->assertSame( [ '_key' => 'a' , 'name' => '' , 'rank' => 1 ] , $binds[ 'insert' ] ) ;
+    }
 }

@@ -9,7 +9,6 @@ use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Comparator;
 use oihana\arango\db\enums\Logic;
 use oihana\arango\db\enums\Operator;
-use oihana\arango\db\enums\Traversal;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\Bound;
 
@@ -45,6 +44,7 @@ use function oihana\arango\db\operations\aqlLet;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\arango\models\helpers\facets\facetTargetProjections;
+use function oihana\arango\models\helpers\facets\resolveFacetDirection;
 use function oihana\arango\models\helpers\isAuthorized;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
@@ -348,9 +348,9 @@ trait BoundsQueryTrait
      * declaration names no relation, which is the ordinary case.
      *
      * The relation is inferred from the declaration rather than announced by a
-     * type: `AQL::EDGE` names an edge collection and yields an `INBOUND`
-     * traversal, `AQL::COLLECTION` names a joined collection and yields a `FOR`
-     * plus its join predicate. That inference matches how this builder already
+     * type: `AQL::EDGE` names an edge collection and yields a traversal —
+     * `INBOUND` unless `AQL::DIRECTION` says otherwise —, `AQL::COLLECTION`
+     * names a joined collection and yields a `FOR` plus its join predicate. That inference matches how this builder already
      * reads a bound — the `[*]` marker in the path is likewise the signal, not a
      * declared type — and the join anchor is the very one the facets use
      * ({@see resolveJoinAnchor()}), so a relation measures where it filters.
@@ -408,7 +408,7 @@ trait BoundsQueryTrait
             assertAttributeName( $edge ) ;
 
             $relationRef = AQL::DOC_PREFIX . $field ;
-            $fragments   = [ aqlFor( [ AQL::DOC_REF => $relationRef , AQL::IN => compile( [ Traversal::INBOUND , $docRef , $edge ] ) ] ) , filterVertexExists( $relationRef ) ] ;
+            $fragments   = [ aqlFor( [ AQL::DOC_REF => $relationRef , AQL::IN => compile( [ resolveFacetDirection( $definition ) , $docRef , $edge ] ) ] ) , filterVertexExists( $relationRef ) ] ;
         }
         else
         {

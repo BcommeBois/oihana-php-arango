@@ -34,33 +34,21 @@ use oihana\arango\db\enums\functions\StringFunction;
  */
 function isAQLFunction( string $expression ): bool
 {
-    static $cache = [] ;
+    static $functions = null ; // the names only : a text kept here would stay for the life of the process
 
-    $expression = trim( $expression ) ;
+    $functions ??= array_flip
+    ([
+        ...ArrayFunction::getConstantValues() ,
+        ...CastingFunction::getConstantValues() ,
+        ...CheckFunction::getConstantValues() ,
+        ...DateFunction::getConstantValues() ,
+        ...DocumentFunction::getConstantValues() ,
+        ...GeoFunction::getConstantValues() ,
+        ...MiscFunction::getConstantValues() ,
+        ...NumericFunction::getConstantValues() ,
+        ...RelationalFunction::getConstantValues() ,
+        ...StringFunction::getConstantValues() ,
+    ]) ;
 
-    if ( isset( $cache[ $expression ] ) )
-    {
-        return $cache[ $expression ] ;
-    }
-
-    $functionClasses =
-    [
-        ArrayFunction::class,
-        CastingFunction::class,
-        CheckFunction::class,
-        DateFunction::class,
-        DocumentFunction::class,
-        GeoFunction::class,
-        MiscFunction::class,
-        NumericFunction::class,
-        RelationalFunction::class,
-        StringFunction::class,
-    ];
-
-    if ( array_any( $functionClasses , fn( $class ) => $class::isFunctionCall( $expression ) ) )
-    {
-        return $cache[ $expression ] = true ;
-    }
-
-    return $cache[$expression] = false;
+    return preg_match( '/^\s*(\w+)\s*\(/' , $expression , $match ) === 1 && isset( $functions[ $match[ 1 ] ] ) ;
 }

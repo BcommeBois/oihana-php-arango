@@ -155,7 +155,16 @@ class PayloadsTraitTest extends TestCase
 
         $result = $subject->propertyPayload($request, 'status');
 
-        $this->assertSame('fixed-value', $result);
+        $this->assertSame([ 'status' => 'fixed-value' ], $result);
+    }
+
+    public function testPropertyPayloadKeepsAFixedNull() :void
+    {
+        $subject = new PayloadsTraitSub() ;
+        $subject->payload = [ Arango::VALUE => null ] ;
+
+        // The body is not read : a fixed value ignores it.
+        $this->assertSame( [ 'status' => null ] , $subject->propertyPayload( $this->stubRequest( [ 'status' => 'sent' ] ) , 'status' ) ) ;
     }
 
     public function testPropertyPayloadExtractsStringFromBody(): void

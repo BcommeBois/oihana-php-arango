@@ -4,6 +4,7 @@ namespace tests\oihana\arango\db\operations;
 
 use oihana\exceptions\BindException;
 use PHPUnit\Framework\TestCase;
+use UnexpectedValueException;
 
 use function oihana\arango\db\operations\aqlTraversalRange;
 
@@ -45,25 +46,18 @@ class AqlTraversableRangeTest extends TestCase
     /**
      * @throws BindException
      */
-    public function testReturnsOpenEndedMaxRangeWithOnlyMin(): void
+    public function testRefusesAMinimumWithoutMaximum(): void
     {
-        $this->assertSame('3..', aqlTraversalRange(3, null));
+        $this->expectException( UnexpectedValueException::class ) ;
+        aqlTraversalRange( 3 , null ) ;
     }
 
     /**
      * @throws BindException
      */
-    public function testReturnsOpenEndedMinRangeWithOnlyMax(): void
+    public function testStartsAtTheFirstLevelWithOnlyAMaximum(): void
     {
-        $this->assertSame('..7', aqlTraversalRange(null, 7));
-    }
-
-    /**
-     * @throws BindException
-     */
-    public function testHandlesZeroAsMin(): void
-    {
-        $this->assertSame('0..', aqlTraversalRange(0, null));
+        $this->assertSame('1..7', aqlTraversalRange(null, 7));
     }
 
     /**
@@ -71,7 +65,7 @@ class AqlTraversableRangeTest extends TestCase
      */
     public function testHandlesZeroAsMax(): void
     {
-        $this->assertSame('..0', aqlTraversalRange(null, 0));
+        $this->assertSame('0..0', aqlTraversalRange(null, 0));
     }
 
     /**
@@ -116,13 +110,19 @@ class AqlTraversableRangeTest extends TestCase
     /**
      * @throws BindException
      */
-    public function testReturnsBoundRangeWithOnlyMin(): void
+    public function testRefusesABoundMinimumWithoutMaximumAndBindsNothing(): void
     {
-        $binds = [];
-        $result = aqlTraversalRange(3, null, $binds);
+        $binds = [] ;
 
-        $this->assertSame('@minDepth..', $result);
-        $this->assertSame(['minDepth' => 3], $binds);
+        try
+        {
+            aqlTraversalRange( 3 , null , $binds ) ;
+            $this->fail( 'A minimum without maximum was accepted.' ) ;
+        }
+        catch ( UnexpectedValueException )
+        {
+            $this->assertSame( [] , $binds ) ;
+        }
     }
 
     /**
@@ -133,8 +133,8 @@ class AqlTraversableRangeTest extends TestCase
         $binds = [];
         $result = aqlTraversalRange(null, 7, $binds);
 
-        $this->assertSame('..@maxDepth', $result);
-        $this->assertSame(['maxDepth' => 7], $binds);
+        $this->assertSame('@minDepth..@maxDepth', $result);
+        $this->assertSame(['minDepth' => 1, 'maxDepth' => 7], $binds);
     }
 
     /**

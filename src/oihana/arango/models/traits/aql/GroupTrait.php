@@ -725,7 +725,8 @@ trait GroupTrait
     /**
      * Normalizes an aggregate definition into a `[ code, field ]` pair.
      *
-     * Accepts `'sum:amount'` (string) or `['sum','amount']` (list).
+     * Accepts `'sum:amount'` (string), `['sum','amount']` (list) or
+     * `[ Group::FUNC => 'sum' , Group::FIELD => 'amount' ]`.
      *
      * @param mixed $definition
      *
@@ -740,7 +741,7 @@ trait GroupTrait
 
         if ( is_array( $definition ) )
         {
-            return [ $definition[ 0 ] ?? null , $definition[ 1 ] ?? null ] ;
+            return [ $definition[ Group::FUNC ] ?? $definition[ 0 ] ?? null , $definition[ Group::FIELD ] ?? $definition[ 1 ] ?? null ] ;
         }
 
         return [ null , null ] ;

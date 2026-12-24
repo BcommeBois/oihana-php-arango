@@ -104,4 +104,14 @@ final class ExtractNestedRelationsTest extends TestCase
         $this->assertArrayHasKey( 'extraEdge' , $result[ AQL::EDGES ] ) ;
         $this->assertArrayHasKey( 'extraJoin' , $result[ AQL::JOINS ] ) ;
     }
+
+    public function testJoinModeReadsTheRelationsOfAModelGivenAsAnObject() :void
+    {
+        $target = new MockDocuments( 'roles' ) ;
+        $target->edges = [ 'perms' => [] ] ;
+
+        $result = extractNestedRelations( [ AQL::MODEL => $target ] , null , false , new Container() ) ;
+
+        $this->assertSame( [ 'perms' => [] ] , $result[ AQL::EDGES ] ) ;
+    }
 }

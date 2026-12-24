@@ -102,7 +102,7 @@ function extractNestedRelations
             {
                 try
                 {
-                    $resolvedTarget = $container->get( $model ) ;
+                    $resolvedTarget = is_object( $model ) ? $model : $container->get( $model ) ;
 
                     if ( $resolvedTarget )
                     {

@@ -482,6 +482,7 @@
             "src/oihana/arango/models/helpers/facets/assertFacetOperator.php",
             "src/oihana/arango/models/helpers/facets/combineFacetTerms.php",
             "src/oihana/arango/models/helpers/facets/facetExpression.php",
+            "src/oihana/arango/models/helpers/facets/facetFieldTerm.php",
             "src/oihana/arango/models/helpers/facets/facetRead.php",
             "src/oihana/arango/models/helpers/facets/facetTargetProjections.php",
             "src/oihana/arango/models/helpers/facets/readFacetTerm.php",

@@ -5,12 +5,14 @@ namespace tests\oihana\arango\models\traits\queries;
 use DI\Container;
 
 use oihana\arango\db\enums\AQL;
+use oihana\arango\db\enums\Traversal;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\Bound;
 use oihana\arango\models\traits\queries\BoundsQueryTrait;
 use oihana\arango\models\traits\queries\ListQueryTrait;
 
 use oihana\exceptions\ValidationException;
+use oihana\reflect\exceptions\ConstantException;
 
 use PHPUnit\Framework\TestCase;
 
@@ -41,6 +43,9 @@ class BoundsQueryTraitStub
             'offer'     => [ AQL::COLLECTION => 'offers' , AQL::KEY => 'productId' , Bound::PROPERTY => '_key' , Bound::VALUE => 'price' ] , // reverse one-to-many
             'offerNet'  => [ AQL::COLLECTION => 'offers' , AQL::KEY => 'productId' , Bound::PROPERTY => '_key' , Bound::VALUE => 'price' , Bound::POSITIVE => true ] , // exclusion on a linked measure
             'tagWeight' => [ AQL::COLLECTION => 'tags' , AQL::ARRAY => true , Bound::PROPERTY => 'tagIds' , Bound::VALUE => 'weight' ] , // main side holds an array of keys
+
+            'outbound'  => [ AQL::EDGE => 'product_labels' , AQL::DIRECTION => Traversal::OUTBOUND , Bound::VALUE => 'rank' ] , // the edges leave the document
+            'sideways'  => [ AQL::EDGE => 'product_labels' , AQL::DIRECTION => 'sideways'          , Bound::VALUE => 'rank' ] , // unknown direction → refused
 
             'both'      => [ AQL::EDGE => 'product_reviews' , AQL::COLLECTION => 'offers' , Bound::VALUE => 'score' ] , // two relations → refused
             'noMeasure' => [ AQL::EDGE => 'product_reviews' ] ,                                                        // no Bound::VALUE → refused
@@ -293,6 +298,23 @@ class BoundsQueryTraitTest extends TestCase
             $this->stub()->buildBoundsQuery( [ Arango::BOUNDS => 'rating' ] , $binds ) ,
         ) ;
         $this->assertSame( [ '@collection' => 'products' ] , $binds ) ;
+    }
+
+    public function testEdgeBoundFollowsTheDeclaredDirection() :void
+    {
+        $binds = [] ;
+        $this->assertStringContainsString
+        (
+            'FOR doc_outbound IN OUTBOUND doc product_labels' ,
+            $this->stub()->buildBoundsQuery( [ Arango::BOUNDS => 'outbound' ] , $binds ) ,
+        ) ;
+    }
+
+    public function testAnUnknownDirectionIsRefused() :void
+    {
+        $binds = [] ;
+        $this->expectException( ConstantException::class ) ;
+        $this->stub()->buildBoundsQuery( [ Arango::BOUNDS => 'sideways' ] , $binds ) ;
     }
 
     public function testJoinBoundMeasuresTheJoinedDocuments() :void

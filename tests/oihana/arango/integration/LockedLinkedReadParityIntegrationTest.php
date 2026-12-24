@@ -113,7 +113,7 @@ final class LockedLinkedReadParityIntegrationTest extends IntegrationTestCase
             'filter, join'                => $filter( 'boss.salary' ) ,
             'facet, edge'                 => $facet( 'leadPay' , 5000 ) ,
             'facet, join'                 => $facet( 'bossPay' , 5000 ) ,
-            'facet, edge, not'            => [ 'keys' , [ Arango::FACETS => [ 'leadPay' => '-5000' ] ] , [] , [ 'beta' ] ] ,
+            'facet, edge, not'            => [ 'keys' , [ Arango::FACETS => [ 'leadText' => '-5000' ] ] , [] , [ 'beta' ] ] ,
             'facet, complex edge'         => $facet( 'leadIs'  , [ 'salary' => 5000 ] ) ,
             'facet, complex join'         => $facet( 'bossIs'  , [ 'salary' => 5000 ] ) ,
             'facet, aggregated edge'      => $facet( 'leadMax' , 4000 ) ,
@@ -126,7 +126,7 @@ final class LockedLinkedReadParityIntegrationTest extends IntegrationTestCase
 
             // What stays allowed.
             'filter, open field'          => [ 'keys'        , [ Arango::FILTER => [ 'key' => 'lead.name' , 'val' => 'ann' ] ] , [ 'alpha' ] , [ 'alpha' ] ] ,
-            'facet, one field of two'     => [ 'keys'        , [ Arango::FACETS => [ 'leadAny' => '"ann"' ] ]     , [ 'alpha' ] , [ 'alpha' ] ] ,
+            'facet, one field of two'     => [ 'keys'        , [ Arango::FACETS => [ 'leadAny' => 'ann' ] ]     , [ 'alpha' ] , [ 'alpha' ] ] ,
             'facet, its locked field'     => [ 'keys'        , [ Arango::FACETS => [ 'leadAny' => 5000 ] ]      , [] , [ 'alpha' ] ] ,
             'facet counts, open field'    => [ 'facetCounts' , [ Arango::FACET_COUNTS => 'leadName' ]           , [ 'ann' , 'bob' ] , [ 'ann' , 'bob' ] ] ,
             'group, open field'           => [ 'group'       , [ Arango::GROUP => [ GroupBy::BY => 'who' ] ]    , [ 'ann' , 'bob' ] , [ 'ann' , 'bob' ] ] ,
@@ -421,12 +421,13 @@ final class LockedLinkedReadParityIntegrationTest extends IntegrationTestCase
             ] ,
             AQL::FACETS     =>
             [
-                'leadPay'  => [ Facet::TYPE => Facet::EDGE           , ...$edge , AQL::FIELDS => 'salary'          , Facet::VALUE => 'salary' , Facet::ALT => 'jsonStringify' ] ,
-                'leadAny'  => [ Facet::TYPE => Facet::EDGE           , ...$edge , AQL::FIELDS => 'name,salary'     , Facet::ALT => 'jsonStringify' ] ,
+                'leadPay'  => [ Facet::TYPE => Facet::EDGE           , ...$edge , AQL::FIELDS => 'salary'          , Facet::VALUE => 'salary' ] ,
+                'leadAny'  => [ Facet::TYPE => Facet::EDGE           , ...$edge , AQL::FIELDS => 'name,salary' ] ,
                 'leadName' => [ Facet::TYPE => Facet::EDGE           , ...$edge , Facet::VALUE => 'name' ] ,
+                'leadText' => [ Facet::TYPE => Facet::EDGE           , ...$edge , AQL::FIELDS => 'salary'          , Facet::ALT => 'jsonStringify' ] , // the `-` of an exclusion is read in a text
                 'leadIs'   => [ Facet::TYPE => Facet::EDGE_COMPLEX   , ...$edge , AQL::FIELDS => [ 'salary' ] ] ,
                 'leadMax'  => [ Facet::TYPE => Facet::EDGE_AGGREGATE , ...$edge , AQL::FIELDS => 'salary'          , Facet::AGG => 'max' ] ,
-                'bossPay'  => [ Facet::TYPE => Facet::JOIN           , ...$join , AQL::FIELDS => 'salary'          , Facet::VALUE => 'salary' , Facet::ALT => 'jsonStringify' ] ,
+                'bossPay'  => [ Facet::TYPE => Facet::JOIN           , ...$join , AQL::FIELDS => 'salary'          , Facet::VALUE => 'salary' ] ,
                 'bossIs'   => [ Facet::TYPE => Facet::JOIN_COMPLEX   , ...$join , AQL::FIELDS => [ 'salary' ] ] ,
                 'bossMax'  => [ Facet::TYPE => Facet::JOIN_AGGREGATE , ...$join , AQL::FIELDS => 'salary'          , Facet::AGG => 'max' ] ,
             ] ,
