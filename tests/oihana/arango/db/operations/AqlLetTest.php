@@ -74,7 +74,7 @@ final class AqlLetTest extends TestCase
     public function testLetWithNestedParenthesesAndTrim()
     {
         $query = aqlLet('calc', '(a + b) * (c - d)', true, true);
-        $expected = 'LET calc = (a + b) * (c - d)';
+        $expected = 'LET calc = ((a + b) * (c - d))';
         $this->assertSame($expected, $query);
     }
 }

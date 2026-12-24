@@ -314,6 +314,7 @@
             "src/oihana/arango/db/helpers/assertAttributeName.php",
             "src/oihana/arango/db/helpers/assertVariableName.php",
             "src/oihana/arango/db/helpers/isVariableName.php",
+            "src/oihana/arango/db/helpers/encloseCondition.php",
             "src/oihana/arango/db/helpers/escapeLike.php",
             "src/oihana/arango/db/helpers/expandArrayPath.php",
             "src/oihana/arango/db/helpers/requestAlt.php",

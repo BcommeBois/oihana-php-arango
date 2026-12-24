@@ -66,4 +66,47 @@ class AqlFilterTest extends TestCase
 
         $this->assertNull( $filter );
     }
+
+    /**
+     * `&&` binds tighter than `||` : without parentheses, a condition that holds an "or" let the others go.
+     */
+    public function testAConditionThatHoldsAnOrIsKeptWholeAmongOthers(): void
+    {
+        $this->assertSame
+        (
+            'FILTER doc._key == @key && (doc.x == 1 || doc.y == 1)' ,
+            aqlFilter( [ 'doc._key == @key' , 'doc.x == 1 || doc.y == 1' ] )
+        ) ;
+
+        $this->assertSame
+        (
+            'FILTER (doc.x == 1 || doc.y == 1) && doc._key == @key' ,
+            aqlFilter( [ 'doc.x == 1 || doc.y == 1' , 'doc._key == @key' ] )
+        ) ;
+
+        $this->assertSame
+        (
+            'FILTER ((a) || (b)) && (c ? d : e)' ,
+            aqlFilter( [ '(a) || (b)' , 'c ? d : e' ] )
+        ) ;
+    }
+
+    public function testAConditionAlreadyBetweenParenthesesReceivesNoOthers(): void
+    {
+        $this->assertSame( 'FILTER a && (b || c)' , aqlFilter( [ 'a' , '(b || c)' ] ) ) ;
+    }
+
+    public function testALoneConditionIsWrittenAsItIs(): void
+    {
+        $this->assertSame( 'FILTER a || b' , aqlFilter( 'a || b' ) ) ;
+        $this->assertSame( 'FILTER a || b' , aqlFilter( [ 'a || b' ] ) ) ;
+        $this->assertSame( 'FILTER a || b' , aqlFilter( [ null , 'a || b' , '' ] ) ) ;
+        $this->assertSame( 'FILTER (a || b)' , aqlFilter( [ 'a || b' ] , useParentheses : true ) ) ;
+    }
+
+    public function testConditionsJoinedByAnOrKeepTheirOwn(): void
+    {
+        $this->assertSame( 'FILTER a || b || c' , aqlFilter( [ 'a || b' , 'c' ] , Logic::OR ) ) ;
+        $this->assertSame( 'FILTER a || (b ? c : d)' , aqlFilter( [ 'a' , 'b ? c : d' ] , Logic::OR ) ) ;
+    }
 }

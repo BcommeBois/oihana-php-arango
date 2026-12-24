@@ -113,6 +113,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-24** — **A condition that holds an "or" no longer lets the others go.** ⚠️ `&&` binds tighter than `||` : with
+  `Arango::CONDITIONS => [ 'doc.x == 1 || doc.y == 1' ]`, a `delete()`, `update()` or `replace()` aimed at one document
+  reached every document whose `y` is 1, `get()` could give another one, and a list served what the condition of its model
+  hides. The links were touched too : `deleteEdge()`, `deleteEdges()`, `existEdge()`, `countEdges()`, `hasInboundVertex()`.
+  `aqlFilter()` now puts such a condition, or a choice (`a ? b : c`), between parentheses when there are several. A condition
+  already between parentheses, or without an "or", is written as before. New : `encloseCondition()`. See `UPGRADING.md`.
+  Documented in `wiki/{fr,en}/aql/aql-operations.md`.
 - **2026-12-24** — **The update of a large View is no longer told as failed while the server finishes it.** A View is built
   in one request. On a large collection it outlasts the `timeout` of the connection : `doctor --apply` and `views --sync`
   said `sync failed`, and the server went on alone. `viewSync()` now follows the View until it is built, for

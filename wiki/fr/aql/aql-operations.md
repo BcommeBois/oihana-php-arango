@@ -95,6 +95,8 @@ function aqlFilter
 
 Construit la clause `FILTER <expression>`. Une chaîne unique est insérée telle quelle. Un tableau de conditions est joint avec le séparateur `$logicalOperator` (défaut `&&`, on peut passer `||` ou autre). `$useParentheses` enrobe le résultat de parenthèses (utile pour combiner plusieurs `FILTER` mixant `AND` / `OR`).
 
+Parmi plusieurs conditions, celle qui contient un « ou » (`||`, `OR`) ou un choix (`a ? b : c`) est mise entre parenthèses : `&&` lie plus fort que `||`, et sans elles les autres conditions ne s'appliqueraient qu'à une partie. Une condition déjà entre parenthèses n'en reçoit pas d'autres ([`encloseCondition()`](../../../src/oihana/arango/db/helpers/encloseCondition.php)).
+
 ```php
 aqlFilter( 'doc.active == true' ) ;
 // "FILTER doc.active == true"
@@ -104,6 +106,9 @@ aqlFilter( [ 'doc.x > 5' , 'doc.y < 10' ] ) ;
 
 aqlFilter( [ 'doc.x > 5' , 'doc.y < 10' ] , '||' ) ;
 // "FILTER doc.x > 5 || doc.y < 10"
+
+aqlFilter( [ 'doc._key == @key' , 'doc.x > 5 || doc.y < 10' ] ) ;
+// "FILTER doc._key == @key && (doc.x > 5 || doc.y < 10)"
 ```
 
 Doc officielle : [`FILTER`](https://docs.arangodb.com/stable/aql/high-level-operations/filter/).

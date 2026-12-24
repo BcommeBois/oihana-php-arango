@@ -5,6 +5,9 @@ namespace oihana\arango\db\operations;
 use oihana\arango\db\enums\Logic;
 use oihana\arango\db\enums\Operation;
 use oihana\enums\Char;
+
+use function oihana\arango\db\helpers\encloseCondition;
+use function oihana\core\arrays\clean;
 use function oihana\core\strings\predicates;
 
 /**
@@ -20,6 +23,9 @@ use function oihana\core\strings\predicates;
  *
  * The `expression` must evaluate to either `true` or `false`.
  *
+ * Among several conditions, one that holds an "or" is put between parentheses ({@see encloseCondition()}) : the others
+ * still apply to the whole of it.
+ *
  * Example:
  * ```php
  * use function oihana\arango\db\operations\aqlFilter;
@@ -32,6 +38,9 @@ use function oihana\core\strings\predicates;
  *
  * echo aqlFilter( [ 'x > 5', 'y < 10' ], '||' ) . PHP_EOL;
  * // FILTER x > 5 || y < 10
+ *
+ * echo aqlFilter( [ 'doc._key == @key', 'x > 5 || y < 10' ] ) . PHP_EOL;
+ * // FILTER doc._key == @key && (x > 5 || y < 10)
  *
  * echo aqlFilter(); // null
  * ```
@@ -57,9 +66,21 @@ function aqlFilter
 )
 : ?string
 {
-    $conditions = is_array( $conditions )
-                ? predicates( $conditions , $logicalOperator , $useParentheses )
-                : $conditions ;
+    if ( is_array( $conditions ) )
+    {
+        $conditions = clean( $conditions ) ?? [] ;
+
+        if ( count( $conditions ) > 1 )
+        {
+            $conditions = array_map
+            (
+                fn( mixed $condition ) :mixed => is_string( $condition ) ? encloseCondition( $condition , $logicalOperator ) : $condition ,
+                $conditions
+            ) ;
+        }
+
+        $conditions = predicates( $conditions , $logicalOperator , $useParentheses ) ;
+    }
 
     return is_string( $conditions )
         ? Operation::FILTER . Char::SPACE . $conditions

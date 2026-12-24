@@ -519,6 +519,13 @@ In a configuration array, the three keys are ignored : remove them when convenie
 The options were ignored. Read again what your insertions give : `overwriteMode : "ignore"`, for example, now keeps the
 document that exists, and `insert()` returns `null`.
 
+#### 53. A condition that holds an "or" applies whole
+
+Among several conditions, `aqlFilter()` puts between parentheses one that holds an "or" (`doc.x == 1 || doc.y == 1`) or a
+choice (`a ? b : c`). A read, a write or a deletion that took such a condition without its own parentheses may find **fewer**
+documents than before : those it no longer finds did not meet its other conditions. Nothing to change in a declaration ; a test
+that compares the text of such a query reads the parentheses.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking
