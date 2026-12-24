@@ -249,6 +249,111 @@ class ArangoMaskingTraitTest extends TestCase
         $this->host()->maskDumpDirectory( $dir , $this->host()->compileMaskings( [ 'people' => 'structure' ] ) ) ;
     }
 
+    // ------------------------------------------------------------------ unknownMaskings
+
+    public function testUnknownMaskingsNamesTheRulesWhoseCollectionDoesNotExist() :void
+    {
+        $table =
+        [
+            '*.email'      => 'email'  ,
+            'peoples'      => 'masked' ,
+            'person.email' => 'email'  ,
+            'person.a.b'   => 'random' ,
+            'people.emial' => 'email'  ,
+            'orders'       => 'masked' ,
+        ] ;
+
+        $this->assertSame( [ 'peoples' , 'person.email' , 'person.a.b' ] , $this->host()->unknownMaskings( $table , [ 'people' , 'orders' ] ) ) ;
+    }
+
+    public function testUnknownMaskingsAcceptsTheDefaultRulesWithoutAnyCollection() :void
+    {
+        $this->assertSame( [] , $this->host()->unknownMaskings( [ '*' => 'masked' , '*.email' => 'email' ] , [] ) ) ;
+    }
+
+    // ------------------------------------------------------------------ unmatchedMaskings
+
+    /**
+     * The rules that matched nothing, for one collection `people` holding the given documents.
+     *
+     * @param array<int, array<string, mixed>> $documents
+     * @param array<string, mixed>             $table
+     *
+     * @return array<int, string>
+     */
+    private function unmatched( array $documents , array $table ) :array
+    {
+        $dir = $this->dumpDirWith( [ 'people' => array_map( json_encode( ... ) , $documents ) ] ) ;
+        return $this->host()->unmatchedMaskings( $dir , $this->host()->compileMaskings( $table ) ) ;
+    }
+
+    public function testUnmatchedMaskingsNamesTheRuleThatFoundNoValue() :void
+    {
+        $unmatched = $this->unmatched( [ [ 'email' => 'real@example.com' ] ] , [ 'people.email' => 'email' , 'people.emial' => 'email' ] ) ;
+
+        $this->assertSame( [ 'people.emial' ] , $unmatched ) ;
+    }
+
+    public function testAFieldFoundInOneDocumentOnlyIsMatched() :void
+    {
+        $unmatched = $this->unmatched( [ [ 'name' => 'Jane' ] , [ 'name' => 'Joe' , 'phone' => null ] ] , [ 'people.phone' => 'phone' ] ) ;
+
+        $this->assertSame( [] , $unmatched ) ;
+    }
+
+    public function testUnmatchedMaskingsFollowsThePathsOfTheEngine() :void
+    {
+        $document = [ '_key' => 'a' , 'address' => [ 'city' => 'Paris' ] , 'contacts' => [ [ 'phone' => '01' ] ] , 'tags' => [ 'x' ] ] ;
+
+        $this->assertSame( [] , $this->unmatched( [ $document ] ,
+        [
+            'people.address.city' => 'random' ,
+            'people..phone'       => 'phone'  ,
+            'people.tags'         => 'random' ,
+        ]) ) ;
+
+        // An object is not a value, a dotted path does not cross a list, an identity is never masked.
+        $this->assertSame( [ 'people.address' , 'people.contacts.phone' , 'people._key' ] , $this->unmatched( [ $document ] ,
+        [
+            'people.address'        => 'random' ,
+            'people.contacts.phone' => 'phone'  ,
+            'people._key'           => 'random' ,
+        ]) ) ;
+    }
+
+    public function testARuleHiddenByAFirstOneIsMatched() :void
+    {
+        $this->assertSame( [] , $this->unmatched( [ [ 'email' => 'real@example.com' ] ] , [ 'people.*' => 'random' , 'people.email' => 'email' ] ) ) ;
+    }
+
+    public function testUnmatchedMaskingsSaysNothingOfACollectionWithoutDocument() :void
+    {
+        $dir = $this->dumpDirWith( [ 'people' => [] , 'orders' => [ json_encode( [ 'total' => 9 ] ) ] ] ) ;
+
+        // `people` is empty, `places` is not in this dump.
+        $this->assertSame( [] , $this->host()->unmatchedMaskings( $dir , $this->host()->compileMaskings( [ 'people.email' => 'email' , 'places.phone' => 'phone' ] ) ) ) ;
+    }
+
+    public function testADefaultRuleIsMatchedByAnyCollection() :void
+    {
+        $dir = $this->dumpDirWith
+        ([
+            'orders' => [ json_encode( [ 'total' => 9 ] ) ] ,
+            'people' => [ json_encode( [ 'email' => 'real@example.com' ] ) ] ,
+        ]) ;
+
+        $this->assertSame( [ '*.phone' ] , $this->host()->unmatchedMaskings( $dir , $this->host()->compileMaskings( [ '*.email' => 'email' , '*.phone' => 'phone' ] ) ) ) ;
+    }
+
+    public function testUnmatchedMaskingsWritesNothing() :void
+    {
+        $dir    = $this->dumpDirWith( [ 'people' => [ 'not-json' , json_encode( [ 'email' => 'real@example.com' ] ) ] ] ) ;
+        $before = $this->dataOf( $dir , 'people' ) ;
+
+        $this->assertSame( [] , $this->host()->unmatchedMaskings( $dir , $this->host()->compileMaskings( [ 'people.email' => 'email' ] ) ) ) ;
+        $this->assertSame( $before , $this->dataOf( $dir , 'people' ) ) ;
+    }
+
     public function testMaskDumpDirectoryEmptyCompiledReturnsZero() :void
     {
         $dir = $this->dumpDirWith( [ 'people' => [ json_encode( [ 'email' => 'x' ] ) ] ] ) ;

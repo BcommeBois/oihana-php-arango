@@ -252,7 +252,7 @@ What happens:
 - **Floor ≥ 1 per bucket** + **never the current archive**.
 - **Restore**: `protected` collections refused unless `--force`; confirmation
   required (or `--yes`); stops if non-interactive without `--yes`; non-local target
-  warning; the source archive is consumed only on **success**.
+  warning; the source archive is always **kept**.
 - **`preserve` / `reinject`**: a pending backup is never overwritten; a collection
   without a backup is never touched; the put back is **all or nothing**
   (transaction) and can be run again safely; confirmation required (or `--yes`); a rule

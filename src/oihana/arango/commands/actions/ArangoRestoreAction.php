@@ -406,12 +406,6 @@ trait ArangoRestoreAction
 
         $this->arangoRestore( $options , $output->isQuiet() );
 
-        // The source archive is consumed only on success — a restore refused by
-        // a guard-rail (protected, confirmation) leaves the backup untouched.
-        unlink( $inputFile ) ;
-
-        // deleteDirectory( $inputDirectory ) ;
-
         // 07 - Finish the process
 
         $io->newLine() ;

@@ -833,6 +833,104 @@ class ArangoDumpActionTest extends TestCase
         $host->dump( $this->input( [ '--' . ArangoCommandOption::MASKINGS => $this->dir . DIRECTORY_SEPARATOR . 'nope.json' ] ) , new BufferedOutput() ) ;
     }
 
+    /**
+     * A host whose database holds the given collections : a rule must name one of them.
+     *
+     * @param array<int, string>        $collections
+     * @param array<string, mixed>|null $masking     The `[arango.dump.masking]` table.
+     *
+     * @return ArangoDumpActionHost
+     */
+    private function maskingHost( array $collections = [ 'people' , 'orders' ] , ?array $masking = null ) :ArangoDumpActionHost
+    {
+        $host = $this->host() ;
+        $host->fakeDatabase = $this->databaseReturning( $collections ) ;
+
+        if ( $masking !== null )
+        {
+            $host->initializeArangoOptions( [ ArangoCommandParam::DUMP => [ ArangoCommandParam::MASKING => $masking ] ] ) ;
+        }
+
+        return $host ;
+    }
+
+    #[TestWith( [ false ] )]
+    #[TestWith( [ true  ] )]
+    public function testARuleOnAnUnknownCollectionStopsBeforeTheDump( bool $dryRun ) :void
+    {
+        $host = $this->maskingHost( masking : [ 'people.email' => 'email' , 'person.email' => 'email' ] ) ;
+
+        try
+        {
+            $host->dump( $this->input( [ '--' . ArangoCommandOption::DRY_RUN => $dryRun ] ) , new BufferedOutput() ) ;
+            $this->fail( 'The dump must stop.' ) ;
+        }
+        catch ( RuntimeException $exception )
+        {
+            $this->assertSame( 'Unknown collection in the masking rule(s): person.email. Available collections: people, orders.' , $exception->getMessage() ) ;
+        }
+
+        $this->assertFalse( $host->dumpCalled ) ;
+    }
+
+    public function testARuleOnACollectionOutOfThisDumpIsAccepted() :void
+    {
+        $host   = $this->maskingHost( masking : [ 'people.email' => 'email' , 'orders.phone' => 'phone' ] ) ;
+        $output = new BufferedOutput() ;
+
+        $code = $host->dump( $this->input( [ '--' . ArangoCommandOption::COLLECTION => [ 'people' ] ] ) , $output ) ;
+
+        $this->assertSame( ExitCode::SUCCESS , $code ) ;
+        $this->assertStringNotContainsString( 'WARNING' , $output->fetch() ) ;
+        $this->assertStringNotContainsString( 'real@example.com' , $this->dumpedPeopleData( $host ) ) ;
+    }
+
+    public function testMaskingStopsWhenTheCollectionsCannotBeRead() :void
+    {
+        $unreachable = $this->createMock( Database::class ) ;
+        $unreachable->method( 'collections' )->willThrowException( new ArangoException( 'connection refused' ) ) ;
+
+        foreach ( [ null , $unreachable ] as $database )
+        {
+            $host = $this->maskingHost( masking : [ 'people.email' => 'email' ] ) ;
+            $host->fakeDatabase = $database ;
+
+            try
+            {
+                $host->dump( $this->input() , new BufferedOutput() ) ;
+                $this->fail( 'The dump must stop.' ) ;
+            }
+            catch ( RuntimeException $exception )
+            {
+                $this->assertStringStartsWith( 'The masking requires the ArangoDB HTTP API' , $exception->getMessage() ) ;
+            }
+
+            $this->assertFalse( $host->dumpCalled ) ;
+        }
+    }
+
+    public function testDefaultRulesNeedNoListOfCollections() :void
+    {
+        $host = $this->host() ;
+        $host->initializeArangoOptions( [ ArangoCommandParam::DUMP => [ ArangoCommandParam::MASKING => [ '*.email' => 'email' ] ] ] ) ;
+
+        $this->assertSame( ExitCode::SUCCESS , $host->dump( $this->input() , new BufferedOutput() ) ) ;
+        $this->assertStringNotContainsString( 'real@example.com' , $this->dumpedPeopleData( $host ) ) ;
+    }
+
+    public function testARuleThatFindsNoValueIsAWarning() :void
+    {
+        $host   = $this->maskingHost( masking : [ 'people.email' => 'email' , 'people.phone' => 'phone' ] ) ;
+        $output = new BufferedOutput() ;
+
+        $code = $host->dump( $this->input() , $output ) ;
+        $text = preg_replace( '/\s+/' , ' ' , $output->fetch() ) ;
+
+        $this->assertSame( ExitCode::SUCCESS , $code ) ;
+        $this->assertStringContainsString( '[WARNING] Masking : no value found for people.phone' , $text ) ;
+        $this->assertStringNotContainsString( 'real@example.com' , $this->dumpedPeopleData( $host ) ) ;
+    }
+
     /** Reads the masked `people` data file the stub wrote into the dump directory. */
     private function dumpedPeopleData( ArangoDumpActionHost $host ) :string
     {
@@ -842,7 +940,7 @@ class ArangoDumpActionTest extends TestCase
 
     public function testProfileMaskingUsesThePhpEngine() :void
     {
-        $host = $this->host() ;
+        $host = $this->maskingHost() ;
         $host->initializeArangoProfiles( [ ArangoCommandParam::PROFILES => [ 'p' =>
         [
             ArangoCommandParam::PROFILE_COLLECTIONS => [ 'people' ] ,
@@ -863,7 +961,7 @@ class ArangoDumpActionTest extends TestCase
 
     public function testDumpMaskingDefaultUsesThePhpEngine() :void
     {
-        $host = $this->host() ;
+        $host = $this->maskingHost() ;
         $host->initializeArangoOptions( [ ArangoCommandParam::DUMP => [ ArangoCommandParam::MASKING => [ 'people.email' => 'email' ] ] ] ) ;
 
         $host->dump( $this->input() , new BufferedOutput() ) ;
@@ -874,7 +972,7 @@ class ArangoDumpActionTest extends TestCase
 
     public function testProfileMaskingOverridesTheDumpDefault() :void
     {
-        $host = $this->host() ;
+        $host = $this->maskingHost() ;
         $host->initializeArangoOptions ( [ ArangoCommandParam::DUMP     => [ ArangoCommandParam::MASKING => [ 'people.name' => 'xifyFront' ] ] ] ) ;
         $host->initializeArangoProfiles( [ ArangoCommandParam::PROFILES => [ 'p' =>
         [
@@ -914,7 +1012,7 @@ class ArangoDumpActionTest extends TestCase
 
     public function testMaskingKeyNeverLeaksIntoTheDumpOptions() :void
     {
-        $host = $this->host() ;
+        $host = $this->maskingHost() ;
         $host->initializeArangoOptions( [ ArangoCommandParam::DUMP => [ ArangoCommandParam::MASKING => [ 'people.email' => 'email' ] ] ] ) ;
 
         $host->dump( $this->input() , new BufferedOutput() ) ;
@@ -924,7 +1022,7 @@ class ArangoDumpActionTest extends TestCase
 
     public function testNonMaskedModeIsRejectedByThePhpEngine() :void
     {
-        $host = $this->host() ;
+        $host = $this->maskingHost() ;
         $host->initializeArangoOptions( [ ArangoCommandParam::DUMP => [ ArangoCommandParam::MASKING => [ 'people' => 'structure' ] ] ] ) ;
 
         $this->expectException( InvalidArgumentException::class ) ;
@@ -934,7 +1032,7 @@ class ArangoDumpActionTest extends TestCase
 
     public function testDryRunReportsThePhpEngine() :void
     {
-        $host = $this->host() ;
+        $host = $this->maskingHost() ;
         $host->initializeArangoProfiles( [ ArangoCommandParam::PROFILES => [ 'p' =>
         [
             ArangoCommandParam::PROFILE_COLLECTIONS => [ 'people' ] ,

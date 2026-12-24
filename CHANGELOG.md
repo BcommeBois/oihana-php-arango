@@ -92,6 +92,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-24** — **A restore keeps the archive it restored.** `restore` deleted the archive once restored, when it was not
+  encrypted : the backup was lost with the first use. It is now always kept, and `dump --prune` does the cleaning. ⚠️ See
+  `UPGRADING.md`. Documented in `wiki/{fr,en}/commands/arangodb.md` and `dump-restore-strategies.md`.
 - **2026-12-24** — **A command no longer deletes the work of a dump that runs.** Every `command:arangodb` deleted the
   directory of its action for all the runs, and the whole of them when it had no action : listing the archives, or the
   commands of the console, made a running dump fail. A run now deletes its own directory only. What a killed run left is
@@ -297,6 +300,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **2026-12-24** — **A misspelled masking rule no longer leaves the data in clear without a word.** A rule on an unknown
+  collection was ignored : the dump now stops before it starts, and names the rule. It stops too when the list of the
+  collections cannot be read. A rule that finds no value is a warning. New : `unknownMaskings()` and `unmatchedMaskings()`
+  of `ArangoMaskingTrait`. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/commands/arangodb.md`.
 - **2026-12-24** — **A dump and a restore no longer show the password nor the documents to the other accounts of the
   machine.** The password was an argument of `arangodump` and `arangorestore`, which every account can read while they run :
   they now receive it on their standard input. A side effect : a password that holds `@` signs is no longer altered. The

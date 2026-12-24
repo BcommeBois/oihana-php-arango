@@ -354,6 +354,14 @@ class DumpRestoreIntegrationTest extends IntegrationTestCase
         ) ;
         $this->assertSame( 0 , $status ) ;
 
+        // The files the tool really writes are read : a misspelled path is told, a right one is not.
+        $this->assertSame( [ 'widgets.emial' ] , $host->unmatchedMaskings( $out , $host->compileMaskings
+        ([
+            'widgets.email'         => 'email' ,
+            'widgets.emial'         => 'email' ,
+            'widgets.profile.phone' => 'phone' ,
+        ]) ) ) ;
+
         // The portable PHP engine anonymizes the dumped data — no Enterprise edition needed.
         $count = $host->maskDumpDirectory( $out , $host->compileMaskings
         ([
@@ -483,6 +491,7 @@ class DumpRestoreIntegrationTest extends IntegrationTestCase
         $this->assertSame( ExitCode::SUCCESS , $code ) ;
         $this->assertTrue( self::$db->collection( 'gadgets' )->exists() ) ;
         $this->assertSame( 1 , self::$db->collection( 'gadgets' )->count() ) ;
+        $this->assertFileExists( $archive , 'A restore must keep the source archive.' ) ;
     }
 
     public function testProtectedCollectionGuardsTheLiveRestore() :void
@@ -510,7 +519,7 @@ class DumpRestoreIntegrationTest extends IntegrationTestCase
 
         $this->assertSame( ExitCode::FAILURE , $code ) ;
         $this->assertFalse( self::$db->collection( 'gadgets' )->exists() , 'A protected collection must not be restored without --force.' ) ;
-        $this->assertFileExists( $blockedArchive , 'A refused restore must not consume the source archive.' ) ;
+        $this->assertFileExists( $blockedArchive , 'A refused restore must keep the source archive.' ) ;
 
         // --force overrides the guard: the protected collection is restored.
         $code = $host->restore( $this->restoreInput

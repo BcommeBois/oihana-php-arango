@@ -432,6 +432,21 @@ give it on the standard input, and the tool prints one more line, « Please spec
 `--password` typed on the command line of the console is still among the arguments of the console : keep the password in the
 configuration.
 
+#### 39. A masking rule on an unknown collection stops the dump
+
+`clients.email` where the collection is `customers` was ignored, and the emails left in clear. The dump now stops before it
+starts, with the name of the rule, and so does `--dry-run` : run it once per profile that masks. The rules need the list of
+the collections, so the HTTP API must answer. The default rules (`*`) need no list.
+
+A rule that finds no value is a warning, and the dump goes on. An archive made before may hold data in clear : check the
+ones that were shared.
+
+#### 40. A restore keeps the archive
+
+`restore` deleted the archive it had restored, when it was not encrypted. The archives now stay in the directory of the
+dumps : clean it with `dump --prune`, or delete the file yourself. `restore --last`, run twice, restores the same archive
+twice, where it used to take the previous one.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

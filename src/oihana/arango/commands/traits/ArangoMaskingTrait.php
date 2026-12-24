@@ -9,10 +9,16 @@ use org\schema\constants\Schema;
 
 use oihana\arango\commands\enums\CompiledMasking;
 
+use oihana\enums\Char;
+
+use oihana\files\exceptions\FileException;
+
 use oihana\masking\enums\Masker;
 use oihana\masking\enums\MaskingMode;
+use oihana\masking\enums\MaskingOption;
 use oihana\masking\enums\MaskingRule;
 
+use function oihana\files\getFileLinesGenerator;
 use function oihana\masking\maskDocument;
 
 /**
@@ -46,6 +52,10 @@ use function oihana\masking\maskDocument;
  * which works on **any** ArangoDB edition (the native `--maskings` file is
  * Enterprise-only). The PHP engine masks `masked` collections only; selecting /
  * excluding collections is the job of `--collection` / the profile selection.
+ *
+ * A rule that anonymizes nothing leaves the data in clear : {@see unknownMaskings()}
+ * names the rules whose collection does not exist, before the dump, and
+ * {@see unmatchedMaskings()} the ones that found no value, after it.
  *
  * The ArangoDB system attributes (`_key`, `_id`, `_rev`, `_from`, `_to`) are kept
  * untouched: this trait owns that identity list ({@see ArangoMaskingTrait::SYSTEM_ATTRIBUTES})
@@ -191,6 +201,100 @@ trait ArangoMaskingTrait
     }
 
     /**
+     * Returns the keys of the convenient table whose collection does not exist, in their order.
+     *
+     * The default rules (`*`) name no collection : they are never unknown.
+     *
+     * @param array<string, mixed> $table     The convenient `[…masking]` table.
+     * @param array<int, string>   $available The collections of the database.
+     *
+     * @return array<int, string>
+     *
+     * @since 1.12.0
+     */
+    public function unknownMaskings( array $table , array $available ) :array
+    {
+        return array_values( array_filter
+        (
+            array_map( strval( ... ) , array_keys( $table ) ) ,
+            fn( string $key ) => !in_array( explode( Char::DOT , $key , 2 )[ 0 ] , [ Char::ASTERISK , ...$available ] , true ) ,
+        ) ) ;
+    }
+
+    /**
+     * Returns the rules (`<collection>.<path>`) that find no value to anonymize in a dump :
+     * a misspelled attribute, a path to an object, an identity (`_key`…), or an optional
+     * attribute no document holds.
+     *
+     * To call before {@see maskDumpDirectory()}. The files are only read, and no further than
+     * needed. A collection without any document, or out of the dump, says nothing of its rules.
+     *
+     * @param string $directory The dump output directory holding the `*.data.json` files.
+     * @param array  $compiled  The compiled masking structure ({@see compileMaskings()}).
+     *
+     * @return array<int, string>
+     *
+     * @throws FileException When a data file cannot be read.
+     * @throws RandomException
+     *
+     * @since 1.12.0
+     */
+    public function unmatchedMaskings( string $directory , array $compiled ) :array
+    {
+        $matched = [] ;
+
+        foreach( glob( $directory . DIRECTORY_SEPARATOR . '*.data.json' ) ?: [] as $dataFile )
+        {
+            $name    = $this->dumpCollectionName( $dataFile ) ;
+            $entry   = isset( $compiled[ $name ] ) ? $name : Char::ASTERISK ;
+            $pending = [] ;
+
+            foreach( $compiled[ $entry ][ CompiledMasking::MASKINGS ] ?? [] as $rule )
+            {
+                $path = $rule[ MaskingRule::PATH ] ;
+                $key  = $entry . Char::DOT . $path ;
+
+                if( !( $matched[ $key ] ?? false ) )
+                {
+                    $pending[ $key ] = $path ;
+                }
+            }
+
+            if( $pending === [] )
+            {
+                continue ;
+            }
+
+            foreach( getFileLinesGenerator( $dataFile ) as $line )
+            {
+                $document = json_decode( $line , true ) ;
+
+                if( !is_array( $document ) )
+                {
+                    continue ;
+                }
+
+                foreach( $pending as $key => $path )
+                {
+                    $matched[ $key ] = $this->maskingFindsValue( $document , $path ) ;
+
+                    if( $matched[ $key ] )
+                    {
+                        unset( $pending[ $key ] ) ;
+                    }
+                }
+
+                if( $pending === [] )
+                {
+                    break ;
+                }
+            }
+        }
+
+        return array_keys( $matched , false , true ) ;
+    }
+
+    /**
      * Resolves the collection name a `*.data.json` file belongs to, by reading
      * the `parameters.name` of its paired `*.structure.json` (falling back to
      * the file-name prefix before the dump hash).
@@ -217,6 +321,32 @@ trait ArangoMaskingTrait
         $stem = basename( $base ) ;
         $cut  = strrpos( $stem , '_' ) ;
         return $cut === false ? $stem : substr( $stem , 0 , $cut ) ;
+    }
+
+    /**
+     * Indicates whether a path leads the masking engine to a value of the document.
+     *
+     * The engine itself answers : it replaces each value the path finds by the lowest
+     * integer, whatever its type.
+     *
+     * @param array<string, mixed> $document
+     * @param string               $path
+     *
+     * @return bool
+     *
+     * @throws RandomException
+     */
+    private function maskingFindsValue( array $document , string $path ) :bool
+    {
+        $rule =
+        [
+            MaskingRule::PATH    => $path ,
+            MaskingRule::TYPE    => Masker::INTEGER ,
+            MaskingOption::LOWER => PHP_INT_MIN ,
+            MaskingOption::UPPER => PHP_INT_MIN ,
+        ] ;
+
+        return maskDocument( $document , [ $rule ] , self::SYSTEM_ATTRIBUTES ) !== $document ;
     }
 
     /**

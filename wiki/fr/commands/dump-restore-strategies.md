@@ -254,7 +254,7 @@ Ce qui se passe :
 - **Plancher ≥ 1 par bucket** + **jamais l'archive courante**.
 - **Restore** : collections `protected` refusées sauf `--force` ; confirmation
   obligatoire (ou `--yes`) ; arrêt si non interactif sans `--yes` ; avertissement
-  cible non locale ; l'archive source n'est consommée que sur **succès**.
+  cible non locale ; l'archive source est toujours **gardée**.
 - **`preserve` / `reinject`** : une sauvegarde en attente n'est jamais écrasée ; une
   collection sans sauvegarde n'est jamais touchée ; la remise est **tout ou rien**
   (transaction) et se relance sans danger ; confirmation obligatoire (ou `--yes`) ; une règle

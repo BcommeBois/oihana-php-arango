@@ -528,8 +528,8 @@ you are not overwriting a staging/production database.
 **absente de l'archive** déclenche un avertissement (typo / mauvaise archive). Non
 bloquant.
 
-> **L'archive source n'est consommée qu'en cas de succès.** Un restore refusé par un
-> garde-fou (protégé, confirmation déclinée) laisse la sauvegarde **intacte**.
+> **L'archive source est toujours gardée**, que la restauration réussisse, échoue ou soit refusée.
+> Pour faire le ménage dans le dossier, voir [Rotation des archives](#rotation-des-archives).
 
 Tous ces garde-fous sont visibles à blanc avec `--dry-run` (cible, liste, conflits
 protégés connus, avertissement non-local), sans rien écrire.
@@ -850,6 +850,22 @@ Une table à clés plates pointées, dans un profil ou dans `[arango.dump.maskin
   profondeur), `*` (toutes les feuilles), tableaux masqués par élément. Les attributs
   système `_key`/`_id`/`_rev`/`_from`/`_to` ne sont **jamais** masqués.
 - Un masker/mode inconnu → erreur claire listant le vocabulaire valide.
+- Les règles `*` s'appliquent aux collections qui n'ont **aucune règle à elles** : avec `*.email` et
+  `clients.phone`, les courriels de `clients` restent en clair. Il faut répéter la règle pour cette collection.
+
+#### Une règle qui n'anonymise rien
+
+- **La collection n'existe pas** (`client.email` au lieu de `clients.email`) : la sauvegarde s'arrête avant de commencer et
+  nomme la règle. `--dry-run` le dit aussi. Une collection qui existe, mais qui n'est pas dans cette sauvegarde, est acceptée.
+- **La liste des collections ne peut pas être lue** : la sauvegarde s'arrête aussi. Les règles `*` seules n'ont pas besoin de
+  cette liste.
+- **Aucun document n'a de valeur à ce chemin** : la sauvegarde continue, avec un avertissement, car l'attribut peut être
+  facultatif. Le chemin peut aussi mener à un objet (`clients.address`) : seules ses valeurs sont masquées, il faut les nommer
+  (`clients.address.city`). `--quiet` cache cet avertissement.
+
+```
+[WARNING] Masking : no value found for clients.emial — check these paths before sharing the archive.
+```
 
 #### Les maskers en détail
 

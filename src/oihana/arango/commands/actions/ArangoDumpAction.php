@@ -313,6 +313,27 @@ trait ArangoDumpAction
         // Compile early so an invalid masker/mode fails before the dump runs.
         $compiledMasking = $usePhpMasking ? $this->compileMaskings( $maskingTable ) : [] ;
 
+        // A rule on a collection that does not exist would leave the data in clear.
+        // The default rules (`*`) name none : alone, they need no list.
+        if( $this->unknownMaskings( $usePhpMasking ? $maskingTable : [] , [] ) !== [] )
+        {
+            $available = $this->dumpAvailableCollections( $endpoint , $username , $password , $database , true , 'The masking' ) ;
+            $unknown   = $this->unknownMaskings( $maskingTable , $available ) ;
+
+            if( $unknown !== [] )
+            {
+                throw new RuntimeException
+                (
+                    sprintf
+                    (
+                        'Unknown collection in the masking rule(s): %s. Available collections: %s.' ,
+                        implode( ', ' , $unknown ) ,
+                        implode( ', ' , array_filter( $available , fn( string $name ) => !static::isSystemCollection( $name ) ) )
+                    )
+                ) ;
+            }
+        }
+
         // --dry-run : report the resolved plan, run nothing.
         if( $input->getOption( ArangoCommandOption::DRY_RUN ) )
         {
@@ -398,8 +419,15 @@ trait ArangoDumpAction
         // Anonymize the dumped data with the portable PHP engine (any edition).
         if( $usePhpMasking )
         {
-            $count = $this->maskDumpDirectory( $timestampedDirectory , $compiledMasking ) ;
+            $unmatched = $this->unmatchedMaskings( $timestampedDirectory , $compiledMasking ) ;
+            $count     = $this->maskDumpDirectory( $timestampedDirectory , $compiledMasking ) ;
+
             $io->text( sprintf( 'Masking : %d data file(s) anonymized (PHP engine).' , $count ) ) ;
+
+            if( $unmatched !== [] )
+            {
+                $io->warning( sprintf( 'Masking : no value found for %s — check these paths before sharing the archive.' , implode( ', ' , $unmatched ) ) ) ;
+            }
         }
 
         $io->newLine() ;
@@ -456,31 +484,46 @@ trait ArangoDumpAction
     }
 
     /**
-     * Returns the user (non-system) collection names of the live database, or
-     * throws when the HTTP API is unavailable — used by the exclusion paths
-     * (`--ignore-collection` and exclude-only profiles) that need the universe.
+     * Returns the collection names of the live database, or throws when the HTTP
+     * API is unavailable — used where the list is required : the exclusion paths
+     * (`--ignore-collection` and exclude-only profiles), `--complete` and the
+     * masking rules.
      *
      * @param string $endpoint
      * @param string $username
      * @param string $password
      * @param string $database
+     * @param bool   $system   Whether to include the system collections.
+     * @param string $subject  What requires the list, to open the message of the exception.
+     *
      * @return array<int,string>
+     *
+     * @throws RuntimeException When the list cannot be read.
      */
-    private function dumpAvailableCollections( string $endpoint , string $username , #[SensitiveParameter] string $password , string $database ) :array
+    private function dumpAvailableCollections
+    (
+                              string $endpoint ,
+                              string $username ,
+        #[SensitiveParameter] string $password ,
+                              string $database ,
+                              bool   $system  = false ,
+                              string $subject = 'This selection' ,
+    )
+    :array
     {
         $db = $this->buildDatabase( $endpoint , $username , $password , $database ) ;
         if( $db === null )
         {
-            throw new RuntimeException( 'This selection requires the ArangoDB HTTP API, but no client is available (check endpoint/database).' ) ;
+            throw new RuntimeException( $subject . ' requires the ArangoDB HTTP API, but no client is available (check endpoint/database).' ) ;
         }
 
         try
         {
-            return array_map( fn( $c ) => $c->getName() , $db->collections( false ) ) ;
+            return array_map( fn( $c ) => $c->getName() , $db->collections( $system ) ) ;
         }
         catch( ArangoException $exception )
         {
-            throw new RuntimeException( 'This selection requires the ArangoDB HTTP API, which is unreachable: ' . $exception->getMessage() , 0 , $exception ) ;
+            throw new RuntimeException( $subject . ' requires the ArangoDB HTTP API, which is unreachable: ' . $exception->getMessage() , 0 , $exception ) ;
         }
     }
 
@@ -497,24 +540,9 @@ trait ArangoDumpAction
      */
     private function dumpCompleteCollections( string $endpoint , string $username , #[SensitiveParameter] string $password , string $database ) :array
     {
-        $db = $this->buildDatabase( $endpoint , $username , $password , $database ) ;
-        if( $db === null )
-        {
-            throw new RuntimeException( '--complete requires the ArangoDB HTTP API, but no client is available (check endpoint/database).' ) ;
-        }
-
-        try
-        {
-            $all = array_map( fn( $c ) => $c->getName() , $db->collections( true ) ) ;
-        }
-        catch( ArangoException $exception )
-        {
-            throw new RuntimeException( '--complete requires the ArangoDB HTTP API, which is unreachable: ' . $exception->getMessage() , 0 , $exception ) ;
-        }
-
         return array_values( array_filter
         (
-            $all ,
+            $this->dumpAvailableCollections( $endpoint , $username , $password , $database , true , '--complete' ) ,
             fn( string $name ) => !str_starts_with( $name , '_' ) || in_array( $name , self::COMPLETE_SYSTEM_COLLECTIONS , true ) ,
         ) ) ;
     }

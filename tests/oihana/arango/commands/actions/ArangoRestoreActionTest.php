@@ -291,8 +291,7 @@ class ArangoRestoreActionTest extends TestCase
         $this->assertTrue( $host->restoreCalled ) ;
         $this->assertSame( 'mydb' , $host->capturedRestoreOptions[ ArangoRestoreOption::SERVER_DATABASE ] ) ;
         $this->assertArrayHasKey( ArangoRestoreOption::INPUT_DIRECTORY , $host->capturedRestoreOptions ) ;
-        // the archive is consumed (unlinked) after extraction
-        $this->assertFileDoesNotExist( $archive ) ;
+        $this->assertFileExists( $archive ) ;
     }
 
     public function testRestoreWithCollectionSubsetForwardsTheCollectionOption() :void
@@ -410,6 +409,8 @@ class ArangoRestoreActionTest extends TestCase
 
         $this->assertSame( ExitCode::SUCCESS , $code ) ;
         $this->assertTrue( $host->restoreCalled ) ;
+        $this->assertFileExists( $archive . FileExtension::ENCRYPTED ) ;
+        $this->assertFileDoesNotExist( $archive ) ;
     }
 
     // ------------------------------------------------------------------ D1 options

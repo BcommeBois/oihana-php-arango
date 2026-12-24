@@ -521,8 +521,8 @@ you are not overwriting a staging/production database.
 **4. Selection validation.** A requested collection (`--collection` or a profile)
 **absent from the archive** triggers a warning (typo / wrong archive). Non-blocking.
 
-> **The source archive is consumed only on success.** A restore refused by a
-> guard-rail (protected, declined confirmation) leaves the backup **untouched**.
+> **The source archive is always kept**, whether the restore succeeds, fails or is refused.
+> To clean the directory, see [Archive rotation](#archive-rotation).
 
 All these guard-rails are previewable with `--dry-run` (target, list, known protected
 conflicts, non-local warning), writing nothing.
@@ -834,6 +834,21 @@ A flat, dotted-key table, in a profile or in `[arango.dump.masking]`:
   leaves), arrays masked per element. The system attributes
   `_key`/`_id`/`_rev`/`_from`/`_to` are **never** masked.
 - An unknown masker/mode → a clear error listing the valid vocabulary.
+- The `*` rules apply to the collections that have **no rule of their own**: with `*.email` and
+  `clients.phone`, the emails of `clients` stay in clear. Repeat the rule for that collection.
+
+#### A rule that anonymizes nothing
+
+- **The collection does not exist** (`client.email` for `clients.email`): the dump stops before it starts and names the
+  rule. `--dry-run` tells it too. A collection that exists but is not in this dump is accepted.
+- **The list of the collections cannot be read**: the dump stops as well. The `*` rules alone need no list.
+- **No document holds a value at this path**: the dump goes on, with a warning, since the attribute may be optional. The
+  path may also lead to an object (`clients.address`): only its values are masked, name them (`clients.address.city`).
+  `--quiet` hides this warning.
+
+```
+[WARNING] Masking : no value found for clients.emial — check these paths before sharing the archive.
+```
 
 #### Maskers in detail
 
