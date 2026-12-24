@@ -678,6 +678,13 @@ AQL::FILTERS =>
 ]
 ```
 
+A function returns the whole condition. The library puts it between parentheses: an `||` escapes neither the other conditions of the list, nor a `not`. `null` sets no condition.
+
+```php
+'listed' => fn( array $init , ?array &$binds , string $docRef ) :string
+    => "$docRef.open == true || $docRef.pinned == true"
+```
+
 Convention: `AQL::FILTERS` is a subset of `AQL::FIELDS` — only fields actually exposed get filtered. An asymmetry (`FIELDS` without `FILTERS`) is legal: a returned but non-filterable field.
 
 ## Filtering through relations (edges / joins / nested documents)

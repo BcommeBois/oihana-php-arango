@@ -760,7 +760,7 @@ class HasHierarchicalFilterTest extends TestCase
         $init   = [ 'key' => 'address.score' , 'val' => 'hi' ] ;
         $result = $model->prepareFilter( $init , $this->binds ) ;
 
-        $this->assertSame( "LOWER(doc.address.score) == 'hi'" , $result ) ;
+        $this->assertSame( "(LOWER(doc.address.score) == 'hi')" , $result ) ;
     }
 
     /**

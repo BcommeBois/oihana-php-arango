@@ -527,7 +527,8 @@
             "src/oihana/arango/models/helpers/resolveTraversalQuantifier.php",
             "src/oihana/arango/models/helpers/shedAggregateNoise.php",
             "src/oihana/arango/models/helpers/sortRelationVariable.php",
-            "src/oihana/arango/models/helpers/vertexID.php"
+            "src/oihana/arango/models/helpers/vertexID.php",
+            "src/oihana/arango/models/helpers/writeCustomFilter.php"
         ]
     },
     "autoload-dev": {

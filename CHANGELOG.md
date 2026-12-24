@@ -177,6 +177,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the values answered.
 - **2026-12-24** — **A `not` negates the whole condition of a filter function.** `logicalNot()` read `(a) || (b)` as already
   between parentheses : `["not",{"key":"state"}]` wrote `!(a) || (b)`, and the documents that hold `b` still answered.
+- **2026-12-24** — **The condition of a filter function is always put between parentheses.** A function that gives `a || b`
+  escaped the other conditions of the list : in `doc.masked != true && a || b`, a masked document that holds `b` answered.
 - **2026-12-23** — **A `distance` filter no longer answers the documents without coordinates**, which were within any
   radius. An incomplete point, a missing radius, a text for a number or another operator answers `400`, instead of the
   whole list or a `500`. The clause gains a lower bound, `0` by default ; the geo index still reads it. ⚠️ See

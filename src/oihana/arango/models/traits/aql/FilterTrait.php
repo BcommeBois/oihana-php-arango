@@ -50,6 +50,7 @@ use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\arango\models\helpers\unknownFilterKey;
 use function oihana\arango\models\helpers\unreadableFilter;
+use function oihana\arango\models\helpers\writeCustomFilter;
 use function oihana\core\arrays\isAssociative;
 use function oihana\core\callables\resolveCallable;
 use function oihana\core\strings\key;
@@ -692,7 +693,7 @@ trait FilterTrait
             }
             else if ( ( $customFilter = resolveCallable( $definition ) ) !== null )
             {
-                return $customFilter( $init , $binds , $docRef ) ;
+                return writeCustomFilter( $customFilter , $init , $binds , $docRef ) ;
             }
             else if ( $definition === null )
             {

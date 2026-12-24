@@ -948,6 +948,6 @@ class PrepareFilterTest extends TestCase
         $binds  = [];
         $result = $model->prepareFilter( [ 'key' => 'custom', 'val' => 1 ], $binds );
 
-        $this->assertSame( 'doc.custom == @custom', $result );
+        $this->assertSame( '(doc.custom == @custom)', $result );
     }
 }

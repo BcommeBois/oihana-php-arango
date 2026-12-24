@@ -679,6 +679,13 @@ AQL::FILTERS =>
 ]
 ```
 
+Une fonction rend la condition entière. La bibliothèque la met entre parenthèses : un `||` ne peut ni échapper aux autres conditions de la liste, ni à un `not`. `null` ne pose aucune condition.
+
+```php
+'listed' => fn( array $init , ?array &$binds , string $docRef ) :string
+    => "$docRef.open == true || $docRef.pinned == true"
+```
+
 Convention : `AQL::FILTERS` est un sous-ensemble de `AQL::FIELDS` — on ne filtre que sur des champs réellement exposés. Une asymétrie (`FIELDS` sans `FILTERS`) est légale : un champ retourné mais non filtrable.
 
 ## Filtrer à travers les relations (edges / joins / documents imbriqués)

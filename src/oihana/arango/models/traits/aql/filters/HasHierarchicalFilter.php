@@ -65,6 +65,7 @@ use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\arango\models\helpers\unknownFilterKey;
 use function oihana\arango\models\helpers\parseFilterSegment;
+use function oihana\arango\models\helpers\writeCustomFilter;
 use function oihana\core\callables\resolveCallable;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
@@ -1267,7 +1268,7 @@ trait HasHierarchicalFilter
 
             if ( $customFilter !== null )
             {
-                return $customFilter( $fieldInit , $binds , $docRef ) ;
+                return writeCustomFilter( $customFilter , $fieldInit , $binds , $docRef ) ;
             }
 
             // Declared, but under a type nothing here can compile : the model's fault,

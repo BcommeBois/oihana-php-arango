@@ -90,6 +90,7 @@ final class ListRefusalIntegrationTest extends IntegrationTestCase
                 'marks'   => FilterType::ARRAY ,
                 'vector'  => FilterType::ARRAY ,
                 'geo'     => FilterType::GEO ,
+                'either'  => static fn( array $init , array &$binds , string $docRef ) :string => $docRef . '.width > 100 || ' . $docRef . '.width == 1.2' ,
                 'outsize' => static fn( array $init , array &$binds , string $docRef ) :string => '(' . $docRef . '.width > 100) || (' . $docRef . '.width == 1.2)' ,
             ] ,
         ]) ;
@@ -144,6 +145,8 @@ final class ListRefusalIntegrationTest extends IntegrationTestCase
             'dateUTCToLocal'                 => [ $filter( [ 'key' => 'created' , 'val' => '2026-06-15T10:00:00.000' , 'alt' => [ [ 'dateUTCToLocal' , 'Europe/Paris' ] ] ] ) , [ 'p2' ] ] ,
             'a function'                     => [ $filter( [ 'key' => 'outsize' ] ) , [ 'p1' , 'p3' ] ] ,
             'the negation of a function'     => [ $filter( [ 'not' , [ 'key' => 'outsize' ] ] ) , [ 'p2' , 'p4' , 'p5' ] ] ,
+            'a function in a group'          => [ $filter( [ 'and' , [ 'key' => 'active' , 'val' => false ] , [ 'key' => 'either' ] ] ) , [] ] ,
+            'a function beside a search'     => [ [ ...$filter( [ 'key' => 'either' ] ) , 'search' => 'plan' ] , [ 'p1' ] ] ,
             'a path written as a list'       => [ [ 'sort' => '-city' ] , [ 'p1' , 'p2' , 'p3' ] ] ,
         ] ;
     }
