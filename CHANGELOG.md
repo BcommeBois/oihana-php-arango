@@ -92,6 +92,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-24** — **A repair that fails is told, and ends the command on 1.** ⚠️ See `UPGRADING.md`.
+  - `doctor --apply` announced « created » as soon as one index was, even when the server refused another one : the reason
+    went to the log only, and the command ended on 0. Each index is now told, created or refused, with the reason of the
+    server. Those created stay.
+  - `doctor --apply --force` drops an index before it creates its new definition. When the server refused the new one, the
+    index was lost. The former one is now put back, and the report says so.
+  - `analyzers --sync` and `views --sync` only failed when the server did not answer. They now fail as soon as something
+    could not be created nor repaired.
+  - New : `DiffReport::$repaired`, `DiffReport::$remaining` and `DiffReport::settled()`. Documented in
+    `wiki/{fr,en}/commands/arangodb.md`.
 - **2026-12-24** — **A response that cannot be read is an error, no longer an empty result.** ⚠️ A response cut, empty or
   not JSON gave an empty list with a `200`, or half of the list when the second batch was the one cut. It now raises an
   `HttpException` with the code `502`, as does a query whose response holds no result. The error is never retried : a write

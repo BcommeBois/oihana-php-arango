@@ -1009,7 +1009,7 @@ Worth knowing:
 
 - `--diff` is **side-effect free**: the command disables the lazy provisioning of the inspected models through the container `lazy` entry (`LazyTrait`) before resolving them — nothing gets created during a report.
 - **Orphan views** (on the server, declared by no configured model) are listed as a report footnote — report only, removal always goes through an explicit `--drop`.
-- The exit code fails as soon as a model is `unreachable` — usable as-is in a deployment script (`bun pull`, CI, …).
+- The exit code fails as soon as a model is `unreachable`, and with `--sync` as soon as a View could not be created nor updated, or its declaration is `invalid`. A difference seen by `--diff` does not fail.
 - The same primitives are available straight from PHP: `$model->viewDiff()` / `$model->viewSync()` (returning a `DiffReport`), and on the façade `$db->viewDiff( $name , $links )` / `$db->viewSync( $name , $links )`.
 
 ---
@@ -1050,6 +1050,8 @@ php bin/console.php command:arangodb analyzers --prune --force  # also drop the 
   (the same key as `migrate`). The migration's `up()` reconstructs the declared
   analyzer with a `RawAnalyzer` and calls `analyzerSync( $def , force: true )`;
   its `down()` is left as a comment (a repair is not auto-reversible).
+- **Exit code** : `--sync` fails as soon as an analyzer could not be created, or
+  stays drifted without `--force`. A difference seen by `--diff` does not fail.
 - **`--prune`** : drops the **orphan** custom analyzers (on the server, declared
   by none), after **confirmation** (`--yes` skips the prompt; a non-interactive
   run without `--yes` refuses). An orphan still **used** by a View is only
@@ -1112,7 +1114,19 @@ $ php bin/console.php command:arangodb doctor
 
 > The **migrations tracking collection** (`migrationsCollection`, default `migrations`) is **never** an orphan: no model declares it, yet both `migrate` **and** `doctor --apply` write their journal there. It is excluded by its **configured name** — a renamed tracking collection is honoured, which also keeps it out of the `--prune` selection. Renaming is a configuration change, not a data migration: the old collection stays on the server under its former name and then turns back into a legitimate orphan (drop or migrate it by hand if you do not want it listed).
 
-Why `--force` is separate: an index is **immutable** — repairing it means dropping then recreating it, with a window where queries lose it, and a `unique` index may fail to recreate if duplicates appeared in the meantime. Not something a routine `--apply` should do on its own.
+Why `--force` is separate: an index is **immutable** — repairing it means dropping then recreating it, with a window where queries lose it, and a `unique` index may fail to recreate if duplicates appeared in the meantime. Not something a routine `--apply` should do on its own. When the server refuses the new definition, the former index is put back, and the report says so.
+
+### When a part could not be repaired
+
+Each index is on its own: one the server refuses does not stop the others. The report names what was done, what is left, and the reason the server gives:
+
+```bash
+   ✗ books [indexes] — partly repaired : 1 done, 1 left
+       ✓ byTitle : created
+       ✗ byCode : missing on the server — not created : unique constraint violated - in index byCode of type persistent over 'code'; conflicting key: 1042
+```
+
+What was created stays. Correct the cause — here, two books share a code — then run the command again.
 
 ### The notes
 
@@ -1144,13 +1158,15 @@ The option removes nothing and does not change the exit code. It reads every edg
 
 ### Health-check exit code
 
-The report mode fails (exit ≠ 0) as soon as something is `missing`, `drifted`, `invalid` or `unreachable` — a green `doctor` guarantees the structure matches the declarations (CI-friendly). A class that does not exist is `invalid`, with `--apply` too. **Orphans and notes never fail** (they are warnings). In `--apply` mode the command only fails when something could not be repaired.
+The report mode fails (exit ≠ 0) as soon as something is `missing`, `drifted`, `invalid` or `unreachable` — a green `doctor` guarantees the structure matches the declarations (CI-friendly). A class that does not exist is `invalid`, with `--apply` too. **Orphans and notes never fail** (they are warnings). In `--apply` mode the command fails as soon as something is left: a creation the server refuses, a drifted index without `--force`, an index nothing declares.
 
 ### Wiring and PHP usage
 
 The wiring is **the same as `views`** ([notice](#wiring---diff----sync-in-a-host-project-notice)): `ArangoAction::DOCTOR` in `ACTIONS`, and the same `ArangoCommandParam::MODELS` key feeds both actions. Typical deployment workflow: `git pull` → `composer install` → `arangodb doctor --apply` → the structure is conform.
 
 The same operations are available straight on the models — `$model->diagnose()` (read-only, a list of `DiffReport`: collection with its notes, indexes, View, unknown classes) and `$model->repair( force: bool )` — and on the façade: `$db->collectionDiff()`, `$db->indexesDiff()` / `indexesSync()`, `$db->viewDiff()` / `viewSync()`.
+
+After a repair, `$report->applied` tells that something was done, `$report->settled()` that nothing is left; `$report->repaired` and `$report->remaining` name the indexes.
 
 ### Indexes declared per collection (autonomous registry)
 

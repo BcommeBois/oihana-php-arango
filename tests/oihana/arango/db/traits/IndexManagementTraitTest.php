@@ -4,6 +4,7 @@ namespace tests\oihana\arango\db\traits;
 
 use oihana\arango\clients\Database;
 use oihana\arango\clients\collection\Collection;
+use oihana\arango\clients\collection\indexes\IndexDefinition;
 use oihana\arango\clients\collection\indexes\InvertedIndex;
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\enums\DiffKind;
@@ -15,6 +16,8 @@ use oihana\arango\db\traits\IndexManagementTrait;
 
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversTrait;
+
+use Psr\Log\LoggerInterface;
 
 use ReflectionException;
 use tests\oihana\arango\db\ArangoDBTestCase;
@@ -469,6 +472,149 @@ class IndexManagementTraitTest extends ArangoDBTestCase
 
         $this->assertSame( DiffStatus::DRIFTED , $report->status ) ;
         $this->assertFalse( $report->applied ) ;
+    }
+
+    /**
+     * Two declared indexes, the unique one being refused by the server.
+     */
+    private function oneIndexRefused() :Collection
+    {
+        $collection = $this->collectionWithIndexes( [] ) ;
+        $collection->method( 'createIndex' )->willReturnCallback( function( IndexDefinition $definition )
+        {
+            if ( $definition->toArray()[ 'unique' ] ?? false )
+            {
+                throw new ArangoException( 'unique constraint violated' ) ;
+            }
+            return [ 'id' => 'places/2' ] ;
+        } ) ;
+        return $collection ;
+    }
+
+    public function testIndexesSyncTellsTheIndexItCouldNotCreate() :void
+    {
+        $declared = [ ...$this->declaredIndexes() , [ 'type' => 'persistent' , 'name' => 'byName' , 'fields' => [ 'name' ] ] ] ;
+
+        $report = $this->newArangoDB( $this->databaseReturning( $this->oneIndexRefused() ) )->indexesSync( 'places' , $declared ) ;
+
+        $this->assertSame ( DiffStatus::MISSING , $report->status ) ;
+        $this->assertTrue ( $report->applied   ) ;
+        $this->assertFalse( $report->settled() ) ;
+        $this->assertSame ( [ 'byName : created' ] , $report->repaired ) ;
+        $this->assertSame ( [ 'id : missing on the server — not created : unique constraint violated' ] , $report->remaining ) ;
+    }
+
+    public function testIndexesSyncWithoutAnyIndexCreatedIsNotApplied() :void
+    {
+        $report = $this->newArangoDB( $this->databaseReturning( $this->oneIndexRefused() ) )->indexesSync( 'places' , $this->declaredIndexes() ) ;
+
+        $this->assertFalse( $report->applied ) ;
+        $this->assertSame ( [] , $report->repaired ) ;
+        $this->assertSame ( [ 'id : missing on the server — not created : unique constraint violated' ] , $report->remaining ) ;
+    }
+
+    public function testIndexesSyncLogsAnIndexItCouldNotCreate() :void
+    {
+        $logger = $this->createMock( LoggerInterface::class ) ;
+        $logger->expects( $this->once() )->method( 'warning' )->with( 'unique constraint violated' ) ;
+
+        $this->newArangoDB( $this->databaseReturning( $this->oneIndexRefused() ) , logger : $logger )->indexesSync( 'places' , $this->declaredIndexes() ) ;
+    }
+
+    /**
+     * A missing index is created, and what `--apply` leaves alone is still
+     * there : the report says both.
+     */
+    public function testIndexesSyncTellsWhatItLeavesAlone() :void
+    {
+        $drifted = $this->serverIndex( [ 'unique' => false ] ) ;
+        $legacy  = $this->serverIndex( [ 'id' => 'places/9' , 'name' => 'legacy' , 'fields' => [ 'old' ] ] ) ;
+
+        $collection = $this->collectionWithIndexes( [ $drifted , $legacy ] ) ;
+        $collection->expects( $this->never() )->method( 'dropIndex' ) ;
+        $collection->expects( $this->once()  )->method( 'createIndex' )->willReturn( [ 'id' => 'places/2' ] ) ;
+
+        $declared = [ ...$this->declaredIndexes() , [ 'type' => 'persistent' , 'name' => 'byName' , 'fields' => [ 'name' ] ] ] ;
+
+        $report = $this->newArangoDB( $this->databaseReturning( $collection ) )->indexesSync( 'places' , $declared ) ;
+
+        $this->assertFalse( $report->settled() ) ;
+        $this->assertSame ( [ 'byName : created' ] , $report->repaired ) ;
+        $this->assertSame
+        (
+            [
+                'id.unique : server false ≠ declared true (drop + recreate required)' ,
+                'legacy : on the server but not declared' ,
+            ] ,
+            $report->remaining
+        ) ;
+    }
+
+    public function testIndexesSyncWithForceTellsTheIndexItRebuilt() :void
+    {
+        $collection = $this->collectionWithIndexes( [ $this->serverIndex( [ 'unique' => false ] ) ] ) ;
+        $collection->method( 'createIndex' )->willReturn( [ 'id' => 'places/2' ] ) ;
+
+        $report = $this->newArangoDB( $this->databaseReturning( $collection ) )->indexesSync( 'places' , $this->declaredIndexes() , force : true ) ;
+
+        $this->assertTrue( $report->settled() ) ;
+        $this->assertSame( [ 'id : rebuilt' ] , $report->repaired ) ;
+    }
+
+    public function testIndexesSyncWithForcePutsTheFormerIndexBack() :void
+    {
+        $collection = $this->collectionWithIndexes( [ $this->serverIndex( [ 'unique' => false ] ) ] ) ;
+        $collection->expects( $this->once() )->method( 'dropIndex' )->with( 'places/1' ) ;
+
+        $created = [] ;
+        $collection->method( 'createIndex' )->willReturnCallback( function( IndexDefinition $definition ) use ( &$created )
+        {
+            $created[] = $definition->toArray() ;
+            if ( count( $created ) === 1 )
+            {
+                throw new ArangoException( 'unique constraint violated' ) ;
+            }
+            return [ 'id' => 'places/3' ] ;
+        } ) ;
+
+        $report = $this->newArangoDB( $this->databaseReturning( $collection ) )->indexesSync( 'places' , $this->declaredIndexes() , force : true ) ;
+
+        $this->assertCount( 2 , $created ) ;
+        $this->assertFalse( $created[ 1 ][ 'unique' ] , 'The former definition is sent back.' ) ;
+        $this->assertArrayNotHasKey( 'id' , $created[ 1 ] ) ;
+
+        $this->assertFalse( $report->applied ) ;
+        $this->assertSame
+        (
+            [
+                'id.unique : server false ≠ declared true (drop + recreate required)' ,
+                'id : not rebuilt : unique constraint violated ; the former index is back' ,
+            ] ,
+            $report->remaining
+        ) ;
+    }
+
+    public function testIndexesSyncWithForceTellsAFormerIndexIsLost() :void
+    {
+        $collection = $this->collectionWithIndexes( [ $this->serverIndex( [ 'unique' => false ] ) ] ) ;
+        $collection->method( 'createIndex' )->willThrowException( new ArangoException( 'down' ) ) ;
+
+        $report = $this->newArangoDB( $this->databaseReturning( $collection ) )->indexesSync( 'places' , $this->declaredIndexes() , force : true ) ;
+
+        $this->assertFalse  ( $report->applied ) ;
+        $this->assertContains( 'id : not rebuilt : down ; the former index could not be put back : down' , $report->remaining ) ;
+    }
+
+    public function testIndexesSyncWithForceCreatesNothingWhenTheDropFails() :void
+    {
+        $collection = $this->collectionWithIndexes( [ $this->serverIndex( [ 'unique' => false ] ) ] ) ;
+        $collection->method( 'dropIndex' )->willThrowException( new ArangoException( 'locked' ) ) ;
+        $collection->expects( $this->never() )->method( 'createIndex' ) ;
+
+        $report = $this->newArangoDB( $this->databaseReturning( $collection ) )->indexesSync( 'places' , $this->declaredIndexes() , force : true ) ;
+
+        $this->assertFalse  ( $report->applied ) ;
+        $this->assertContains( 'id : not rebuilt : locked ; the former index is still there' , $report->remaining ) ;
     }
 
     // ---- inverted indexes ---------------------------------------------------

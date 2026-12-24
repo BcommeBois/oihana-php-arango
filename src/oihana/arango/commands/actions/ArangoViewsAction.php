@@ -342,7 +342,7 @@ trait ArangoViewsAction
 
             $this->viewsRenderReport( $io , $id , $report , $apply ) ;
 
-            if( $report->status === DiffStatus::UNREACHABLE )
+            if( $report->status === DiffStatus::UNREACHABLE || ( $apply && !$report->settled() ) )
             {
                 $status = ExitCode::FAILURE ;
             }
@@ -376,7 +376,7 @@ trait ArangoViewsAction
      * @param bool               $apply    False → diff (read-only) ; true → sync.
      * @param array<int, string>|null $filter Restrict to these view names, or null for all.
      * @param array<int, string> $declared The declared view names, appended by reference.
-     * @return int {@see ExitCode::FAILURE} when a view is unreachable, {@see ExitCode::SUCCESS} otherwise.
+     * @return int {@see ExitCode::FAILURE} when a view is unreachable, or left unrepaired by a sync, {@see ExitCode::SUCCESS} otherwise.
      */
     private function viewsReportSearchAliases( InputInterface $input , SymfonyStyle $io , bool $apply , ?array $filter , array &$declared ) :int
     {
@@ -408,7 +408,7 @@ trait ArangoViewsAction
 
             $this->viewsRenderReport( $io , 'search-alias' , $report , $apply ) ;
 
-            if( $report->status === DiffStatus::UNREACHABLE )
+            if( $report->status === DiffStatus::UNREACHABLE || ( $apply && !$report->settled() ) )
             {
                 $status = ExitCode::FAILURE ;
             }

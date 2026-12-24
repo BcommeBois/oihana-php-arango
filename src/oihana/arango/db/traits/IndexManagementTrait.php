@@ -51,16 +51,7 @@ trait IndexManagementTrait
     {
         try
         {
-            $definition = match( true )
-            {
-                $indexOptions instanceof IndexDefinition => $indexOptions ,
-                $indexOptions instanceof IndexOptions    => new RawIndexDefinition( $indexOptions->jsonSerialize() ) ,
-                default                                  => new RawIndexDefinition( $indexOptions ) ,
-            } ;
-
-            return $this->database
-                        ->collection( $this->resolveCollectionName( $collection ) )
-                        ->createIndex( $definition ) ;
+            return $this->buildIndex( $this->resolveCollectionName( $collection ) , $indexOptions ) ;
         }
         catch ( ArangoException $exception )
         {
@@ -214,13 +205,11 @@ trait IndexManagementTrait
                 }
             }
 
-            foreach ( $actual as $index )
+            $undeclared = $this->undeclaredIndexes( $actual , $matched ) ;
+            if ( $undeclared !== [] )
             {
-                if ( !in_array( $index[ IndexField::ID ] ?? null , $matched , true ) )
-                {
-                    $changes[] = ( $index[ IndexField::NAME ] ?? $index[ IndexField::ID ] ?? '?' ) . ' : on the server but not declared' ;
-                    $drifted   = true ;
-                }
+                $changes = [ ...$changes , ...$undeclared ] ;
+                $drifted = true ;
             }
 
             $status = $drifted ? DiffStatus::DRIFTED : ( $missing ? DiffStatus::MISSING : DiffStatus::IN_SYNC ) ;
@@ -242,11 +231,17 @@ trait IndexManagementTrait
      * `$force` the drift is only reported. Server indexes that no
      * declaration mentions are never touched.
      *
+     * Each index is on its own : one the server refuses does not stop the
+     * others. `$repaired` names those created or rebuilt, `$remaining` what is
+     * left, with the reason of the server. A rebuild that is refused puts the
+     * former index back.
+     *
      * @param string                                                          $collection The name of the collection.
      * @param array<int, IndexDefinition|IndexOptions|array<string, mixed>>    $indexes    The declared indexes (the model `AQL::INDEXES` list).
      * @param bool                                                            $force      Allow the drop + recreate of drifted indexes.
      *
-     * @return DiffReport The {@see indexesDiff()} report, with `$applied` set when at least one index has been created or rebuilt.
+     * @return DiffReport The {@see indexesDiff()} report, with `$applied` set when at least one index has been created or rebuilt
+     *                    — {@see DiffReport::settled()} tells whether they all are.
      *
      * @throws ReflectionException When an {@see IndexOptions} cannot be serialised.
      */
@@ -261,33 +256,96 @@ trait IndexManagementTrait
 
         try
         {
-            $actual  = $this->serverIndexes( $collection ) ;
-            $applied = false ;
+            $actual    = $this->serverIndexes( $collection ) ;
+            $matched   = [] ;
+            $repaired  = [] ;
+            $remaining = [] ;
 
             foreach ( $indexes as $declared )
             {
                 $body  = $this->indexBody( $declared ) ;
+                $label = $this->indexLabel( $body ) ;
                 $match = $this->matchServerIndex( $body , $actual ) ;
 
                 if ( $match === null )
                 {
-                    $applied = $this->createIndex( $collection , $declared ) !== null || $applied ;
+                    try
+                    {
+                        $this->buildIndex( $collection , $declared ) ;
+                        $repaired[] = $label . ' : created' ;
+                    }
+                    catch ( ArangoException $exception )
+                    {
+                        $this->logger?->warning( $exception->getMessage() ) ;
+                        $remaining[] = $label . ' : missing on the server — not created : ' . $exception->getMessage() ;
+                    }
                     continue ;
                 }
 
-                if ( $force && $this->compareIndexBody( $this->indexLabel( $body ) , $body , $match ) !== [] )
+                $matched[] = $match[ IndexField::ID ] ?? null ;
+
+                $drift = $this->compareIndexBody( $label , $body , $match ) ;
+                if ( $drift === [] )
                 {
-                    $this->dropIndex( $collection , $match[ IndexField::ID ] ?? ( $match[ IndexField::NAME ] ?? '' ) ) ;
-                    $applied = $this->createIndex( $collection , $declared ) !== null || $applied ;
+                    continue ;
+                }
+
+                if ( !$force )
+                {
+                    $remaining = [ ...$remaining , ...$drift ] ;
+                    continue ;
+                }
+
+                $failure = $this->rebuildIndex( $collection , $declared , $match ) ;
+                if ( $failure === null )
+                {
+                    $repaired[] = $label . ' : rebuilt' ;
+                }
+                else
+                {
+                    $remaining = [ ...$remaining , ...$drift , $label . ' : not rebuilt : ' . $failure ] ;
                 }
             }
 
-            return new DiffReport( $report->name , $report->status , $report->changes , $applied , DiffKind::INDEXES ) ;
+            return new DiffReport
+            (
+                name      : $report->name ,
+                status    : $report->status ,
+                changes   : $report->changes ,
+                applied   : $repaired !== [] ,
+                kind      : DiffKind::INDEXES ,
+                repaired  : $repaired ,
+                remaining : [ ...$remaining , ...$this->undeclaredIndexes( $actual , $matched ) ]
+            ) ;
         }
         catch ( ArangoException $exception )
         {
             return new DiffReport( $report->name , $report->status , [ ...$report->changes , 'sync failed : ' . $exception->getMessage() ] , false , DiffKind::INDEXES ) ;
         }
+    }
+
+    /**
+     * Asks the server to create an index, and lets its refusal through — the
+     * body of {@see createIndex()}, which only logs it.
+     *
+     * @param string                                            $collection The name of the collection.
+     * @param IndexDefinition|IndexOptions|array<string, mixed> $index      The declared index.
+     *
+     * @return array<string, mixed> The server response.
+     *
+     * @throws ArangoException     When the server refuses the index.
+     * @throws ReflectionException When the {@see IndexOptions} cannot be serialised.
+     */
+    private function buildIndex( string $collection , IndexDefinition|IndexOptions|array $index ) : array
+    {
+        $definition = match( true )
+        {
+            $index instanceof IndexDefinition => $index ,
+            $index instanceof IndexOptions    => new RawIndexDefinition( $index->jsonSerialize() ) ,
+            default                           => new RawIndexDefinition( $index ) ,
+        } ;
+
+        return $this->database->collection( $collection )->createIndex( $definition ) ;
     }
 
     /**
@@ -577,6 +635,56 @@ trait IndexManagementTrait
     }
 
     /**
+     * Drops an index and creates its new definition. When the server refuses the
+     * new one, the former is created again from its own description : a rebuild
+     * that fails must not cost the index in place.
+     *
+     * @param string                                            $collection The name of the collection.
+     * @param IndexDefinition|IndexOptions|array<string, mixed> $declared   The new definition.
+     * @param array<string, mixed>                              $former     The index in place, as the server describes it.
+     *
+     * @return string|null Null when the index is rebuilt, the reason and the fate of the former one otherwise.
+     *
+     * @throws ReflectionException When the {@see IndexOptions} cannot be serialised.
+     */
+    private function rebuildIndex( string $collection , IndexDefinition|IndexOptions|array $declared , array $former ) : ?string
+    {
+        try
+        {
+            $this->database->collection( $collection )->dropIndex( $former[ IndexField::ID ] ?? $former[ IndexField::NAME ] ?? '' ) ;
+        }
+        catch ( ArangoException $exception )
+        {
+            $this->logger?->warning( $exception->getMessage() ) ;
+            return $exception->getMessage() . ' ; the former index is still there' ;
+        }
+
+        try
+        {
+            $this->buildIndex( $collection , $declared ) ;
+            return null ;
+        }
+        catch ( ArangoException $exception )
+        {
+            $this->logger?->warning( $exception->getMessage() ) ;
+            $reason = $exception->getMessage() ;
+        }
+
+        unset( $former[ IndexField::ID ] ) ;
+
+        try
+        {
+            $this->buildIndex( $collection , $former ) ;
+            return $reason . ' ; the former index is back' ;
+        }
+        catch ( ArangoException $exception )
+        {
+            $this->logger?->warning( $exception->getMessage() ) ;
+            return $reason . ' ; the former index could not be put back : ' . $exception->getMessage() ;
+        }
+    }
+
+    /**
      * Whether a declared index value and the server's are the same : a number by
      * its value (`315361825.0` and `315361825` are one lifetime), a list or an
      * object key by key and in order, anything else strictly.
@@ -632,5 +740,28 @@ trait IndexManagementTrait
             $this->getIndexes( $collection ) ,
             fn( $index ) => !in_array( $index[ IndexField::TYPE ] ?? null , [ IndexType::PRIMARY , IndexType::EDGE ] , true )
         ) ) ;
+    }
+
+    /**
+     * One line per server index no declaration matched : it is told, and never touched.
+     *
+     * @param array<int, array<string, mixed>> $actual  The non-system server indexes.
+     * @param array<int, string|null>          $matched The identifiers of those a declaration matched.
+     *
+     * @return array<int, string>
+     */
+    private function undeclaredIndexes( array $actual , array $matched ) : array
+    {
+        $changes = [] ;
+
+        foreach ( $actual as $index )
+        {
+            if ( !in_array( $index[ IndexField::ID ] ?? null , $matched , true ) )
+            {
+                $changes[] = ( $index[ IndexField::NAME ] ?? $index[ IndexField::ID ] ?? '?' ) . ' : on the server but not declared' ;
+            }
+        }
+
+        return $changes ;
     }
 }

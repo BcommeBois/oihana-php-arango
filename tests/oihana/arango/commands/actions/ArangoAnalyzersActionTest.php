@@ -344,8 +344,9 @@ class ArangoAnalyzersActionTest extends TestCase
         $host->fakeFacade = $facade ;
 
         $output = new BufferedOutput() ;
-        $host->run( $this->input( [ '--' . ArangoCommandOption::SYNC => null ] ) , $output ) ;
+        $code   = $host->run( $this->input( [ '--' . ArangoCommandOption::SYNC => null ] ) , $output ) ;
 
+        $this->assertSame( ExitCode::FAILURE , $code ) ;
         $this->assertStringContainsString( 'use --force or --fix' , $output->fetch() ) ;
     }
 
@@ -359,9 +360,22 @@ class ArangoAnalyzersActionTest extends TestCase
         $host->fakeFacade = $facade ;
 
         $output = new BufferedOutput() ;
-        $host->run( $this->input( [ '--' . ArangoCommandOption::SYNC => null ] ) , $output ) ;
+        $code   = $host->run( $this->input( [ '--' . ArangoCommandOption::SYNC => null ] ) , $output ) ;
 
+        $this->assertSame( ExitCode::FAILURE , $code ) ;
         $this->assertStringContainsString( 'create failed' , $output->fetch() ) ;
+    }
+
+    public function testSyncFailsWhenOneAnalyzerOutOfTwoFails() :void
+    {
+        $host = new ArangoAnalyzersActionHost() ;
+        $host->analyzers = [ $this->definitionFixture() , $this->definitionFixture() ] ;
+
+        $facade = $this->createMock( ArangoDB::class ) ;
+        $facade->method( 'analyzerSync' )->willReturnOnConsecutiveCalls( $this->report( DiffStatus::MISSING ) , $this->report( DiffStatus::MISSING , applied: true ) ) ;
+        $host->fakeFacade = $facade ;
+
+        $this->assertSame( ExitCode::FAILURE , $host->run( $this->input( [ '--' . ArangoCommandOption::SYNC => null ] ) , new BufferedOutput() ) ) ;
     }
 
     // ---- fix --------------------------------------------------------------

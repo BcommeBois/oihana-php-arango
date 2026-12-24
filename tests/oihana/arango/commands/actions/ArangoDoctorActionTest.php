@@ -15,6 +15,7 @@ use stdClass;
 use oihana\arango\clients\analyzer\TextAnalyzer;
 use oihana\arango\clients\Database;
 use oihana\arango\clients\collection\Collection;
+use oihana\arango\clients\document\Document;
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\clients\view\View;
 use oihana\arango\db\options\analyzers\AnalyzerDefinition;
@@ -1051,6 +1052,114 @@ class ArangoDoctorActionTest extends TestCase
 
         $this->assertSame( ExitCode::SUCCESS , $code ) ;
         $this->assertStringContainsString( 'places [indexes]' , $output->fetch() ) ;
+    }
+
+    /**
+     * A report of two missing indexes, one created and one refused.
+     */
+    private function partlyRepaired() :DiffReport
+    {
+        return new DiffReport
+        (
+            name      : 'places' ,
+            status    : DiffStatus::MISSING ,
+            changes   : [ 'byName : missing on the server' , 'harvest : missing on the server' ] ,
+            applied   : true ,
+            kind      : DiffKind::INDEXES ,
+            repaired  : [ 'byName : created' ] ,
+            remaining : [ 'harvest : missing on the server — not created : unique constraint violated' ]
+        ) ;
+    }
+
+    /**
+     * One index created and one refused : the run fails, names both and gives
+     * the reason.
+     *
+     * @return void
+     * @throws ExitException
+     * @throws ReflectionException
+     */
+    public function testApplyFailsWhenOnlyAPartIsRepaired() :void
+    {
+        $host = new ArangoDoctorActionHost() ;
+        $host->collectionIndexes = $this->registry() ;
+        $host->fakeFacade = $this->registryFacade( $this->partlyRepaired() ) ;
+        $output = new BufferedOutput() ;
+
+        $code = $host->run( $this->input( [ '--' . ArangoCommandOption::APPLY => true ] ) , $output ) ;
+        $text = $output->fetch() ;
+
+        $this->assertSame( ExitCode::FAILURE , $code ) ;
+        $this->assertStringContainsString( '✗ places [indexes] — partly repaired : 1 done, 1 left' , $text ) ;
+        $this->assertStringContainsString( '✓ byName : created' , $text ) ;
+        $this->assertStringContainsString( '✗ harvest : missing on the server — not created : unique constraint violated' , $text ) ;
+        $this->assertStringNotContainsString( '— created' , $text ) ;
+    }
+
+    /**
+     * Nothing could be repaired : the reason takes the place of the difference.
+     *
+     * @return void
+     * @throws ExitException
+     * @throws ReflectionException
+     */
+    public function testApplyGivesTheReasonWhenNothingIsRepaired() :void
+    {
+        $report = new DiffReport
+        (
+            name      : 'places' ,
+            status    : DiffStatus::MISSING ,
+            changes   : [ 'harvest : missing on the server' ] ,
+            kind      : DiffKind::INDEXES ,
+            remaining : [ 'harvest : missing on the server — not created : boom' ]
+        ) ;
+
+        $host = new ArangoDoctorActionHost() ;
+        $host->collectionIndexes = $this->registry() ;
+        $host->fakeFacade = $this->registryFacade( $report ) ;
+        $output = new BufferedOutput() ;
+
+        $code = $host->run( $this->input( [ '--' . ArangoCommandOption::APPLY => true ] ) , $output ) ;
+        $text = $output->fetch() ;
+
+        $this->assertSame( ExitCode::FAILURE , $code ) ;
+        $this->assertStringContainsString( '✗ places [indexes] — missing on the server (not repaired)' , $text ) ;
+        $this->assertStringContainsString( '✗ harvest : missing on the server — not created : boom' , $text ) ;
+        $this->assertStringNotContainsString( '· harvest' , $text ) ;
+    }
+
+    /**
+     * The journal of a partial repair only names what was done.
+     *
+     * @return void
+     * @throws ExitException
+     * @throws ReflectionException
+     */
+    public function testTheJournalOfAPartialRepairOnlyNamesWhatWasDone() :void
+    {
+        $saved = [] ;
+
+        $collection = $this->createMock( Collection::class ) ;
+        $collection->method( 'exists' )->willReturn( true ) ;
+        $collection->method( 'insert' )->willReturnCallback( function( array|object $document ) use ( &$saved )
+        {
+            $saved[] = json_encode( $document , JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ;
+            return new Document( [] ) ;
+        } ) ;
+
+        $db = $this->createMock( Database::class ) ;
+        $db->method( 'collection' )->willReturn( $collection ) ;
+
+        $host = new ArangoDoctorActionHost() ;
+        $host->collectionIndexes = $this->registry() ;
+        $host->fakeFacade   = $this->registryFacade( $this->partlyRepaired() ) ;
+        $host->fakeDatabase = $db ;
+
+        $host->run( $this->input( [ '--' . ArangoCommandOption::APPLY => true ] ) , new BufferedOutput() ) ;
+
+        $this->assertCount( 1 , $saved ) ;
+        $this->assertStringContainsString   ( 'byName : created' , $saved[ 0 ] ) ;
+        $this->assertStringNotContainsString( 'harvest'          , $saved[ 0 ] ) ;
     }
 
     /**

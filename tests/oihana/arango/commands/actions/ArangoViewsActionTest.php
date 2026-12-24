@@ -498,9 +498,26 @@ class ArangoViewsActionTest extends TestCase
         $host = $this->host( [ 'models.places' => $model ] ) ;
         $output = new BufferedOutput() ;
 
-        $host->run( $this->input( [ '--' . ArangoCommandOption::SYNC => null ] ) , $output ) ;
+        $code = $host->run( $this->input( [ '--' . ArangoCommandOption::SYNC => null ] ) , $output ) ;
 
+        $this->assertSame( ExitCode::FAILURE , $code ) ;
         $this->assertStringContainsString( '(sync failed)' , $output->fetch() ) ;
+    }
+
+    public function testSyncFailsOnAnInvalidDeclaration() :void
+    {
+        $report = new DiffReport( 'placesView' , DiffStatus::INVALID , [ "analyzer 'x' not found on the server" ] ) ;
+        $host   = $this->host( [ 'models.places' => $this->model( $this->facade( $report , $report ) ) ] ) ;
+
+        $this->assertSame( ExitCode::FAILURE , $host->run( $this->input( [ '--' . ArangoCommandOption::SYNC => null ] ) , new BufferedOutput() ) ) ;
+    }
+
+    public function testDiffDoesNotFailOnADrift() :void
+    {
+        $report = new DiffReport( 'placesView' , DiffStatus::DRIFTED , [ 'places.fields.name : not indexed on the server' ] ) ;
+        $host   = $this->host( [ 'models.places' => $this->model( $this->facade( $report ) ) ] ) ;
+
+        $this->assertSame( ExitCode::SUCCESS , $host->run( $this->input( [ '--' . ArangoCommandOption::DIFF => true ] ) , new BufferedOutput() ) ) ;
     }
 
     public function testSyncFilterRestrictsTheRunAndSkipsTheOrphanFootnote() :void
@@ -688,6 +705,19 @@ class ArangoViewsActionTest extends TestCase
 
         $this->assertSame( ExitCode::SUCCESS , $code ) ;
         $this->assertStringContainsString( 'global_search (search-alias) — created' , $output->fetch() ) ;
+    }
+
+    public function testSyncFailsWhenASearchAliasViewIsNotCreated() :void
+    {
+        $facade = $this->createMock( ArangoDB::class ) ;
+        $facade->method( 'searchAliasViewSync' )->willReturn( new DiffReport( 'global_search' , DiffStatus::MISSING , [ 'sync failed : boom' ] ) ) ;
+
+        $host = new ArangoViewsActionHost() ;
+        $host->searchAliasViews = new SearchAliasView( 'global_search' , [ 'customers' => 'inv' ] ) ;
+        $host->fakeFacade       = $facade ;
+        $host->fakeDatabase     = $this->databaseListing( [] ) ;
+
+        $this->assertSame( ExitCode::FAILURE , $host->run( $this->input( [ '--' . ArangoCommandOption::SYNC => null ] ) , new BufferedOutput() ) ) ;
     }
 
     public function testSearchAliasReportFailsWhenFacadeIsUnavailable() :void

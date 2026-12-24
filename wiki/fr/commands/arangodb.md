@@ -1024,7 +1024,7 @@ $ php bin/console.php command:arangodb views --sync
 
 - `--diff` est **sans effet de bord** : la commande coupe le provisioning lazy des modèles inspectés via l'entrée `lazy` du conteneur (`LazyTrait`) avant de les résoudre — rien n'est créé pendant un rapport.
 - Les **Views orphelines** (sur le serveur, déclarées par aucun modèle configuré) sont listées en pied de rapport — rapport seul, la suppression passe toujours par un `--drop` explicite.
-- Le code de sortie est en échec dès qu'un modèle est `unreachable` — intégrable tel quel dans un script de déploiement (`bun pull`, CI, …).
+- Le code de sortie est en échec dès qu'un modèle est `unreachable`, et avec `--sync` dès qu'une View n'a pas pu être créée ou mise à jour, ou que sa déclaration est `invalid`. Un écart vu par `--diff` ne fait pas échouer.
 - En PHP, les mêmes primitives sont disponibles directement : `$model->viewDiff()` / `$model->viewSync()` (retournent un `DiffReport`), et côté façade `$db->viewDiff( $name , $links )` / `$db->viewSync( $name , $links )`.
 
 ---
@@ -1066,6 +1066,8 @@ php bin/console.php command:arangodb analyzers --prune --force  # supprime aussi
   migration reconstruit l'analyzer déclaré avec un `RawAnalyzer` et appelle
   `analyzerSync( $def , force: true )` ; son `down()` reste un commentaire (une
   réparation n'est pas auto-réversible).
+- **Code de sortie** : `--sync` échoue dès qu'un analyzer n'a pas pu être créé, ou
+  reste drifté sans `--force`. Un écart vu par `--diff` ne fait pas échouer.
 - **`--prune`** : supprime les analyzers custom **orphelins** (sur le serveur,
   déclarés par personne), après **confirmation** (`--yes` saute la demande ; un
   run non interactif sans `--yes` refuse). Un orphelin encore **utilisé** par une
@@ -1129,7 +1131,19 @@ $ php bin/console.php command:arangodb doctor
 
 > La **collection de suivi des migrations** (`migrationsCollection`, défaut `migrations`) n'est **jamais** un orphelin : aucun modèle ne la déclare, mais `migrate` **et** `doctor --apply` y écrivent leur journal. Elle est exclue par son **nom configuré** — renommer la collection de suivi est honoré, et elle est ainsi tenue hors de la sélection `--prune`. Le renommage est un changement de configuration, pas une migration de données : l'ancienne collection reste côté serveur sous son ancien nom et redevient alors un orphelin légitime (à supprimer ou migrer à la main si on ne veut pas la voir listée).
 
-Pourquoi `--force` est séparé : un index est **immuable** — le réparer signifie le supprimer puis le recréer, avec une fenêtre où les requêtes le perdent, et un index `unique` peut échouer à se recréer si des doublons sont apparus entre-temps. On ne fait pas ça d'office dans un `--apply` de routine.
+Pourquoi `--force` est séparé : un index est **immuable** — le réparer signifie le supprimer puis le recréer, avec une fenêtre où les requêtes le perdent, et un index `unique` peut échouer à se recréer si des doublons sont apparus entre-temps. On ne fait pas ça d'office dans un `--apply` de routine. Quand le serveur refuse la nouvelle définition, l'ancien index est remis en place, et le rapport le dit.
+
+### Quand une partie n'a pas pu être réparée
+
+Chaque index est traité à part : un index refusé par le serveur n'arrête pas les autres. Le rapport nomme ce qui est fait, ce qui reste, et la raison donnée par le serveur :
+
+```bash
+   ✗ books [indexes] — partly repaired : 1 done, 1 left
+       ✓ byTitle : created
+       ✗ byCode : missing on the server — not created : unique constraint violated - in index byCode of type persistent over 'code'; conflicting key: 1042
+```
+
+Ce qui a été créé reste. On corrige la cause — ici, deux livres portent le même code — puis on relance la commande.
 
 ### Les notes
 
@@ -1161,13 +1175,15 @@ L'option ne supprime rien et ne change pas le code de sortie. Elle lit toutes le
 
 ### Code de sortie « bilan de santé »
 
-Le mode rapport échoue (exit ≠ 0) dès que quelque chose est `missing`, `drifted`, `invalid` ou `unreachable` — `doctor` vert garantit que la structure correspond aux déclarations (intégrable en CI). Une classe qui n'existe pas est `invalid`, y compris avec `--apply`. Les **orphelins et les notes ne font pas échouer** (ce sont des avertissements). En mode `--apply`, la commande échoue seulement si quelque chose n'a pas pu être réparé.
+Le mode rapport échoue (exit ≠ 0) dès que quelque chose est `missing`, `drifted`, `invalid` ou `unreachable` — `doctor` vert garantit que la structure correspond aux déclarations (intégrable en CI). Une classe qui n'existe pas est `invalid`, y compris avec `--apply`. Les **orphelins et les notes ne font pas échouer** (ce sont des avertissements). En mode `--apply`, la commande échoue dès qu'il reste quelque chose : une création refusée par le serveur, un index drifté sans `--force`, un index que rien ne déclare.
 
 ### Câblage et usage en PHP
 
 Le câblage est **le même que `views`** ([notice](#câbler---diff----sync-dans-un-projet-hôte-notice)) : `ArangoAction::DOCTOR` dans `ACTIONS`, et la même clé `ArangoCommandParam::MODELS` sert aux deux actions. Workflow de déploiement type : `git pull` → `composer install` → `arangodb doctor --apply` → la structure est conforme.
 
 Les mêmes opérations sont disponibles directement sur les modèles — `$model->diagnose()` (lecture seule, liste de `DiffReport` : collection avec ses notes, index, View, classes inconnues) et `$model->repair( force: bool )` — et sur la façade : `$db->collectionDiff()`, `$db->indexesDiff()` / `indexesSync()`, `$db->viewDiff()` / `viewSync()`.
+
+Après une réparation, `$report->applied` dit que quelque chose a été fait, `$report->settled()` qu'il ne reste rien ; `$report->repaired` et `$report->remaining` nomment les index.
 
 ### Index déclarés par collection (registre autonome)
 

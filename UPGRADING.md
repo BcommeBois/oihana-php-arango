@@ -402,6 +402,20 @@ the `304` stay readable without a body.
 Nothing to do. With several `endpoints`, a server that is down no longer raises an error as long as another one answers. An
 application that did this itself may drop its code. See `wiki/en/clients/resilience.md`.
 
+#### 36. `doctor --apply`, `analyzers --sync` and `views --sync` fail when something is left
+
+They ended on 0 while an index, an analyzer or a View was not created. They now end on 1 as soon as something is left :
+
+- `doctor --apply` : an index the server refuses. Also, in a run that creates another index of the same collection, a drifted
+  index without `--force`, or an index nothing declares : such a run ended on 0, and the next one on 1 ;
+- `analyzers --sync` : a creation that fails, or a drifted analyzer without `--force` ;
+- `views --sync` : a creation or an update that fails, or an invalid declaration.
+
+A script that chains them with `&&` now stops there : read what the command says and correct it, or add `|| true` where
+the rest must go on. The report modes (`--diff`, `doctor` alone) do not change.
+
+In PHP, `$report->applied` still tells that something was done. To know whether everything is, read `$report->settled()`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

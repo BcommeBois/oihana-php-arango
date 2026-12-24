@@ -64,4 +64,38 @@ class DiffReportTest extends TestCase
         $this->assertSame( [ 'places.fields.name : not indexed on the server' ] , $report->changes ) ;
         $this->assertTrue( $report->applied ) ;
     }
+
+    public function testRepairedAndRemainingAreEmptyByDefault() :void
+    {
+        $report = new DiffReport( 'places' , DiffStatus::MISSING ) ;
+
+        $this->assertSame( [] , $report->repaired  ) ;
+        $this->assertSame( [] , $report->remaining ) ;
+    }
+
+    public function testSettledWhenNothingIsLeftToRepair() :void
+    {
+        $this->assertTrue ( new DiffReport( 'v' , DiffStatus::IN_SYNC )->settled() ) ;
+        $this->assertTrue ( new DiffReport( 'v' , DiffStatus::MISSING , applied : true )->settled() ) ;
+        $this->assertTrue ( new DiffReport( 'v' , DiffStatus::DRIFTED , applied : true )->settled() ) ;
+        $this->assertFalse( new DiffReport( 'v' , DiffStatus::MISSING )->settled() ) ;
+        $this->assertFalse( new DiffReport( 'v' , DiffStatus::DRIFTED )->settled() ) ;
+        $this->assertFalse( new DiffReport( 'v' , DiffStatus::INVALID )->settled() ) ;
+        $this->assertFalse( new DiffReport( 'v' , DiffStatus::UNREACHABLE )->settled() ) ;
+    }
+
+    public function testNotSettledWhenOnlyAPartIsRepaired() :void
+    {
+        $report = new DiffReport
+        (
+            name      : 'places' ,
+            status    : DiffStatus::MISSING ,
+            applied   : true ,
+            repaired  : [ 'a : created' ] ,
+            remaining : [ 'b : missing on the server' ]
+        ) ;
+
+        $this->assertTrue ( $report->applied   ) ;
+        $this->assertFalse( $report->settled() ) ;
+    }
 }

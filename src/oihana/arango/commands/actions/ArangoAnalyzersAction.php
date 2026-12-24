@@ -590,7 +590,7 @@ trait ArangoAnalyzersAction
 
             $this->analyzersRenderReport( $io , $report , $apply , $force ) ;
 
-            if ( $report->status === DiffStatus::UNREACHABLE )
+            if ( $report->status === DiffStatus::UNREACHABLE || ( $apply && !$report->settled() ) )
             {
                 $status = ExitCode::FAILURE ;
             }

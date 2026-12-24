@@ -308,7 +308,7 @@ trait ArangoDoctorAction
 
         $counters[ $report->status ] = ( $counters[ $report->status ] ?? 0 ) + 1 ;
 
-        if( !$report->inSync() && !( $apply && $report->applied ) )
+        if( !( $apply ? $report->settled() : $report->inSync() ) )
         {
             $healthy = false ;
         }
@@ -401,7 +401,7 @@ trait ArangoDoctorAction
             {
                 $action = new MigrationAction() ;
                 $action->name           = sprintf( 'doctor: %s %s' , $report->kind , $report->name ) ;
-                $action->description    = sprintf( '%s — %s' , $report->status , implode( ' ; ' , $report->changes ) ) ;
+                $action->description    = sprintf( '%s — %s' , $report->status , implode( ' ; ' , $report->settled() ? $report->changes : $report->repaired ) ) ;
                 $action->additionalType = MigrationKind::DOCTOR ;
                 $action->actionStatus   = MigrationStatus::COMPLETED ;
                 $action->agent          = $agent ;
@@ -552,8 +552,8 @@ trait ArangoDoctorAction
 
     /**
      * Prints one {@see DiffReport} as a status line (labelled with its
-     * {@see DiffKind}) plus one indented line per
-     * change, then per note.
+     * {@see DiffKind}) plus one indented line per change, then per note. When
+     * the repair left something, the lines tell what was done and what is left.
      *
      * @param SymfonyStyle   $io
      * @param DiffReport     $report The report to render.
@@ -566,6 +566,7 @@ trait ArangoDoctorAction
 
         $line = match( true )
         {
+            $report->applied && !$report->settled()                     => sprintf( '  <error>✗</error> %s — partly repaired : %d done, %d left' , $label , count( $report->repaired ) , count( $report->remaining ) ) ,
             $report->status === DiffStatus::IN_SYNC                     => sprintf( '  <info>✓</info> %s — in sync' , $label ) ,
             $report->status === DiffStatus::MISSING && $report->applied => sprintf( '  <info>✓</info> %s — created' , $label ) ,
             $report->status === DiffStatus::MISSING                     => sprintf( '  <error>✗</error> %s — missing on the server' , $label ) ,
@@ -582,9 +583,24 @@ trait ArangoDoctorAction
 
         $io->text( $line ) ;
 
-        foreach( $report->changes as $change )
+        if( $report->remaining === [] )
         {
-            $io->text( '      · ' . $change ) ;
+            foreach( $report->changes as $change )
+            {
+                $io->text( '      · ' . $change ) ;
+            }
+        }
+        else
+        {
+            foreach( $report->repaired as $done )
+            {
+                $io->text( '      <info>✓</info> ' . $done ) ;
+            }
+
+            foreach( $report->remaining as $left )
+            {
+                $io->text( '      <error>✗</error> ' . $left ) ;
+            }
         }
 
         foreach( $report->notes as $note )
