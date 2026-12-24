@@ -33,4 +33,15 @@ final class FacetReadTest extends TestCase
     {
         $this->assertSame( [ 'offers' , false ] , facetRead( 'size' , [ Facet::PROPERTY => 'offers' ] , 'length' ) ) ;
     }
+
+    /**
+     * What its function reads cannot be known : the name of a computed facet stands for it, whatever the chain.
+     */
+    public function testAComputedFacetReadsItsName() :void
+    {
+        $facet = [ Facet::EXPRESSION => fn() :string => 'doc.salary' ] ;
+
+        $this->assertSame( [ 'state' , true ] , facetRead( 'state' , $facet ) ) ;
+        $this->assertSame( [ 'state' , true ] , facetRead( 'state' , $facet , 'length' ) ) ;
+    }
 }

@@ -28,9 +28,11 @@ use Psr\Container\NotFoundExceptionInterface;
 use ReflectionException;
 
 use function oihana\arango\models\helpers\edges\filterVertexExists;
+use function oihana\arango\models\helpers\facets\facetExpression;
 use function oihana\arango\models\helpers\facets\facetRead;
 use function oihana\arango\models\helpers\facets\facetTargetProjections;
 use function oihana\arango\models\helpers\facets\resolveFacetDirection;
+use function oihana\arango\models\helpers\facets\writeFacetExpression;
 use function oihana\arango\db\functions\arrays\countDistinct;
 use function oihana\arango\db\helpers\assertAttributeName;
 use function oihana\arango\db\helpers\expandArrayPath;
@@ -74,6 +76,10 @@ use function oihana\core\strings\key;
  * carrying the `[*]` array-expansion marker (e.g. `offers[*].priceCurrency`)
  * unwinds the object array and counts the sub-field per element — see
  * {@see FacetCountsQueryTrait::buildFacetCountSubquery()}.
+ *
+ * A **computed** dimension ({@see Facet::EXPRESSION}) counts the values a function of the declaration writes, instead of
+ * those of an attribute. The function is called here, for a dimension that is counted : it may bind values, and ArangoDB
+ * refuses the ones nothing reads.
  *
  * A **linked** dimension counts the documents reached through the relation it
  * already filters on — an `INBOUND` edge traversal or a key-join — bucketing on
@@ -233,7 +239,7 @@ trait FacetCountsQueryTrait
                 continue ;
             }
 
-            $subquery = $this->buildFacetCountSubquery( $facet , $dimension , $for , $filter , $docRef , $limitOverride ) ;
+            $subquery = $this->buildFacetCountSubquery( $facet , $dimension , $for , $filter , $docRef , $bindVars , $limitOverride ) ;
             if ( $subquery === null )
             {
                 continue ; // unsupported facet type (v1)
@@ -254,13 +260,14 @@ trait FacetCountsQueryTrait
     /**
      * Builds one dimension's counting sub-query, or null for an unsupported type.
      *
-     * @param array $facet The facet definition (`Facet::TYPE`, `Facet::PROPERTY`).
+     * @param array $facet The facet definition (`Facet::TYPE`, `Facet::PROPERTY` or `Facet::EXPRESSION`).
      * @param string $key The facet key (default property).
      * @param string $for The pre-built `FOR` segment shared by every dimension —
      *                         the bound collection, or the bound View with its `SEARCH`
      *                         segment when the View search is active.
      * @param string|null $filter The shared `FILTER` clause.
      * @param string $docRef The document reference.
+     * @param array $bindVars The bind variables, populated by reference by a computed facet.
      * @param int|false|null $limitOverride The request-level bucket limit
      *                         (`Arango::FACET_COUNTS_LIMIT`): an integer overriding
      *                         the declaration, `false` for explicitly unlimited, or
@@ -274,7 +281,7 @@ trait FacetCountsQueryTrait
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    private function buildFacetCountSubquery( array $facet , string $key , string $for , ?string $filter , string $docRef , int|false|null $limitOverride = null ) :?string
+    private function buildFacetCountSubquery( array $facet , string $key , string $for , ?string $filter , string $docRef , array &$bindVars , int|false|null $limitOverride = null ) :?string
     {
         $type     = $facet[ Facet::TYPE     ] ?? Facet::FIELD ;
         $property = $facet[ Facet::PROPERTY ] ?? $key ;
@@ -308,6 +315,19 @@ trait FacetCountsQueryTrait
         // the request-level override that has the last word. Resolved here so
         // every branch below shares it — see facetCountLimit().
         $limit = $this->facetCountLimit( $facet , $key , $limitOverride ) ;
+
+        // A computed facet groups on what its function writes, one row per document like a stored attribute.
+        $expression = facetExpression( $key , $facet ) ;
+
+        if ( $expression !== null )
+        {
+            return compile
+            ([
+                $for ,
+                $filter ,
+                ...$this->facetCountCollect( writeFacetExpression( $key , $expression , $bindVars , $docRef ) , $sort , null , $limit ) ,
+            ]) ;
+        }
 
         // A linked facet counts the RELATED documents — those reached through an
         // edge traversal (EDGE) or a key-join (JOIN) — so its bucket value is a

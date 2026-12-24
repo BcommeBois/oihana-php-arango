@@ -20,8 +20,10 @@ use function oihana\arango\db\helpers\resolveAltSides;
 use function oihana\arango\models\helpers\buildComparison;
 use function oihana\arango\models\helpers\facets\assertFacetOperator;
 use function oihana\arango\models\helpers\facets\combineFacetTerms;
+use function oihana\arango\models\helpers\facets\facetExpression;
 use function oihana\arango\models\helpers\facets\readFacetTerm;
 use function oihana\arango\models\helpers\facets\unreadableFacet;
+use function oihana\arango\models\helpers\facets\writeFacetExpression;
 use function oihana\core\strings\key;
 
 /**
@@ -34,6 +36,7 @@ use function oihana\core\strings\key;
  * OR-ed, and a leading `-` negates a value by switching the operator to its
  * negative counterpart (`match`→`nmatch`, `eq`→`ne`, `like`→`nlike`). A document
  * holds one of the wanted values, and none of the excluded ones, in any order.
+ * A {@see Facet::EXPRESSION} takes the place of the property : a computed value is filtered like a stored one.
  * Composed into the model via {@see FacetTrait}.
  *
  * @see FacetTrait::prepareFacets() The dispatcher that invokes this builder.
@@ -50,7 +53,7 @@ trait HasFacetField
      * @param string $key The facet key (also the default document property).
      * @param mixed $value A CSV string, a list, or an `{op, val}` object selecting the operator per request.
      * @param array $binds The bind variables, populated by reference.
-     * @param array $facet The facet definition (`Facet::PROPERTY`, `Facet::OP`).
+     * @param array $facet The facet definition (`Facet::PROPERTY` or `Facet::EXPRESSION`, `Facet::OP`).
      * @param string $doc The document reference the property is read from.
      *
      * @return string
@@ -149,14 +152,13 @@ trait HasFacetField
             throw unreadableFacet( $key , 'a range is expected — {"min":…,"max":…}' ) ;
         }
 
-        $property = $facet[ Facet::PROPERTY ] ?? $key ;
-        $negated  = $this->negatedComparator( $op ) ;
+        $negated = $this->negatedComparator( $op ) ;
 
         // `alt` wraps the compared field (left) and/or the bound value (right):
         // alt:{ key:.. , val:.. } or val:true mirror. Legacy string/list = key only.
         [ $keyChain , $valChain ] = resolveAltSides( $alt ) ;
         $bound = [ Arango::BINDER => $this->binder( $binds ) ] ;
-        $left  = alterExpression( key( $property , $doc ) , $keyChain , $bound ) ;
+        $left  = alterExpression( $this->facetFieldValue( $key , $facet , $binds , $doc ) , $keyChain , $bound ) ;
 
         $wanted   = [] ;
         $excluded = [] ;
@@ -176,6 +178,27 @@ trait HasFacetField
         }
 
         return combineFacetTerms( $wanted , $excluded ) ;
+    }
+
+    /**
+     * Writes the value a field facet compares : its property, or its computed expression.
+     *
+     * @param string $key The facet key.
+     * @param array $facet The facet definition (`Facet::PROPERTY` or `Facet::EXPRESSION`).
+     * @param array $binds The bind variables, populated by reference.
+     * @param string $doc The document reference.
+     *
+     * @return string
+     *
+     * @throws ValidationException
+     */
+    private function facetFieldValue( string $key , array $facet , array &$binds , string $doc ) :string
+    {
+        $expression = facetExpression( $key , $facet ) ;
+
+        return $expression === null
+             ? key( $facet[ Facet::PROPERTY ] ?? $key , $doc )
+             : writeFacetExpression( $key , $expression , $binds , $doc ) ;
     }
 
     /**
@@ -207,7 +230,7 @@ trait HasFacetField
      * @param string $key The facet key.
      * @param array $value The request object (`min`, `max`).
      * @param array $binds The bind variables, populated by reference.
-     * @param array $facet The facet definition (`Facet::PROPERTY`).
+     * @param array $facet The facet definition (`Facet::PROPERTY` or `Facet::EXPRESSION`).
      * @param string $doc The document reference.
      * @param mixed $alt The resolved `alt` parameter (request over definition).
      *
@@ -219,14 +242,20 @@ trait HasFacetField
      */
     private function prepareFacetFieldBetween( string $key , array $value , array &$binds , array $facet , string $doc , mixed $alt ) :string
     {
-        [ $keyChain ] = resolveAltSides( $alt ) ;
-        $left = alterExpression( key( $facet[ Facet::PROPERTY ] ?? $key , $doc ) , $keyChain , [ Arango::BINDER => $this->binder( $binds ) ] ) ;
-
         // A bound is a VALUE, not a key: `{"min":null}` is an unfilled widget, not a
         // bound, and counting it compiled a comparison against null — which selects the
         // documents holding no value at all. See prepareFilterBetween().
         $min = ( $value[ FilterParam::MIN ] ?? null ) !== null ? $this->bind( $value[ FilterParam::MIN ] , $binds , $key . Char::UNDERLINE . FilterParam::MIN ) : null ;
         $max = ( $value[ FilterParam::MAX ] ?? null ) !== null ? $this->bind( $value[ FilterParam::MAX ] , $binds , $key . Char::UNDERLINE . FilterParam::MAX ) : null ;
+
+        // Written last : what it binds must be read, and a range without any bound writes nothing.
+        if( $min === null && $max === null )
+        {
+            return Char::EMPTY ;
+        }
+
+        [ $keyChain ] = resolveAltSides( $alt ) ;
+        $left = alterExpression( $this->facetFieldValue( $key , $facet , $binds , $doc ) , $keyChain , [ Arango::BINDER => $this->binder( $binds ) ] ) ;
 
         return buildBetweenClauses( $left , $min , $max ) ?? Char::EMPTY ;
     }

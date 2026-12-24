@@ -108,6 +108,7 @@ Common configuration keys:
 |---|---|---|
 | `Facet::TYPE` | The facet type (required). | — |
 | `Facet::PROPERTY` | The targeted document property (alias of the URL key). | the facet key |
+| `Facet::EXPRESSION` | The function that writes the value of a [computed facet](#facetexpression--a-computed-value), in place of `Facet::PROPERTY` (`FIELD` only). | — |
 | `Facet::OP` | The comparison operator (type-dependent). | `eq` (except `IN` → `any.in`, `FIELD` → `match`) |
 | `AQL::FIELDS` | The searched field(s) (EDGE/JOIN), the sub-fields a request may read (`*_COMPLEX`), the fields it may aggregate (`*_AGGREGATE`) — CSV or list. | `_key` (EDGE/JOIN) ; none otherwise |
 | `AQL::MODEL` | The target model, whose `Field::REQUIRES` protect the fields read on the related document: those of an `EDGE` / `JOIN` facet and of its count, the sub-fields (EDGE_COMPLEX / JOIN_COMPLEX) and the aggregated field. | — |
@@ -141,6 +142,44 @@ equality, set `op: eq`.
 ?facets={"name":{"op":"like","val":"jo%"}}         // (doc.name LIKE @0)
 ```
 Operators: `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `like`, `nlike`, `match` (default), `nmatch`, [`between`](#op-operators).
+
+### `Facet::EXPRESSION` — a computed value
+
+A `FIELD` facet may bear on a value no document stores: the state of a book, drawn from its publication date and its shelf. A function of the declaration writes it in AQL, and that same expression both **counts** and **filters**:
+
+```php
+use oihana\arango\enums\Field ;
+use oihana\arango\models\enums\Facet ;
+use oihana\arango\models\enums\filters\FilterComparator ;
+
+use function oihana\arango\db\binds\aqlBind ;
+
+'state' =>
+[
+    Facet::TYPE       => Facet::FIELD ,
+    Facet::OP         => FilterComparator::EQ ,
+    Field::REQUIRES   => 'books:state' ,
+    Facet::EXPRESSION => fn( array &$binds , string $docRef ) :string =>
+        $docRef . '.published == null ? "draft" : ( ' . $docRef . '.shelf IN ' . aqlBind( $publicShelves , $binds , 'publicShelves' ) . ' ? "open" : "held" )' ,
+] ,
+```
+```
+?facetCounts=state             // COLLECT value = (doc.published == null ? "draft" : …) WITH COUNT INTO count
+?facets={"state":"open"}       // ((doc.published == null ? "draft" : …) == @state_0)
+```
+
+The function receives the bind variables **by reference** (the `&` is required) and the document reference. It may also be given by its name, as for a filter.
+
+- **It is only called when the facet is written**, asked for in `?facetCounts=` or `?facets=`. So it may bind values: ArangoDB refuses a bound value nothing reads. It is called once per use.
+- **The variables are shared by the whole query.** Two facets, or a filter and a facet, may bind the **same** value under the same name with `aqlBind()`; another value under a name already taken is an error.
+- **The rest does not change**: the operators, `Facet::ALT`, `Facet::LIMIT` and `?facetCountsLimit=`, and counts computed over the same documents as the list, View search and `?metaOnly=` included.
+- **The default operator is still `match`** (a regular expression): for states, set `Facet::OP => FilterComparator::EQ`.
+
+> 🔒 **A computed facet is locked by hand.** The library cannot know which fields the expression reads: it inherits none of their locks. If one of them is reserved, the declaration has to carry `Field::REQUIRES`. Only the lock of a field that bears **the name of the facet** is inherited. See [Permission](#permission-requires).
+
+What the function writes goes into the query as it is: a value that comes from outside is bound, never pasted into the text.
+
+A declaration that cannot be read is the fault of the **model**, not of the client: `ValidationException`, `500`. That is a `Facet::EXPRESSION` that is not a function or gives no text, one set beside a `Facet::PROPERTY`, or one on a type other than `FIELD`.
 
 ### `Facet::IN` — array membership *(aliases `LIST`, `LIST_FIELD`, `LIST_FIELD_SORTED`)*
 
@@ -588,7 +627,7 @@ GET /articles?facetCounts=category,keywords
 ```
 
 - Dimensions are keys of the already-declared `Arango::FACETS` (the filterable facets become the counted facets); an unknown key is ignored.
-- Supported types: `Facet::FIELD` (scalar field), `Facet::IN` (array membership, unwound), **object-array sub-fields via `[*]`** (e.g. `offers[*].priceCurrency`) and the **linked** `Facet::EDGE` / `Facet::JOIN` facets (see below); other types are skipped.
+- Supported types: `Facet::FIELD` (scalar field, or [computed value](#facetexpression--a-computed-value)), `Facet::IN` (array membership, unwound), **object-array sub-fields via `[*]`** (e.g. `offers[*].priceCurrency`) and the **linked** `Facet::EDGE` / `Facet::JOIN` facets (see below); other types are skipped.
 - Counts are **conjunctive**: computed over the **already-filtered** set (same `?filter` / `?facets` / `?search` as the list). With an active [View search](search/overview.md), every counting sub-query iterates the View with the **same `SEARCH`** as the list, so the buckets reflect exactly the displayed set.
 
 Buckets are returned under the `facets` key of the standard success envelope,

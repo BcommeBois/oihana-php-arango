@@ -11,6 +11,7 @@ use function oihana\arango\models\helpers\permissions\alteredRead;
  *
  * - An edge reads nothing of the main document but its key : the name of the facet stands for the relation.
  * - The sub-fields of a list of objects (`Facet::ARRAY_COMPLEX`) are gated one by one, when they are asked for.
+ * - A computed facet (`Facet::EXPRESSION`) reads what its function writes, which nothing here can know : its name stands for it.
  * - Any other facet reads its `Facet::PROPERTY`, or the attribute it is named after.
  *
  * @param string $key   The name of the facet.
@@ -25,6 +26,7 @@ use function oihana\arango\models\helpers\permissions\alteredRead;
  *
  * facetRead( 'pay'      , [ Facet::TYPE => Facet::FIELD , Facet::PROPERTY => 'salary' ] ) ; // [ 'salary'   , true  ]
  * facetRead( 'workshop' , [ Facet::TYPE => Facet::EDGE ] ) ;                                // [ 'workshop' , false ]
+ * facetRead( 'state'    , [ Facet::EXPRESSION => $state ] ) ;                               // [ 'state'    , true  ]
  * ```
  *
  * @package oihana\arango\models\helpers\facets
@@ -33,6 +35,11 @@ use function oihana\arango\models\helpers\permissions\alteredRead;
  */
 function facetRead( string $key , array $facet , mixed $alt = null ) :array
 {
+    if ( array_key_exists( Facet::EXPRESSION , $facet ) )
+    {
+        return [ $key , true ] ;
+    }
+
     return match( $facet[ Facet::TYPE ] ?? Facet::FIELD )
     {
         Facet::ARRAY_COMPLEX , Facet::EDGE , Facet::EDGE_AGGREGATE , Facet::EDGE_COMPLEX => [ $key , false ] ,

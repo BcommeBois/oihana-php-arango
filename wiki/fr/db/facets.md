@@ -93,6 +93,7 @@ Clés de configuration communes :
 |---|---|---|
 | `Facet::TYPE` | Le type de facette (obligatoire). | — |
 | `Facet::PROPERTY` | La propriété document visée (alias de la clé d'URL). | la clé de facette |
+| `Facet::EXPRESSION` | La fonction qui écrit la valeur d'une [facette calculée](#facetexpression--une-valeur-calculée), à la place de `Facet::PROPERTY` (`FIELD` seulement). | — |
 | `Facet::OP` | L'opérateur de comparaison (selon le type). | `eq` (sauf `IN` → `any.in`, `FIELD` → `match`) |
 | `AQL::FIELDS` | Le(s) champ(s) recherché(s) (EDGE/JOIN), les sous-champs qu'une requête peut lire (`*_COMPLEX`), les champs qu'elle peut agréger (`*_AGGREGATE`) — CSV ou liste. | `_key` (EDGE/JOIN) ; aucun sinon |
 | `AQL::MODEL` | Le modèle cible, dont les `Field::REQUIRES` protègent les champs lus dans le document lié : ceux d'une facette `EDGE` / `JOIN` et de son compte, les sous-champs (EDGE_COMPLEX / JOIN_COMPLEX) et le champ agrégé. | — |
@@ -124,6 +125,44 @@ Filtre sur une propriété simple du document (statut, identifiant, prix…). Va
 ?facets={"name":{"op":"like","val":"jo%"}}         // (doc.name LIKE @0)
 ```
 Opérateurs : `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `like`, `nlike`, `match` (défaut), `nmatch`, [`between`](#opérateurs-op).
+
+### `Facet::EXPRESSION` — une valeur calculée
+
+Une facette `FIELD` peut porter sur une valeur qu'aucun document n'enregistre : l'état d'un livre, tiré de sa date de publication et de son rayon. Une fonction de la déclaration l'écrit en AQL, et cette même expression sert à **compter** et à **filtrer** :
+
+```php
+use oihana\arango\enums\Field ;
+use oihana\arango\models\enums\Facet ;
+use oihana\arango\models\enums\filters\FilterComparator ;
+
+use function oihana\arango\db\binds\aqlBind ;
+
+'state' =>
+[
+    Facet::TYPE       => Facet::FIELD ,
+    Facet::OP         => FilterComparator::EQ ,
+    Field::REQUIRES   => 'books:state' ,
+    Facet::EXPRESSION => fn( array &$binds , string $docRef ) :string =>
+        $docRef . '.published == null ? "draft" : ( ' . $docRef . '.shelf IN ' . aqlBind( $publicShelves , $binds , 'publicShelves' ) . ' ? "open" : "held" )' ,
+] ,
+```
+```
+?facetCounts=state             // COLLECT value = (doc.published == null ? "draft" : …) WITH COUNT INTO count
+?facets={"state":"open"}       // ((doc.published == null ? "draft" : …) == @state_0)
+```
+
+La fonction reçoit les variables liées **par référence** (le `&` est nécessaire) et la référence du document. Elle peut aussi être donnée par son nom, comme pour un filtre.
+
+- **Elle n'est appelée que si la facette est écrite**, demandée dans `?facetCounts=` ou `?facets=`. Elle peut donc lier des valeurs : ArangoDB refuse une valeur liée que rien ne lit. Elle est appelée une fois par usage.
+- **Les variables sont communes à toute la requête.** Deux facettes, ou un filtre et une facette, peuvent lier la **même** valeur sous le même nom avec `aqlBind()` ; une autre valeur sous un nom déjà pris est une erreur.
+- **Le reste ne change pas** : les opérateurs, `Facet::ALT`, `Facet::LIMIT` et `?facetCountsLimit=`, et des comptes calculés sur les mêmes documents que la liste, recherche View et `?metaOnly=` compris.
+- **L'opérateur par défaut reste `match`** (une expression régulière) : pour des états, préciser `Facet::OP => FilterComparator::EQ`.
+
+> 🔒 **Une facette calculée se verrouille à la main.** La bibliothèque ne sait pas quels champs l'expression lit : elle n'hérite d'aucun de leurs verrous. Si l'un d'eux est réservé, c'est à la déclaration de porter `Field::REQUIRES`. Seul le verrou d'un champ qui porte **le nom de la facette** est hérité. Voir [Permission](#permission-requires).
+
+Ce que la fonction écrit part tel quel dans la requête : une valeur venue de l'extérieur se lie, elle ne se colle jamais dans le texte.
+
+Une déclaration illisible est la faute du **modèle**, pas du client : `ValidationException`, `500`. C'est le cas d'une `Facet::EXPRESSION` qui n'est pas une fonction ou qui ne rend aucun texte, posée à côté d'une `Facet::PROPERTY`, ou sur un autre type que `FIELD`.
 
 ### `Facet::IN` — appartenance à un tableau *(alias `LIST`, `LIST_FIELD`, `LIST_FIELD_SORTED`)*
 
@@ -528,7 +567,7 @@ GET /articles?facetCounts=category,keywords
 ```
 
 - Les dimensions sont des **clés de `Arango::FACETS`** déjà déclarées (les facettes filtrables deviennent les facettes comptées) ; une clé inconnue est ignorée.
-- Types supportés : `Facet::FIELD` (champ scalaire), `Facet::IN` (appartenance à un tableau, dépliée), les **sous-champs de tableaux d'objets via `[*]`** (ex. `offers[*].priceCurrency`) et les facettes **liées** `Facet::EDGE` / `Facet::JOIN` (voir plus bas) ; les autres types sont ignorés.
+- Types supportés : `Facet::FIELD` (champ scalaire, ou [valeur calculée](#facetexpression--une-valeur-calculée)), `Facet::IN` (appartenance à un tableau, dépliée), les **sous-champs de tableaux d'objets via `[*]`** (ex. `offers[*].priceCurrency`) et les facettes **liées** `Facet::EDGE` / `Facet::JOIN` (voir plus bas) ; les autres types sont ignorés.
 - Les comptes sont **conjonctifs** : calculés sur l'ensemble **déjà filtré** (mêmes `?filter` / `?facets` / `?search` que la liste). Avec une [recherche View](search/overview.md) active, chaque sous-requête de comptage itère la View avec le **même `SEARCH`** que la liste, donc les buckets reflètent exactement l'ensemble affiché.
 
 Les buckets sont renvoyés sous la clé `facets` de l'enveloppe de succès standard,

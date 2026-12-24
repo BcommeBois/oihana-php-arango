@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SchemaResolver` is checked. New : `DiffKind::SCHEMA`, and `schemaClasses()`, `hydratedKeys()`, `servedKeys()`,
   `unscopedRelations()` in `models/helpers/declarations/`. ⚠️ See `UPGRADING.md`. Documented in
   `wiki/{fr,en}/commands/arangodb.md`.
+- **2026-12-24** — **A facet may count and choose a computed value : `Facet::EXPRESSION`.** `?facetCounts=` only grouped on
+  a stored attribute. A `Facet::FIELD` now takes a function, `fn( array &$binds , string $docRef ) :string`, that writes the
+  AQL expression to group on ; `?facets=` filters on the same one. It is called only when the facet is written, so it may
+  bind values. ⚠️ The library cannot know which fields the expression reads : a reserved one asks for `Field::REQUIRES` on
+  the declaration. One that cannot be read is a `500`. New : `facetExpression()` and `writeFacetExpression()`. Documented in
+  `wiki/{fr,en}/db/facets.md`.
 - **2026-12-23** — **`doctor --edges` counts the edges that lead to a deleted document**, by collection. It removes
   nothing, never fails, and only runs when asked : it reads every edge. In PHP, `countBrokenEdges()` of an `Edges` model
   returns a `BrokenEdges`. Documented in `wiki/{fr,en}/commands/arangodb.md`.

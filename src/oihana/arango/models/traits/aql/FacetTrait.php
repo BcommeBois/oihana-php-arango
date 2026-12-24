@@ -32,6 +32,7 @@ use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 
 use function oihana\arango\db\helpers\requestAlt;
+use function oihana\arango\models\helpers\facets\facetExpression;
 use function oihana\arango\models\helpers\facets\facetRead;
 use function oihana\arango\models\helpers\facets\unknownFacet;
 use function oihana\arango\models\helpers\isAttributeAuthorized;
@@ -132,6 +133,8 @@ trait FacetTrait
             {
                 throw unknownFacet( $key ) ;
             }
+
+            facetExpression( $key , $facet ) ; // a computed facet that cannot be read is refused, whatever its type
 
             // Permission gate: a facet on a field hidden from the projection
             // (Field::REQUIRES of the attribute it reads, of its homonym, or declared

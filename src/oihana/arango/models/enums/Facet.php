@@ -15,6 +15,7 @@ class Facet
     public const string EDGE              = 'facet_edge' ;
     public const string EDGE_AGGREGATE    = 'facet_edge_aggregate' ;
     public const string EDGE_COMPLEX      = 'facet_edge_complex' ;
+    public const string EXPRESSION        = 'facet_expression' ;
     public const string FIELD             = 'facet_field' ;
     public const string IN                = 'facet_in' ;
     public const string JOIN              = 'facet_join' ;
