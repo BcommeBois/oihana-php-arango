@@ -16,7 +16,8 @@ use function oihana\core\strings\betweenParentheses;
  *
  * @param mixed $expression      The expression or predicate to negate.
  * @param bool  $useParentheses  If true, wrap the expression in parentheses.
- * @param bool  $trim            Whether to trim existing `$left`/`$right` characters (default: false).
+ * @param bool  $trim            Whether to add no parentheses to an expression that starts and ends with one (default: false) :
+ *                               `(a) || (b)` does without being between them, and `a` alone would be negated.
  *
  * @return string The AQL predicate string.
  *
@@ -35,5 +36,5 @@ use function oihana\core\strings\betweenParentheses;
  */
 function logicalNot( mixed $expression , bool $useParentheses = false , bool $trim = false ) : string
 {
-    return Logic::NOT . betweenParentheses( $expression , $useParentheses , $trim );
+    return Logic::NOT . betweenParentheses( $expression , $useParentheses , trim: $trim );
 }

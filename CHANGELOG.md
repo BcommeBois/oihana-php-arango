@@ -175,6 +175,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **2026-12-24** — **A facet given several maximums keeps them together.** `(a) || (b)` was read as already between
   parentheses : beside another facet, or on a joined document, the last condition escaped, and documents that hold none of
   the values answered.
+- **2026-12-24** — **A `not` negates the whole condition of a filter function.** `logicalNot()` read `(a) || (b)` as already
+  between parentheses : `["not",{"key":"state"}]` wrote `!(a) || (b)`, and the documents that hold `b` still answered.
 - **2026-12-23** — **A `distance` filter no longer answers the documents without coordinates**, which were within any
   radius. An incomplete point, a missing radius, a text for a number or another operator answers `400`, instead of the
   whole list or a `500`. The clause gains a lower bound, `0` by default ; the geo index still reads it. ⚠️ See

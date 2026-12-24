@@ -21,6 +21,15 @@ final class LogicalOperatorsTest extends TestCase
         $this->assertEquals('!(a == 2)', logicalNot('a == 2', true) );
     }
 
+    /**
+     * `(a) || (b)` starts and ends with a parenthesis without being between them : left as it is, `a` alone is negated.
+     */
+    public function testLogicalNotNegatesTheWholeExpression(): void
+    {
+        $this->assertSame( '!((a) || (b))' , logicalNot( '(a) || (b)' , true ) ) ;
+        $this->assertSame( '!(a)'          , logicalNot( '(a)' , true , true ) ) ;
+    }
+
     public function testLogicalOr(): void
     {
         $this->assertEquals('a == 2 || b == 3', logicalOr('a == 2', 'b == 3'));
