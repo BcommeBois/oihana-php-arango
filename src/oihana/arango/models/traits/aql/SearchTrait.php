@@ -25,6 +25,7 @@ use Psr\Container\NotFoundExceptionInterface;
 
 use function oihana\arango\models\helpers\isAuthorized;
 
+use function oihana\arango\db\helpers\accentPattern;
 use function oihana\arango\db\helpers\assertAttributeName;
 use function oihana\arango\db\helpers\escapeLike;
 use function oihana\arango\db\helpers\stripArrayExpansion;
@@ -35,7 +36,9 @@ use function oihana\arango\db\functions\notNull;
 use function oihana\arango\db\functions\search\analyzer;
 use function oihana\arango\db\functions\search\boost;
 use function oihana\arango\db\functions\search\minMatch;
+use function oihana\arango\db\functions\strings\concatSeparator;
 use function oihana\arango\db\functions\strings\like;
+use function oihana\arango\db\functions\strings\regexTest;
 use function oihana\arango\db\functions\strings\tokens;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
@@ -68,6 +71,20 @@ trait SearchTrait
      * ```
      */
     public ?array $searchable = [] ;
+
+    /**
+     * Whether the accents matter in the classic sweep ({@see prepareSearch()}) : `true` by default. With `false`,
+     * « chene » finds « chêne », and the reverse. Set once per model through the `Search::ACCENT` init key, see
+     * {@see Search::ACCENT}.
+     */
+    public bool $searchAccent = true ;
+
+    /**
+     * Whether the words of a term may be found in different fields in the classic sweep ({@see prepareSearch()}) :
+     * `false` by default. Only with the `AND` operator. Set once per model through the `Search::ACROSS` init key. The
+     * View search reads its own key inside the `AQL::VIEW` block, see {@see Search::ACROSS}.
+     */
+    public bool $searchAcross = false ;
 
     /**
      * The default operator combining the words of a `?search=` term **within a
@@ -172,6 +189,40 @@ trait SearchTrait
     }
 
     /**
+     * Initialize the accents of the classic sweep ({@see $searchAccent}) from the `Search::ACCENT` init key. Only
+     * `false` drops them ; an absent key keeps the default.
+     *
+     * @param array $init
+     *
+     * @return static
+     */
+    public function initializeSearchAccent( array $init = [] ) :static
+    {
+        if( isset( $init[ Search::ACCENT ] ) )
+        {
+            $this->searchAccent = $init[ Search::ACCENT ] !== false ;
+        }
+        return $this ;
+    }
+
+    /**
+     * Initialize the search across the fields of the classic sweep ({@see $searchAcross}) from the `Search::ACROSS`
+     * init key. Only `true` asks for it ; an absent key keeps the default.
+     *
+     * @param array $init
+     *
+     * @return static
+     */
+    public function initializeSearchAcross( array $init = [] ) :static
+    {
+        if( isset( $init[ Search::ACROSS ] ) )
+        {
+            $this->searchAcross = $init[ Search::ACROSS ] === true ;
+        }
+        return $this ;
+    }
+
+    /**
      * Initialize the `LIKE` sweep operator ({@see $searchOperator}) from the
      * `Search::OPERATOR` init key. An explicit value is normalized to
      * {@see Logic::AND} / {@see Logic::OR}; an absent key keeps the default
@@ -259,6 +310,10 @@ trait SearchTrait
      *   the same field (`( LIKE(doc.name, "%marc%") && LIKE(doc.name, "%fourcade%") )`),
      *   order-independent.
      *
+     * With `AND`, {@see $searchAcross} ({@see Search::ACROSS}) lets each word be in a different field : the fields are
+     * read as one text, and every word is required in it. {@see $searchAccent} ({@see Search::ACCENT}) set to `false`
+     * replaces each `LIKE` by a `REGEX_TEST` that does not look at the accents ({@see accentPattern()}).
+     *
      * The words are searched as they are written : the spaces around a term are dropped, `%`, `_` and `\` are ordinary
      * characters ({@see escapeLike()}). An empty term asks nothing. A text made of spaces and commas is no search
      * ({@see isBlankSearch()}) ; one made of separators only finds nothing.
@@ -329,6 +384,7 @@ trait SearchTrait
             // default) keeps the historical whole-term substring match, byte for
             // byte. Fields and comma-terms stay OR-ed either way.
             $likes     = [] ;
+            $paths     = array_map( static fn( int|string $field ) :string => key( (string) $field , $docRef ) , array_keys( $specs ) ) ;
             $termIndex = 0 ;
 
             foreach( explode( Char::COMMA , $search ) as $term )
@@ -346,16 +402,21 @@ trait SearchTrait
                     $wordBinds = [] ;
                     foreach( $words as $wordIndex => $word )
                     {
-                        $wordBinds[] = $this->bind( Char::MODULUS . escapeLike( $word ) . Char::MODULUS , $binds , AQL::SEARCH . Char::UNDERLINE . $termIndex . Char::UNDERLINE . $wordIndex ) ;
+                        $wordBinds[] = $this->bind( $this->containedPattern( $word ) , $binds , AQL::SEARCH . Char::UNDERLINE . $termIndex . Char::UNDERLINE . $wordIndex ) ;
                     }
 
-                    foreach( array_keys( $specs ) as $field )
+                    // One text holding every field : a word never spans two of them, as it has no line break. 🚨 Never
+                    // one `OR` per word : the server expands a conjunction of alternatives into every combination.
+                    $texts = $this->searchAcross && count( $words ) > 1 && count( $paths ) > 1
+                           ? [ concatSeparator( "'\\n'" , compile( $paths , Char::COMMA ) ) ]
+                           : $paths ;
+
+                    foreach( $texts as $text )
                     {
-                        $path    = key( $field , $docRef ) ;
                         $perWord = [] ;
                         foreach( $wordBinds as $wordBind )
                         {
-                            $perWord[] = like( $path , $wordBind , caseInsensitive: true ) ;
+                            $perWord[] = $this->contained( $text , $wordBind ) ;
                         }
 
                         $likes[] = count( $perWord ) > 1
@@ -373,11 +434,11 @@ trait SearchTrait
                         continue ; // an empty term would match every text
                     }
 
-                    $word = $this->bind( Char::MODULUS . escapeLike( $term ) . Char::MODULUS , $binds , AQL::SEARCH . Char::UNDERLINE . $termIndex ) ;
+                    $word = $this->bind( $this->containedPattern( $term ) , $binds , AQL::SEARCH . Char::UNDERLINE . $termIndex ) ;
 
-                    foreach( array_keys( $specs ) as $field )
+                    foreach( $paths as $path )
                     {
-                        $likes[] = like( key( $field , $docRef ) , $word , caseInsensitive: true ) ;
+                        $likes[] = $this->contained( $path , $word ) ;
                     }
                 }
 
@@ -1103,6 +1164,32 @@ trait SearchTrait
         }
 
         return $groups ;
+    }
+
+    /**
+     * Builds the test of the classic sweep : the text holds what was typed, whatever the capitals — and the accents, when
+     * {@see $searchAccent} is `false`.
+     *
+     * @param string $text The text to search in, a field or several joined ones.
+     * @param string $term The bound pattern, see {@see containedPattern()}.
+     *
+     * @return string
+     */
+    protected function contained( string $text , string $term ) :string
+    {
+        return $this->searchAccent ? like( $text , $term , caseInsensitive: true ) : regexTest( $text , $term , caseInsensitive: true ) ;
+    }
+
+    /**
+     * Writes the pattern {@see contained()} compares, to be bound : what was typed, searched as it is written.
+     *
+     * @param string $text A word, or a whole term.
+     *
+     * @return string
+     */
+    protected function containedPattern( string $text ) :string
+    {
+        return $this->searchAccent ? Char::MODULUS . escapeLike( $text ) . Char::MODULUS : accentPattern( $text ) ;
     }
 
     /**

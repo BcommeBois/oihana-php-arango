@@ -11,7 +11,7 @@ The [`src/oihana/arango/db/helpers/`](../../../src/oihana/arango/db/helpers/) fo
 
 ## Categories
 
-The folder counts 31 functions, organized in five categories:
+The folder counts 32 functions, organized in five categories:
 
 | Category | Functions | Role |
 |---|---|---|
@@ -19,7 +19,7 @@ The folder counts 31 functions, organized in five categories:
 | Fragment composition | `aqlAssignments`, `aqlSerialize` | Serialize *key/value* pairs. |
 | CUD sub-expressions | `aqlInsertExpression`, `aqlUpdateExpression`, `aqlReplaceExpression`, `aqlUpsertExpression` | Build the body of `INSERT` / `UPDATE` / `REPLACE` / `UPSERT` operations. |
 | *Field builders* (`fields/`) | `aqlFields` + 12 typed `aqlField*` | Build `RETURN { key: doc.value, ... }`. |
-| Searched text | `escapeLike` | Search a text as it is written. |
+| Searched text | `escapeLike`, `accentPattern` | Search a text as it is written, or without its accents. |
 | Introspection and projection | `isAQLExpression`, `isAQLFunction`, `isAQLId`, `isAQLString`, `isAttributeName`, `assertAttributeName`, `matchesSkin`, `resolveSkinFields`, `unknownOptions` | Detect, validate and route. |
 
 ## Value encoding
@@ -457,7 +457,7 @@ Four predicates classify a string:
 
 The first three predicates are consumed internally by `aqlValue()` to decide whether to escape a string. They are public for cases where you need the same heuristic on the validation side.
 
-### Searched text — `escapeLike`
+### Searched text — `escapeLike` and `accentPattern`
 
 `escapeLike( string $text ) : string` precedes `%`, `_` and `\` with a `\`, so that `LIKE` searches a text as it is written. The text is meant to be bound.
 
@@ -465,6 +465,17 @@ The first three predicates are consumed internally by `aqlValue()` to decide whe
 use function oihana\arango\db\helpers\escapeLike;
 
 $bind = '%' . escapeLike( 'plan_a' ) . '%' ; // %plan\_a%
+```
+
+`accentPattern( string $text ) : string` writes the pattern that finds a text without looking at its accents, for a `REGEX_TEST` that ignores the capitals. Each letter becomes the list of its variants, and the other signs are searched as they are written. The pattern is meant to be bound.
+
+```php
+use function oihana\arango\db\functions\strings\regexTest;
+use function oihana\arango\db\helpers\accentPattern;
+
+$binds[ 'word' ] = accentPattern( 'chene' ) ;
+
+regexTest( 'doc.name' , '@word' , caseInsensitive: true ) ; // REGEX_TEST(doc.name,@word,true): finds « Chêne »
 ```
 
 ### Injection guard — `isAttributeName` / `assertAttributeName`

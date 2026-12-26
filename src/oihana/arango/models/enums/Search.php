@@ -35,8 +35,25 @@ class Search
     use ConstantsTrait ;
 
     /**
+     * Whether the accents matter in the classic `?search=` sweep, the one of a model without a View : a model init key,
+     * `true` by default. With `false`, « chene » finds « chêne », « boeuf » finds « bœuf », and the reverse.
+     *
+     * ```php
+     * AQL::SEARCHABLE => [ 'name' ] ,
+     * Search::ACCENT  => false ,
+     * ```
+     *
+     * It carries the name of the setting of an ArangoSearch Analyzer. It has no effect inside an `AQL::VIEW` block : there,
+     * the {@see ANALYZER} decides.
+     *
+     * @since 1.12.0
+     */
+    public const string ACCENT = 'accent' ;
+
+    /**
      * Lets the words of a term be found in **different fields** : `true` on the `AQL::VIEW` block, for every
-     * field. Off by default.
+     * field. Off by default. As a model init key, it does the same for the classic sweep of
+     * `AQL::SEARCHABLE`.
      *
      * With {@see OPERATOR} `AND` alone, « durand rodez » asks for both words in the same field : a customer
      * named « Durand », in the city of « Rodez », is not found. With this option each word may be in any field

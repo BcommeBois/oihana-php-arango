@@ -1,6 +1,6 @@
 # Fonctions de chaînes `db/functions/strings/`
 
-Le sous-dossier [`src/oihana/arango/db/functions/strings/`](../../../src/oihana/arango/db/functions/strings/) regroupe **37 fonctions** qui correspondent aux *string functions* natives d'AQL. Chaque fonction PHP retourne la chaîne `FONCTION_AQL(args)` prête à être insérée dans un prédicat ou une projection.
+Le sous-dossier [`src/oihana/arango/db/functions/strings/`](../../../src/oihana/arango/db/functions/strings/) regroupe **38 fonctions** qui correspondent aux *string functions* natives d'AQL. Chaque fonction PHP retourne la chaîne `FONCTION_AQL(args)` prête à être insérée dans un prédicat ou une projection.
 
 > Distinction importante : les fonctions de cette page produisent l'AQL `LOWER(doc.name)` à partir du code PHP `lower('doc.name')`. Elles n'ont **aucun rapport** avec les transformations `alt` exposées côté URL HTTP (`?filter={"alt":"lower"}`) documentées dans [`filter.md`](../db/filter.md) — ce sont deux mondes parallèles, malgré des noms qui se ressemblent.
 
@@ -11,7 +11,7 @@ Le sous-dossier [`src/oihana/arango/db/functions/strings/`](../../../src/oihana/
 | Casse | `lower`, `upper` |
 | Nettoyage | `trim`, `ltrim`, `rtrim` |
 | Extraction et concaténation | `subString`, `left`, `right`, `concat`, `concatSeparator`, `split`, `tokens` |
-| Recherche | `contains`, `startsWith`, `like`, `findFirst`, `findLast` |
+| Recherche | `contains`, `startsWith`, `like`, `regexTest`, `findFirst`, `findLast` |
 | Longueur | `charLength` |
 | Empreintes et hashs | `md5`, `sha1`, `sha256`, `sha512`, `crc32`, `fnv64`, `soundex`, `levenshtein` |
 | Encodage et conversion | `toBase64`, `toHex`, `encodeURIComponent`, `toChar`, `jsonParse`, `jsonStringify` |
@@ -78,6 +78,7 @@ concatSeparator( "'-'" , [ 'doc.year' , 'doc.month' , 'doc.day' ] ) ;
 | `contains` | `(string $text, string $search, bool $returnIndex = false)` | `CONTAINS(<text>, <search>[, <returnIndex>])` |
 | `startsWith` | `(string $value, string\|array $prefix, ?int $minMatchCount = null)` | `STARTS_WITH(<value>, <prefix>[, <count>])` |
 | `like` | `(string $text, string $search, bool $caseSensitive = false)` | `LIKE(<text>, <search>[, <caseSensitive>])` |
+| `regexTest` | `(string $text, string $pattern, bool $caseInsensitive = false)` | `REGEX_TEST(<text>, <pattern>[, <caseInsensitive>])` |
 | `findFirst` | `(string $value, string $search, ?int $start, ?int $end)` | `FIND_FIRST(<value>, <search>[, <start>[, <end>]])` |
 | `findLast` | `(string $value, string $search, ?int $start, ?int $end)` | `FIND_LAST(<value>, <search>[, <start>[, <end>]])` |
 

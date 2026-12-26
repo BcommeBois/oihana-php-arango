@@ -158,6 +158,8 @@ class Documents implements ArangoDocumentsModel
              ->initializeQueryID          ( $init )
              ->initializeSchema           ( $init )
              ->initializeSearchable       ( $init )
+             ->initializeSearchAccent     ( $init )
+             ->initializeSearchAcross     ( $init )
              ->initializeSearchOperator   ( $init )
              ->initializeSearchSeparators ( $init )
              ->initializeView             ( $init ) # After the collection and the searchable fields

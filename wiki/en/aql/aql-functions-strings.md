@@ -1,6 +1,6 @@
 # String functions `db/functions/strings/`
 
-The [`src/oihana/arango/db/functions/strings/`](../../../src/oihana/arango/db/functions/strings/) sub-folder groups **37 functions** that match the native AQL *string functions*. Each PHP function returns the string `AQL_FUNCTION(args)` ready to be inserted in a predicate or projection.
+The [`src/oihana/arango/db/functions/strings/`](../../../src/oihana/arango/db/functions/strings/) sub-folder groups **38 functions** that match the native AQL *string functions*. Each PHP function returns the string `AQL_FUNCTION(args)` ready to be inserted in a predicate or projection.
 
 > Important distinction: the functions on this page produce AQL `LOWER(doc.name)` from the PHP code `lower('doc.name')`. They have **no relationship** with the `alt` transformations exposed on the HTTP URL side (`?filter={"alt":"lower"}`) documented in [`filter.md`](../db/filter.md) — these are two parallel worlds despite similar-sounding names.
 
@@ -11,7 +11,7 @@ The [`src/oihana/arango/db/functions/strings/`](../../../src/oihana/arango/db/fu
 | Case | `lower`, `upper` |
 | Trimming | `trim`, `ltrim`, `rtrim` |
 | Extraction and concatenation | `subString`, `left`, `right`, `concat`, `concatSeparator`, `split`, `tokens` |
-| Search | `contains`, `startsWith`, `like`, `findFirst`, `findLast` |
+| Search | `contains`, `startsWith`, `like`, `regexTest`, `findFirst`, `findLast` |
 | Length | `charLength` |
 | Hashes and fingerprints | `md5`, `sha1`, `sha256`, `sha512`, `crc32`, `fnv64`, `soundex`, `levenshtein` |
 | Encoding and conversion | `toBase64`, `toHex`, `encodeURIComponent`, `toChar`, `jsonParse`, `jsonStringify` |
@@ -78,6 +78,7 @@ concatSeparator( "'-'" , [ 'doc.year' , 'doc.month' , 'doc.day' ] ) ;
 | `contains` | `(string $text, string $search, bool $returnIndex = false)` | `CONTAINS(<text>, <search>[, <returnIndex>])` |
 | `startsWith` | `(string $value, string\|array $prefix, ?int $minMatchCount = null)` | `STARTS_WITH(<value>, <prefix>[, <count>])` |
 | `like` | `(string $text, string $search, bool $caseSensitive = false)` | `LIKE(<text>, <search>[, <caseSensitive>])` |
+| `regexTest` | `(string $text, string $pattern, bool $caseInsensitive = false)` | `REGEX_TEST(<text>, <pattern>[, <caseInsensitive>])` |
 | `findFirst` | `(string $value, string $search, ?int $start, ?int $end)` | `FIND_FIRST(<value>, <search>[, <start>[, <end>]])` |
 | `findLast` | `(string $value, string $search, ?int $start, ?int $end)` | `FIND_LAST(<value>, <search>[, <start>[, <end>]])` |
 

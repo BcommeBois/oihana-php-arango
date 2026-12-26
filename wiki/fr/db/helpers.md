@@ -11,7 +11,7 @@ Le dossier [`src/oihana/arango/db/helpers/`](../../../src/oihana/arango/db/helpe
 
 ## Catégories
 
-Le dossier compte 31 fonctions, organisées en cinq catégories :
+Le dossier compte 32 fonctions, organisées en cinq catégories :
 
 | Catégorie | Fonctions | Rôle |
 |---|---|---|
@@ -19,7 +19,7 @@ Le dossier compte 31 fonctions, organisées en cinq catégories :
 | Composition de fragments | `aqlAssignments`, `aqlSerialize` | Sérialiser des paires *key/value*. |
 | Sous-expressions CUD | `aqlInsertExpression`, `aqlUpdateExpression`, `aqlReplaceExpression`, `aqlUpsertExpression` | Construire le corps des opérations `INSERT` / `UPDATE` / `REPLACE` / `UPSERT`. |
 | *Field builders* (`fields/`) | `aqlFields` + 12 `aqlField*` typés | Construire les `RETURN { key: doc.value, ... }`. |
-| Texte cherché | `escapeLike` | Chercher un texte comme il est écrit. |
+| Texte cherché | `escapeLike`, `accentPattern` | Chercher un texte comme il est écrit, ou sans ses accents. |
 | Introspection et projection | `isAQLExpression`, `isAQLFunction`, `isAQLId`, `isAQLString`, `isAttributeName`, `assertAttributeName`, `matchesSkin`, `resolveSkinFields`, `unknownOptions` | Détecter, valider et router. |
 
 ## Encodage de valeurs
@@ -457,7 +457,7 @@ Quatre prédicats permettent de classifier une chaîne :
 
 Les trois premiers prédicats sont consommés en interne par `aqlValue()` pour décider d'échapper ou non une chaîne. Ils sont publics pour les cas où l'on a besoin de la même heuristique côté validation custom.
 
-### Texte cherché — `escapeLike`
+### Texte cherché — `escapeLike` et `accentPattern`
 
 `escapeLike( string $text ) : string` fait précéder `%`, `_` et `\` d'un `\`, pour que `LIKE` cherche un texte comme il est écrit. Le texte est fait pour être lié.
 
@@ -465,6 +465,17 @@ Les trois premiers prédicats sont consommés en interne par `aqlValue()` pour d
 use function oihana\arango\db\helpers\escapeLike;
 
 $bind = '%' . escapeLike( 'plan_a' ) . '%' ; // %plan\_a%
+```
+
+`accentPattern( string $text ) : string` écrit le motif qui trouve un texte sans regarder ses accents, pour un `REGEX_TEST` qui ignore les majuscules. Chaque lettre devient la liste de ses variantes, et les autres signes sont cherchés comme ils sont écrits. Le motif est fait pour être lié.
+
+```php
+use function oihana\arango\db\functions\strings\regexTest;
+use function oihana\arango\db\helpers\accentPattern;
+
+$binds[ 'word' ] = accentPattern( 'chene' ) ;
+
+regexTest( 'doc.name' , '@word' , caseInsensitive: true ) ; // REGEX_TEST(doc.name,@word,true) : trouve « Chêne »
 ```
 
 ### Garde anti-injection — `isAttributeName` / `assertAttributeName`

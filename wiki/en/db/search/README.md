@@ -76,6 +76,37 @@ It is the `LIKE`-sweep counterpart of the [View search `Search::OPERATOR`](per-f
 
 Words are split on **whitespace** and, **by default, the hyphen** — « Jean-Marc » behaves like « Jean Marc ». `Search::SEPARATORS` (a model init key) declares the separator characters on top of whitespace, as a **string** (`"-./"`) or a **list** (`["-", ".", "/"]`); an **empty** value (`""`) splits on whitespace only (to keep a `REF-2024` code whole). Only active in `AND` mode.
 
+## Finding a word in any field, without the accents (`Search::ACROSS`, `Search::ACCENT`)
+
+Two options of the model complete `Search::OPERATOR`:
+
+```php
+AQL::SEARCHABLE  => [ 'name' , 'firstName' ] ,
+Search::OPERATOR => Logic::AND , // every word, in any order
+Search::ACROSS   => true ,       // each word in any field
+Search::ACCENT   => false ,      // the accents do not matter
+```
+
+| `?search=` | Record | Without the options | With them |
+|---|---|---|---|
+| `chene` | « Chêne massif rustique » | no | yes |
+| `rustique chene` | « Chêne massif rustique » | no | yes |
+| `marie dupont` | first name « Marie », name « Dupont » | no | yes |
+| `chene landes` | « Chêne massif rustique » | no | no: « landes » is missing |
+
+- **`Search::ACROSS`** (`false` by default) only acts with `Logic::AND`, on a term of several words and a model of several fields. The fields are read as one text, and each word is searched in it. A word never starts in a field to end in the next one. A denied [gated field](#permissions--gated-fields) stays out of that text.
+- **`Search::ACCENT`** (`true` by default): with `false`, « chene » finds « chêne », « boeuf » finds « bœuf », and the reverse. `LIKE` gives way to `REGEX_TEST`, and the bound word to a pattern written by [`accentPattern()`](../helpers.md#searched-text--escapelike-and-accentpattern). Signs (`c++`, `100%`) are still searched as they are written. There is nothing to create in the database.
+- Only a boolean is read. Without these options, the query does not change.
+
+With the three options, `?search=marie dupont` generates:
+
+```aql
+((REGEX_TEST(CONCAT_SEPARATOR('\n',doc.name,doc.firstName),@search_0_0,true)
+  && REGEX_TEST(CONCAT_SEPARATOR('\n',doc.name,doc.firstName),@search_0_1,true)))
+```
+
+Inside an `AQL::VIEW` block, `Search::ACROSS` has [its own declaration](per-field-options.md#words-in-different-fields-searchacross), and the Analyzer decides about the accents.
+
 ## Model-side declaration
 
 The swept fields are declared in the **`AQL::SEARCHABLE`** (= `'searchable'`) list at model construction:
@@ -138,7 +169,7 @@ See [Search & filtering](../search-and-filtering.md) for the full comparison tab
 
 ## Limits — when to move to ArangoSearch
 
-`?search` is a **multi-field `LIKE`**: no relevance/scoring, no tokenization, no stemming or accent-insensitivity, no index-optimized prefix search. This is deliberate — it is the "good enough" everyday search.
+`?search` is a **multi-field `LIKE`**: no relevance/scoring, no tokenization, no stemming, no typo tolerance, no index-optimized prefix search. This is deliberate — it is the "good enough" everyday search.
 
 For **real full-text** (analyzers, `BM25`/`TFIDF` scoring, tokenization, fuzzy), declare an **ArangoSearch View on the model** (the `AQL::VIEW` block): the same `?search=` parameter then switches to an index-accelerated, relevance-ranked search — see [View search (ArangoSearch)](overview.md). The two are complementary: `?search` over `searchable` for a simple search bar, the View declaration for a full-blown search engine — with no URL change between them.
 

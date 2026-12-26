@@ -11,6 +11,7 @@ use function oihana\arango\db\functions\strings\concat;
 use function oihana\arango\db\functions\strings\concatSeparator;
 use function oihana\arango\db\functions\strings\contains;
 use function oihana\arango\db\functions\strings\like;
+use function oihana\arango\db\functions\strings\regexTest;
 use function oihana\arango\db\functions\strings\startsWith;
 use function oihana\arango\db\functions\strings\toChar;
 use function oihana\arango\db\helpers\aqlValue;
@@ -100,6 +101,12 @@ class StringFunctionsTest extends TestCase
         // caseInsensitive: true → emits AQL's third argument `true`.
         $this->assertSame( 'LIKE(doc.name,"john%",true)' , like( 'doc.name' , '"john%"' , true ) );
         $this->assertSame( 'LIKE(doc.name,"john%",true)' , like( 'doc.name' , '"john%"' , caseInsensitive: true ) );
+    }
+
+    public function testRegexTest() :void
+    {
+        $this->assertSame( 'REGEX_TEST(doc.name,@pattern)'      , regexTest( 'doc.name' , '@pattern' ) ) ;
+        $this->assertSame( 'REGEX_TEST(doc.name,@pattern,true)' , regexTest( 'doc.name' , '@pattern' , caseInsensitive: true ) ) ;
     }
 
     public function testStartsWith() :void

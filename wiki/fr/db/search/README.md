@@ -76,6 +76,37 @@ C'est le pendant, côté balayage `LIKE`, du [`Search::OPERATOR` de la recherche
 
 Le découpage en mots se fait sur l'**espace** et, **par défaut, le trait d'union** — « Jean-Marc » se comporte comme « Jean Marc ». `Search::SEPARATORS` (clé d'init du modèle) déclare les caractères séparateurs en plus de l'espace, sous forme de **chaîne** (`"-./"`) ou de **liste** (`["-", ".", "/"]`) ; une valeur **vide** (`""`) découpe sur l'espace seul (pour garder un code `REF-2024` entier). N'agit qu'en mode `AND`.
 
+## Chercher un mot dans chaque champ, sans les accents (`Search::ACROSS`, `Search::ACCENT`)
+
+Deux options du modèle complètent `Search::OPERATOR` :
+
+```php
+AQL::SEARCHABLE  => [ 'name' , 'firstName' ] ,
+Search::OPERATOR => Logic::AND , // tous les mots, dans n'importe quel ordre
+Search::ACROSS   => true ,       // chaque mot dans n'importe quel champ
+Search::ACCENT   => false ,      // les accents ne comptent pas
+```
+
+| `?search=` | Fiche | Sans les options | Avec |
+|---|---|---|---|
+| `chene` | « Chêne massif rustique » | non | oui |
+| `rustique chene` | « Chêne massif rustique » | non | oui |
+| `marie dupont` | prénom « Marie », nom « Dupont » | non | oui |
+| `chene landes` | « Chêne massif rustique » | non | non : il manque « landes » |
+
+- **`Search::ACROSS`** (`false` par défaut) n'agit qu'avec `Logic::AND`, sur un terme de plusieurs mots et un modèle de plusieurs champs. Les champs sont lus comme un seul texte, et chaque mot y est cherché. Un mot ne commence jamais dans un champ pour finir dans le suivant. Un [champ gardé](#permissions--champs-gardés) refusé n'entre pas dans ce texte.
+- **`Search::ACCENT`** (`true` par défaut) : avec `false`, « chene » trouve « chêne », « boeuf » trouve « bœuf », et inversement. `LIKE` laisse la place à `REGEX_TEST`, et le mot lié à un motif écrit par [`accentPattern()`](../helpers.md#texte-cherché--escapelike-et-accentpattern). Les signes (`c++`, `100%`) restent cherchés comme ils sont écrits. Il n'y a rien à créer dans la base.
+- Seul un booléen est lu. Sans ces options, la requête ne change pas.
+
+Avec les trois options, `?search=marie dupont` génère :
+
+```aql
+((REGEX_TEST(CONCAT_SEPARATOR('\n',doc.name,doc.firstName),@search_0_0,true)
+  && REGEX_TEST(CONCAT_SEPARATOR('\n',doc.name,doc.firstName),@search_0_1,true)))
+```
+
+Dans un bloc `AQL::VIEW`, `Search::ACROSS` a [sa propre déclaration](per-field-options.md#des-mots-dans-des-champs-différents-searchacross), et l'Analyzer décide des accents.
+
 ## Déclaration côté modèle
 
 Les champs balayés sont déclarés dans la liste **`AQL::SEARCHABLE`** (= `'searchable'`) à la construction du modèle :
@@ -138,7 +169,7 @@ Voir [Recherche & filtrage](../search-and-filtering.md) pour le tableau comparat
 
 ## Limites — quand passer à ArangoSearch
 
-`?search` est un **`LIKE` multi-champs** : pas de pertinence/scoring, pas de tokenisation, pas de stemming ni d'accents-insensibilité, pas de recherche par préfixe optimisée par index. C'est volontaire — c'est la recherche « suffisante » du quotidien.
+`?search` est un **`LIKE` multi-champs** : pas de pertinence/scoring, pas de tokenisation, pas de stemming, pas de tolérance aux fautes de frappe, pas de recherche par préfixe optimisée par index. C'est volontaire — c'est la recherche « suffisante » du quotidien.
 
 Pour du **vrai full-text** (analyseurs, scoring `BM25`/`TFIDF`, tokenisation, fuzzy), déclarez une **View ArangoSearch sur le modèle** (le bloc `AQL::VIEW`) : le même paramètre `?search=` bascule alors vers une recherche accélérée par index et classée par pertinence — voir [Recherche View (ArangoSearch)](overview.md). Les deux sont complémentaires : `?search` sur `searchable` pour une barre de recherche simple, la déclaration View pour un moteur de recherche à part entière — sans changement d'URL entre les deux.
 

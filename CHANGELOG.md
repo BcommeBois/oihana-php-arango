@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2026-12-26** — **The search of a model without a View can ignore the accents, and read every field.** « chene » did not find
+  « chêne », and « marie dupont » did not find a first name and a name stored apart. `Search::ACCENT => false`, a new key of the
+  model, ignores the accents : « boeuf » finds « bœuf » too. `Search::ACROSS => true`, until now read on the `AQL::VIEW` block
+  only, lets each word be in any field, with `Search::OPERATOR => Logic::AND`. A locked field never helps to find a document. Both
+  are off by default, the query is then the same as before, and there is nothing to create in the database. New : `regexTest()`,
+  `accentPattern()`. Documented in `wiki/{fr,en}/db/search/README.md`.
 - **2026-12-26** — **`Search::ACROSS` finds the words of a search in different fields.** With `Search::OPERATOR => Logic::AND`,
   every word had to be in the same field : « durand rodez » did not find a « Durand » in the city of « Rodez ». Declared on the
   `AQL::VIEW` block, the option lets each word be in any field, and still requires all of them. It only adds documents : the ones

@@ -14,6 +14,8 @@ use oihana\arango\models\traits\aql\SearchTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+use function oihana\arango\db\helpers\accentPattern;
+
 /**
  * Bare host exposing {@see SearchTrait} (and the BindTrait it relies on) for
  * isolated testing. Bind names are passed explicitly, so the query id is unused
@@ -601,5 +603,115 @@ class SearchTraitTest extends TestCase
         $binds = [] ;
         $this->assertStringContainsString( 'LIKE' , $stub->prepareSearch( '...,marc' , $binds ) ) ;
         $this->assertSame( [ '%marc%' ] , array_values( $binds ) ) ;
+    }
+
+    // ---------------------------------------------------------------- Search::ACROSS and Search::ACCENT
+
+    /**
+     * Only a boolean moves them : a misspelt value keeps the rule of today, and an absent key keeps the current one.
+     */
+    public function testInitializeSearchAcrossAndAccentReadTheirKey() :void
+    {
+        $stub = new SearchTraitStub() ;
+
+        $this->assertFalse( $stub->searchAcross ) ;
+        $this->assertTrue ( $stub->searchAccent ) ;
+
+        $this->assertSame( $stub , $stub->initializeSearchAcross( [ Search::ACROSS => 'yes' ] ) ) ;
+        $this->assertSame( $stub , $stub->initializeSearchAccent( [ Search::ACCENT => 'no'  ] ) ) ;
+        $this->assertFalse( $stub->searchAcross ) ;
+        $this->assertTrue ( $stub->searchAccent ) ;
+
+        $stub->initializeSearchAcross( [ Search::ACROSS => true  ] )->initializeSearchAcross( [] ) ;
+        $stub->initializeSearchAccent( [ Search::ACCENT => false ] )->initializeSearchAccent( [] ) ;
+        $this->assertTrue ( $stub->searchAcross ) ;
+        $this->assertFalse( $stub->searchAccent ) ;
+    }
+
+    public function testAcrossReadsTheFieldsAsOneText() :void
+    {
+        $stub = $this->stub() ;
+        $stub->searchOperator = Logic::AND ;
+        $stub->searchAcross   = true ;
+
+        $binds = [] ;
+        $this->assertSame
+        (
+            "((LIKE(CONCAT_SEPARATOR('\\n',doc.name,doc.firstName),@search_0_0,true)"
+            . " && LIKE(CONCAT_SEPARATOR('\\n',doc.name,doc.firstName),@search_0_1,true)))" ,
+            $stub->prepareSearch( 'doe john' , $binds ) ,
+        ) ;
+        $this->assertSame( [ 'search_0_0' => '%doe%' , 'search_0_1' => '%john%' ] , $binds ) ;
+    }
+
+    /**
+     * One word, one field, or the whole term as one block : there is nothing to look for elsewhere.
+     */
+    public function testAcrossChangesNothingWhenItHasNoEffect() :void
+    {
+        foreach ( [ [ Logic::AND , 'john' , null ] , [ Logic::AND , 'doe john' , [ 'name' ] ] , [ Logic::OR , 'doe john' , null ] ] as [ $operator , $search , $searchable ] )
+        {
+            $queries = [] ;
+
+            foreach ( [ false , true ] as $across )
+            {
+                $stub = $this->stub() ;
+                $stub->searchOperator = $operator ;
+                $stub->searchAcross   = $across ;
+
+                $binds     = [] ;
+                $queries[] = [ $stub->prepareSearch( $search , $binds , $searchable ) , $binds ] ;
+            }
+
+            $this->assertSame( $queries[ 0 ] , $queries[ 1 ] ) ;
+        }
+    }
+
+    /**
+     * A locked field leaves the assembled text : it never helps to find a document.
+     */
+    public function testAcrossLeavesALockedFieldOut() :void
+    {
+        $stub = $this->stub( [ 'name' , 'firstName' , [ Search::KEY => 'salary' , Search::REQUIRES => 'hr:salary' ] ] ) ;
+        $stub->searchOperator = Logic::AND ;
+        $stub->searchAcross   = true ;
+
+        $binds = [] ;
+        $query = (string) $stub->prepareSearch( [ Arango::SEARCH => 'doe john' , Arango::AUTHORIZER => static fn() :bool => false ] , $binds ) ;
+
+        $this->assertStringContainsString   ( 'doc.firstName' , $query ) ;
+        $this->assertStringNotContainsString( 'salary'        , $query ) ;
+    }
+
+    public function testWithoutTheAccentsThePatternReplacesTheWildcards() :void
+    {
+        $stub = $this->stub() ;
+        $stub->searchAccent = false ;
+
+        $binds = [] ;
+        $this->assertSame
+        (
+            '(REGEX_TEST(doc.name,@search_0,true) || REGEX_TEST(doc.firstName,@search_0,true))' ,
+            $stub->prepareSearch( 'Chêne massif' , $binds ) ,
+        ) ;
+        $this->assertSame( [ 'search_0' => accentPattern( 'chene massif' ) ] , $binds ) ;
+    }
+
+    public function testAcrossAndAccentWorkTogether() :void
+    {
+        $stub = $this->stub() ;
+        $stub->searchOperator = Logic::AND ;
+        $stub->searchAcross   = true ;
+        $stub->searchAccent   = false ;
+
+        $text  = "CONCAT_SEPARATOR('\\n',doc.name,doc.firstName)" ;
+        $binds = [] ;
+        $this->assertSame
+        (
+            '((REGEX_TEST(' . $text . ',@search_0_0,true) && REGEX_TEST(' . $text . ',@search_0_1,true))'
+            . ' || REGEX_TEST(doc.name,@search_1_0,true) || REGEX_TEST(doc.firstName,@search_1_0,true))' ,
+            $stub->prepareSearch( 'doe rené,pin' , $binds ) ,
+        ) ;
+        $this->assertSame( [ accentPattern( 'doe' ) , accentPattern( 'rene' ) , accentPattern( 'pin' ) ] , array_values( $binds ) ) ;
     }
 }
