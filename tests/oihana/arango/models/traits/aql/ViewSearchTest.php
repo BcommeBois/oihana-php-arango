@@ -1326,6 +1326,172 @@ class ViewSearchTest extends TestCase
         ) ;
     }
 
+    // ---------------------------------------------------------------- prepareViewSearch (Search::ACROSS)
+
+    /**
+     * A View on a name and a city, that asks for every word, in any field.
+     *
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     */
+    private function acrossModel( array $view = [] , array $init = [] ) :Documents
+    {
+        return $this->model(
+        [
+            AQL::VIEW =>
+            [
+                Search::NAME     => 'v' ,
+                Search::ANALYZER => 'text_fr' ,
+                Search::OPERATOR => Logic::AND ,
+                Search::ACROSS   => true ,
+                Search::FIELDS   => [ 'name' => 1 , 'city' => 1 ] ,
+                ...$view ,
+            ] ,
+            ...$init ,
+        ]) ;
+    }
+
+    public function testAcrossFindsTheWordsInDifferentFields() :void
+    {
+        $this->assertSame
+        (
+            'ANALYZER('
+            . '(doc.name IN TOKENS(@search_0_0,"text_fr") && doc.name IN TOKENS(@search_0_1,"text_fr"))'
+            . ' || (doc.city IN TOKENS(@search_0_0,"text_fr") && doc.city IN TOKENS(@search_0_1,"text_fr"))'
+            . ',"text_fr")'
+            . ' || MIN_MATCH('
+            . 'ANALYZER(doc.name IN TOKENS(@search_0_0,"text_fr") || doc.city IN TOKENS(@search_0_0,"text_fr"),"text_fr")'
+            . ',ANALYZER(doc.name IN TOKENS(@search_0_1,"text_fr") || doc.city IN TOKENS(@search_0_1,"text_fr"),"text_fr")'
+            . ',2)' ,
+            $this->acrossModel()->prepareViewSearch( 'durand rodez' , $this->binds )
+        ) ;
+
+        $this->assertSame( [ 'search_0_0' => 'durand' , 'search_0_1' => 'rodez' ] , $this->binds ) ;
+    }
+
+    /**
+     * Where the option has nothing to add, the query is the one written without it.
+     */
+    #[DataProvider( 'provideAcrossWithoutEffect' )]
+    public function testAcrossLeavesTheQueryAsItWas( string $search , array $view ) :void
+    {
+        $expected = [] ;
+
+        $this->assertSame
+        (
+            $this->acrossModel( [ ...$view , Search::ACROSS => false ] )->prepareViewSearch( $search , $expected ) ,
+            $this->acrossModel( $view )->prepareViewSearch( $search , $this->binds )
+        ) ;
+
+        $this->assertSame( $expected , $this->binds ) ;
+    }
+
+    public static function provideAcrossWithoutEffect() :array
+    {
+        return
+        [
+            'one word'            => [ 'durand'       , [] ] ,
+            'one word per term'   => [ 'durand,rodez' , [] ] ,
+            'separators only'     => [ '-'            , [] ] ,
+            'any word is enough'  => [ 'durand rodez' , [ Search::OPERATOR => Logic::OR ] ] ,
+            'a single field'      => [ 'durand rodez' , [ Search::FIELDS => [ 'name' => 1 ] ] ] ,
+            'a value not boolean' => [ 'durand rodez' , [ Search::ACROSS => 'yes' ] ] ,
+        ] ;
+    }
+
+    public function testAcrossNeverSharesTheWordsOfTwoTerms() :void
+    {
+        $aql = $this->acrossModel()->prepareViewSearch( 'durand rodez,martin,paul albi lyon' , $this->binds ) ;
+
+        $this->assertSame( 2 , substr_count( $aql , 'MIN_MATCH(' ) ) ;
+        $this->assertStringEndsWith( ',3)' , $aql ) ;
+
+        [ , $first , $second ] = explode( 'MIN_MATCH(' , $aql ) ;
+
+        $this->assertStringContainsString   ( '@search_0_1' , $first  ) ;
+        $this->assertStringNotContainsString( '@search_2_'  , $first  ) ;
+        $this->assertStringContainsString   ( '@search_2_2' , $second ) ;
+        $this->assertStringNotContainsString( '@search_0_'  , $second ) ;
+    }
+
+    /**
+     * Each word keeps what its field declares : the weight, the tolerance, the exact word and the autocomplete.
+     */
+    public function testAcrossAppliesTheOptionsOfEachField() :void
+    {
+        $aql = $this->acrossModel(
+        [
+            Search::FUZZY     => 1 ,
+            Search::FUZZY_MIN => 5 ,
+            Search::PHRASE    => true ,
+            Search::FIELDS    =>
+            [
+                'name' => [ Search::BOOST => 3 , Search::EXACT => 'words' , Search::NGRAM => 'autocomplete' ] ,
+                'zip'  => [ Search::FUZZY => 0 ] ,
+            ] ,
+        ])
+        ->prepareViewSearch( 'durand 12000' , $this->binds ) ;
+
+        $match = '(doc.name IN TOKENS(@search_0_0,"text_fr") || ' . self::fuzzy( 'doc.name' , '@search_0_0' , 1 ) . ')' ;
+
+        $this->assertStringEndsWith
+        (
+            ' || MIN_MATCH('
+            . 'ANALYZER('
+            . 'BOOST(' . $match . ',3)'
+            . ' || (' . $match . ' && ANALYZER(BOOST(doc.name IN TOKENS(@search_0_0,"words"),12),"words"))'
+            . ' || doc.zip IN TOKENS(@search_0_0,"text_fr")'
+            . ',"text_fr")'
+            . ' || ANALYZER(BOOST(NGRAM_MATCH(doc.name,@search_0_0,"autocomplete"),3),"autocomplete")'
+            . ',ANALYZER('
+            . 'BOOST(doc.name IN TOKENS(@search_0_1,"text_fr"),3)'
+            . ' || (doc.name IN TOKENS(@search_0_1,"text_fr") && ANALYZER(BOOST(doc.name IN TOKENS(@search_0_1,"words"),12),"words"))'
+            . ' || doc.zip IN TOKENS(@search_0_1,"text_fr")'
+            . ',"text_fr")'
+            . ' || ANALYZER(BOOST(NGRAM_MATCH(doc.name,@search_0_1,"autocomplete"),3),"autocomplete")'
+            . ',2)' ,
+            $aql
+        ) ;
+    }
+
+    /**
+     * A field the request may not search is in no part of the query, whichever level locks it.
+     */
+    public function testAcrossNeverUsesALockedField() :void
+    {
+        $refused = [ Arango::SEARCH => 'durand rodez' , Arango::AUTHORIZER => static fn( string $subject ) :bool => false ] ;
+
+        $locked = $this->acrossModel( [ Search::FIELDS => [ 'name' => 1 , 'city' => 1 , 'note' => [ Search::REQUIRES => 'notes:search' ] ] ] ) ;
+        $hidden = $this->acrossModel
+        (
+            [ Search::FIELDS => [ 'name' => 1 , 'city' => 1 , 'note' => 1 ] ] ,
+            [ AQL::FIELDS => [ 'name' => [] , 'city' => [] , 'note' => [ Field::REQUIRES => 'notes:read' ] ] ]
+        ) ;
+
+        foreach( [ $locked , $hidden ] as $model )
+        {
+            $this->binds = [] ;
+
+            $aql = $model->prepareViewSearch( $refused , $this->binds ) ;
+
+            $this->assertStringContainsString   ( 'MIN_MATCH(' , $aql ) ;
+            $this->assertStringNotContainsString( 'doc.note'   , $aql ) ;
+        }
+    }
+
+    public function testAcrossKeepsTheFieldsOfTheLanguage() :void
+    {
+        $aql = $this->acrossModel( [ Search::FIELDS => [ 'name' => 1 , 'text.fr' => [ Search::LANG => 'fr' ] , 'text.en' => [ Search::LANG => 'en' ] ] ] )
+                    ->prepareViewSearch( [ Arango::SEARCH => 'durand rodez' , Arango::LANG => 'fr' ] , $this->binds ) ;
+
+        $this->assertStringContainsString   ( 'MIN_MATCH('  , $aql ) ;
+        $this->assertStringContainsString   ( 'doc.text.fr' , $aql ) ;
+        $this->assertStringNotContainsString( 'doc.text.en' , $aql ) ;
+    }
+
     // ---------------------------------------------------------------- buildListQuery
 
     public function testListQueryWithoutSearchIsUnchanged() :void

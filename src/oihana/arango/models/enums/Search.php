@@ -35,6 +35,32 @@ class Search
     use ConstantsTrait ;
 
     /**
+     * Lets the words of a term be found in **different fields** : `true` on the `AQL::VIEW` block, for every
+     * field. Off by default.
+     *
+     * With {@see OPERATOR} `AND` alone, « durand rodez » asks for both words in the same field : a customer
+     * named « Durand », in the city of « Rodez », is not found. With this option each word may be in any field
+     * of the View, and every word is still required.
+     *
+     * ```php
+     * Search::OPERATOR => Logic::AND ,
+     * Search::ACROSS   => true ,
+     * ```
+     *
+     * It only adds documents : the rule of `OPERATOR` stays in the query, so a document that holds every word
+     * in one field scores twice, and ranks higher. The typo tolerance, the {@see EXACT} bonus and the
+     * {@see NGRAM} branch apply to each word. A field the request may not search ({@see REQUIRES}) never helps
+     * to find a document.
+     *
+     * No effect under `OR`, on a term of one word, nor on a View with a single field. The words are never
+     * shared between two comma-separated terms. The index does not change : an existing View needs no
+     * synchronization.
+     *
+     * @since 1.12.0
+     */
+    public const string ACROSS = 'across' ;
+
+    /**
      * The Analyzer applied to the searched fields (indexing and querying side).
      * Defaults to `identity` — declare a text Analyzer (`text_fr`, `text_en`, …)
      * for linguistic matching.
@@ -197,8 +223,8 @@ class Search
      * the same field (`doc.name IN TOKENS("fourcade", …) && doc.name IN
      * TOKENS("marc", …)`), so only « Fourcade Marc » matches. It only tightens the
      * words *inside* a field: the `OR` between comma-separated terms and the `OR`
-     * between fields are untouched (a query never has to match two different
-     * fields at once).
+     * between fields are untouched. To accept words found in different fields, see
+     * {@see ACROSS}.
      *
      * Declared at the View level it applies to every field; declared inside a
      * {@see FIELDS} entry it overrides that level for the field — so a View can

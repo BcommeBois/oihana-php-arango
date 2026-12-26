@@ -34,6 +34,7 @@ use function oihana\arango\db\functions\arrays\length;
 use function oihana\arango\db\functions\notNull;
 use function oihana\arango\db\functions\search\analyzer;
 use function oihana\arango\db\functions\search\boost;
+use function oihana\arango\db\functions\search\minMatch;
 use function oihana\arango\db\functions\strings\like;
 use function oihana\arango\db\functions\strings\tokens;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
@@ -422,7 +423,9 @@ trait SearchTrait
      *   opts that field out while the rest stays fuzzy. {@see Search::FUZZY_MIN}
      *   keeps the short words and the numbers exact ;
      * - with a per-field {@see Search::EXACT}, a bonus for the word as it was
-     *   typed, see {@see exactBonus()} : it ranks, and never widens the search.
+     *   typed, see {@see exactBonus()} : it ranks, and never widens the search ;
+     * - with a View-level {@see Search::ACROSS}, a branch that finds the words of
+     *   a term in different fields, see {@see buildAcrossFieldsMatches()}.
      *
      * Field expressions are grouped by their resolved Analyzer (a field may
      * override the View-level {@see Search::ANALYZER}) and each group is wrapped
@@ -573,6 +576,11 @@ trait SearchTrait
             $wrapped[] = analyzer( compile( $expressions , Char::SPACE . Logic::OR . Char::SPACE ) , $name ) ;
         }
 
+        if( $anyAnd && ( $this->view[ Search::ACROSS ] ?? false ) === true && count( $fields ) > 1 )
+        {
+            $wrapped = [ ...$wrapped , ...$this->buildAcrossFieldsMatches( $search , $binds , $docRef , $fields , $modelAnalyzer , $globalFuzzy , $separators ) ] ;
+        }
+
         if( $wrapped === [] )
         {
             return Boolean::FALSE ; // separators only (`...`, `-`) : asked for, and no document holds it
@@ -696,6 +704,108 @@ trait SearchTrait
         }
 
         return $this->arangodb?->viewSync( $this->getViewName() , $this->getViewLinks() ) ?? $report ;
+    }
+
+    /**
+     * Builds the {@see Search::ACROSS} branch of each term of several words : every word is required, in any field.
+     *
+     * ```aql
+     * MIN_MATCH(
+     *     ANALYZER(doc.name IN TOKENS(@search_0_0,"text_fr") || doc.city IN TOKENS(@search_0_0,"text_fr"),"text_fr") ,
+     *     ANALYZER(doc.name IN TOKENS(@search_0_1,"text_fr") || doc.city IN TOKENS(@search_0_1,"text_fr"),"text_fr") ,
+     *     2
+     * )
+     * ```
+     *
+     * 🚨 Never `(…) && (…)` : the server expands a conjunction of alternatives into every combination, whose number
+     * grows exponentially with the words. `MIN_MATCH`, asked for as many matches as there are words, says the same
+     * and is not expanded.
+     *
+     * The words reuse the bind variables of {@see buildViewSearchGroupsWithOperator()}. A term of one word gives
+     * nothing : the rule of the fields already finds it.
+     *
+     * @param string            $search        The raw `?search=` term string (comma-separated).
+     * @param ?array            $binds         Bind variables, populated by reference.
+     * @param string            $docRef        The document variable the fields hang off.
+     * @param array             $fields        The resolved, gated per-field specs.
+     * @param string            $modelAnalyzer The View-level Analyzer (a per-field override is respected).
+     * @param int               $globalFuzzy   The View-level Levenshtein tolerance default.
+     * @param string|array|null $separators    The extra word separators ({@see Search::SEPARATORS}).
+     *
+     * @return string[] One expression per term of several words.
+     *
+     * @throws BindException
+     */
+    protected function buildAcrossFieldsMatches
+    (
+        string             $search ,
+        ?array            &$binds ,
+        string             $docRef ,
+        array              $fields ,
+        string             $modelAnalyzer ,
+        int                $globalFuzzy ,
+        string|array|null  $separators = null
+    )
+    :array
+    {
+        $matches = [] ;
+
+        foreach( explode( Char::COMMA , $search ) as $termIndex => $rawTerm )
+        {
+            $words = $this->splitSearchTermWords( $rawTerm , $separators ) ;
+
+            if( count( $words ) < 2 )
+            {
+                continue ;
+            }
+
+            $perWord = [] ;
+
+            foreach( $words as $wordIndex => $word )
+            {
+                $term   = $this->bind( $word , $binds , AQL::SEARCH . Char::UNDERLINE . $termIndex . Char::UNDERLINE . $wordIndex ) ;
+                $groups = [] ; // analyzer name => list of expressions, in first-seen order
+
+                foreach( $fields as $field => $spec )
+                {
+                    [ $analyzers , $weight , $fuzzy , , $path ] = $this->resolveFieldSearchSpec( $spec , $field , $modelAnalyzer , false , $globalFuzzy , $docRef ) ;
+
+                    foreach( $analyzers as $name )
+                    {
+                        $match = $this->wordMatch( $path , $term , $name , $this->wordTolerance( $word , $spec , $fuzzy ) ) ;
+
+                        $groups[ $name ][] = $weight == 1 ? $match : boost( $match , $weight ) ;
+
+                        if( isset( $spec[ Search::EXACT ] ) )
+                        {
+                            $groups[ $name ][] = $this->exactBonus( $spec , $path , $term , $match , $weight ) ;
+                        }
+                    }
+
+                    if( isset( $spec[ Search::NGRAM ] ) )
+                    {
+                        $match = $this->ngramMatch( $spec , $path , $term ) ;
+
+                        $groups[ $spec[ Search::NGRAM ][ Search::ANALYZER ] ][] = $weight == 1 ? $match : boost( $match , $weight ) ;
+                    }
+                }
+
+                $perWord[] = compile
+                (
+                    array_map
+                    (
+                        static fn( array $expressions , string $name ) :string => analyzer( compile( $expressions , Char::SPACE . Logic::OR . Char::SPACE ) , $name ) ,
+                        $groups ,
+                        array_keys( $groups )
+                    ) ,
+                    Char::SPACE . Logic::OR . Char::SPACE
+                ) ;
+            }
+
+            $matches[] = minMatch( $perWord , count( $perWord ) ) ;
+        }
+
+        return $matches ;
     }
 
     /**
@@ -948,16 +1058,7 @@ trait SearchTrait
                     $perWord = [] ;
                     foreach( $wordTerms as $wordIndex => $wordTerm )
                     {
-                        $match     = $path . Char::SPACE . Comparator::IN . Char::SPACE . tokens( $wordTerm , json_encode( $name ) ) ;
-                        $tolerance = $this->wordTolerance( $words[ $wordIndex ] , $spec , $fuzzy ) ;
-
-                        if( $tolerance > 0 )
-                        {
-                            // Widen the word with its own typo-tolerant branch.
-                            $match = betweenParentheses( [ $match , $this->fuzzyMatch( $path , $wordTerm , $name , $tolerance ) ] , true , Char::SPACE . Logic::OR . Char::SPACE , false ) ;
-                        }
-
-                        $perWord[] = $match ;
+                        $perWord[] = $this->wordMatch( $path , $wordTerm , $name , $this->wordTolerance( $words[ $wordIndex ] , $spec , $fuzzy ) ) ;
                     }
 
                     $andExpr = count( $perWord ) > 1
@@ -1463,6 +1564,29 @@ trait SearchTrait
         $pattern = '/[\s' . $extra . ']+/u' ;
 
         return preg_split( $pattern , trim( $term ) , -1 , PREG_SPLIT_NO_EMPTY ) ;
+    }
+
+    /**
+     * Builds the match of one word in one field, under one Analyzer, widened with {@see fuzzyMatch()} when the word
+     * is granted a tolerance ({@see wordTolerance()}).
+     *
+     * @param string $path      The `doc.<field>` accessor.
+     * @param string $term      The bound word (`@search_N_M`).
+     * @param string $analyzer  The Analyzer of the field.
+     * @param int    $tolerance The maximum edit distance (`0` : the word as it is).
+     *
+     * @return string
+     */
+    protected function wordMatch( string $path , string $term , string $analyzer , int $tolerance ) :string
+    {
+        $match = $path . Char::SPACE . Comparator::IN . Char::SPACE . tokens( $term , json_encode( $analyzer ) ) ;
+
+        if( $tolerance <= 0 )
+        {
+            return $match ;
+        }
+
+        return betweenParentheses( [ $match , $this->fuzzyMatch( $path , $term , $analyzer , $tolerance ) ] , true , Char::SPACE . Logic::OR . Char::SPACE , false ) ;
     }
 
     /**

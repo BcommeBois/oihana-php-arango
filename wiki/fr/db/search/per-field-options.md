@@ -308,7 +308,7 @@ Un peu de vocabulaire d'abord. Une saisie `?search=` se découpe en **termes** (
 - `Logic::OR` (défaut) : le terme entier est cherché d'un bloc (`doc.name IN TOKENS("fourcade marc", …)`). Or la sémantique de `IN` est « au moins un jeton » — chercher « fourcade marc » ramène donc **tous les « marc »** ;
 - `Logic::AND` : le terme est éclaté et **chaque mot doit se retrouver dans le même champ** (`doc.name IN TOKENS("fourcade", …) && doc.name IN TOKENS("marc", …)`). Seul « Fourcade Marc » ressort.
 
-L'opérateur ne resserre que les mots **dans** un champ. Les deux autres « OU » de la recherche ne bougent pas : le OU entre termes séparés par une virgule (`marc,marco` = l'un ou l'autre) et le OU entre champs (une fiche n'a jamais à matcher deux champs différents à la fois).
+L'opérateur ne resserre que les mots **dans** un champ. Les deux autres « OU » de la recherche ne bougent pas : le OU entre termes séparés par une virgule (`marc,marco` = l'un ou l'autre) et le OU entre champs. Pour accepter des mots trouvés dans des champs différents, voir [`Search::ACROSS`](#des-mots-dans-des-champs-différents-searchacross).
 
 ```php
 Search::FIELDS =>
@@ -357,6 +357,50 @@ Search::SEPARATORS => [ "-" , "." , "/" ] ,  // liste
 ```
 
 Défaut (clé absente) = le **trait d'union**. Une valeur **vide** (`""` ou `[]`) découpe sur l'espace **seul** — utile pour garder un code à trait d'union (`REF-2024`) entier. Les caractères sont échappés (n'importe quelle ponctuation est sûre). ⚠️ Élargir aux **élisions** (l'apostrophe de « d'Artagnan ») créerait un mot d'une lettre qui vide le `AND` — le défaut trait d'union reste sûr. N'agit qu'en mode `AND`.
+
+### Des mots dans des champs différents (`Search::ACROSS`)
+
+Avec `Logic::AND`, tous les mots d'un terme doivent être dans le **même** champ. `?search=durand rodez` ne trouve donc pas « Menuiserie Durand », dont la ville est « Rodez ». `Search::ACROSS`, déclaré sur le **bloc `AQL::VIEW`**, accepte que chaque mot soit dans un champ différent :
+
+```php
+AQL::VIEW =>
+[
+    Search::NAME     => 'shopsView' ,
+    Search::ANALYZER => 'text_fr' ,
+    Search::OPERATOR => Logic::AND ,
+    Search::ACROSS   => true ,
+    Search::FIELDS   => [ 'name' => 3 , 'city' => 2 ] ,
+] ,
+```
+
+```
+GET /shops?search=durand rodez
+```
+
+| `name` | `city` | `Logic::AND` seul | avec `Search::ACROSS` |
+|---|---|---|---|
+| « Durand Rodez Bois » | « Albi » | ✅ | ✅, en premier |
+| « Menuiserie Durand » | « Rodez » | ❌ | ✅ |
+| « Charpentes Lebrun » | « Rodez » | ❌ | ❌ (« durand » manque) |
+
+- **L'option ajoute des fiches, et n'en retire aucune.** La règle de `Search::OPERATOR` reste dans la requête : une fiche qui a tous les mots dans un même champ marque deux fois, et passe en général devant.
+- **Tous les mots restent exigés**, et une virgule sépare toujours deux recherches : dans `durand lyon,martin rodez`, les mots de l'une ne complètent pas ceux de l'autre.
+- **Les options de chaque champ s'appliquent mot par mot** : poids, tolérance aux fautes, mot exact, autocomplétion.
+- **Un champ verrouillé n'aide jamais à trouver une fiche** : il est retiré avant de construire la requête (voir [Permissions de recherche](#permissions-de-recherche)).
+- **Sans effet** avec `Logic::OR`, sur un seul mot, ou si la View n'a qu'un champ. La valeur par défaut est `false`.
+- **Rien à synchroniser** : l'index ne change pas, seule la requête change.
+
+L'AQL ajoute une branche à celle de `Logic::AND` :
+
+```aql
+MIN_MATCH(
+    ANALYZER(BOOST(doc.name IN TOKENS(@search_0_0, "text_fr"), 3) || BOOST(doc.city IN TOKENS(@search_0_0, "text_fr"), 2), "text_fr"),
+    ANALYZER(BOOST(doc.name IN TOKENS(@search_0_1, "text_fr"), 3) || BOOST(doc.city IN TOKENS(@search_0_1, "text_fr"), 2), "text_fr"),
+    2
+)
+```
+
+⚠️ Si vous écrivez vous-même une condition de ce genre, gardez `MIN_MATCH` avec le nombre de mots, et n'écrivez pas `(… || …) && (… || …)` : le serveur développe alors toutes les combinaisons, dont le nombre explose avec les mots.
 
 ## Permissions de recherche
 

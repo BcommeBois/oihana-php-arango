@@ -308,7 +308,7 @@ Some vocabulary first. A `?search=` input splits into **terms** (comma-separated
 - `Logic::OR` (default): the whole term is matched in one shot (`doc.name IN TOKENS("fourcade marc", …)`). But the `IN` semantics mean "at least one token" — so searching « fourcade marc » returns **every « marc »**;
 - `Logic::AND`: the term is split and **each word must be found in the same field** (`doc.name IN TOKENS("fourcade", …) && doc.name IN TOKENS("marc", …)`). Only « Fourcade Marc » comes back.
 
-The operator only tightens the words **inside** a field. The two other "OR"s of the search are untouched: the OR between comma-separated terms (`marc,marco` = either one) and the OR between fields (a record never has to match two different fields at once).
+The operator only tightens the words **inside** a field. The two other "OR"s of the search are untouched: the OR between comma-separated terms (`marc,marco` = either one) and the OR between fields. To accept words found in different fields, see [`Search::ACROSS`](#words-in-different-fields-searchacross).
 
 ```php
 Search::FIELDS =>
@@ -357,6 +357,50 @@ Search::SEPARATORS => [ "-" , "." , "/" ] ,  // list
 ```
 
 Default (key absent) = the **hyphen**. An **empty** value (`""` or `[]`) splits on whitespace **only** — handy to keep a hyphenated code (`REF-2024`) whole. Characters are regex-escaped (any punctuation is safe). ⚠️ Widening to **elisions** (the apostrophe of « d'Artagnan ») would make a one-letter word that empties the `AND` — the hyphen default stays safe. Only active in `AND` mode.
+
+### Words in different fields (`Search::ACROSS`)
+
+With `Logic::AND`, every word of a term must be in the **same** field. So `?search=durand rodez` does not find « Menuiserie Durand », whose city is « Rodez ». `Search::ACROSS`, declared on the **`AQL::VIEW` block**, lets each word be in a different field:
+
+```php
+AQL::VIEW =>
+[
+    Search::NAME     => 'shopsView' ,
+    Search::ANALYZER => 'text_fr' ,
+    Search::OPERATOR => Logic::AND ,
+    Search::ACROSS   => true ,
+    Search::FIELDS   => [ 'name' => 3 , 'city' => 2 ] ,
+] ,
+```
+
+```
+GET /shops?search=durand rodez
+```
+
+| `name` | `city` | `Logic::AND` alone | with `Search::ACROSS` |
+|---|---|---|---|
+| « Durand Rodez Bois » | « Albi » | ✅ | ✅, first |
+| « Menuiserie Durand » | « Rodez » | ❌ | ✅ |
+| « Charpentes Lebrun » | « Rodez » | ❌ | ❌ (« durand » is missing) |
+
+- **The option adds documents, and removes none.** The rule of `Search::OPERATOR` stays in the query: a document that holds every word in one field scores twice, and usually comes first.
+- **Every word is still required**, and a comma still separates two searches: in `durand lyon,martin rodez`, the words of one never complete those of the other.
+- **The options of each field apply word by word**: weight, typo tolerance, exact word, autocomplete.
+- **A locked field never helps to find a document**: it is removed before the query is built (see [Search permissions](#search-permissions)).
+- **No effect** with `Logic::OR`, on a single word, or when the View has one field only. The default is `false`.
+- **Nothing to synchronize**: the index does not change, only the query does.
+
+The AQL adds a branch to the one of `Logic::AND`:
+
+```aql
+MIN_MATCH(
+    ANALYZER(BOOST(doc.name IN TOKENS(@search_0_0, "text_fr"), 3) || BOOST(doc.city IN TOKENS(@search_0_0, "text_fr"), 2), "text_fr"),
+    ANALYZER(BOOST(doc.name IN TOKENS(@search_0_1, "text_fr"), 3) || BOOST(doc.city IN TOKENS(@search_0_1, "text_fr"), 2), "text_fr"),
+    2
+)
+```
+
+⚠️ If you write such a condition yourself, keep `MIN_MATCH` with the number of words, and do not write `(… || …) && (… || …)`: the server then expands every combination, whose number explodes with the words.
 
 ## Search permissions
 

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2026-12-26** — **`Search::ACROSS` finds the words of a search in different fields.** With `Search::OPERATOR => Logic::AND`,
+  every word had to be in the same field : « durand rodez » did not find a « Durand » in the city of « Rodez ». Declared on the
+  `AQL::VIEW` block, the option lets each word be in any field, and still requires all of them. It only adds documents : the ones
+  that hold every word in one field are still found, and usually come first. A locked field never helps to find a document. Off by
+  default, and nothing to synchronize : only the query changes. Documented in `wiki/{fr,en}/db/search/per-field-options.md`.
 - **2026-12-24** — **`Search::EXACT` puts the word as it was typed first.** A stemming Analyzer compares the stems : with
   `text_fr`, « martinez » and « martin » are both `martin`, and a search for one came mixed with the other. The option names,
   on a searched field, an Analyzer that keeps the words whole. It only ranks : the bonus is tied to the match of the field,
