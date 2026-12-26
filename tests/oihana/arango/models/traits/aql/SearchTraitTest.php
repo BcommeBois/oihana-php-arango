@@ -714,4 +714,43 @@ class SearchTraitTest extends TestCase
         ) ;
         $this->assertSame( [ accentPattern( 'doe' ) , accentPattern( 'rene' ) , accentPattern( 'pin' ) ] , array_values( $binds ) ) ;
     }
+
+    /**
+     * Both signs of the apostrophe give one query, whatever was typed.
+     */
+    public function testAnApostropheIsSearchedWithBothSigns() :void
+    {
+        foreach ( [ "l'atelier" , 'l’atelier' ] as $search )
+        {
+            $binds = [] ;
+            $this->assertSame
+            (
+                '(LIKE(doc.name,@search_0,true) || LIKE(doc.firstName,@search_0,true)'
+                . ' || LIKE(doc.name,@search_1,true) || LIKE(doc.firstName,@search_1,true))' ,
+                $this->stub()->prepareSearch( $search , $binds ) ,
+                $search ,
+            ) ;
+            $this->assertSame( [ 'search_0' => "%l'atelier%" , 'search_1' => '%l’atelier%' ] , $binds , $search ) ;
+        }
+    }
+
+    /**
+     * With every word required, the words of one sign are never mixed with the words of the other.
+     */
+    public function testAnApostropheKeepsEveryWordRequired() :void
+    {
+        $stub = $this->stub() ;
+        $stub->searchOperator = Logic::AND ;
+        $stub->searchAcross   = true ;
+
+        $text  = "CONCAT_SEPARATOR('\\n',doc.name,doc.firstName)" ;
+        $binds = [] ;
+        $this->assertSame
+        (
+            '((LIKE(' . $text . ',@search_0_0,true) && LIKE(' . $text . ',@search_0_1,true))'
+            . ' || (LIKE(' . $text . ',@search_1_0,true) && LIKE(' . $text . ',@search_1_1,true)))' ,
+            $stub->prepareSearch( 'bois d’ivoire' , $binds ) ,
+        ) ;
+        $this->assertSame( [ '%bois%' , "%d'ivoire%" , '%bois%' , '%d’ivoire%' ] , array_values( $binds ) ) ;
+    }
 }

@@ -124,6 +124,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-26** — **A search finds the straight and the curly apostrophe alike.** They are two characters (`'` and `’`), and
+  « l’atelier », typed on a phone, did not find « l'atelier ». A term that holds one is now searched with both signs, with or
+  without a View : both give the same query, and the same order. Nothing to declare nor to synchronize, and a term without an
+  apostrophe gives the same query as before. New : `searchTerms()`. Documented in `wiki/{fr,en}/db/search/README.md`.
 - **2026-12-24** — **An index that takes long to build is no longer told as not created.** The request was cut at the timeout
   of the connection, while the server went on and built the index : `doctor --apply` failed, and with `--force` the former
   index was put back in place of the new one, or beside it. `indexesSync()` now hands the removal and the

@@ -24,6 +24,7 @@ use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 
 use function oihana\arango\models\helpers\isAuthorized;
+use function oihana\arango\models\helpers\searchTerms;
 
 use function oihana\arango\db\helpers\accentPattern;
 use function oihana\arango\db\helpers\assertAttributeName;
@@ -299,8 +300,9 @@ trait SearchTrait
      * sweep, a parenthesized `OR` of case-insensitive `LIKE()` predicates over
      * every (permitted) searchable field, used when no View search is active.
      *
-     * The comma-separated terms and the fields are always `OR`-ed. How the words
-     * of a single term combine within a field follows the model's
+     * The comma-separated terms and the fields are always `OR`-ed, and a term that
+     * holds an apostrophe is searched with both of its signs ({@see searchTerms()}).
+     * How the words of a single term combine within a field follows the model's
      * {@see $searchOperator} ({@see Search::OPERATOR} init key):
      *
      * - {@see Logic::OR} (default) matches the whole term as one substring
@@ -387,7 +389,7 @@ trait SearchTrait
             $paths     = array_map( static fn( int|string $field ) :string => key( (string) $field , $docRef ) , array_keys( $specs ) ) ;
             $termIndex = 0 ;
 
-            foreach( explode( Char::COMMA , $search ) as $term )
+            foreach( searchTerms( $search ) as $term )
             {
                 if( $this->searchOperator === Logic::AND )
                 {
@@ -466,7 +468,8 @@ trait SearchTrait
      * the classic `LIKE` sweep of {@see prepareSearch()}.
      *
      * The grammar keeps the `?search=` contract (comma-separated terms, `OR`
-     * everywhere, values bound — never inlined). Per term and per field:
+     * everywhere, both signs of the apostrophe — see {@see searchTerms()} —, values
+     * bound — never inlined). Per term and per field:
      *
      * - the base match `doc.<field> IN TOKENS(@search_N, "<analyzer>")`
      *   (both sides analyzed), weighted by `BOOST(…, <boost>)` when the field
@@ -811,7 +814,7 @@ trait SearchTrait
     {
         $matches = [] ;
 
-        foreach( explode( Char::COMMA , $search ) as $termIndex => $rawTerm )
+        foreach( searchTerms( $search ) as $termIndex => $rawTerm )
         {
             $words = $this->splitSearchTermWords( $rawTerm , $separators ) ;
 
@@ -994,7 +997,7 @@ trait SearchTrait
         $groups = [] ; // analyzer name => list of expressions, in first-seen order
         $index  = 0 ;
 
-        foreach( explode( Char::COMMA , $search ) as $word )
+        foreach( searchTerms( $search ) as $word )
         {
             $term = $this->bind( $word , $binds , AQL::SEARCH . Char::UNDERLINE . $index++ ) ;
 
@@ -1076,7 +1079,7 @@ trait SearchTrait
         $groups    = [] ; // analyzer name => list of expressions, in first-seen order
         $termIndex = 0 ;
 
-        foreach( explode( Char::COMMA , $search ) as $rawTerm )
+        foreach( searchTerms( $search ) as $rawTerm )
         {
             $words = $this->splitSearchTermWords( $rawTerm , $separators ) ;
 

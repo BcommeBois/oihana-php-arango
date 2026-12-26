@@ -55,6 +55,8 @@ final class AcrossFieldsSearchIntegrationTest extends IntegrationTestCase
         'c' => [ 'name' => 'Charpentes Lebrun'  , 'city' => 'Rodez' , 'zip' => '12000' , 'note' => 'urgent'  ] ,
         'd' => [ 'name' => 'Parquets Martin'    , 'city' => 'Lyon'  , 'zip' => '69001' , 'note' => ''        ] ,
         'e' => [ 'name' => 'Parquets Martinez'  , 'city' => 'Lyon'  , 'zip' => '69002' , 'note' => ''        ] ,
+        'f' => [ 'name' => "Portes d'Ana"       , 'city' => 'Paris' , 'zip' => '75001' , 'note' => ''        ] ,
+        'g' => [ 'name' => 'Portes d’Ana'       , 'city' => 'Nice'  , 'zip' => '06000' , 'note' => ''        ] ,
     ] ;
 
     /**
@@ -156,6 +158,24 @@ final class AcrossFieldsSearchIntegrationTest extends IntegrationTestCase
     private function keys( Documents $model , string $search , array $init = [] ) :array
     {
         return array_map( static fn( array|object $row ) :string => ( (object) $row )->_key , $model->list( [ Arango::SEARCH => $search , ...$init ] ) ) ;
+    }
+
+    /**
+     * The two signs of the apostrophe find the same shops, in the same order. The word is too short for a typo to be
+     * forgiven, which would hide the defect.
+     *
+     * @throws Throwable
+     */
+    public function testBothSignsOfTheApostropheFindTheSame() :void
+    {
+        $model    = $this->model( [ Search::ACROSS => true ] ) ;
+        $straight = $this->keys( $model , "d'Ana" ) ;
+
+        $this->assertEqualsCanonicalizing( [ 'f' , 'g' ] , $straight ) ;
+
+        $this->assertSame( $straight , $this->keys( $model , 'd’Ana'       ) ) ;
+        $this->assertSame( [ 'f' ]   , $this->keys( $model , 'd’Ana paris' ) ) ; // the name and the city
+        $this->assertSame( [ 'g' ]   , $this->keys( $model , "d'Ana nice"  ) ) ;
     }
 
     /**

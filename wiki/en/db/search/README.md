@@ -48,6 +48,26 @@ Terms are **comma-separated**. Each term is bound separately and tested against 
 
 > The default semantics is an **OR** between terms ("contains marc OR marco"). To require **all the words** of a term in one same field (AND), see [`Search::OPERATOR`](#requiring-every-word-of-a-term-searchoperator) just below; to combine conditions over **different fields**, use [`?filter=`](../filter.md).
 
+## The straight and the curly apostrophe
+
+The apostrophe has two signs: the straight one (`'`), of a computer keyboard, and the curly one (`’`), written by the word processors and many phones. A term that holds one is searched **with both**: « l’atelier » finds « l'atelier », and the reverse.
+
+```
+?search=l’atelier
+```
+```aql
+(LIKE(doc.name,@search_0,true) || LIKE(doc.firstName,@search_0,true)
+ || LIKE(doc.name,@search_1,true) || LIKE(doc.firstName,@search_1,true))
+// @search_0 = "%l'atelier%" , @search_1 = "%l’atelier%"
+```
+
+- There is nothing to declare, and nothing to create in the database. The rule also holds for the [search through a View](overview.md).
+- The straight form always comes first: both signs give the same query, hence the same order.
+- A term without an apostrophe gives the same query as before. A term that holds one counts for two in the size of the query.
+- The `like` operator of [`?filter=`](../filter.md) and the [federated search](federated.md) still tell the two signs apart.
+
+The split is made by `searchTerms()` (`oihana\arango\models\helpers`).
+
 ## Requiring every word of a term (`Search::OPERATOR`)
 
 By default a multi-word term is matched **as a whole**: `?search=fourcade marc` binds `%fourcade marc%` and requires the exact run "fourcade marc" (adjacent, in order). To require instead that **each word** be found in the field, **regardless of order**, declare `Search::OPERATOR => Logic::AND` on the model:

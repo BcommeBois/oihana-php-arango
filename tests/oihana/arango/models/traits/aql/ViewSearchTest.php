@@ -1402,6 +1402,37 @@ class ViewSearchTest extends TestCase
         ] ;
     }
 
+    /**
+     * Both signs of the apostrophe give one query, whatever was typed : in one field, and in different ones.
+     */
+    public function testAnApostropheIsSearchedWithBothSigns() :void
+    {
+        $expected = [] ;
+        $aql      = $this->acrossModel()->prepareViewSearch( "bois d'ivoire" , $expected ) ;
+
+        $this->assertSame( $aql      , $this->acrossModel()->prepareViewSearch( 'bois d’ivoire' , $this->binds ) ) ;
+        $this->assertSame( $expected , $this->binds ) ;
+
+        $this->assertSame
+        (
+            [ 'search_0_0' => 'bois' , 'search_0_1' => "d'ivoire" , 'search_1_0' => 'bois' , 'search_1_1' => 'd’ivoire' ] ,
+            $this->binds
+        ) ;
+        $this->assertSame( 2 , substr_count( $aql , 'MIN_MATCH(' ) ) ;
+    }
+
+    /**
+     * The same, when any word is enough.
+     */
+    public function testAnApostropheIsSearchedWithBothSignsWhenAnyWordIsEnough() :void
+    {
+        $aql = $this->acrossModel( [ Search::OPERATOR => Logic::OR ] )->prepareViewSearch( 'd’ivoire' , $this->binds ) ;
+
+        $this->assertSame( [ 'search_0' => "d'ivoire" , 'search_1' => 'd’ivoire' ] , $this->binds ) ;
+        $this->assertStringContainsString( 'doc.name IN TOKENS(@search_0,"text_fr")' , $aql ) ;
+        $this->assertStringContainsString( 'doc.name IN TOKENS(@search_1,"text_fr")' , $aql ) ;
+    }
+
     public function testAcrossNeverSharesTheWordsOfTwoTerms() :void
     {
         $aql = $this->acrossModel()->prepareViewSearch( 'durand rodez,martin,paul albi lyon' , $this->binds ) ;

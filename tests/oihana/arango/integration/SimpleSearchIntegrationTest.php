@@ -56,6 +56,8 @@ final class SimpleSearchIntegrationTest extends IntegrationTestCase
         'marie'  => [ 'name' => 'Dupont'                , 'first' => 'Marie'       , 'note' => 'fragile' ] ,
         'rene'   => [ 'name' => 'Lebœuf'                , 'first' => "Rene\u{301}" , 'code' => null ] ,
         'locked' => [ 'name' => null                    , 'note'  => 'Dupont'   ] ,
+        'ivory'  => [ 'name' => "Bois d'ivoire"         , 'code'  => null       ] ,
+        'trial'  => [ 'name' => 'Vente à l’essai'       , 'code'  => null       ] ,
     ] ;
 
     /**
@@ -161,6 +163,26 @@ final class SimpleSearchIntegrationTest extends IntegrationTestCase
         $this->assertSame( []          , $this->keys( $this->model( [ Search::ACCENT => false ] ) , 'massif chene' ) ) ;
         $this->assertSame( [ 'marie' ] , $this->keys( $this->model( [ Search::ACROSS => true , Search::OPERATOR => Logic::AND ] ) , 'marie dupont' ) ) ;
         $this->assertSame( []          , $this->keys( $this->model( [ Search::ACROSS => true , Search::OPERATOR => Logic::AND ] ) , 'chene massif' ) ) ;
+    }
+
+    /**
+     * The two signs of the apostrophe find the same documents, with or without the options.
+     *
+     * @throws Throwable
+     */
+    public function testBothSignsOfTheApostropheFindTheSame() :void
+    {
+        foreach ( [ [] , self::ALL ] as $options )
+        {
+            $model = $this->model( $options ) ;
+
+            $this->assertSame( [ 'ivory' ] , $this->keys( $model , "bois d'ivoire" ) ) ;
+            $this->assertSame( [ 'ivory' ] , $this->keys( $model , 'bois d’ivoire' ) ) ;
+            $this->assertSame( [ 'trial' ] , $this->keys( $model , "l'essai"       ) ) ;
+            $this->assertSame( [ 'trial' ] , $this->keys( $model , 'l’essai'       ) ) ;
+        }
+
+        $this->assertSame( [] , $this->keys( $this->model() , 'chêne d’ivoire' ) ) ; // every word is still required
     }
 
     /**

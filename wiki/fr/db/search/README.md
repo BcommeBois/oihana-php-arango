@@ -48,6 +48,26 @@ Les termes sont **séparés par des virgules**. Chaque terme est lié séparéme
 
 > La sémantique par défaut est un **OU** entre les termes (« contient marc OU marco »). Pour exiger que **tous les mots** d'un terme soient présents dans un même champ (ET), voir [`Search::OPERATOR`](#exiger-tous-les-mots-dun-terme-searchoperator) juste en dessous ; pour combiner des conditions sur **des champs différents**, utilisez [`?filter=`](../filter.md).
 
+## L'apostrophe droite et l'apostrophe courbe
+
+L'apostrophe a deux signes : la droite (`'`), celle du clavier d'un ordinateur, et la courbe (`’`), que mettent les traitements de texte et beaucoup de téléphones. Un terme qui en contient une est cherché **avec les deux** : « l’atelier » trouve « l'atelier », et inversement.
+
+```
+?search=l’atelier
+```
+```aql
+(LIKE(doc.name,@search_0,true) || LIKE(doc.firstName,@search_0,true)
+ || LIKE(doc.name,@search_1,true) || LIKE(doc.firstName,@search_1,true))
+// @search_0 = "%l'atelier%" , @search_1 = "%l’atelier%"
+```
+
+- Il n'y a rien à déclarer, et rien à créer dans la base. La règle vaut aussi pour la [recherche par une View](overview.md).
+- La forme droite vient toujours en premier : les deux signes donnent la même requête, donc le même ordre.
+- Un terme sans apostrophe donne la même requête qu'avant. Un terme qui en contient une compte pour deux dans la taille de la requête.
+- L'opérateur `like` de [`?filter=`](../filter.md) et la [recherche fédérée](federated.md) continuent de distinguer les deux signes.
+
+Le découpage est fait par `searchTerms()` (`oihana\arango\models\helpers`).
+
 ## Exiger tous les mots d'un terme (`Search::OPERATOR`)
 
 Par défaut, un terme à plusieurs mots est cherché **en bloc** : `?search=fourcade marc` lie `%fourcade marc%` et exige la suite exacte « fourcade marc » (adjacents, dans l'ordre). Pour exiger plutôt que **chaque mot** se retrouve dans le champ, **quel que soit l'ordre**, déclarez `Search::OPERATOR => Logic::AND` sur le modèle :
