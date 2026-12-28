@@ -116,6 +116,39 @@ new PersistentIndexOptions
 
 > ⚠️ ArangoDB **does not consider** `storedValues` when deciding whether an index already exists : asking again for an index of the same fields with other stored values answers the existing index, unchanged. `doctor` says so (« drop + recreate required »), and `doctor --apply --force` rebuilds it.
 
+### When the database does not take the index that stores the right values
+
+🚨 **The `storedValues` do not count when the optimizer chooses an index.** It estimates the cost of the filter and of the sort, then takes off 2 % per field of the index beyond the first. Between two indexes that serve the same filter equally well, it therefore takes the one with the most **fields**, even when the other one spares opening the documents.
+
+```php
+AQL::INDEXES =>
+[
+    new PersistentIndexOptions
+    ([
+        IndexOptions::NAME   => 'byOwner' ,
+        IndexOptions::FIELDS => [ 'kind' , 'owner' , 'due' , '_key' ] , // 4 fields
+    ]) ,
+    new PersistentIndexOptions
+    ([
+        IndexOptions::NAME          => 'byDue' ,
+        IndexOptions::FIELDS        => [ 'kind' , 'due' , '_key' ] ,    // 3 fields
+        IndexOptions::STORED_VALUES => [ 'priority' , 'state' ] ,
+    ]) ,
+]
+```
+
+The list of the tasks of one `kind`, sorted by `priority`, finds everything it needs to sort in `byDue`. The optimizer takes `byOwner` nonetheless, and opens every task to read its priority. Moving the two stored values to the end of the fields is enough :
+
+```php
+IndexOptions::FIELDS => [ 'kind' , 'due' , '_key' , 'priority' , 'state' ] , // 5 fields : chosen
+```
+
+- The index keeps the same information and the same order : after `_key`, which is unique, a field has nothing left to settle.
+- The list of a single `owner` still takes `byOwner` : its index serves two conditions instead of one, a gap far wider than 2 %.
+- ⚠️ Move, do not copy : ArangoDB refuses an attribute both in `fields` and in `storedValues`.
+- ⚠️ This is an internal rule of ArangoDB, read in the code of the versions 3.11.0, 3.12.4 and 3.12.9 : it may change. It only affects the response time, never the answer. The `EXPLAIN` says which index a query takes ([explain-and-profiling.md](db/explain-and-profiling.md)).
+- An index that already exists is rebuilt with `doctor --apply --force`.
+
 ## Imposing an index on the lists of a model — `AQL::INDEX_HINT`
 
 The optimizer chooses an index from estimates, and an estimate can be wrong in the direction that costs : a list narrowed on a very selective value and ordered on another field may be read through the index of the order, every document walked to keep a handful. The `EXPLAIN` says which index a query takes ([explain-and-profiling.md](db/explain-and-profiling.md)) ; when it takes the wrong one, the model can impose the right one :

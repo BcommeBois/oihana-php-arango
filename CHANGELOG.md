@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2026-12-28** — **The wiki says why the database may leave aside an index that stores the right values.** The `storedValues`
+  do not count when the optimizer chooses an index, and the number of fields does : a list then opens every document, next to an
+  index that would have spared it. Moving the stored values to the end of the fields is enough. Nothing changes in the code.
+  Documented in `wiki/{fr,en}/indexes.md`.
 - **2026-12-26** — **The search of a model without a View can ignore the accents, and read every field.** « chene » did not find
   « chêne », and « marie dupont » did not find a first name and a name stored apart. `Search::ACCENT => false`, a new key of the
   model, ignores the accents : « boeuf » finds « bœuf » too. `Search::ACROSS => true`, until now read on the `AQL::VIEW` block

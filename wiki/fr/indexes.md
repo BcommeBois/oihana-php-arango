@@ -116,6 +116,39 @@ new PersistentIndexOptions
 
 > ⚠️ ArangoDB **ne tient pas compte** des `storedValues` pour décider si un index existe déjà : redemander un index de mêmes champs avec d'autres valeurs stockées rend l'index existant, inchangé. C'est `doctor` qui le dit (« drop + recreate required »), et `doctor --apply --force` qui le reconstruit.
 
+### Quand la base ne prend pas l'index qui stocke les bonnes valeurs
+
+🚨 **Les `storedValues` ne comptent pas quand l'optimiseur choisit un index.** Il estime le coût du filtre et du tri, puis retire 2 % par champ de l'index au-delà du premier. Entre deux index qui servent aussi bien le même filtre, il prend donc celui qui a le plus de **champs**, même si l'autre évite d'ouvrir les documents.
+
+```php
+AQL::INDEXES =>
+[
+    new PersistentIndexOptions
+    ([
+        IndexOptions::NAME   => 'byOwner' ,
+        IndexOptions::FIELDS => [ 'kind' , 'owner' , 'due' , '_key' ] , // 4 champs
+    ]) ,
+    new PersistentIndexOptions
+    ([
+        IndexOptions::NAME          => 'byDue' ,
+        IndexOptions::FIELDS        => [ 'kind' , 'due' , '_key' ] ,    // 3 champs
+        IndexOptions::STORED_VALUES => [ 'priority' , 'state' ] ,
+    ]) ,
+]
+```
+
+La liste des tâches d'un `kind`, triée par `priority`, trouve tout ce qu'il lui faut pour trier dans `byDue`. L'optimiseur prend pourtant `byOwner`, et ouvre chaque tâche pour lire sa priorité. Il suffit de déplacer les deux valeurs stockées à la fin des champs :
+
+```php
+IndexOptions::FIELDS => [ 'kind' , 'due' , '_key' , 'priority' , 'state' ] , // 5 champs : choisi
+```
+
+- L'index garde les mêmes informations et le même ordre : après `_key`, qui est unique, un champ ne départage plus rien.
+- La liste d'un seul `owner` prend toujours `byOwner` : son index sert deux conditions au lieu d'une, un écart bien plus grand que 2 %.
+- ⚠️ Déplacer, pas copier : ArangoDB refuse un attribut à la fois dans `fields` et dans `storedValues`.
+- ⚠️ C'est une règle interne d'ArangoDB, lue dans le code des versions 3.11.0, 3.12.4 et 3.12.9 : elle peut changer. Elle ne touche que le temps de réponse, jamais la réponse. L'`EXPLAIN` dit quel index une requête prend ([explain-and-profiling.md](db/explain-and-profiling.md)).
+- Un index déjà créé se reconstruit avec `doctor --apply --force`.
+
 ## Imposer un index aux listes d'un modèle — `AQL::INDEX_HINT`
 
 L'optimiseur choisit un index sur des estimations, et une estimation peut se tromper dans le sens qui coûte : une liste restreinte à une valeur très sélective et triée sur un autre champ peut être lue par l'index du tri, en parcourant tous les documents pour en garder une poignée. L'`EXPLAIN` dit quel index une requête prend ([explain-and-profiling.md](db/explain-and-profiling.md)) ; quand il prend le mauvais, le modèle peut imposer le bon :
