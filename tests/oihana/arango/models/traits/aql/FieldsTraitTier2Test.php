@@ -3,6 +3,7 @@
 namespace tests\oihana\arango\models\traits\aql;
 
 use DI\Container;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -409,15 +410,153 @@ final class FieldsTraitTier2Test extends TestCase
         $granted = [ Arango::SKIN => 'main' , Arango::AUTHORIZER => static fn() :bool => true  ] ;
         $write   = static function( array $init ) use ( $host ) :string { $variables = [] ; return $host->returnFields( $init , $variables ) ; } ;
 
-        $this->assertSame( 'RETURN {}'                           , $write( $refused ) ) ;
-        $this->assertSame( 'RETURN {}'                           , $write( [ ...$refused , Arango::IN     => 'secret'        ] ) ) ;
-        $this->assertSame( 'RETURN {}'                           , $write( [ ...$refused , Arango::IN     => ''              ] ) ) ;
-        $this->assertSame( 'RETURN {name:doc.name, age:doc.age}' , $write( [ ...$refused , Arango::IN     => 'name,age'      ] ) ) ;
-        $this->assertSame( 'RETURN {name:doc.name}'              , $write( [ ...$refused , Arango::FIELDS => 'name, secret,' ] ) ) ;
+        $this->assertSame( 'RETURN {}'                     , $write( $refused ) ) ;
+        $this->assertSame( 'RETURN {}'                     , $write( [ ...$refused , Arango::IN     => 'secret'        ] ) ) ;
+        $this->assertSame( 'RETURN {}'                     , $write( [ ...$refused , Arango::IN     => ''              ] ) ) ;
+        $this->assertSame( 'RETURN KEEP(doc,"name","age")' , $write( [ ...$refused , Arango::IN     => 'name,age'      ] ) ) ;
+        $this->assertSame( 'RETURN {name:doc.name}'        , $write( [ ...$refused , Arango::FIELDS => 'name, secret,' ] ) ) ;
 
         $this->assertSame( 'RETURN doc'                                , $write( $granted ) ) ;
         $this->assertSame( 'RETURN doc'                                , $write( [ Arango::SKIN => 'main' ] ) ) ; // no check
         $this->assertSame( 'RETURN {name:doc.name, secret:doc.secret}' , $write( [ ...$granted , Arango::FIELDS => 'name,secret' ] ) ) ;
+    }
+
+    /**
+     * What a read asks by its name ({@see Arango::IN}), and the only thing it may read.
+     *
+     * @return array<string,array{0:array<int,string>|string|null,1:string}>
+     */
+    public static function namedReads() :array
+    {
+        return
+        [
+            'a field the skin serves'          => [ 'title'              , 'RETURN {title:doc.title}'                         ] ,
+            'a field the skin does not serve'  => [ 'pages'              , 'RETURN {pages:doc.pages}'                         ] ,
+            'an attribute under another name'  => [ 'wage'               , 'RETURN {wage:doc.salary}'                         ] ,
+            'an object the skin empties'       => [ 'address'            , 'RETURN {address:{city:doc.address.city}}'         ] ,
+            'an attribute nothing declares'    => [ 'note'               , 'RETURN KEEP(doc,"note")'                          ] ,
+            'a name with a hyphen'             => [ 'my-code'            , 'RETURN KEEP(doc,"my-code")'                       ] ,
+            'a list of names'                  => [ [ 'note' , 'other' ] , 'RETURN KEEP(doc,"note","other")'                  ] ,
+            'a served field and another one'   => [ 'title,note'         , 'RETURN {title:doc.title}'                         ] ,
+            'a declared field and another one' => [ 'pages,note'         , 'RETURN MERGE(KEEP(doc,"note"),{pages:doc.pages})' ] ,
+            'an empty name'                    => [ ''                   , 'RETURN {}'                                        ] ,
+            'an empty list'                    => [ []                   , 'RETURN {}'                                        ] ,
+            'nothing asked'                    => [ null                 , 'RETURN {title:doc.title}'                         ] ,
+        ] ;
+    }
+
+    /**
+     * A read that names what it wants never falls back on the whole document, nor on the relations nobody asked for.
+     *
+     * @param array<int,string>|string|null $in
+     */
+    #[DataProvider( 'namedReads' )]
+    public function testANamedReadOnlyReadsWhatItNames( array|string|null $in , string $expected ) :void
+    {
+        $full = [ Field::SKINS => [ 'full' ] ] ;
+        $host = $this->host() ;
+
+        $host->joins  = [ 'genre' => [ Arango::MODEL => $this->documents( 'genres' ) ] ] ;
+        $host->fields =
+        [
+            'title'   => Filter::DEFAULT ,
+            'pages'   => $full ,
+            'wage'    => [ Field::NAME => 'salary' , ...$full ] ,
+            'address' => [ Field::FILTER => Filter::DOCUMENT , Field::FIELDS => [ 'city' => $full ] ] ,
+        ] ;
+
+        $variables = [] ;
+
+        $this->assertSame( $expected , $host->returnFields( [ Arango::SKIN => 'main' , Arango::IN => $in ] , $variables ) ) ;
+        $this->assertSame( [] , $variables ) ; // the join is not asked
+    }
+
+    /**
+     * With one projection per skin, a name the skin does not serve is looked for in the common one.
+     */
+    public function testANamedReadLooksInTheCommonProjection() :void
+    {
+        $wage = [ 'wage' => [ Field::NAME => 'salary' ] ] ;
+        $main = [ 'main' => [ 'title' => Filter::DEFAULT ] ] ;
+        $host = $this->host() ;
+        $init = [ Arango::SKIN => 'main' , Arango::IN => 'wage' ] ;
+
+        $variables = [] ;
+
+        $host->skinFields = [ ...$main , '*' => $wage ] ;
+        $this->assertSame( 'RETURN {wage:doc.salary}' , $host->returnFields( $init , $variables ) ) ;
+
+        $host->skinFields = $main ;
+        $host->fields     = $wage ;
+        $this->assertSame( 'RETURN {wage:doc.salary}' , $host->returnFields( $init , $variables ) ) ;
+    }
+
+    /**
+     * Without any declaration, a name is still the only thing read.
+     */
+    public function testANamedReadOfAModelWithoutFields() :void
+    {
+        $variables = [] ;
+
+        $this->assertSame( 'RETURN KEEP(doc,"title")' , $this->host()->returnFields( [ Arango::IN => 'title' ] , $variables ) ) ;
+        $this->assertSame( 'RETURN doc'               , $this->host()->returnFields( []                          , $variables ) ) ;
+    }
+
+    /**
+     * A field locked to the caller stays locked, whatever the skin and the name it is asked by.
+     */
+    public function testANamedReadKeepsTheLocks() :void
+    {
+        $full = [ Field::SKINS => [ 'full' ] ] ;
+        $host = $this->host() ;
+
+        $host->joins  = [ 'genre' => [ Arango::MODEL => $this->documents( 'genres' ) , DbAQL::REQUIRES => 'app:genre' ] ] ;
+        $host->fields =
+        [
+            'salary' => [ Field::REQUIRES => 'app:salary' , ...$full ] ,
+            'wage'   => [ Field::NAME     => 'salary'     , ...$full ] , // the same attribute, without its lock
+        ] ;
+
+        $write = static function( string $in , bool $granted ) use ( $host ) :string
+        {
+            $variables = [] ;
+            return $host->returnFields( [ Arango::SKIN => 'main' , Arango::IN => $in , Arango::AUTHORIZER => static fn() :bool => $granted ] , $variables ) ;
+        } ;
+
+        $this->assertSame( 'RETURN {}'                  , $write( 'salary' , false ) ) ;
+        $this->assertSame( 'RETURN {}'                  , $write( 'wage'   , false ) ) ;
+        $this->assertSame( 'RETURN {}'                  , $write( 'genre'  , false ) ) ; // nor the reference it stores
+        $this->assertSame( 'RETURN {salary:doc.salary}' , $write( 'salary' , true  ) ) ;
+        $this->assertSame( 'RETURN {wage:doc.salary}'   , $write( 'wage'   , true  ) ) ;
+    }
+
+    /**
+     * A relation no field declares comes alone, an alias with the definition of its target.
+     */
+    public function testANamedReadOnlyBuildsTheRelationItNames() :void
+    {
+        $edge = new MockEdges( 'wrote' ) ;
+        $edge->from = $this->documents( 'people' ) ;
+        $edge->to   = $this->documents( 'books' ) ;
+
+        $host = $this->host() ;
+        $host->fields = [ 'title' => Filter::DEFAULT ] ;
+        $host->edges  = [ 'author' => [ Arango::MODEL => $edge ] ] ;
+        $host->joins  = [ 'genre'  => [ Arango::MODEL => $this->documents( 'genres' ) ] , 'kind' => 'genre' , 'lost' => 'kind' ] ;
+
+        foreach ( [ 'author' , 'genre' , 'kind' ] as $name )
+        {
+            $variables = [] ;
+
+            $this->assertSame( "RETURN {{$name}:NOT_NULL($name)}" , $host->returnFields( [ Arango::IN => $name ] , $variables ) ) ;
+            $this->assertCount( 1 , $variables , $name ) ;
+            $this->assertStringStartsWith( "LET $name = " , $variables[ 0 ] ) ;
+        }
+
+        $variables = [] ;
+
+        $this->assertSame( 'RETURN {}' , $host->returnFields( [ Arango::IN => 'lost' ] , $variables ) ) ; // an alias of an alias leads nowhere
+        $this->assertSame( [] , $variables ) ;
     }
 
     /**

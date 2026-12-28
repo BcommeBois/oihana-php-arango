@@ -23,6 +23,7 @@ use oihana\exceptions\ValidationException;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 
+use function oihana\arango\db\functions\documents\keep;
 use function oihana\arango\db\functions\documents\merge;
 use function oihana\arango\db\functions\notNull;
 use function oihana\arango\db\helpers\aqlDocument;
@@ -96,6 +97,8 @@ use function oihana\core\strings\randomKey;
  *      If array → only keys present in the array are included.
  *      If string → treated as a single key, or a comma-separated list of keys (split and trimmed).
  *      If empty string or empty array → no fields are returned (`prepareQueryFields()` returns null).
+ *      `returnFields()` never reads more than the names asked : a field the skin does not serve is read as the model
+ *      declares it, a relation or a stored attribute the fields do not declare is read alone.
  * - Normalization:
  *      Each field is converted to an array. Every declarative Field::* key is preserved as-is:
  *      - Field::FILTER, Field::ALTERS, Field::DEFAULT, Field::ELSE, Field::FORMAT, Field::NAME,
@@ -533,7 +536,8 @@ trait FieldsTrait
         $skin        = $init[ Arango::SKIN         ] ?? null ;
         $varName     = $init[ Arango::VAR_NAME     ] ?? AQL::RESULT ;
 
-        $queryFields = $this->prepareQueryFields( $queryFields , $skin , in: $in ) ;
+        $declared    = $queryFields ;
+        $queryFields = $this->prepareQueryFields( $declared , $skin , in: $in ) ;
         $hasFields   = is_array( $queryFields ) && count( $queryFields ) > 0 ;
 
         // Without fields to project, the stored document answers : what the caller may not read stays out of it.
@@ -571,17 +575,47 @@ trait FieldsTrait
                 ) ;
             } ;
 
-            $edges = $filterAuthorized( $edges ) ;
-            $joins = $filterAuthorized( $joins ) ;
+            $documents = [ $docRef ] ;
 
-            // A document that holds a locked field is closed : it only gives the attributes asked by their name
-            // (Arango::IN), each one under its own lock, and the relations.
-            $document = $docRef ;
-
-            if( hasLockedField( $projections , $init ) )
+            if( $in !== null )
             {
-                $names    = array_diff( $this->fieldNames( $in ) , array_keys( $edges ) , array_keys( $joins ) ) ;
-                $document = $this->storedAttributes( array_filter( $names , $readable ) , $docRef ) ;
+                // The names asked (Arango::IN), and nothing else. A field the skin does not serve is read as the model
+                // declares it, under its own lock and the one of the attribute it reads.
+                $asked = $this->prepareQueryFields( $declared , in: $in ) ?? [] ;
+                $names = array_diff( $this->fieldNames( $in ) , array_keys( $asked ) ) ;
+                $asked = array_filter
+                (
+                    $asked ,
+                    static fn( array $field , string $key ) :bool => $readable( $field[ Field::NAME ] ?? $key , false ) ,
+                    ARRAY_FILTER_USE_BOTH
+                ) ;
+                $asked = authorizeRelationFields( $asked , $edges , $joins , $init ) ?? [] ;
+
+                buildVariables( $variables , $asked , $edges , $joins , $this->container , $docRef , $init ) ;
+
+                // No field declares the other names : they are relations, or attributes read as they are stored.
+                // A relation that is refused does not leave its place to the reference the document stores.
+                $stored = array_filter( array_diff( $names , array_keys( $edges ) , array_keys( $joins ) ) , $readable ) ;
+
+                $documents =
+                [
+                    ...( count( $stored ) > 0 ? [ keep( $docRef , ...array_values( $stored ) ) ] : [] ) ,
+                    ...( count( $asked  ) > 0 ? [ aqlDocument( aqlFields( $asked , $docRef , $this->container , $init ) ) ] : [] ) ,
+                ] ;
+
+                $edges = $this->namedRelations( $filterAuthorized( $edges ) , $names ) ;
+                $joins = $this->namedRelations( $filterAuthorized( $joins ) , $names ) ;
+            }
+            else
+            {
+                $edges = $filterAuthorized( $edges ) ;
+                $joins = $filterAuthorized( $joins ) ;
+
+                // A document that holds a locked field is closed : it only gives its relations.
+                if( hasLockedField( $projections , $init ) )
+                {
+                    $documents = [ aqlDocument() ] ;
+                }
             }
 
             $relations = [] ;
@@ -608,12 +642,10 @@ trait FieldsTrait
 
             if( !empty( $relations ) )
             {
-                $query[] = aqlReturn( merge( [ $document , aqlDocument( $relations ) ] ) ) ;
+                $documents[] = aqlDocument( $relations ) ;
             }
-            else
-            {
-                $query[] = aqlReturn( $document ) ;
-            }
+
+            $query[] = aqlReturn( count( $documents ) > 1 ? merge( $documents ) : $documents[ 0 ] ?? aqlDocument() ) ;
         }
         else
         {
@@ -744,6 +776,41 @@ trait FieldsTrait
             Filter::UNIQUE_NAME                                => randomKey( $prefix . $key , self::UNIQUE_SUFFIX ) ,
             default                                            => $key
         };
+    }
+
+    /**
+     * Keeps the relations asked by their name.
+     *
+     * An alias (`'members' => 'roles'`) takes the definition of its target, which may not be asked itself.
+     *
+     * @param array<string,mixed> $definitions The edges or the joins of the model.
+     * @param array<int,string>   $names       The names asked.
+     *
+     * @return array<string,mixed> The definitions of these names.
+     */
+    private function namedRelations( array $definitions , array $names ) :array
+    {
+        $named = [] ;
+
+        foreach ( $definitions as $key => $definition )
+        {
+            if ( is_string( $definition ) )
+            {
+                $definition = $definitions[ $definition ] ?? null ;
+                $name       = $key ; // the alias goes out under its own name
+            }
+            else
+            {
+                $name = $definition[ Arango::NAME ] ?? $key ;
+            }
+
+            if ( is_array( $definition ) && in_array( $name , $names , true ) )
+            {
+                $named[ $key ] = [ ...$definition , Arango::NAME => $name ] ;
+            }
+        }
+
+        return $named ;
     }
 
     /**

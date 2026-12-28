@@ -191,8 +191,8 @@ class InheritedFieldSetResolver extends DocumentFieldSetResolver
      *   whenever the model declares that key against another one (`Field::NAME`),
      *   yielding an empty set with no error at all.
      * - `Arango::FIELDS` catches the case where the key is NOT declared: the
-     *   intersection is then empty, no declaration survives, and `IN` alone would
-     *   fall back on the whole document — the opposite of the intent.
+     *   intersection is then empty, no declaration survives, and the attribute is
+     *   read as it is stored.
      *
      * A dotted field is left un-projected: it would render as an unquoted `a.b`
      * object key, which is not valid AQL. The wide read is slower, never wrong.

@@ -124,6 +124,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-28** — **Reading one property no longer reads the whole document.** `Arango::IN`, which a property route uses,
+  names what to read. When the skin did not serve that name, or when no field declared it, the read answered the whole
+  document with every relation of the model : slower, and an error 500 when a relation nobody asked for did not fit the class
+  of the document. The read is now limited to the names asked. A field the skin does not serve comes as the model declares it :
+  its own attribute (`Field::NAME`), and one object for a `Filter::EDGE` where a list came. A name that holds a hyphen no
+  longer breaks the query of a model with a locked field. An empty name reads nothing. The locks do not change, neither does a
+  read without `Arango::IN`. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/projection.md`.
 - **2026-12-26** — **A search finds the straight and the curly apostrophe alike.** They are two characters (`'` and `’`), and
   « l’atelier », typed on a phone, did not find « l'atelier ». A term that holds one is now searched with both signs, with or
   without a View : both give the same query, and the same order. Nothing to declare nor to synchronize, and a term without an

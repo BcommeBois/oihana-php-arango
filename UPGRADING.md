@@ -528,6 +528,19 @@ that compares the text of such a query reads the parentheses.
 
 `aqlPrune()` does the same with the stop conditions of a traversal, which may then walk **further** than before.
 
+#### 54. `Arango::IN` never reads more than the names it gives
+
+A name the skin does not serve, or that no field declares, brought the whole document. Only this name comes now. Check two
+points :
+
+- **a property route called with a skin that does not serve the property** : the value comes as the model declares it, as with
+  the skin that serves it. A relation declared with `Filter::EDGE` or `Filter::JOIN` gives an object where it gave a list, and
+  `Field::ALTERS` applies ;
+- **code that passes `Arango::IN`, then reads another property of the document** : it is no longer there. Name every property
+  you read. An empty name gives an empty document.
+
+See `wiki/en/projection.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

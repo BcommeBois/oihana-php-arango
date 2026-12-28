@@ -9,10 +9,11 @@ This page describes the **projection** layer: which fields come out in the respo
 3. [Per-request projection — `Field::SKINS` on sub-fields](#per-request-projection--fieldskins-on-sub-fields)
 4. [Alternative projection per skin — `AQL::SKIN_FIELDS`](#alternative-projection-per-skin--aqlskin_fields)
 5. [A skin served raw — `AQL::RAW_SKINS`](#a-skin-served-raw--aqlraw_skins)
-6. [Which mechanism to use?](#which-mechanism-to-use)
-7. [Permission-gated projections — `AQL::REQUIRES`](#permission-gated-edges-and-joins--aqlrequires)
-8. [Transforming the projected value — `Field::ALTERS`](#transforming-the-projected-value--fieldalters)
-9. [Internal reference — the `matchesSkin` helper](#internal-reference--the-matchesskin-helper)
+6. [Reading one property — `Arango::IN`](#reading-one-property--arangoin)
+7. [Which mechanism to use?](#which-mechanism-to-use)
+8. [Permission-gated projections — `AQL::REQUIRES`](#permission-gated-edges-and-joins--aqlrequires)
+9. [Transforming the projected value — `Field::ALTERS`](#transforming-the-projected-value--fieldalters)
+10. [Internal reference — the `matchesSkin` helper](#internal-reference--the-matchesskin-helper)
 
 ## Overview
 
@@ -325,6 +326,26 @@ Under `?skin=dashboard`, `list()` and `stream()` read the rows raw, exactly as t
 What a raw row keeps : every field the projection emitted, with its permission gating (`AQL::REQUIRES`), its `Filter::URL`, its joins and edges as the AQL built them. What it loses : the schema class and the alters, hence the `@type` / `@context` envelope of the document and of every nested object an alter would have built. `get()` is not concerned : a single document is cheap to hydrate.
 
 Rows come back as `stdClass`, as a grouped row does. The noise of the summed aggregates is shed on grouped rows only : a raw skin carries stored values, and they come back untouched. One thing is aligned on the hydrated shape : a projection answers `null` for a key the document does not hold, where a hydrated row leaves the key out — a raw row leaves it out too (`oihana\core\objects\compress()`, first level only : a nested series keeps its empty months). A grouped row is not concerned : an average of nothing is a legitimate `null`.
+
+## Reading one property — `Arango::IN`
+
+`Arango::IN` names the property to read, or several. It is what the [`PropertyController`](controllers/README.md#propertycontroller) passes. The read never goes further than these names : neither the whole document, nor the relations nobody asked for.
+
+```php
+$books->get( [ Arango::VALUE => '1' , Arango::IN => 'author' , Arango::SKIN => 'main' ] ) ;
+```
+
+| The name asked | What is read |
+|---|---|
+| a field the skin serves | this field |
+| a declared field the skin does not serve | this field, as the model declares it : same attribute (`Field::NAME`), same shape (`Filter::EDGE` gives an object) |
+| a relation no field declares | this relation alone, as a list |
+| an attribute no field declares | its stored value |
+| an attribute the document does not hold, an empty name | nothing : an empty object |
+
+With several names, when the skin serves at least one of them, only the ones it serves are read. The locks (`Field::REQUIRES`, `AQL::REQUIRES`) always apply : a refused name gives nothing.
+
+> **Good to know.** With `AQL::SKIN_FIELDS`, a field that only the bucket of another skin declares is read as it is stored. Declare it in the `'*'` bucket too, or in `AQL::FIELDS` when there is no `'*'`.
 
 ## Which mechanism to use?
 

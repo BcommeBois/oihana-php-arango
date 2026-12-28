@@ -9,10 +9,11 @@ Cette page décrit la couche **projection** : quels champs sortent dans la répo
 3. [Projection variable selon le skin de la requête — `Field::SKINS` sur les sous-champs](#projection-variable-selon-le-skin-de-la-requête--fieldskins-sur-les-sous-champs)
 4. [Projection alternative selon le skin — `AQL::SKIN_FIELDS`](#projection-alternative-selon-le-skin--aqlskin_fields)
 5. [Un skin servi brut — `AQL::RAW_SKINS`](#un-skin-servi-brut--aqlraw_skins)
-6. [Quel mécanisme choisir ?](#quel-mécanisme-choisir-)
-7. [Restreindre la projection à une permission — `AQL::REQUIRES`](#restreindre-la-projection-dun-edge-ou-dun-join-à-une-permission--aqlrequires)
-8. [Transformer la valeur projetée — `Field::ALTERS`](#transformer-la-valeur-projetée--fieldalters)
-9. [Référence interne — la fonction `matchesSkin`](#référence-interne--la-fonction-matchesskin)
+6. [Lire une seule propriété — `Arango::IN`](#lire-une-seule-propriété--arangoin)
+7. [Quel mécanisme choisir ?](#quel-mécanisme-choisir-)
+8. [Restreindre la projection à une permission — `AQL::REQUIRES`](#restreindre-la-projection-dun-edge-ou-dun-join-à-une-permission--aqlrequires)
+9. [Transformer la valeur projetée — `Field::ALTERS`](#transformer-la-valeur-projetée--fieldalters)
+10. [Référence interne — la fonction `matchesSkin`](#référence-interne--la-fonction-matchesskin)
 
 ## Vue d'ensemble
 
@@ -325,6 +326,26 @@ Sous `?skin=dashboard`, `list()` et `stream()` lisent les lignes brutes, exactem
 Ce qu'une ligne brute garde : chaque champ que la projection a émis, avec sa garde de permission (`AQL::REQUIRES`), son `Filter::URL`, ses joins et ses edges tels que l'AQL les a construits. Ce qu'elle perd : la classe de schéma et les alters, donc l'enveloppe `@type` / `@context` du document et de chaque objet imbriqué qu'un alter aurait construit. `get()` n'est pas concerné : un document seul ne coûte rien à hydrater.
 
 Les lignes reviennent en `stdClass`, comme une ligne groupée. Le bruit des agrégats sommés n'est nettoyé que sur les lignes groupées : un skin brut porte des valeurs stockées, elles reviennent intactes. Une chose est alignée sur la forme hydratée : une projection répond `null` pour une clé que le document ne porte pas, là où une ligne hydratée omet la clé — une ligne brute l'omet aussi (`oihana\core\objects\compress()`, premier niveau seulement : une série imbriquée garde ses mois vides). Une ligne groupée n'est pas concernée : une moyenne de rien est un `null` légitime.
+
+## Lire une seule propriété — `Arango::IN`
+
+`Arango::IN` nomme la propriété à lire, ou plusieurs. C'est ce que passe le [`PropertyController`](controllers/README.md#propertycontroller). La lecture ne va jamais plus loin que ces noms : ni le document entier, ni les relations que personne n'a demandées.
+
+```php
+$books->get( [ Arango::VALUE => '1' , Arango::IN => 'author' , Arango::SKIN => 'main' ] ) ;
+```
+
+| Le nom demandé | Ce qui est lu |
+|---|---|
+| un champ que le skin sert | ce champ |
+| un champ déclaré, que le skin ne sert pas | ce champ, tel que le modèle le déclare : même nom d'attribut (`Field::NAME`), même forme (`Filter::EDGE` donne un objet) |
+| une relation qu'aucun champ ne déclare | cette relation seule, en liste |
+| un attribut qu'aucun champ ne déclare | sa valeur stockée |
+| un attribut absent du document, un nom vide | rien : un objet vide |
+
+Avec plusieurs noms, si le skin en sert au moins un, seuls ceux qu'il sert sont lus. Les verrous (`Field::REQUIRES`, `AQL::REQUIRES`) s'appliquent toujours : un nom refusé ne donne rien.
+
+> **À savoir.** Avec `AQL::SKIN_FIELDS`, un champ que seul le bucket d'un autre skin déclare est lu tel qu'il est stocké. Déclarez-le aussi dans le bucket `'*'`, ou dans `AQL::FIELDS` en l'absence de `'*'`.
 
 ## Quel mécanisme choisir ?
 
