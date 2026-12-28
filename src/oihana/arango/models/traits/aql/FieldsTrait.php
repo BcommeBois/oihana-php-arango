@@ -36,6 +36,8 @@ use function oihana\arango\models\helpers\buildVariables;
 use function oihana\arango\models\helpers\edges\buildEdgesVariables;
 use function oihana\arango\models\helpers\isAuthorized;
 use function oihana\arango\models\helpers\joins\buildJoinVariables;
+use function oihana\arango\models\helpers\namedFields;
+use function oihana\arango\models\helpers\permissions\authorizeServedFields;
 use function oihana\arango\models\helpers\permissions\hasLockedField;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
@@ -580,15 +582,15 @@ trait FieldsTrait
             if( $in !== null )
             {
                 // The names asked (Arango::IN), and nothing else. A field the skin does not serve is read as the model
-                // declares it, under its own lock and the one of the attribute it reads.
-                $asked = $this->prepareQueryFields( $declared , in: $in ) ?? [] ;
-                $names = array_diff( $this->fieldNames( $in ) , array_keys( $asked ) ) ;
-                $asked = array_filter
-                (
-                    $asked ,
-                    static fn( array $field , string $key ) :bool => $readable( $field[ Field::NAME ] ?? $key , false ) ,
-                    ARRAY_FILTER_USE_BOTH
-                ) ;
+                // declares it : in common (as a read without a skin does), otherwise in the first skin that holds it.
+                $skins  = array_filter( $this->skinFields , is_array( ... ) ) ;
+                $common = [ $skins[ Char::ASTERISK ] ?? [] , $this->fields ?? [] ] ;
+                $names  = $this->fieldNames( $in ) ;
+                $named  = namedFields( $names , $declared === null ? [ ...$common , ...array_values( $skins ) ] : [ $declared ] ) ;
+                $names  = array_diff( $names , array_keys( $named ) ) ;
+
+                // The skin did not choose this declaration : a lock of any other one holds too, at every depth.
+                $asked = authorizeServedFields( $this->prepareQueryFields( $named ) ?? [] , $projections , $init ) ;
                 $asked = authorizeRelationFields( $asked , $edges , $joins , $init ) ?? [] ;
 
                 buildVariables( $variables , $asked , $edges , $joins , $this->container , $docRef , $init ) ;

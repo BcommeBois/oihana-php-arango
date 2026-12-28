@@ -410,11 +410,11 @@ final class FieldsTraitTier2Test extends TestCase
         $granted = [ Arango::SKIN => 'main' , Arango::AUTHORIZER => static fn() :bool => true  ] ;
         $write   = static function( array $init ) use ( $host ) :string { $variables = [] ; return $host->returnFields( $init , $variables ) ; } ;
 
-        $this->assertSame( 'RETURN {}'                     , $write( $refused ) ) ;
-        $this->assertSame( 'RETURN {}'                     , $write( [ ...$refused , Arango::IN     => 'secret'        ] ) ) ;
-        $this->assertSame( 'RETURN {}'                     , $write( [ ...$refused , Arango::IN     => ''              ] ) ) ;
-        $this->assertSame( 'RETURN KEEP(doc,"name","age")' , $write( [ ...$refused , Arango::IN     => 'name,age'      ] ) ) ;
-        $this->assertSame( 'RETURN {name:doc.name}'        , $write( [ ...$refused , Arango::FIELDS => 'name, secret,' ] ) ) ;
+        $this->assertSame( 'RETURN {}'                                     , $write( $refused ) ) ;
+        $this->assertSame( 'RETURN {}'                                     , $write( [ ...$refused , Arango::IN     => 'secret'        ] ) ) ;
+        $this->assertSame( 'RETURN {}'                                     , $write( [ ...$refused , Arango::IN     => ''              ] ) ) ;
+        $this->assertSame( 'RETURN MERGE(KEEP(doc,"age"),{name:doc.name})' , $write( [ ...$refused , Arango::IN     => 'name,age'      ] ) ) ;
+        $this->assertSame( 'RETURN {name:doc.name}'                        , $write( [ ...$refused , Arango::FIELDS => 'name, secret,' ] ) ) ;
 
         $this->assertSame( 'RETURN doc'                                , $write( $granted ) ) ;
         $this->assertSame( 'RETURN doc'                                , $write( [ Arango::SKIN => 'main' ] ) ) ; // no check
@@ -472,23 +472,76 @@ final class FieldsTraitTier2Test extends TestCase
     }
 
     /**
-     * With one projection per skin, a name the skin does not serve is looked for in the common one.
+     * With one projection per skin, a name the skin does not serve is looked for in the common ones, then in the others.
      */
-    public function testANamedReadLooksInTheCommonProjection() :void
+    public function testANamedReadLooksInTheOtherSkins() :void
     {
-        $wage = [ 'wage' => [ Field::NAME => 'salary' ] ] ;
-        $main = [ 'main' => [ 'title' => Filter::DEFAULT ] ] ;
+        $field = static fn( string $attribute ) :array => [ 'wage' => [ Field::NAME => $attribute ] ] ;
+        $main  = [ 'main' => [ 'title' => Filter::DEFAULT ] ] ;
+        $write = function( array $skins , array $fields , ?string $skin = 'main' ) :string
+        {
+            $host = $this->host() ;
+            $host->fields     = $fields ;
+            $host->skinFields = $skins ;
+
+            $variables = [] ;
+            return $host->returnFields( [ Arango::SKIN => $skin , Arango::IN => 'wage' ] , $variables ) ;
+        } ;
+
+        $others = [ 'full' => $field( 'first' ) , 'extra' => $field( 'second' ) ] ;
+
+        $this->assertSame( 'RETURN {wage:doc.common}' , $write( [ ...$main , ...$others , '*' => $field( 'common' ) ] , $field( 'fields' ) ) ) ;
+        $this->assertSame( 'RETURN {wage:doc.fields}' , $write( [ ...$main , ...$others , '*' => []                  ] , $field( 'fields' ) ) ) ;
+        $this->assertSame( 'RETURN {wage:doc.fields}' , $write( [ ...$main , ...$others ]                              , $field( 'fields' ) ) ) ;
+        $this->assertSame( 'RETURN {wage:doc.first}'  , $write( [ ...$main , ...$others ]                              , []                 ) ) ;
+        $this->assertSame( 'RETURN {wage:doc.first}'  , $write( [ ...$main , ...$others ]                              , [] , null          ) ) ; // as after a PATCH
+        $this->assertSame( 'RETURN {wage:doc.second}' , $write( [ ...$main , ...$others ]                              , [] , 'extra'       ) ) ; // its own skin first
+        $this->assertSame( 'RETURN KEEP(doc,"wage")'  , $write( $main                                                  , []                 ) ) ;
+    }
+
+    /**
+     * The declaration of another skin does not open what a third one locks, at any depth.
+     */
+    public function testANamedReadKeepsTheLocksOfEverySkin() :void
+    {
+        $address = static fn( array $city ) :array => [ Field::FILTER => Filter::DOCUMENT , Field::FIELDS => [ 'zip' => [] , 'city' => $city ] ] ;
+
         $host = $this->host() ;
-        $init = [ Arango::SKIN => 'main' , Arango::IN => 'wage' ] ;
+        $host->skinFields =
+        [
+            'main'    => [ 'title'   => [] ] ,
+            'full'    => [ 'address' => $address( [] )                                 , 'wage'   => [ Field::NAME     => 'salary'     ] ] ,
+            'private' => [ 'address' => $address( [ Field::REQUIRES => 'app:city' ] ) , 'salary' => [ Field::REQUIRES => 'app:salary' ] ] ,
+        ] ;
+
+        $write = static function( string $in , bool $granted ) use ( $host ) :string
+        {
+            $variables = [] ;
+            return $host->returnFields( [ Arango::SKIN => 'main' , Arango::IN => $in , Arango::AUTHORIZER => static fn() :bool => $granted ] , $variables ) ;
+        } ;
+
+        $this->assertSame( 'RETURN {address:{zip:doc.address.zip}}'                        , $write( 'address' , false ) ) ;
+        $this->assertSame( 'RETURN {address:{zip:doc.address.zip, city:doc.address.city}}' , $write( 'address' , true  ) ) ;
+        $this->assertSame( 'RETURN {}'                                                     , $write( 'wage'    , false ) ) ;
+        $this->assertSame( 'RETURN {wage:doc.salary}'                                      , $write( 'wage'    , true  ) ) ;
+    }
+
+    /**
+     * An object whose sub-fields are given per skin never goes out as it is stored.
+     */
+    public function testANamedReadTakesTheSubFieldsOfAnotherSkin() :void
+    {
+        $host = $this->host() ;
+        $host->fields =
+        [
+            'box'   => [ Field::FILTER => Filter::DOCUMENT , DbAQL::SKIN_FIELDS => [ 'full' => [ 'price' => [ Field::NAME => 'amount' ] ] ] ] ,
+            'empty' => [ Field::FILTER => Filter::DOCUMENT , DbAQL::SKIN_FIELDS => [ 'full' => [] ] ] ,
+        ] ;
 
         $variables = [] ;
 
-        $host->skinFields = [ ...$main , '*' => $wage ] ;
-        $this->assertSame( 'RETURN {wage:doc.salary}' , $host->returnFields( $init , $variables ) ) ;
-
-        $host->skinFields = $main ;
-        $host->fields     = $wage ;
-        $this->assertSame( 'RETURN {wage:doc.salary}' , $host->returnFields( $init , $variables ) ) ;
+        $this->assertSame( 'RETURN {box:{price:doc.box.amount}}' , $host->returnFields( [ Arango::SKIN => 'main' , Arango::IN => 'box'   ] , $variables ) ) ;
+        $this->assertSame( 'RETURN {}'                           , $host->returnFields( [ Arango::SKIN => 'main' , Arango::IN => 'empty' ] , $variables ) ) ;
     }
 
     /**

@@ -345,7 +345,13 @@ $books->get( [ Arango::VALUE => '1' , Arango::IN => 'author' , Arango::SKIN => '
 
 With several names, when the skin serves at least one of them, only the ones it serves are read. The locks (`Field::REQUIRES`, `AQL::REQUIRES`) always apply : a refused name gives nothing.
 
-> **Good to know.** With `AQL::SKIN_FIELDS`, a field that only the bucket of another skin declares is read as it is stored. Declare it in the `'*'` bucket too, or in `AQL::FIELDS` when there is no `'*'`.
+**Which declaration, with `AQL::SKIN_FIELDS`?** The same field may have one shape per skin. When the requested skin does not serve it, the first declaration found is used, in this order :
+
+1. the `'*'` bucket ;
+2. `AQL::FIELDS` ;
+3. the buckets of the other skins, in the order the model writes them.
+
+An object or a list whose sub-fields are given per skin follows the same rule. A lock set in any skin always counts, on the field as on its sub-fields.
 
 ## Which mechanism to use?
 

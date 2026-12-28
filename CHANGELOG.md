@@ -124,6 +124,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-28** — **A property only another skin declares is read as this skin declares it.** With one projection per skin
+  (`AQL::SKIN_FIELDS`), `Arango::IN` read such a property as it is stored : a relation came as a list, and an attribute under
+  another name (`Field::NAME`) was missing. The first declaration found now applies : the `'*'` bucket, `AQL::FIELDS`, then the
+  other skins, in the order the model writes them. The same holds for an object or a list whose sub-fields are given per
+  skin. A lock set in any skin still counts, at every depth. New : `namedFields()`. Documented in
+  `wiki/{fr,en}/projection.md`.
 - **2026-12-28** — **Reading one property no longer reads the whole document.** `Arango::IN`, which a property route uses,
   names what to read. When the skin did not serve that name, or when no field declared it, the read answered the whole
   document with every relation of the model : slower, and an error 500 when a relation nobody asked for did not fit the class

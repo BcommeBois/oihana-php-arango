@@ -111,8 +111,11 @@ final class NamedPropertyReadIntegrationTest extends IntegrationTestCase
 
         foreach ( [ null , false , true ] as $granted ) // no check, then without and with the right on another field
         {
-            $this->assertEquals( $expected , $this->read( 'get'  , $init , $granted ) ) ;
-            $this->assertEquals( $expected , $this->read( 'list' , $init , $granted ) ) ;
+            foreach ( [ false , true ] as $perSkin )
+            {
+                $this->assertEquals( $expected , $this->read( 'get'  , $init , $granted , $perSkin ) ) ;
+                $this->assertEquals( $expected , $this->read( 'list' , $init , $granted , $perSkin ) ) ;
+            }
         }
     }
 
@@ -123,8 +126,11 @@ final class NamedPropertyReadIntegrationTest extends IntegrationTestCase
     {
         $init = [ Arango::SKIN => 'main' , Arango::VALUE => '1' , Arango::IN => 'cost' ] ;
 
-        $this->assertSame( []              , $this->read( 'get' , $init , false ) ) ;
-        $this->assertSame( [ 'cost' => 7 ] , $this->read( 'get' , $init , true  ) ) ;
+        foreach ( [ false , true ] as $perSkin )
+        {
+            $this->assertSame( []              , $this->read( 'get' , $init , false , $perSkin ) ) ;
+            $this->assertSame( [ 'cost' => 7 ] , $this->read( 'get' , $init , true  , $perSkin ) ) ;
+        }
     }
 
     /**
@@ -150,21 +156,24 @@ final class NamedPropertyReadIntegrationTest extends IntegrationTestCase
      * @param string              $method  The read.
      * @param array<string,mixed> $init    What it asks for.
      * @param bool|null           $granted Whether the caller holds the right ; `null` without any check.
+     * @param bool                $perSkin Whether each skin of the model has its own projection.
      *
      * @return array<string,mixed>
      */
-    private function read( string $method , array $init , ?bool $granted ) :array
+    private function read( string $method , array $init , ?bool $granted , bool $perSkin = false ) :array
     {
         $init   = $granted === null ? $init : [ ...$init , Arango::AUTHORIZER => static fn() :bool => $granted ] ;
-        $answer = json_decode( json_encode( $this->books()->$method( $init ) ) , true ) ;
+        $answer = json_decode( json_encode( $this->books( $perSkin )->$method( $init ) ) , true ) ;
 
         return $method === 'list' ? $answer[ 0 ] : $answer ;
     }
 
     /**
      * The books, with fields of the skin `full`, a locked one, and the two kinds of relations.
+     *
+     * @param bool $perSkin Whether each skin has its own projection, instead of a mark on each field.
      */
-    private function books() :Documents
+    private function books( bool $perSkin = false ) :Documents
     {
         $config    = initConfig( basePath : dirname( __DIR__ , 4 ) . '/configs' , file : 'config.toml' )[ 'arango' ] ?? [] ;
         $container = new Container() ;
@@ -178,19 +187,21 @@ final class NamedPropertyReadIntegrationTest extends IntegrationTestCase
         $container->set( self::PEOPLE , new Documents( $container , [ ...$base , AQL::COLLECTION => self::PEOPLE ] ) ) ;
         $container->set( self::WROTE  , new Edges( $container , [ ...$base , AQL::COLLECTION => self::WROTE , AQL::FROM => $container->get( self::PEOPLE ) , AQL::TO => self::BOOKS ] ) ) ;
 
+        $fields =
+        [
+            'title'  => Filter::DEFAULT ,
+            'pages'  => $full ,
+            'wage'   => [ Field::NAME     => 'salary'      , ...$full ] ,
+            'cost'   => [ Field::REQUIRES => self::SUBJECT , ...$full ] ,
+            'author' => [ Field::FILTER   => Filter::EDGE  , ...$full ] ,
+            'genre'  => [ Field::FILTER   => Filter::JOIN  , ...$full ] ,
+        ] ;
+
         return new Documents( $container ,
         [
             ...$base ,
             AQL::COLLECTION => self::BOOKS ,
-            AQL::FIELDS     =>
-            [
-                'title'  => Filter::DEFAULT ,
-                'pages'  => $full ,
-                'wage'   => [ Field::NAME     => 'salary'      , ...$full ] ,
-                'cost'   => [ Field::REQUIRES => self::SUBJECT , ...$full ] ,
-                'author' => [ Field::FILTER   => Filter::EDGE  , ...$full ] ,
-                'genre'  => [ Field::FILTER   => Filter::JOIN  , ...$full ] ,
-            ] ,
+            ...( $perSkin ? [ AQL::SKIN_FIELDS => [ 'main' => [ 'title' => Filter::DEFAULT ] , 'full' => $fields ] ] : [ AQL::FIELDS => $fields ] ) ,
             AQL::EDGES      =>
             [
                 'author' => [ AQL::MODEL => self::WROTE , AQL::DIRECTION => Traversal::INBOUND , ...$name ] ,

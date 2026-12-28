@@ -338,14 +338,20 @@ $books->get( [ Arango::VALUE => '1' , Arango::IN => 'author' , Arango::SKIN => '
 | Le nom demandé | Ce qui est lu |
 |---|---|
 | un champ que le skin sert | ce champ |
-| un champ déclaré, que le skin ne sert pas | ce champ, tel que le modèle le déclare : même nom d'attribut (`Field::NAME`), même forme (`Filter::EDGE` donne un objet) |
+| un champ déclaré, que le skin ne sert pas | ce champ, tel que le modèle le déclare : même attribut (`Field::NAME`), même forme (`Filter::EDGE` donne un objet) |
 | une relation qu'aucun champ ne déclare | cette relation seule, en liste |
 | un attribut qu'aucun champ ne déclare | sa valeur stockée |
 | un attribut absent du document, un nom vide | rien : un objet vide |
 
 Avec plusieurs noms, si le skin en sert au moins un, seuls ceux qu'il sert sont lus. Les verrous (`Field::REQUIRES`, `AQL::REQUIRES`) s'appliquent toujours : un nom refusé ne donne rien.
 
-> **À savoir.** Avec `AQL::SKIN_FIELDS`, un champ que seul le bucket d'un autre skin déclare est lu tel qu'il est stocké. Déclarez-le aussi dans le bucket `'*'`, ou dans `AQL::FIELDS` en l'absence de `'*'`.
+**Quelle déclaration, avec `AQL::SKIN_FIELDS` ?** Le même champ peut avoir une forme par skin. Quand le skin demandé ne le sert pas, la première déclaration trouvée est retenue, dans cet ordre :
+
+1. le bucket `'*'` ;
+2. `AQL::FIELDS` ;
+3. les buckets des autres skins, dans l'ordre où le modèle les écrit.
+
+Un objet ou une liste dont les sous-champs sont rangés par skin suit la même règle. Un verrou posé dans n'importe quel skin compte toujours, sur le champ comme sur ses sous-champs.
 
 ## Quel mécanisme choisir ?
 
