@@ -485,7 +485,8 @@ trait SearchTrait
      *   typo-tolerant branch, see {@see fuzzyMatch()};
      *   a field may override the View-level tolerance — an explicit `0`
      *   opts that field out while the rest stays fuzzy. {@see Search::FUZZY_MIN}
-     *   keeps the short words and the numbers exact ;
+     *   keeps the short words and the numbers exact, {@see Search::FUZZY_ANALYZER}
+     *   compares the whole words instead of the stems ;
      * - with a per-field {@see Search::EXACT}, a bonus for the word as it was
      *   typed, see {@see exactBonus()} : it ranks, and never widens the search ;
      * - with a View-level {@see Search::ACROSS}, a branch that finds the words of
@@ -712,13 +713,7 @@ trait SearchTrait
                 }
             }
 
-            foreach( [ Search::NGRAM , Search::EXACT ] as $option )
-            {
-                if( isset( $spec[ $option ] ) )
-                {
-                    $analyzers[] = $spec[ $option ][ Search::ANALYZER ] ;
-                }
-            }
+            $analyzers = [ ...$analyzers , ...$this->optionAnalyzers( $spec ) ] ;
         }
 
         try
@@ -836,7 +831,7 @@ trait SearchTrait
 
                     foreach( $analyzers as $name )
                     {
-                        $match = $this->wordMatch( $path , $term , $name , $this->wordTolerance( $word , $spec , $fuzzy ) ) ;
+                        $match = $this->wordMatch( $path , $term , $name , $this->wordTolerance( $word , $spec , $fuzzy ) , $this->fuzzyAnalyzer( $spec ) ) ;
 
                         $groups[ $name ][] = $weight == 1 ? $match : boost( $match , $weight ) ;
 
@@ -919,18 +914,9 @@ trait SearchTrait
             $declared  = $spec[ Search::ANALYZER ] ?? $analyzer ;
             $analyzers = is_array( $declared ) ? array_values( $declared ) : [ $declared ] ;
 
-            // The Analyzers of Search::NGRAM (queried by NGRAM_MATCH) and of
-            // Search::EXACT must be indexed on the field too — merge them into
-            // the link's analyzers list (deduplicated).
-            foreach( [ Search::NGRAM , Search::EXACT ] as $option )
-            {
-                $optionAnalyzer = $spec[ $option ][ Search::ANALYZER ] ?? null ;
-
-                if( $optionAnalyzer !== null && !in_array( $optionAnalyzer , $analyzers , true ) )
-                {
-                    $analyzers[] = $optionAnalyzer ;
-                }
-            }
+            // The Analyzers of the options must be indexed on the field too — merge
+            // them into the link's analyzers list (deduplicated).
+            $analyzers = array_values( array_unique( [ ...$analyzers , ...$this->optionAnalyzers( $spec ) ] ) ) ;
 
             $node = $analyzers === $linkDefault ? [] : [ ViewField::ANALYZERS => $analyzers ] ;
 
@@ -1122,7 +1108,7 @@ trait SearchTrait
                     $perWord = [] ;
                     foreach( $wordTerms as $wordIndex => $wordTerm )
                     {
-                        $perWord[] = $this->wordMatch( $path , $wordTerm , $name , $this->wordTolerance( $words[ $wordIndex ] , $spec , $fuzzy ) ) ;
+                        $perWord[] = $this->wordMatch( $path , $wordTerm , $name , $this->wordTolerance( $words[ $wordIndex ] , $spec , $fuzzy ) , $this->fuzzyAnalyzer( $spec ) ) ;
                     }
 
                     $andExpr = count( $perWord ) > 1
@@ -1234,6 +1220,33 @@ trait SearchTrait
     }
 
     /**
+     * The Analyzer the mistyped words of a field are compared with ({@see Search::FUZZY_ANALYZER}) : the one of the
+     * field, else the one of the View.
+     *
+     * @param array $spec The resolved field spec.
+     *
+     * @return ?string `null` when none is declared, or when the field tolerates no typo.
+     *
+     * @throws ValidationException When its name is empty, or is not a text.
+     */
+    protected function fuzzyAnalyzer( array $spec ) :?string
+    {
+        $name = $spec[ Search::FUZZY_ANALYZER ] ?? $this->view[ Search::FUZZY_ANALYZER ] ?? null ;
+
+        if( $name === null )
+        {
+            return null ;
+        }
+
+        if( !is_string( $name ) || $name === Char::EMPTY )
+        {
+            throw new ValidationException( 'Search::FUZZY_ANALYZER must name an Analyzer' ) ;
+        }
+
+        return ( $spec[ Search::FUZZY ] ?? (int) ( $this->view[ Search::FUZZY ] ?? 0 ) ) > 0 ? $name : null ;
+    }
+
+    /**
      * Builds the typo-tolerant branch of a word :
      *
      * ```aql
@@ -1245,21 +1258,28 @@ trait SearchTrait
      * therefore analyzed as the field is.
      *
      * ⚠️ With a stemming Analyzer (`text_fr`), an edit in the ending may leave another stem :
-     * `atelier` is indexed `ateli`, and `ateleir` stays `ateleir`, three edits away.
+     * `atelier` is indexed `ateli`, and `ateleir` stays `ateleir`, three edits away. `$whole`, the
+     * {@see Search::FUZZY_ANALYZER}, compares the words instead, in an `ANALYZER(…)` of its own.
      *
      * 🚨 **Only a word that gives one piece.** An acronym cut in letters (`s.a.r.l`) would match
      * every word of one or two letters, and a word that gives nothing (`!!!`) a `null` target,
      * which fails the whole query — hence the `NOT_NULL`, evaluated even when the guard is false.
      *
-     * @param string $path      The `doc.<field>` accessor.
-     * @param string $term      The bound word (`@search_N` or `@search_N_M`).
-     * @param string $analyzer  The Analyzer of the field.
-     * @param int    $tolerance The maximum edit distance.
+     * @param string  $path      The `doc.<field>` accessor.
+     * @param string  $term      The bound word (`@search_N` or `@search_N_M`).
+     * @param string  $analyzer  The Analyzer of the field.
+     * @param int     $tolerance The maximum edit distance.
+     * @param ?string $whole     The Analyzer the words are compared with instead ; `null` for the one of the field.
      *
      * @return string
      */
-    protected function fuzzyMatch( string $path , string $term , string $analyzer , int $tolerance ) :string
+    protected function fuzzyMatch( string $path , string $term , string $analyzer , int $tolerance , ?string $whole = null ) :string
     {
+        if( $whole !== null && $whole !== $analyzer )
+        {
+            return analyzer( $this->fuzzyMatch( $path , $term , $whole , $tolerance ) , $whole ) ;
+        }
+
         $tokens = tokens( $term , json_encode( $analyzer ) ) ;
         $target = notNull( first( $tokens ) , json_encode( Char::EMPTY ) ) ;
 
@@ -1334,7 +1354,7 @@ trait SearchTrait
      * per-field options.
      *
      * {@see Search::FIELDS} entries accept a numeric boost shorthand or an
-     * array carrying {@see Search::BOOST}, {@see Search::FUZZY},
+     * array carrying {@see Search::BOOST}, {@see Search::FUZZY}, {@see Search::FUZZY_ANALYZER},
      * {@see Search::FUZZY_MIN}, {@see Search::ANALYZER}, {@see Search::EXACT}, {@see Search::LANG},
      * {@see Search::NGRAM}, {@see Search::OPERATOR}, {@see Search::PHRASE} and {@see Search::REQUIRES};
      * when the declaration has no fields, the model's `searchable` list is used with a
@@ -1372,6 +1392,11 @@ trait SearchTrait
                     if( array_key_exists( Search::FUZZY , $options ) )
                     {
                         $spec[ Search::FUZZY ] = (int) $options[ Search::FUZZY ] ;
+                    }
+
+                    if( array_key_exists( Search::FUZZY_ANALYZER , $options ) )
+                    {
+                        $spec[ Search::FUZZY_ANALYZER ] = $options[ Search::FUZZY_ANALYZER ] ; // checked by fuzzyAnalyzer()
                     }
 
                     if( array_key_exists( Search::FUZZY_MIN , $options ) )
@@ -1536,6 +1561,29 @@ trait SearchTrait
     }
 
     /**
+     * The Analyzers a field is indexed with besides its own : those of {@see Search::NGRAM}, {@see Search::EXACT} and
+     * {@see Search::FUZZY_ANALYZER}.
+     *
+     * @param array $spec The resolved field spec.
+     *
+     * @return string[]
+     *
+     * @throws ValidationException
+     */
+    protected function optionAnalyzers( array $spec ) :array
+    {
+        return array_values( array_filter
+        (
+            [
+                $spec[ Search::NGRAM ][ Search::ANALYZER ] ?? null ,
+                $spec[ Search::EXACT ][ Search::ANALYZER ] ?? null ,
+                $this->fuzzyAnalyzer( $spec ) ,
+            ] ,
+            is_string( ... )
+        )) ;
+    }
+
+    /**
      * Pushes the whole-term match of one field onto the Analyzer groups — the
      * base `doc.<field> IN TOKENS(@term, …)` (boosted when the field weight is not
      * `1`), the optional exact-phrase bonus, the optional fuzzy branch and the
@@ -1572,7 +1620,7 @@ trait SearchTrait
 
             if( $fuzzy > 0 )
             {
-                $groups[ $name ][] = $this->fuzzyMatch( $path , $term , $name , $fuzzy ) ;
+                $groups[ $name ][] = $this->fuzzyMatch( $path , $term , $name , $fuzzy , $this->fuzzyAnalyzer( $spec ) ) ;
             }
 
             if( isset( $spec[ Search::EXACT ] ) )
@@ -1660,14 +1708,15 @@ trait SearchTrait
      * Builds the match of one word in one field, under one Analyzer, widened with {@see fuzzyMatch()} when the word
      * is granted a tolerance ({@see wordTolerance()}).
      *
-     * @param string $path      The `doc.<field>` accessor.
-     * @param string $term      The bound word (`@search_N_M`).
-     * @param string $analyzer  The Analyzer of the field.
-     * @param int    $tolerance The maximum edit distance (`0` : the word as it is).
+     * @param string  $path      The `doc.<field>` accessor.
+     * @param string  $term      The bound word (`@search_N_M`).
+     * @param string  $analyzer  The Analyzer of the field.
+     * @param int     $tolerance The maximum edit distance (`0` : the word as it is).
+     * @param ?string $whole     The Analyzer a mistyped word is compared with instead, see {@see fuzzyMatch()}.
      *
      * @return string
      */
-    protected function wordMatch( string $path , string $term , string $analyzer , int $tolerance ) :string
+    protected function wordMatch( string $path , string $term , string $analyzer , int $tolerance , ?string $whole = null ) :string
     {
         $match = $path . Char::SPACE . Comparator::IN . Char::SPACE . tokens( $term , json_encode( $analyzer ) ) ;
 
@@ -1676,7 +1725,7 @@ trait SearchTrait
             return $match ;
         }
 
-        return betweenParentheses( [ $match , $this->fuzzyMatch( $path , $term , $analyzer , $tolerance ) ] , true , Char::SPACE . Logic::OR . Char::SPACE , false ) ;
+        return betweenParentheses( [ $match , $this->fuzzyMatch( $path , $term , $analyzer , $tolerance , $whole ) ] , true , Char::SPACE . Logic::OR . Char::SPACE , false ) ;
     }
 
     /**

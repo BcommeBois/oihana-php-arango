@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2026-12-30** — **`Search::FUZZY_ANALYZER` compares a mistyped word with the whole words.** With a stemming Analyzer, the typo
+  was looked for on the stem : `text_fr` keeps « devis » as `dev`, one letter away from « de », and a search for it found every
+  text that holds « de » ; « ateleir » did not find « atelier ». The option names, on the View or on a field, an Analyzer that
+  keeps the words whole. A word written right is still found by its stem. Without the option, the query is the same as before. A
+  View that already exists must be synchronized. Documented in `wiki/{fr,en}/db/search/per-field-options.md`.
 - **2026-12-28** — **The wiki says why the database may leave aside an index that stores the right values.** The `storedValues`
   do not count when the optimizer chooses an index, and the number of fields does : a list then opens every document, next to an
   index that would have spared it. Moving the stored values to the end of the fields is enough. Nothing changes in the code.

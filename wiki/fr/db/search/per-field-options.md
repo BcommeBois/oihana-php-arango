@@ -81,6 +81,27 @@ Search::FUZZY_MIN => 5 , // « boix » et « 100043 » restent exacts, « atalie
 
 Seules les lettres comptent, et chaque mot est jugé seul. La règle de résolution est celle de `Search::FUZZY` : un champ peut déclarer sa propre valeur, et `0` retire le minimum pour ce champ. Sans déclaration, il n'y a pas de minimum.
 
+### Comparer les mots entiers (`Search::FUZZY_ANALYZER`)
+
+Avec `text_fr`, la faute est cherchée sur la racine des mots, et une racine est courte. « devis » est gardé `dev` : à une lettre de `de`, il trouve tous les textes qui contiennent « de ». À l'inverse, « ateleir » ne trouve pas « atelier ». `Search::FUZZY_ANALYZER` nomme un Analyzer qui garde les mots entiers, avec lequel un mot mal tapé est comparé :
+
+```php
+Search::ANALYZER       => 'text_fr' ,
+Search::FUZZY          => 1 ,
+Search::FUZZY_MIN      => 5 ,
+Search::FUZZY_ANALYZER => 'words' , // sans racine, sans majuscule ni accent
+```
+
+| Recherche | Sans l'option | Avec l'option |
+|---|---|---|
+| `devis` | les textes qui contiennent « devis », et ceux qui contiennent « de » | les textes qui contiennent « devis » |
+| `ateleir` | rien | « atelier » |
+| `panier` | « paniers » | « paniers » : un mot bien écrit est toujours trouvé par sa racine |
+
+L'Analyzer est à créer dans la base. Celui de [`Search::EXACT`](#le-mot-exact-dabord-searchexact) convient aux deux options. La règle de résolution est celle de `Search::FUZZY` : un champ peut déclarer son propre Analyzer. L'option ne fait rien sur un champ qui ne tolère pas les fautes.
+
+Le champ est aussi indexé avec cet Analyzer : une View qui existe déjà doit être resynchronisée.
+
 ## Analyzer par champ
 
 De la même façon, `Search::ANALYZER` peut être déclaré **par champ**. Une même View peut alors indexer (et interroger) un champ français avec `text_fr` et un champ anglais avec `text_en` :

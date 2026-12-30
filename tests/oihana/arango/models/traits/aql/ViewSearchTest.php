@@ -2220,6 +2220,151 @@ class ViewSearchTest extends TestCase
         $model->prepareViewSearch( 'martinez' , $this->binds ) ;
     }
 
+    // ---------------------------------------------------------------- Search::FUZZY_ANALYZER
+
+    /**
+     * The typo-tolerant branch compared with the whole words, in the wrap of their Analyzer.
+     *
+     * @param string $path The searched attribute.
+     * @param string $term The bound word.
+     *
+     * @return string
+     */
+    private static function wholeFuzzy( string $path , string $term ) :string
+    {
+        return 'ANALYZER(' . self::fuzzy( $path , $term , 1 , 'words' ) . ',"words")' ;
+    }
+
+    public function testAFuzzyAnalyzerComparesTheMistypedWordAsItIsWritten() :void
+    {
+        $model = $this->exactModel( [] , [ Search::FUZZY => 1 , Search::FUZZY_ANALYZER => 'words' ] ) ;
+
+        // The word written right is still found by its stem.
+        $this->assertSame
+        (
+            'ANALYZER(doc.name IN TOKENS(@search_0,"text_fr") || ' . self::wholeFuzzy( 'doc.name' , '@search_0' ) . ',"text_fr")' ,
+            $model->prepareViewSearch( 'devis' , $this->binds )
+        ) ;
+    }
+
+    public function testAFuzzyAnalyzerServesEachWordUnderAnd() :void
+    {
+        $model = $this->exactModel( [] , [ Search::FUZZY => 1 , Search::FUZZY_ANALYZER => 'words' , Search::FUZZY_MIN => 5 , Search::OPERATOR => Logic::AND ] ) ;
+
+        // The short word stays exact.
+        $this->assertSame
+        (
+            'ANALYZER((' .
+                '(doc.name IN TOKENS(@search_0_0,"text_fr") || ' . self::wholeFuzzy( 'doc.name' , '@search_0_0' ) . ') && ' .
+                'doc.name IN TOKENS(@search_0_1,"text_fr")' .
+            '),"text_fr")' ,
+            $model->prepareViewSearch( 'devis bois' , $this->binds )
+        ) ;
+    }
+
+    public function testAFuzzyAnalyzerServesTheWordsFoundInDifferentFields() :void
+    {
+        $model = $this->viewModel
+        ([
+            Search::ACROSS         => true ,
+            Search::FIELDS         => [ 'name' => 1 , 'city' => [ Search::FUZZY => 0 ] ] ,
+            Search::FUZZY          => 1 ,
+            Search::FUZZY_ANALYZER => 'words' ,
+            Search::OPERATOR       => Logic::AND ,
+        ]) ;
+
+        $search = $model->prepareViewSearch( 'devis rodez' , $this->binds ) ;
+
+        $this->assertStringContainsString
+        (
+            'MIN_MATCH(ANALYZER((doc.name IN TOKENS(@search_0_0,"text_fr") || ' . self::wholeFuzzy( 'doc.name' , '@search_0_0' ) . ')'
+            . ' || doc.city IN TOKENS(@search_0_0,"text_fr"),"text_fr")' ,
+            $search
+        ) ;
+        $this->assertStringNotContainsString( 'LEVENSHTEIN_MATCH(doc.city' , $search ) ;
+    }
+
+    public function testTheFuzzyAnalyzerOfAFieldComesBeforeTheOneOfTheView() :void
+    {
+        $model = $this->exactModel( [ Search::FUZZY_ANALYZER => 'whole' ] , [ Search::FUZZY => 1 , Search::FUZZY_ANALYZER => 'words' ] ) ;
+
+        $search = $model->prepareViewSearch( 'devis' , $this->binds ) ;
+
+        $this->assertStringContainsString   ( 'TOKENS(@search_0,"whole")' , $search ) ;
+        $this->assertStringNotContainsString( 'TOKENS(@search_0,"words")' , $search ) ;
+    }
+
+    public function testAFuzzyAnalyzerThatIsTheOneOfTheFieldChangesNothing() :void
+    {
+        $plain = $this->exactModel( [] , [ Search::FUZZY => 1 ] )->prepareViewSearch( 'devis' , $this->binds ) ;
+        $same  = $this->exactModel( [] , [ Search::FUZZY => 1 , Search::FUZZY_ANALYZER => 'text_fr' ] )->prepareViewSearch( 'devis' , $this->binds ) ;
+
+        $this->assertSame( $plain , $same ) ;
+    }
+
+    public function testAFuzzyAnalyzerJoinsTheLinkOfTheFieldsThatTolerateATypo() :void
+    {
+        $link = static fn( Documents $model ) :array => new ReflectionMethod( $model , 'buildViewLink' )->invoke( $model )->toArray() ;
+
+        $model = $this->viewModel
+        ([
+            Search::FIELDS =>
+            [
+                'name' => [ Search::EXACT => 'words' , Search::NGRAM => 'autocomplete' ] , // named twice, indexed once
+                'city' => 1 ,
+                'code' => [ Search::FUZZY => 0 ] ,
+            ] ,
+            Search::FUZZY          => 1 ,
+            Search::FUZZY_ANALYZER => 'words' ,
+        ]) ;
+
+        $this->assertSame
+        (
+            [ 'fields' =>
+            [
+                'name' => [ 'analyzers' => [ 'text_fr' , 'autocomplete' , 'words' ] ] ,
+                'city' => [ 'analyzers' => [ 'text_fr' , 'words' ] ] ,
+                'code' => [ 'analyzers' => [ 'text_fr' ] ] ,
+            ] ] ,
+            $link( $model )
+        ) ;
+        $this->assertSame
+        (
+            [ 'fields' => [ 'name' => [ 'analyzers' => [ 'text_fr' ] ] ] ] ,
+            $link( $this->exactModel( [] , [ Search::FUZZY_ANALYZER => 'words' ] ) ) // no tolerance : nothing to compare
+        ) ;
+    }
+
+    /**
+     * @return array<string, array{0:mixed}>
+     */
+    public static function unreadableFuzzyAnalyzerProvider() :array
+    {
+        return
+        [
+            'an empty name' => [ '' ] ,
+            'a list'        => [ [ 'words' ] ] ,
+            'true'          => [ true ] ,
+        ] ;
+    }
+
+    #[DataProvider( 'unreadableFuzzyAnalyzerProvider' )]
+    public function testAFuzzyAnalyzerThatCannotBeReadIsRefused( mixed $analyzer ) :void
+    {
+        foreach( [ [ [] , [ Search::FUZZY_ANALYZER => $analyzer ] ] , [ [ Search::FUZZY_ANALYZER => $analyzer ] , [] ] ] as [ $field , $view ] )
+        {
+            try
+            {
+                $this->exactModel( $field , [ Search::FUZZY => 1 , ...$view ] )->prepareViewSearch( 'devis' , $this->binds ) ;
+                $this->fail( 'The declaration should be refused.' ) ;
+            }
+            catch( ValidationException $exception )
+            {
+                $this->assertSame( 'Search::FUZZY_ANALYZER must name an Analyzer' , $exception->getMessage() ) ;
+            }
+        }
+    }
+
     public function testBuildViewLinkRejectsMalformedArrayField() :void
     {
         $model = $this->model(
@@ -2751,6 +2896,19 @@ class ViewSearchTest extends TestCase
 
         $model  = $this->facadeModel( $facade , [ Search::FIELDS => [ 'name' => [ Search::EXACT => 'words' ] ] ] ) ;
         $report = $model->viewDiff() ;
+
+        $this->assertSame( DiffStatus::INVALID , $report->status ) ;
+        $this->assertContains( "analyzer 'words' not found on the server" , $report->changes ) ;
+    }
+
+    public function testViewDiffIsInvalidWhenAFuzzyAnalyzerIsUnknown() :void
+    {
+        $facade = $this->createMock( ArangoDB::class ) ;
+        $facade->method( 'analyzerExists'   )->willReturnCallback( fn( string $a ) => $a === 'text_fr' ) ;
+        $facade->method( 'collectionExists' )->willReturn( true ) ;
+        $facade->method( 'viewDiff'         )->willReturn( new DiffReport( 'placesView' , DiffStatus::IN_SYNC ) ) ;
+
+        $report = $this->facadeModel( $facade , [ Search::FUZZY => 1 , Search::FUZZY_ANALYZER => 'words' ] )->viewDiff() ;
 
         $this->assertSame( DiffStatus::INVALID , $report->status ) ;
         $this->assertContains( "analyzer 'words' not found on the server" , $report->changes ) ;

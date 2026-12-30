@@ -81,6 +81,27 @@ Search::FUZZY_MIN => 5 , // « boix » and « 100043 » stay exact, « atalier �
 
 Only the letters count, and each word is judged alone. The resolution rule is the one of `Search::FUZZY`: a field may declare its own value, and `0` removes the minimum for that field. Without a declaration, there is no minimum.
 
+### Comparing the whole words (`Search::FUZZY_ANALYZER`)
+
+With `text_fr`, the typo is looked for on the stem of the words, and a stem is short. « devis » is kept `dev`: one letter away from `de`, it finds every text that holds « de ». Conversely, « ateleir » does not find « atelier ». `Search::FUZZY_ANALYZER` names an Analyzer that keeps the words whole, with which a mistyped word is compared:
+
+```php
+Search::ANALYZER       => 'text_fr' ,
+Search::FUZZY          => 1 ,
+Search::FUZZY_MIN      => 5 ,
+Search::FUZZY_ANALYZER => 'words' , // no stem, no capital, no accent
+```
+
+| Search | Without the option | With the option |
+|---|---|---|
+| `devis` | the texts that hold « devis », and the ones that hold « de » | the texts that hold « devis » |
+| `ateleir` | nothing | « atelier » |
+| `panier` | « paniers » | « paniers »: a word written right is still found by its stem |
+
+The Analyzer has to be created in the database. The one of [`Search::EXACT`](#the-exact-word-first-searchexact) suits both options. The resolution rule is the one of `Search::FUZZY`: a field may declare its own Analyzer. The option does nothing on a field that tolerates no typo.
+
+The field is indexed with this Analyzer too: a View that already exists must be synchronized again.
+
 ## Per-field Analyzer
 
 Likewise, `Search::ANALYZER` may be declared **per field**. A single View can then index (and query) a French field with `text_fr` and an English field with `text_en`:

@@ -150,9 +150,36 @@ class Search
      * `text_fr`, a capital or an accent is no edit, and the stems are compared. A
      * word the Analyzer cuts in several pieces is not tolerated.
      *
-     * @see FUZZY_MIN To leave the short words and the numbers exact.
+     * @see FUZZY_ANALYZER To compare the whole words instead.
+     * @see FUZZY_MIN      To leave the short words and the numbers exact.
      */
     public const string FUZZY = 'fuzzy' ;
+
+    /**
+     * The Analyzer that keeps the words whole, used to compare a mistyped word. By default the word is compared as
+     * {@see ANALYZER} keeps it : a stemming one compares the stems, which finds too much and too little. With
+     * `text_fr`, « devis » is kept `dev`, one edit away from « de » ; and « ateleir » is far from `ateli`, the stem of
+     * « atelier ».
+     *
+     * ```php
+     * Search::ANALYZER       => 'text_fr' ,
+     * Search::FUZZY          => 1 ,
+     * Search::FUZZY_MIN      => 5 ,
+     * Search::FUZZY_ANALYZER => 'words' ,
+     * ```
+     *
+     * Only the tolerance changes : a word written right is still found by its stem. The Analyzer splits the words,
+     * ignores the capitals and the accents, and does not stem — the one of {@see EXACT} does.
+     *
+     * Declared at the View level it applies to every searched field that tolerates a typo ; declared inside a
+     * {@see FIELDS} entry it overrides that level for the field. It means nothing without {@see FUZZY}. The field is
+     * indexed with this Analyzer too : a View that already exists must be synchronized.
+     *
+     * An empty name is refused.
+     *
+     * @since 1.12.0
+     */
+    public const string FUZZY_ANALYZER = 'fuzzyAnalyzer' ;
 
     /**
      * The least number of letters a word needs to be typo-tolerant. A word with fewer
