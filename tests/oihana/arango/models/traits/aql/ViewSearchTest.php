@@ -1403,6 +1403,49 @@ class ViewSearchTest extends TestCase
     }
 
     /**
+     * Fewer words are enough when the request says so : the count alone changes, for each term that has several words.
+     */
+    #[DataProvider( 'provideSearchWords' )]
+    public function testARequestTellsHowManyWordsAreEnough( ?int $asked , int $first , int $second ) :void
+    {
+        $search   = 'parquet chêne huilé,durand rodez,martin' ;
+        $expected = [] ;
+        $all      = $this->acrossModel()->prepareViewSearch( $search , $expected ) ;
+        $aql      = $this->acrossModel()->prepareViewSearch( [ Arango::SEARCH => $search , Arango::SEARCH_WORDS => $asked ] , $this->binds ) ;
+
+        $this->assertSame( $expected , $this->binds ) ;
+        $this->assertSame( strtr( $all , [ ',"text_fr"),3)' => ',"text_fr"),' . $first . ')' , ',"text_fr"),2)' => ',"text_fr"),' . $second . ')' ] ) , $aql ) ;
+    }
+
+    public static function provideSearchWords() :array
+    {
+        return
+        [
+            'not asked'          => [ null , 3 , 2 ] ,
+            'one'                => [ 1    , 1 , 1 ] ,
+            'two'                => [ 2    , 2 , 2 ] ,
+            'more than there is' => [ 9    , 3 , 2 ] ,
+            'none'               => [ 0    , 1 , 1 ] ,
+            'less than none'     => [ -1   , 1 , 1 ] ,
+        ] ;
+    }
+
+    /**
+     * Without `Search::ACROSS`, there is no word to count.
+     */
+    public function testTheNumberOfWordsNeedsTheOption() :void
+    {
+        $model    = $this->acrossModel( [ Search::ACROSS => false ] ) ;
+        $expected = [] ;
+
+        $this->assertSame
+        (
+            $model->prepareViewSearch( 'durand rodez' , $expected ) ,
+            $model->prepareViewSearch( [ Arango::SEARCH => 'durand rodez' , Arango::SEARCH_WORDS => 1 ] , $this->binds )
+        ) ;
+    }
+
+    /**
      * Both signs of the apostrophe give one query, whatever was typed : in one field, and in different ones.
      */
     public function testAnApostropheIsSearchedWithBothSigns() :void

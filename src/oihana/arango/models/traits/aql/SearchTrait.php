@@ -490,7 +490,8 @@ trait SearchTrait
      * - with a per-field {@see Search::EXACT}, a bonus for the word as it was
      *   typed, see {@see exactBonus()} : it ranks, and never widens the search ;
      * - with a View-level {@see Search::ACROSS}, a branch that finds the words of
-     *   a term in different fields, see {@see buildAcrossFieldsMatches()}.
+     *   a term in different fields, see {@see buildAcrossFieldsMatches()} ;
+     *   {@see Arango::SEARCH_WORDS} makes a part of the words enough.
      *
      * Field expressions are grouped by their resolved Analyzer (a field may
      * override the View-level {@see Search::ANALYZER}) and each group is wrapped
@@ -643,7 +644,7 @@ trait SearchTrait
 
         if( $anyAnd && ( $this->view[ Search::ACROSS ] ?? false ) === true && count( $fields ) > 1 )
         {
-            $wrapped = [ ...$wrapped , ...$this->buildAcrossFieldsMatches( $search , $binds , $docRef , $fields , $modelAnalyzer , $globalFuzzy , $separators ) ] ;
+            $wrapped = [ ...$wrapped , ...$this->buildAcrossFieldsMatches( $search , $binds , $docRef , $fields , $modelAnalyzer , $globalFuzzy , $separators , $init[ Arango::SEARCH_WORDS ] ?? null ) ] ;
         }
 
         if( $wrapped === [] )
@@ -766,7 +767,8 @@ trait SearchTrait
     }
 
     /**
-     * Builds the {@see Search::ACROSS} branch of each term of several words : every word is required, in any field.
+     * Builds the {@see Search::ACROSS} branch of each term of several words : every word is required, in any field,
+     * unless fewer are enough.
      *
      * ```aql
      * MIN_MATCH(
@@ -790,6 +792,7 @@ trait SearchTrait
      * @param string            $modelAnalyzer The View-level Analyzer (a per-field override is respected).
      * @param int               $globalFuzzy   The View-level Levenshtein tolerance default.
      * @param string|array|null $separators    The extra word separators ({@see Search::SEPARATORS}).
+     * @param int|null          $least         How many words are enough ({@see Arango::SEARCH_WORDS}) ; `null` for all of them.
      *
      * @return string[] One expression per term of several words.
      *
@@ -803,7 +806,8 @@ trait SearchTrait
         array              $fields ,
         string             $modelAnalyzer ,
         int                $globalFuzzy ,
-        string|array|null  $separators = null
+        string|array|null  $separators = null ,
+        ?int               $least      = null
     )
     :array
     {
@@ -861,7 +865,7 @@ trait SearchTrait
                 ) ;
             }
 
-            $matches[] = minMatch( $perWord , count( $perWord ) ) ;
+            $matches[] = minMatch( $perWord , max( 1 , min( $least ?? count( $perWord ) , count( $perWord ) ) ) ) ;
         }
 
         return $matches ;

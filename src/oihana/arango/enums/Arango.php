@@ -409,6 +409,21 @@ class Arango extends AQL
     public const string ROUTE = 'route' ;
 
     /**
+     * How many words of a search are enough : an `int`, for one request. Without it, every word is required.
+     *
+     * It is read with a search in a View that declares {@see \oihana\arango\models\enums\Search::ACROSS} and the operator `AND`, for
+     * each term of several words. More than the term has requires them all, less than one requires one. The controllers never take
+     * it from a request : who calls the model decides.
+     *
+     * ```php
+     * $model->list( [ Arango::SEARCH => 'parquet chêne huilé' , Arango::SEARCH_WORDS => 2 ] ) ; // two of the three, or the three
+     * ```
+     *
+     * @since 1.12.0
+     */
+    public const string SEARCH_WORDS = 'searchWords' ;
+
+    /**
      * The 'side' parameter.
      */
     public const string SIDE = 'side' ;

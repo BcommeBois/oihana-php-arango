@@ -204,6 +204,41 @@ final class AcrossFieldsSearchIntegrationTest extends IntegrationTestCase
     }
 
     /**
+     * Fewer words are enough when the request says so. The shops that hold more of them come first, the count follows, and
+     * a typo is still forgiven.
+     *
+     * @throws Throwable
+     */
+    public function testFewerWordsAreEnoughWhenTheRequestSaysSo() :void
+    {
+        $model = $this->model( [ Search::ACROSS => true ] ) ;
+        $two   = [ Arango::SEARCH_WORDS => 2 ] ;
+        $one   = [ Arango::SEARCH_WORDS => 1 ] ;
+
+        $this->assertSame( []                  , $this->keys( $model , 'durand rodez inconnu' ) ) ;
+        $this->assertSame( [ 'b' , 'a' ]       , $this->keys( $model , 'durand rodez inconnu' , $two ) ) ;
+        $this->assertSame( [ 'b' , 'a' , 'c' ] , $this->keys( $model , 'durand rodez inconnu' , $one ) ) ;
+        $this->assertSame( [ 'a' ]             , $this->keys( $model , 'menuiserie durnd inconnu' , $two ) ) ;
+        $this->assertSame( []                  , $this->keys( $model , 'nulle part' , $one ) ) ;
+
+        $this->assertSame( 2 , $model->count( [ Arango::SEARCH => 'durand rodez inconnu' , ...$two ] ) ) ;
+    }
+
+    /**
+     * A field that is locked never counts among the words that are found.
+     *
+     * @throws Throwable
+     */
+    public function testALockedFieldDoesNotCountAsAWord() :void
+    {
+        $model = $this->model( [ Search::ACROSS => true ] ) ;
+        $two   = [ Arango::SEARCH_WORDS => 2 ] ;
+
+        $this->assertSame( [ 'a' ] , $this->keys( $model , 'durand fragile inconnu' , [ ...$two , Arango::AUTHORIZER => static fn() :bool => true  ] ) ) ;
+        $this->assertSame( []      , $this->keys( $model , 'durand fragile inconnu' , [ ...$two , Arango::AUTHORIZER => static fn() :bool => false ] ) ) ;
+    }
+
+    /**
      * A comma separates two searches : « durand lyon » finds nothing, and « rodez » does not complete it.
      *
      * @throws Throwable

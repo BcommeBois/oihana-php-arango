@@ -423,6 +423,29 @@ MIN_MATCH(
 
 ⚠️ Si vous écrivez vous-même une condition de ce genre, gardez `MIN_MATCH` avec le nombre de mots, et n'écrivez pas `(… || …) && (… || …)` : le serveur développe alors toutes les combinaisons, dont le nombre explose avec les mots.
 
+### Demander une partie des mots (`Arango::SEARCH_WORDS`)
+
+« menuiserie durand toulouse » ne trouve rien si « Menuiserie Durand » est à « Rodez ». Pour proposer les fiches les plus proches, une requête peut dire combien de mots suffisent :
+
+```php
+$shops = $model->list( [ Arango::SEARCH => $search ] ) ;
+
+if( $shops === [] )
+{
+    $shops = $model->list( [ Arango::SEARCH => $search , Arango::SEARCH_WORDS => 2 ] ) ; // deux mots suffisent
+}
+```
+
+| `name` | `city` | tous les mots | `SEARCH_WORDS => 2` |
+|---|---|---|---|
+| « Menuiserie Durand » | « Rodez » | ❌ | ✅ |
+| « Charpentes Lebrun » | « Toulouse » | ❌ | ❌ (un seul mot) |
+
+- **Le nombre vaut pour chaque recherche** séparée par une virgule. Plus grand que le nombre de mots, il les exige tous ; plus petit que un, il en exige un.
+- **C'est le code qui décide** : les contrôleurs ne lisent jamais ce nombre dans la requête HTTP.
+- `count()`, les facettes et les bornes suivent la même règle quand ils reçoivent la même clé.
+- **Sans effet** sans `Search::ACROSS`, avec `Logic::OR`, ou sur un seul mot. Rien à synchroniser.
+
 ## Permissions de recherche
 
 `Search::REQUIRES` déclare le(s) **sujet(s) de permission** requis pour chercher — une chaîne ou une liste (sémantique OR) — en miroir exact de [`Field::REQUIRES`](../../projection.md) côté projection. La décision est déléguée à l'**autorizer** de la requête (le closure `Arango::AUTHORIZER`, injecté par le contrôleur et consulté par `isAuthorized()`). Il se déclare à **deux niveaux** :

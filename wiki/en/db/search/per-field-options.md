@@ -423,6 +423,29 @@ MIN_MATCH(
 
 ⚠️ If you write such a condition yourself, keep `MIN_MATCH` with the number of words, and do not write `(… || …) && (… || …)`: the server then expands every combination, whose number explodes with the words.
 
+### Asking for a part of the words (`Arango::SEARCH_WORDS`)
+
+« menuiserie durand toulouse » finds nothing when « Menuiserie Durand » is in « Rodez ». To offer the closest documents, a request may say how many words are enough:
+
+```php
+$shops = $model->list( [ Arango::SEARCH => $search ] ) ;
+
+if( $shops === [] )
+{
+    $shops = $model->list( [ Arango::SEARCH => $search , Arango::SEARCH_WORDS => 2 ] ) ; // two words are enough
+}
+```
+
+| `name` | `city` | every word | `SEARCH_WORDS => 2` |
+|---|---|---|---|
+| « Menuiserie Durand » | « Rodez » | ❌ | ✅ |
+| « Charpentes Lebrun » | « Toulouse » | ❌ | ❌ (one word only) |
+
+- **The number applies to each search** separated by a comma. More than the words there are requires them all; less than one requires one.
+- **The code decides**: the controllers never read this number from the HTTP request.
+- `count()`, the facets and the bounds follow the same rule when they are given the same key.
+- **No effect** without `Search::ACROSS`, with `Logic::OR`, or on a single word. Nothing to synchronize.
+
 ## Search permissions
 
 `Search::REQUIRES` declares the **permission subject(s)** required to search — a string or a list (OR semantics) — mirroring [`Field::REQUIRES`](../../projection.md) on the projection side. The decision is delegated to the request **authorizer** (the `Arango::AUTHORIZER` closure, injected by the controller and consulted by `isAuthorized()`). It is declared at **two levels**:

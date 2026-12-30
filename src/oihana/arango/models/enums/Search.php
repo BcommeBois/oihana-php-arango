@@ -69,6 +69,8 @@ class Search
      * {@see NGRAM} branch apply to each word. A field the request may not search ({@see REQUIRES}) never helps
      * to find a document.
      *
+     * A request may ask for a part of the words only : see {@see \oihana\arango\enums\Arango::SEARCH_WORDS}.
+     *
      * No effect under `OR`, on a term of one word, nor on a View with a single field. The words are never
      * shared between two comma-separated terms. The index does not change : an existing View needs no
      * synchronization.

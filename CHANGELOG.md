@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2026-12-31** — **A request can tell how many words of a search are enough.** With `Search::ACROSS`, every word is required :
+  « menuiserie durand toulouse » finds nothing when « Menuiserie Durand » is in « Rodez », and an application could not offer the
+  closest documents. `Arango::SEARCH_WORDS => 2`, given to `list()` or `count()`, asks for two words at least. The controllers never
+  read it from a request. Without it, the query is the same as before, and there is nothing to synchronize. Documented in
+  `wiki/{fr,en}/db/search/per-field-options.md`.
 - **2026-12-30** — **An element of a list can be written under a condition.** `arrayInsert()`, `arrayMove()`, `arrayRemove()`,
   `arrayReorder()` and `arrayUpdate()` accept `Arango::CONDITIONS` and `Arango::BINDS`, like `update()` and `delete()`. The
   document is checked and written by the same query : another request can no longer change it in between. When it does not meet
