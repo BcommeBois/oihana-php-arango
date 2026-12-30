@@ -21,6 +21,7 @@ use oihana\arango\db\options\UpdateOptions;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\ArrayMode;
 use oihana\arango\models\enums\Side;
+use oihana\arango\models\traits\aql\AqlConditionsTrait;
 use oihana\arango\models\traits\aql\BindTrait;
 
 use oihana\enums\Char;
@@ -104,6 +105,11 @@ use function oihana\core\strings\key;
  * resending it in full. Fields without an item key keep their by-value behaviour, and
  * are the only ones {@see arrayUpdate()} refuses: an in-place edit needs a key.
  *
+ * The five writes of a single document — {@see arrayInsert()}, {@see arrayMove()}, {@see arrayRemove()},
+ * {@see arrayReorder()} and {@see arrayUpdate()} — accept `Arango::CONDITIONS` and `Arango::BINDS`, like `update()` and
+ * `delete()` : the document is written only if it meets them at the very moment of the write, and the method returns
+ * null otherwise.
+ *
  * All write methods emit the {@see HasUpdateSignals} `beforeUpdate` / `afterUpdate`
  * signals, like the other write operations of the model.
  *
@@ -115,9 +121,10 @@ use function oihana\core\strings\key;
  */
 trait DocumentsArrayTrait
 {
-    use ArangoTrait ,
-        BindTrait   ,
-        HasUpdateSignals ;
+    use AqlConditionsTrait ,
+        ArangoTrait        ,
+        BindTrait          ,
+        HasUpdateSignals   ;
 
     /**
      * The AQL variable holding the new array value written back by the `UPDATE`.
@@ -277,19 +284,21 @@ trait DocumentsArrayTrait
      * `... UPDATE doc WITH { field: APPEND(doc.field, @value [, true]) [, counter: LENGTH(...)] [, modified: ...] } ...`
      *
      * @param array{
-     *     owner?  : mixed,           // The value identifying the document.
-     *     field?  : string,          // The embedded array attribute.
-     *     value?  : mixed,           // The element(s) to add (scalar or array).
-     *     side?   : string,          // Side::LEFT (prepend) or Side::RIGHT (append, default).
-     *     mode?   : string,          // Optional per-call ArrayMode override.
-     *     key?    : string,          // The attribute used to locate the document (default '_key').
-     *     prefix? : string,          // The AQL document alias (default 'doc').
-     *     touch?  : bool,            // Update the `modified` timestamp (default true).
-     *     options?: array|object|string|null,
-     *     debug?  : bool
+     *     owner?      : mixed,    // The value identifying the document.
+     *     field?      : string,   // The embedded array attribute.
+     *     value?      : mixed,    // The element(s) to add (scalar or array).
+     *     side?       : string,   // Side::LEFT (prepend) or Side::RIGHT (append, default).
+     *     mode?       : string,   // Optional per-call ArrayMode override.
+     *     key?        : string,   // The attribute used to locate the document (default '_key').
+     *     prefix?     : string,   // The AQL document alias (default 'doc').
+     *     touch?      : bool,     // Update the `modified` timestamp (default true).
+     *     conditions? : string[], // AQL predicates the document must meet to be written.
+     *     binds?      : array,    // The values of the variables of those predicates.
+     *     options?    : array|object|string|null,
+     *     debug?      : bool
      * } $init
      *
-     * @return object|null The updated document, or null if no document matched.
+     * @return object|null The updated document, or null if it does not exist, or does not meet the `conditions`.
      *
      * @throws ArangoException
      * @throws BindException
@@ -359,19 +368,21 @@ trait DocumentsArrayTrait
      * its `modified` date included.
      *
      * @param array{
-     *     owner?   : mixed,    // The value identifying the document.
-     *     field?   : string,   // The embedded array attribute.
-     *     value?   : mixed,    // The element to move, or its item key.
-     *     position?: int,      // The target zero-based index (default 0).
-     *     key?     : string,   // The attribute used to locate the document (default '_key').
-     *     itemKey? : string,   // Optional per-call item-key override.
-     *     prefix?  : string,   // The AQL document alias (default 'doc').
-     *     touch?   : bool,     // Update the `modified` timestamp (default true).
-     *     options? : array|object|string|null,
-     *     debug?   : bool
+     *     owner?      : mixed,    // The value identifying the document.
+     *     field?      : string,   // The embedded array attribute.
+     *     value?      : mixed,    // The element to move, or its item key.
+     *     position?   : int,      // The target zero-based index (default 0).
+     *     key?        : string,   // The attribute used to locate the document (default '_key').
+     *     itemKey?    : string,   // Optional per-call item-key override.
+     *     prefix?     : string,   // The AQL document alias (default 'doc').
+     *     touch?      : bool,     // Update the `modified` timestamp (default true).
+     *     conditions? : string[], // AQL predicates the document must meet to be written.
+     *     binds?      : array,    // The values of the variables of those predicates.
+     *     options?    : array|object|string|null,
+     *     debug?      : bool
      * } $init
      *
-     * @return object|null The updated document, or null if no document matched.
+     * @return object|null The updated document, or null if it does not exist, or does not meet the `conditions`.
      *
      * @throws ArangoException
      * @throws BindException
@@ -506,18 +517,20 @@ trait DocumentsArrayTrait
      * `doc.field[* FILTER CURRENT.<itemKey> != @value]` (`NOT IN` for a list of keys).
      *
      * @param array{
-     *     owner?   : mixed,           // The value identifying the document.
-     *     field?   : string,          // The embedded array attribute.
-     *     value?   : mixed,           // The element(s) to remove, or their item key(s) (scalar or array).
-     *     key?     : string,          // The attribute used to locate the document (default '_key').
-     *     itemKey? : string,          // Optional per-call item-key override.
-     *     prefix?  : string,          // The AQL document alias (default 'doc').
-     *     touch?   : bool,            // Update the `modified` timestamp (default true).
-     *     options? : array|object|string|null,
-     *     debug?   : bool
+     *     owner?      : mixed,    // The value identifying the document.
+     *     field?      : string,   // The embedded array attribute.
+     *     value?      : mixed,    // The element(s) to remove, or their item key(s) (scalar or array).
+     *     key?        : string,   // The attribute used to locate the document (default '_key').
+     *     itemKey?    : string,   // Optional per-call item-key override.
+     *     prefix?     : string,   // The AQL document alias (default 'doc').
+     *     touch?      : bool,     // Update the `modified` timestamp (default true).
+     *     conditions? : string[], // AQL predicates the document must meet to be written.
+     *     binds?      : array,    // The values of the variables of those predicates.
+     *     options?    : array|object|string|null,
+     *     debug?      : bool
      * } $init
      *
-     * @return object|null The updated document, or null if no document matched.
+     * @return object|null The updated document, or null if it does not exist, or does not meet the `conditions`.
      *
      * @throws ArangoException
      * @throws BindException
@@ -588,18 +601,20 @@ trait DocumentsArrayTrait
      * invariant — it cannot introduce a duplicate that was not already there.
      *
      * @param array{
-     *     owner?   : mixed,           // The value identifying the document.
-     *     field?   : string,          // The embedded array attribute.
-     *     value?   : mixed,           // The item keys, in the wanted order.
-     *     key?     : string,          // The attribute used to locate the document (default '_key').
-     *     itemKey? : string,          // Optional per-call item-key override.
-     *     prefix?  : string,          // The AQL document alias (default 'doc').
-     *     touch?   : bool,            // Update the `modified` timestamp (default true).
-     *     options? : array|object|string|null,
-     *     debug?   : bool
+     *     owner?      : mixed,    // The value identifying the document.
+     *     field?      : string,   // The embedded array attribute.
+     *     value?      : mixed,    // The item keys, in the wanted order.
+     *     key?        : string,   // The attribute used to locate the document (default '_key').
+     *     itemKey?    : string,   // Optional per-call item-key override.
+     *     prefix?     : string,   // The AQL document alias (default 'doc').
+     *     touch?      : bool,     // Update the `modified` timestamp (default true).
+     *     conditions? : string[], // AQL predicates the document must meet to be written.
+     *     binds?      : array,    // The values of the variables of those predicates.
+     *     options?    : array|object|string|null,
+     *     debug?      : bool
      * } $init
      *
-     * @return object|null The updated document, or null if no document matched.
+     * @return object|null The updated document, or null if it does not exist, or does not meet the `conditions`.
      *
      * @throws ArangoException
      * @throws BindException
@@ -705,20 +720,22 @@ trait DocumentsArrayTrait
      * in `SORTED_UNIQUE()`.
      *
      * @param array{
-     *     owner?   : mixed,                      // The value identifying the document.
-     *     field?   : string,                     // The embedded array attribute.
-     *     value?     : mixed,                    // The item key of the element to edit.
-     *     patch?     : array|object,             // The partial object merged into that element.
-     *     eraseNull? : bool,                     // Read the nulls of the patch as erasures (default false).
-     *     key?       : string,                   // The attribute used to locate the document (default '_key').
-     *     itemKey?   : string,                   // Optional per-call item-key override.
-     *     prefix?    : string,                   // The AQL document alias (default 'doc').
-     *     touch?     : bool,                     // Update the `modified` timestamp (default true).
-     *     options?   : array|object|string|null,
-     *     debug?     : bool
+     *     owner?      : mixed,        // The value identifying the document.
+     *     field?      : string,       // The embedded array attribute.
+     *     value?      : mixed,        // The item key of the element to edit.
+     *     patch?      : array|object, // The partial object merged into that element.
+     *     eraseNull?  : bool,         // Read the nulls of the patch as erasures (default false).
+     *     key?        : string,       // The attribute used to locate the document (default '_key').
+     *     itemKey?    : string,       // Optional per-call item-key override.
+     *     prefix?     : string,       // The AQL document alias (default 'doc').
+     *     touch?      : bool,         // Update the `modified` timestamp (default true).
+     *     conditions? : string[],     // AQL predicates the document must meet to be written.
+     *     binds?      : array,        // The values of the variables of those predicates.
+     *     options?    : array|object|string|null,
+     *     debug?      : bool
      * } $init
      *
-     * @return object|null The updated document, or null if no document matched.
+     * @return object|null The updated document, or null if it does not exist, or does not meet the `conditions`.
      *
      * @throws ArangoException
      * @throws BindException
@@ -1089,6 +1106,9 @@ trait DocumentsArrayTrait
      * Compiles and executes a single-document array UPDATE (`FOR ... FILTER ... LET ... UPDATE ... RETURN NEW`),
      * emitting the update signals around the write.
      *
+     * The predicates of {@see Arango::CONDITIONS} join the `FILTER` : the document is checked and written by the same
+     * query, so nothing can change it in between. Their {@see Arango::BINDS} are read only when there is a predicate.
+     *
      * @param string|null $field The array attribute name.
      * @param array $lets The ordered LET clauses producing the {@see self::ARRAY_VAR} variable.
      * @param string $filter The FILTER predicate locating the document.
@@ -1110,6 +1130,13 @@ trait DocumentsArrayTrait
      */
     private function runArrayUpdate( ?string $field , array $lets , string $filter , array &$binds , array $init , ?string $found = null ) : ?object
     {
+        $conditions = $this->resolveAqlConditions( $init ) ;
+
+        if ( $conditions !== [] ) // the server refuses a variable that the query does not use
+        {
+            $binds = [ ...( $init[ Arango::BINDS ] ?? [] ) , ...$binds ] ;
+        }
+
         $this->beforeUpdate?->emit( new BeforeUpdate( target : $this , context : $init ) ) ;
 
         [ $lets , $arrayVar ] = $this->arrayRank( $field , $lets , $init ) ;
@@ -1123,7 +1150,7 @@ trait DocumentsArrayTrait
 
         $for   = aqlFor( [ AQL::IN => [ AQL::IN => $this->bindCollection( $binds ) ] ] ) ;
         $write = aqlUpdate( [ AQL::WITH => $with , AQL::OPTIONS => $this->writeOptions( $init , UpdateOptions::class , Operation::UPDATE ) ] ) ;
-        $query = compile( [ $for , aqlFilter( $filter ) , ...$lets , $write , aqlReturn( Clause::NEW ) ] ) ;
+        $query = compile( [ $for , aqlFilter( [ $filter , ...$conditions ] ) , ...$lets , $write , aqlReturn( Clause::NEW ) ] ) ;
 
         if ( $init[ Arango::DEBUG ] ?? false )
         {

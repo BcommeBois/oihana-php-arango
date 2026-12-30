@@ -254,7 +254,7 @@ ligne — sans écraser le `total` de la réponse. Sans `limit`, le `total` est 
 | Contrôleur | Ce qui est annoncé |
 |---|---|
 | `PropertyController` | `get` ; et sur `patch` : `exist`, `update`, `get` (+ `afterWrite`) |
-| `ArrayPropertyController` | `exist` — les requêtes de tableau construisent leur propre `FILTER` et ne lisent pas cet `$init` : la sonde est le seul appel que le crochet gouverne, et c'est là que le périmètre mord ; plus `get` (+ `afterWrite`) quand `RESPOND_WITH_OWNER` relit le document porteur, ou quand l'appelant n'a pas le droit de lire toute la liste |
+| `ArrayPropertyController` | `exist` — le crochet tourne une seule fois, avant la sonde d'existence ; les conditions qu'il pose vont aussi dans l'écriture du tableau ; plus `get` (+ `afterWrite`) quand `RESPOND_WITH_OWNER` relit le document porteur, ou quand l'appelant n'a pas le droit de lire toute la liste |
 | `EdgesController` | `delete` et `exist`, à composer avec `EdgesController::CALL`, qui dit **sur quelle collection** porte l'appel (`from`, `to`, `edges`) |
 | `TraversalController` | `traverse` et `traverseFirst` — ni `list` ni `get` : l'appel part vers le modèle d'arêtes |
 | `ConceptSchemeController` | `list` |
@@ -562,11 +562,11 @@ Une condition qui ne dépend pas de la requête n'a besoin d'aucune sous-classe 
 | l'`update()` de `patch()` | ✅ | rétrécit le `FILTER` de l'écriture : hors périmètre → n'apparie rien → `RETURN NEW` rend `null` → 404 |
 | la relecture qui suit `patch()` | ✅ | c'est aussi une lecture — une réponse d'écriture qui contournerait le périmètre rendrait précisément ce que le périmètre retient |
 | la sonde d'existence de `patch()` et des six opérations de tableau | ✅ | déclare le document absent avant que l'opération ne parte |
-| les six écritures de tableau elles-mêmes | ❌ | elles compilent leur propre `FILTER` et ne lisent pas `Arango::CONDITIONS` ; la sonde ci-dessus est leur garde |
+| les cinq écritures de tableau elles-mêmes | ✅ | les conditions posées avant la sonde sont aussi dans le `FILTER` de l'écriture : hors périmètre → rien n'est écrit → 404 |
 
 L'`update()` **et** la sonde sont périmétrés tous les deux, et ce n'est pas redondant. Deux requêtes peuvent se contredire : un document qui sortait du périmètre entre la sonde et l'écriture était mis à jour quand même. Désormais l'écriture revérifie le prédicat elle-même, atomiquement, et répond 404 au lieu d'écrire.
 
-Les opérations de tableau gardent la sonde pour seul verrou : `arrayInsert()`, `arrayMove()` et leurs sœurs compilent leur propre `FILTER` et ne lisent jamais `Arango::CONDITIONS`, donc enrichir leur init ne changerait rien.
+Les cinq écritures de tableau suivent la même règle : `arrayInsert()`, `arrayMove()` et les trois autres [lisent `Arango::CONDITIONS`](../db/arrays.md#écrire-sous-condition-arangoconditions). Seul `hasItem()`, qui n'écrit rien, s'en tient à la sonde.
 
 #### Un document filtré répond 200, pas 404
 
@@ -672,6 +672,31 @@ class InvoiceLinesController extends ArrayPropertyController
 
 Deux choses que l'option laisse tranquilles : `hasItem()` — une lecture, qui ne touche à rien et n'atteint ni le crochet ni la relecture — et tous les échecs. Un `404` sur une clé d'élément qui ne correspond à rien répond son statut ; l'écriture a été neutralisée, il n'y a donc rien à recalculer ni à relire.
 
+### Écrire seulement si le document le permet encore
+
+Une facture ne se modifie plus une fois envoyée. La vérifier avant l'écriture ne suffit pas : elle peut partir entre les deux. `beforeArrayWrite()` tourne juste avant l'écriture, et les conditions qu'il ajoute sont vérifiées **par l'écriture elle-même**.
+
+```php
+class InvoiceLinesController extends ArrayPropertyController
+{
+    protected function beforeArrayWrite( ?Request $request , array $args , array &$write ) : void
+    {
+        $write[ Arango::CONDITIONS ][]      = equal( key( 'status' , AQL::DOC ) , '@status' ) ;
+        $write[ Arango::BINDS ][ 'status' ] = 'draft' ;
+    }
+
+    protected function respondNothingWritten( ?Request $request , ?Response $response , array $args , array $init ) : mixed
+    {
+        return $this->fail( $request , $response , HttpStatusCode::CONFLICT , 'This invoice is no longer a draft' ) ;
+    }
+}
+```
+
+- `$write` contient toute l'écriture : `OWNER`, `FIELD`, `VALUE`, et selon l'opération `SIDE`, `POSITION` ou `PATCH`. La valeur est déjà calculée.
+- Ces conditions ne valent **que pour l'écriture**. Ni `afterArrayWrite()`, ni la relecture du document propriétaire ne les reçoivent : l'écriture a pu changer ce qu'elles testent.
+- Quand rien n'a été écrit, `afterArrayWrite()` ne tourne pas, et la réponse vient de `respondNothingWritten()`. C'est un `404` par défaut : la bibliothèque ne sait pas si le document a été supprimé ou s'il ne remplit pas les conditions. À votre contrôleur de donner la vraie raison.
+- `hasItem()` n'écrit rien : ces deux méthodes ne le concernent pas.
+
 ### Une liste que l'appelant n'a pas le droit de lire
 
 Les six opérations suivent le verrou de la liste (`Field::REQUIRES`), et ceux de ses éléments. Une écriture se fait toujours : le droit d'écrire est celui de la route. Seule la réponse change.
@@ -701,7 +726,7 @@ La réponse d'une écriture est alors une seconde lecture, celle que fait déjà
 | Code | Quand |
 |---|---|
 | `400 Bad Request` | la propriété ciblée n'est pas déclarée dans `AQL::ARRAYS` du modèle |
-| `404 Not Found` | le document propriétaire n'existe pas ; ou (`hasItem`) la valeur est absente du tableau, ou l'appelant n'a pas le droit de la lire ; ou (`moveItem`) la valeur est absente du tableau ; ou (`moveItem`/`updateItem` par clé) aucun élément ne porte la clé demandée |
+| `404 Not Found` | le document propriétaire n'existe pas, ou ne remplit plus les [conditions de l'écriture](#écrire-seulement-si-le-document-le-permet-encore) ; ou (`hasItem`) la valeur est absente du tableau, ou l'appelant n'a pas le droit de la lire ; ou (`moveItem`) la valeur est absente du tableau ; ou (`moveItem`/`updateItem` par clé) aucun élément ne porte la clé demandée |
 | `422 Unprocessable Entity` | l'opération **n'existe pas** sur cette propriété : `moveItem`/`reorderItems` sur un champ `sortedSet`, `updateItem`/`reorderItems` sur une propriété sans clé d'élément, ou une propriété déclarée à la fois `sortedSet` et [numérotée](../db/arrays.md#numéroter-les-éléments-arangoposition_key) |
 
 Les six opérations — `hasItem` compris — passent d'abord par la sonde d'existence du document propriétaire. C'est la couture sur laquelle agit un [périmètre](#périmétrer-un-contrôleur-de-propriété) : un propriétaire hors périmètre est déclaré absent, et ni l'écriture ni la réponse d'appartenance ne sont atteintes. Dire « cette valeur est bien dans le tableau » d'un document que l'appelant n'a pas le droit de voir serait déjà une divulgation.

@@ -11,9 +11,12 @@ use oihana\arango\models\enums\ArrayMode;
 use oihana\arango\controllers\enums\ModelOperation;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
+use Psr\Http\Message\ResponseInterface as Response;
+use Psr\Http\Message\ServerRequestInterface as Request;
 use ReflectionException;
 use tests\oihana\arango\controllers\mocks\ThrowingDocuments;
 use tests\oihana\arango\models\traits\documents\mocks\MockDocuments;
@@ -712,6 +715,196 @@ class ArrayPropertyControllerTest extends ControllerTestCase
         $this->assertSame( [] , $controller->written ) ;
     }
 
+    // ---- the conditions of a write --------------------------------------
+
+    /**
+     * The five writes, by the name of the model method each one ends on.
+     *
+     * @return array<string,array{0:string,1:string,2:string,3:array,4:array}>
+     */
+    public static function writes() :array
+    {
+        $item = [ Arango::ID => 'p42' , Arango::VALUE => 'c1' ] ;
+        $list = [ Arango::ID => 'p42' ] ;
+
+        return
+        [
+            'add'     => [ 'addItem'      , 'arrayInsert'  , 'POST'   , $list , [ Arango::VALUE => [ 'id' => 'c3' ] ] ] ,
+            'move'    => [ 'moveItem'     , 'arrayMove'    , 'PATCH'  , $item , [ Arango::POSITION => 1 ] ] ,
+            'remove'  => [ 'removeItem'   , 'arrayRemove'  , 'DELETE' , $item , [] ] ,
+            'reorder' => [ 'reorderItems' , 'arrayReorder' , 'PUT'    , $list , [ Arango::VALUE => [ 'c2' , 'c1' ] ] ] ,
+            'update'  => [ 'updateItem'   , 'arrayUpdate'  , 'PUT'    , $item , [ 'rating' => 4 ] ] ,
+        ] ;
+    }
+
+    /**
+     * A recording model whose `chapters` are targeted by key.
+     *
+     * @param object|null $written What a write returns, or null when it matches nothing.
+     *
+     * @return RecordingDocuments
+     */
+    private function recordingModel( ?object $written ) :RecordingDocuments
+    {
+        $model = new RecordingDocuments( 'Playlist' ) ;
+        $model->arrays       = [ 'chapters' => [ Arango::MODE => ArrayMode::LIST , Arango::COUNTER => null , Arango::ITEM_KEY => 'id' ] ] ;
+        $model->firstResult  = 1 ; // exist() → true
+        $model->objectResult = $written ;
+        return $model ;
+    }
+
+    /**
+     * The condition of the hook reaches the write, and nothing else : the write may change what it tests, so the
+     * reading that builds the response would no longer find the document.
+     *
+     * @param string $operation The operation of the controller.
+     * @param string $method    The write of the model.
+     * @param string $verb      The HTTP method.
+     * @param array  $args      The route placeholders.
+     * @param array  $body      The request body.
+     *
+     * @return void
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     */
+    #[DataProvider( 'writes' )]
+    public function testTheConditionOfTheHookReachesTheWriteAlone( string $operation , string $method , string $verb , array $args , array $body ) :void
+    {
+        $model      = $this->recordingModel( $this->keyedModel()->objectResult ) ;
+        $controller = $this->makeRecordingArrayPropertyController( $model , [ self::PROPERTY => 'chapters' , ArrayPropertyController::RESPOND_WITH_OWNER => true ] ) ;
+
+        $controller->onBeforeWrite = static fn( array $write ) :array =>
+        [
+            ...$write ,
+            Arango::CONDITIONS => [ 'doc.status == @status' ] ,
+            Arango::BINDS      => [ 'status' => 'draft' ] ,
+        ] ;
+
+        $controller->{ $operation }( $this->makeRequest( [] , $verb )->withParsedBody( $body ) , null , $args ) ;
+
+        $this->assertSame( [ 'doc.status == @status' ] , $model->initOf( $method )[ Arango::CONDITIONS ] ?? null ) ;
+        $this->assertSame( [ 'status' => 'draft' ]     , $model->initOf( $method )[ Arango::BINDS      ] ?? null ) ;
+
+        $this->assertSame( [] , $model->initOf( 'exist' )[ Arango::CONDITIONS ] ?? [] ) ;
+        $this->assertSame( [] , $model->lastInitOf( 'get' )[ Arango::CONDITIONS ] ?? [] ) ;
+        $this->assertSame( [] , $controller->writtenInits[ 0 ][ Arango::CONDITIONS ] ?? [] ) ;
+    }
+
+    /**
+     * The hook runs last, on the complete write : a condition may rest on what the value was computed from. A reading
+     * does not reach it.
+     *
+     * @return void
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     */
+    public function testTheHookSeesTheResolvedWriteAndNeverARead() :void
+    {
+        $controller = $this->makeRecordingArrayPropertyController( $this->keyedModel() , [ self::PROPERTY => 'chapters' ] ) ;
+        $args       = [ Arango::ID => 'p42' , Arango::VALUE => 'c1' ] ;
+
+        $controller->updateItem( $this->makeRequest( [] , 'PUT' )->withParsedBody( [ 'rating' => 4 ] ) , null , $args ) ;
+        $controller->hasItem( null , null , $args ) ;
+
+        $this->assertCount( 1 , $controller->writes ) ;
+        $this->assertSame( 'p42'             , $controller->writes[ 0 ][ Arango::OWNER ] ) ;
+        $this->assertSame( 'chapters'        , $controller->writes[ 0 ][ Arango::FIELD ] ) ;
+        $this->assertSame( 'c1'              , $controller->writes[ 0 ][ Arango::VALUE ] ) ;
+        $this->assertSame( [ 'rating' => 4 ] , $controller->writes[ 0 ][ Arango::PATCH ] ) ;
+    }
+
+    /**
+     * A write that matched no document answers 404, never a 200 over an empty result. Nothing follows it : neither the
+     * post-write hook, nor the reading of the owner.
+     *
+     * @param string $operation The operation of the controller.
+     * @param string $method    The write of the model.
+     * @param string $verb      The HTTP method.
+     * @param array  $args      The route placeholders.
+     * @param array  $body      The request body.
+     *
+     * @return void
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     */
+    #[DataProvider( 'writes' )]
+    public function testAWriteThatMatchedNothingAnswers404( string $operation , string $method , string $verb , array $args , array $body ) :void
+    {
+        foreach ( [ false , true ] as $respondWithOwner )
+        {
+            $model      = $this->recordingModel( null ) ;
+            $controller = $this->makeRecordingArrayPropertyController( $model , [ self::PROPERTY => 'chapters' , ArrayPropertyController::RESPOND_WITH_OWNER => $respondWithOwner ] ) ;
+            $response   = $controller->{ $operation }( $this->makeRequest( [] , $verb )->withParsedBody( $body ) , $this->makeResponse() , $args ) ;
+
+            $this->assertSame( 404 , $response->getStatusCode() ) ;
+            $this->assertStringContainsString( 'does not exist' , (string) $response->getBody() ) ;
+            $this->assertContains( $method , $model->methods() ) ;
+            $this->assertNotContains( 'get' , $model->methods() ) ;
+            $this->assertSame( [] , $controller->written ) ;
+        }
+    }
+
+    /**
+     * A move by value, whose value is there, but whose owner matched nothing at the moment of the write.
+     *
+     * @return void
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     */
+    public function testAMoveByValueThatMatchedNothingAnswers404() :void
+    {
+        $model = $this->model() ;
+        $model->objectResult = null ;
+
+        $response = $this->controller( $model )->moveItem
+        (
+            $this->makeRequest( [] , 'PATCH' )->withParsedBody( [ Arango::POSITION => 1 ] ) ,
+            $this->makeResponse() ,
+            [ Arango::ID => 'p42' , Arango::VALUE => 'A' ]
+        ) ;
+
+        $this->assertSame( 404 , $response->getStatusCode() ) ;
+    }
+
+    /**
+     * A controller that states its own conditions gives the real reason of the refusal.
+     *
+     * @return void
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     */
+    public function testAControllerMayGiveItsOwnReason() :void
+    {
+        $model      = $this->recordingModel( null ) ;
+        $controller = new class( ...$this->controllerArgsOf( $model , [ self::PROPERTY => 'chapters' ] ) ) extends ArrayPropertyController
+        {
+            protected function respondNothingWritten( ?Request $request , ?Response $response , array $args , array $init ) : mixed
+            {
+                return $this->fail( $request , $response , 409 , 'The playlist ' . $args[ Arango::ID ] . ' is closed' ) ;
+            }
+        } ;
+
+        $response = $controller->removeItem( null , $this->makeResponse() , [ Arango::ID => 'p42' , Arango::VALUE => 'c1' ] ) ;
+
+        $this->assertSame( 409 , $response->getStatusCode() ) ;
+        $this->assertStringContainsString( 'The playlist p42 is closed' , (string) $response->getBody() ) ;
+    }
+
     // ---- responding with the owner document ------------------------------
 
     /**
@@ -897,10 +1090,9 @@ class ArrayPropertyControllerTest extends ControllerTestCase
     }
 
     /**
-     * ⚠ An array operation announces `exist`, and that is not an approximation: the
-     * array queries build their own `FILTER` and never read this init, so the
-     * existence probe is the only model call this hook governs — which is exactly why
-     * the guard is where a scope bites.
+     * An array operation announces `exist` : the hook runs once, before the existence
+     * probe, which is where a scope bites first. The conditions it poses then reach the
+     * write as well.
      */
     public function testTheHookIsToldItGovernsTheExistenceProbe() :void
     {

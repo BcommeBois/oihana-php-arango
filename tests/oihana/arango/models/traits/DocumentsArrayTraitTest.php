@@ -1980,4 +1980,132 @@ final class DocumentsArrayTraitTest extends TestCase
         $this->assertSame( 1 , $before ) ;
         $this->assertSame( 1 , $after ) ;
     }
+
+    // ---------------------------------------------------------------- conditions
+
+    /**
+     * The five writes of a single document, each on a field that accepts it.
+     *
+     * @return array<string,array{0:string,1:array}>
+     */
+    public static function conditionalWrites() :array
+    {
+        return
+        [
+            'insert'  => [ 'arrayInsert'  , [ Arango::VALUE => [ 'id' => 'c3' ] ] ] ,
+            'move'    => [ 'arrayMove'    , [ Arango::VALUE => 'c1' , Arango::POSITION => 1 ] ] ,
+            'remove'  => [ 'arrayRemove'  , [ Arango::VALUE => 'c1' ] ] ,
+            'reorder' => [ 'arrayReorder' , [ Arango::VALUE => [ 'c2' , 'c1' ] ] ] ,
+            'update'  => [ 'arrayUpdate'  , [ Arango::VALUE => 'c1' , Arango::PATCH => [ 'title' => 'Intro' ] ] ] ,
+        ] ;
+    }
+
+    /**
+     * The condition joins the `FILTER` of the write itself, next to the key of the document, and brings its value.
+     *
+     * @param string $method The array write.
+     * @param array  $init   Its own arguments.
+     *
+     * @return void
+     */
+    #[DataProvider( 'conditionalWrites' )]
+    public function testAConditionJoinsTheFilterOfTheWrite( string $method , array $init ) :void
+    {
+        $stub = $this->stub() ;
+        $stub->{ $method }
+        ([
+            ...$init ,
+            Arango::OWNER      => 'p42' ,
+            Arango::FIELD      => 'chapters' ,
+            Arango::CONDITIONS => [ 'doc.status == @status' ] ,
+            Arango::BINDS      => [ 'status' => 'draft' ] ,
+        ]) ;
+
+        $this->assertMatchesRegularExpression( '/ FILTER doc\._key == @q_\d+ && doc\.status == @status LET /' , $stub->lastQuery ) ;
+        $this->assertSame( 'draft' , $stub->lastBinds[ 'status' ] ?? null ) ;
+        $this->assertContains( 'p42' , $stub->lastBinds ) ;
+    }
+
+    /**
+     * An « or » stays inside its parentheses : it can never widen the write to another document.
+     *
+     * @return void
+     *
+     * @throws ArangoException
+     * @throws BindException
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     * @throws Throwable
+     */
+    public function testAnAlternativeNeverEscapesTheKeyOfTheDocument() :void
+    {
+        $stub = $this->stub() ;
+        $stub->arrayRemove
+        ([
+            Arango::OWNER      => 'p42' ,
+            Arango::FIELD      => 'tracks' ,
+            Arango::VALUE      => 'A' ,
+            Arango::CONDITIONS => [ 'doc.open == true || doc.shared == true' , 'doc.lock == null' ] ,
+        ]) ;
+
+        $this->assertStringContainsString( ' && (doc.open == true || doc.shared == true) && doc.lock == null LET ' , $stub->lastQuery ) ;
+    }
+
+    /**
+     * Without a condition, the query and its variables are the ones of always : the server refuses a variable that the
+     * query does not use, so values given alone are left out.
+     *
+     * @param string $method The array write.
+     * @param array  $init   Its own arguments.
+     *
+     * @return void
+     */
+    #[DataProvider( 'conditionalWrites' )]
+    public function testValuesWithoutAConditionAreLeftOut( string $method , array $init ) :void
+    {
+        $init = [ ...$init , Arango::OWNER => 'p42' , Arango::FIELD => 'chapters' ] ;
+
+        $plain = $this->stub() ;
+        $plain->{ $method }( $init ) ;
+
+        $stub = $this->stub() ;
+        $stub->{ $method }( [ ...$init , Arango::CONDITIONS => [] , Arango::BINDS => [ 'status' => 'draft' ] ] ) ;
+
+        $this->assertEquals // the patch is bound as an object
+        (
+            $this->normalize( $plain->lastQuery , $plain->lastBinds ) ,
+            $this->normalize( $stub->lastQuery  , $stub->lastBinds  )
+        ) ;
+    }
+
+    /**
+     * A variable of the caller cannot send the write to another collection.
+     *
+     * @return void
+     *
+     * @throws ArangoException
+     * @throws BindException
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     * @throws Throwable
+     */
+    public function testAVariableOfTheCallerCannotReplaceTheCollection() :void
+    {
+        $this->expectException( BindException::class ) ;
+
+        $this->stub()->arrayRemove
+        ([
+            Arango::OWNER      => 'p42' ,
+            Arango::FIELD      => 'tracks' ,
+            Arango::VALUE      => 'A' ,
+            Arango::CONDITIONS => [ 'doc.status == @status' ] ,
+            Arango::BINDS      => [ 'status' => 'draft' , '@collection' => 'Users' ] ,
+        ]) ;
+    }
 }

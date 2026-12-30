@@ -44,9 +44,8 @@ use oihana\controllers\traits\ModelCallTrait;
  * nothing in the `UPDATE` even if it slipped past it: the two no longer have to
  * agree across a window in which the document may have moved.
  *
- * The six array operations of {@see ArrayPropertyController} are the exception:
- * they build their own `FILTER` and do not read `Arango::CONDITIONS`, so the
- * scoped existence probe remains their only gate.
+ * The five array writes of {@see ArrayPropertyController} follow the same rule:
+ * the scoped existence probe first, then the same conditions in their own `FILTER`.
  */
 class PropertyController extends Controller
 {

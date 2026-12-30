@@ -38,8 +38,9 @@ use function oihana\core\strings\key;
  * response. Common error responses (built by every method through {@see runArrayOp()}):
  *
  * - **400 Bad Request** — the configured property is not a declared array field.
- * - **404 Not Found** — the owner document does not exist (or, for {@see hasItem()},
- *   the value is not present in the array).
+ * - **404 Not Found** — the owner document does not exist, or no longer met the
+ *   conditions of the write when it ran (or, for {@see hasItem()}, the value is not
+ *   present in the array).
  * - **422 Unprocessable Entity** — the operation does not exist on that property: a
  *   {@see moveItem()} or {@see reorderItems()} on a `sortedSet`, an {@see updateItem()}
  *   or {@see reorderItems()} on a property declaring no item key. The rule is stated
@@ -111,16 +112,18 @@ trait ArrayPropertyControllerTrait
     {
         return $this->runArrayOp( $request , $response , $args , $init , function( mixed $owner , Documents $model , array $init ) use ( $request , $response , $args )
         {
-            $document = $model->arrayInsert
-            ([
+            $write =
+            [
                 ...$init ,
                 Arango::OWNER => $owner ,
                 Arango::FIELD => $this->property ,
                 Arango::VALUE => $this->resolveItemValue( $request , $args ) ,
                 Arango::SIDE  => $init[ Arango::SIDE ] ?? $this->bodyParam( $request , Arango::SIDE ) ,
-            ]) ;
+            ] ;
 
-            return $this->respondAfterWrite( $request , $response , $args , $init , $document ) ;
+            $this->beforeArrayWrite( $request , $args , $write ) ;
+
+            return $this->respondAfterWrite( $request , $response , $args , $init , $model->arrayInsert( $write ) ) ;
         }) ;
     }
 
@@ -214,13 +217,15 @@ trait ArrayPropertyControllerTrait
                 return $this->valueNotFound( $request , $response ) ;
             }
 
-            $document = $model->arrayMove
-            ([
+            $write =
+            [
                 ...$target ,
                 Arango::POSITION => (int) ( $init[ Arango::POSITION ] ?? $this->bodyParam( $request , Arango::POSITION ) ?? 0 ) ,
-            ]) ;
+            ] ;
 
-            return $this->respondWithItem( $request , $response , $args , $init , $document , $itemKey , $value ) ;
+            $this->beforeArrayWrite( $request , $args , $write ) ;
+
+            return $this->respondWithItem( $request , $response , $args , $init , $model->arrayMove( $write ) , $itemKey , $value ) ;
         }) ;
     }
 
@@ -244,15 +249,17 @@ trait ArrayPropertyControllerTrait
     {
         return $this->runArrayOp( $request , $response , $args , $init , function( mixed $owner , Documents $model , array $init ) use ( $request , $response , $args )
         {
-            $document = $model->arrayRemove
-            ([
+            $write =
+            [
                 ...$init ,
                 Arango::OWNER => $owner ,
                 Arango::FIELD => $this->property ,
                 Arango::VALUE => $this->resolveItemValue( $request , $args ) ,
-            ]) ;
+            ] ;
 
-            return $this->respondAfterWrite( $request , $response , $args , $init , $document ) ;
+            $this->beforeArrayWrite( $request , $args , $write ) ;
+
+            return $this->respondAfterWrite( $request , $response , $args , $init , $model->arrayRemove( $write ) ) ;
         }) ;
     }
 
@@ -283,15 +290,17 @@ trait ArrayPropertyControllerTrait
     {
         return $this->runArrayOp( $request , $response , $args , $init , function( mixed $owner , Documents $model , array $init ) use ( $request , $response , $args )
         {
-            $document = $model->arrayReorder
-            ([
+            $write =
+            [
                 ...$init ,
                 Arango::OWNER => $owner ,
                 Arango::FIELD => $this->property ,
                 Arango::VALUE => $this->resolveItemValue( $request , $args ) ,
-            ]) ;
+            ] ;
 
-            return $this->respondAfterWrite( $request , $response , $args , $init , $document ) ;
+            $this->beforeArrayWrite( $request , $args , $write ) ;
+
+            return $this->respondAfterWrite( $request , $response , $args , $init , $model->arrayReorder( $write ) ) ;
         }) ;
     }
 
@@ -327,16 +336,18 @@ trait ArrayPropertyControllerTrait
             $itemKey = $this->resolveItemKey( $model , $init ) ;
             $value   = $this->resolveItemValue( $request , $args ) ;
 
-            $document = $model->arrayUpdate
-            ([
+            $write =
+            [
                 ...$init ,
                 Arango::OWNER => $owner ,
                 Arango::FIELD => $this->property ,
                 Arango::VALUE => $value ,
                 Arango::PATCH => $init[ Arango::PATCH ] ?? $request?->getParsedBody() ?? [] ,
-            ]) ;
+            ] ;
 
-            return $this->respondWithItem( $request , $response , $args , $init , $document , $itemKey , $value ) ;
+            $this->beforeArrayWrite( $request , $args , $write ) ;
+
+            return $this->respondWithItem( $request , $response , $args , $init , $model->arrayUpdate( $write ) , $itemKey , $value ) ;
         }) ;
     }
 
@@ -356,8 +367,9 @@ trait ArrayPropertyControllerTrait
      * what stood one write ago.
      *
      * It does **not** run when the operation answered a failure : an item key matching no
-     * element ({@see self::respondWithItem()}) touched nothing, so there is nothing to
-     * recompute.
+     * element ({@see self::respondWithItem()}), or an owner that no longer meets the
+     * conditions of the write ({@see self::respondNothingWritten()}), means that nothing
+     * was written, so there is nothing to recompute.
      *
      * 🚨 **The document it receives is the raw `RETURN NEW`** — hydrated by the model's
      * alters, but never passed through `AQL::FIELDS`. Read it for what the write changed ;
@@ -367,11 +379,48 @@ trait ArrayPropertyControllerTrait
      * @param ?Request $request The current PSR-7 request (null in CLI / test contexts).
      * @param array $args Route placeholders (`id`).
      * @param array $init The enriched init of the operation.
-     * @param ?object $document The document the write returned, or null when it matched nothing.
+     * @param ?object $document The document the write returned.
      *
      * @return void
      */
     protected function afterArrayWrite( ?Request $request , array $args , array $init , ?object $document ) : void
+    {
+        // no-op
+    }
+
+    /**
+     * Runs right before an array write, once its value is resolved. A no-op here, for a
+     * subclass to override.
+     *
+     * This is where a controller states **the conditions of the write** : the predicates it
+     * adds to {@see Arango::CONDITIONS} join the `FILTER` of the write itself, so the owner
+     * document is checked and written by the same query. A check made earlier, on a document
+     * already read, leaves time for another request to change it.
+     *
+     * ```php
+     * protected function beforeArrayWrite( ?Request $request , array $args , array &$write ) : void
+     * {
+     *     $write[ Arango::CONDITIONS ][]      = equal( key( 'status' , AQL::DOC ) , '@status' ) ;
+     *     $write[ Arango::BINDS ][ 'status' ] = 'draft' ;
+     * }
+     * ```
+     *
+     * An owner that does not meet them is not written, and the operation answers
+     * {@see self::respondNothingWritten()}.
+     *
+     * The conditions stated here govern the write **alone** : neither
+     * {@see self::afterArrayWrite()} nor the reading of the owner that builds the response
+     * receives them. The write may well have changed what they test.
+     *
+     * It does not run for {@see self::hasItem()}, which writes nothing.
+     *
+     * @param ?Request $request The current PSR-7 request (null in CLI / test contexts).
+     * @param array $args Route placeholders (`id`, `value`).
+     * @param array $write The complete init of the write, about to be handed to the model (by reference).
+     *
+     * @return void
+     */
+    protected function beforeArrayWrite( ?Request $request , array $args , array &$write ) : void
     {
         // no-op
     }
@@ -422,6 +471,28 @@ trait ArrayPropertyControllerTrait
     }
 
     /**
+     * The answer to a write that matched no document : the owner was deleted since the
+     * existence probe, or it does not meet the conditions of the write
+     * ({@see self::beforeArrayWrite()}, or a scope).
+     *
+     * **404** by default, in the words of an unknown owner : the library cannot tell the two
+     * cases apart, and saying that the document exists would disclose one the caller may not
+     * see. A controller that states its own conditions overrides it to give the real reason,
+     * a `409` for instance.
+     *
+     * @param ?Request $request
+     * @param ?Response $response
+     * @param array $args Route placeholders (`id`, `value`).
+     * @param array $init The enriched init of the operation, without the conditions of the write alone.
+     *
+     * @return mixed
+     */
+    protected function respondNothingWritten( ?Request $request , ?Response $response , array $args , array $init ) : mixed
+    {
+        return $this->ownerNotFound( $request , $response , $args ) ;
+    }
+
+    /**
      * Tells whether one of the given elements carries `value` under the `itemKey`
      * attribute (a dotted path is supported, like the model side).
      *
@@ -442,6 +513,27 @@ trait ArrayPropertyControllerTrait
             $items ,
             // A scalar element carries no attribute at all: it can never match a key.
             static fn( mixed $item ) :bool => ( is_array( $item ) || is_object( $item ) ) && getKeyValue( $item , $itemKey ) === $value
+        ) ;
+    }
+
+    /**
+     * The answer to an operation on an owner document that does not exist, or that the
+     * scope of the caller hides.
+     *
+     * @param ?Request $request
+     * @param ?Response $response
+     * @param array $args Route placeholders (`id`).
+     *
+     * @return mixed The 404 response.
+     */
+    private function ownerNotFound( ?Request $request , ?Response $response , array $args ) : mixed
+    {
+        return $this->fail
+        (
+            request  : $request ,
+            response : $response ,
+            code     : HttpStatusCode::NOT_FOUND ,
+            details  : sprintf( 'The document "%s" does not exist' , $args[ Schema::ID ] ?? 'undefined' ) ,
         ) ;
     }
 
@@ -505,6 +597,9 @@ trait ArrayPropertyControllerTrait
      * response built before it would state the values of one write ago. Every write of
      * this trait therefore ends here, and nowhere else.
      *
+     * A write that matched no document answers {@see self::respondNothingWritten()} instead,
+     * and the hook does not run.
+     *
      * Two shapes, decided once by the route rather than per request :
      *
      * - by default, **the array property** — what an element write has always answered. To a caller who may not read
@@ -519,18 +614,22 @@ trait ArrayPropertyControllerTrait
      * @param ?Response $response
      * @param array $args Route placeholders (`id`).
      * @param array $init The enriched init of the operation.
-     * @param ?object $document The document the write returned (`RETURN NEW`).
+     * @param ?object $document The document the write returned (`RETURN NEW`), or null when it matched none.
      *
      * @return mixed
      */
     private function respondAfterWrite( ?Request $request , ?Response $response , array $args , array $init , ?object $document ) : mixed
     {
+        if ( $document === null )
+        {
+            return $this->respondNothingWritten( $request , $response , $args , $init ) ;
+        }
+
         $this->afterArrayWrite( $request , $args , $init , $document ) ;
 
         $data = match( true )
         {
             $this->respondWithOwner                                                        => $this->reloadOwner( $request , $args , $init ) ,
-            $document === null                                                             => null ,
             isReadAuthorized( $this->property , modelProjections( $this->model ) , $init ) => $document->{ $this->property } ?? null ,
             default                                                                        => $this->reloadProperty( $request , $args , $init , $document ) ,
         } ;
@@ -556,7 +655,7 @@ trait ArrayPropertyControllerTrait
      * @param ?Response $response
      * @param array $args Route placeholders (`id`).
      * @param array $init The enriched init of the operation.
-     * @param ?object $document The document returned by the write (`RETURN NEW`).
+     * @param ?object $document The document returned by the write (`RETURN NEW`), or null when it matched none.
      * @param ?string $itemKey The resolved item key, or null when the property is targeted by value.
      * @param mixed $value The requested item key.
      *
@@ -564,7 +663,7 @@ trait ArrayPropertyControllerTrait
      */
     private function respondWithItem( ?Request $request , ?Response $response , array $args , array $init , ?object $document , ?string $itemKey , mixed $value ) : mixed
     {
-        if ( $itemKey !== null && !$this->containsItemKey( $document?->{ $this->property } ?? null , $itemKey , $value ) )
+        if ( $document !== null && $itemKey !== null && !$this->containsItemKey( $document->{ $this->property } ?? null , $itemKey , $value ) )
         {
             return $this->fail
             (
@@ -585,12 +684,13 @@ trait ArrayPropertyControllerTrait
      * owner document exists, then runs the given operation. Maps thrown exceptions to a
      * standardized failure response.
      *
-     * **The existence guard is the gate.** The array queries build their own `FILTER`
-     * and do not read `Arango::CONDITIONS` — enriching their init would change nothing.
-     * `exist()` does read it ({@see \oihana\arango\models\traits\queries\ExistQueryTrait}),
-     * so an owner document outside the scope answers 404 here and the operation is never
-     * reached. That is why the guard runs for **every** operation, reads included: a
-     * membership answer on a document the caller may not see is itself a disclosure.
+     * **The existence guard is the first gate.** `exist()` reads `Arango::CONDITIONS`
+     * ({@see \oihana\arango\models\traits\queries\ExistQueryTrait}), so an owner document
+     * outside the scope answers 404 here and the operation is never reached. That is why the
+     * guard runs for **every** operation, reads included: a membership answer on a document
+     * the caller may not see is itself a disclosure. The five writes then carry the same
+     * conditions in their own `FILTER` : a document that left the scope since the guard is
+     * not written either ({@see self::respondNothingWritten()}).
      *
      * The enriched init is handed to the operation as its third argument rather than
      * captured by the closure — a closure created at the call site captures `$init` by
@@ -637,23 +737,16 @@ trait ArrayPropertyControllerTrait
             // The single seam every array operation passes through: enriching the
             // init here is what puts the six of them behind the same scope as
             // get() and patch(). It must run *before* the existence guard — that
-            // guard is where a scope actually bites (see the method docblock).
-            // `exist` and not the array operation that follows: the array queries build
-            // their own FILTER and never read this init, so the probe is the only model
-            // call this hook governs — which is exactly why the guard is the gate.
+            // guard is where a scope bites first (see the method docblock).
+            // `exist` is announced, and not the array operation that follows: the hook
+            // runs once, before the probe. The conditions it poses reach the write too.
             $init[ Arango::OPERATION ] = ModelOperation::EXIST ;
 
             $this->beforeModelCall( $request , $init ) ;
 
             if ( !$model->exist( [ ...$init , Arango::VALUE => $owner ] ) )
             {
-                return $this->fail
-                (
-                    request  : $request ,
-                    response : $response ,
-                    code     : HttpStatusCode::NOT_FOUND ,
-                    details  : sprintf( 'The document "%s" does not exist' , $owner ?? 'undefined' ) ,
-                ) ;
+                return $this->ownerNotFound( $request , $response , $args ) ;
             }
 
             return $operation( $owner , $model , $init ) ;

@@ -265,10 +265,48 @@ Une par une :
 | `Arango::VALUE` | — | L'élément (ou les éléments) concerné(s) — ou **sa clé**, si le champ déclare un `ITEM_KEY`. |
 | `Arango::ITEM_KEY` | *(config du champ)* | Override ponctuel de l'attribut qui identifie un élément. Voir [ciblage par clé](#cibler-un-élément-par-sa-clé-arangoitem_key). |
 | `Arango::POSITION_KEY` | *(config du champ)* | Override ponctuel de l'attribut qui porte le rang. Voir [numérotation](#numéroter-les-éléments-arangoposition_key). |
+| `Arango::CONDITIONS` | — | Les conditions que le document doit remplir pour être écrit. Voir [écrire sous condition](#écrire-sous-condition-arangoconditions). |
+| `Arango::BINDS` | — | Les valeurs des variables de ces conditions. |
 | `Arango::TOUCH` | `true` | Met `modified` à `DATE_ISO8601(DATE_NOW())` ; `false` pour ne pas y toucher. |
 | `Arango::DEBUG` | `false` | Journalise la requête AQL compilée. |
 
 > **Convention `OWNER`/`VALUE`** : ici `OWNER` localise le document et `VALUE` est l'élément du tableau. (Ailleurs dans la lib, `VALUE` localise le document ; `OWNER` lève l'ambiguïté pour les opérations sur tableaux.)
+
+### Écrire sous condition (`Arango::CONDITIONS`)
+
+Alice retire un morceau d'une playlist au moment où Paul la ferme. Le code d'Alice a lu la playlist et vérifié qu'elle est ouverte, mais Paul l'a fermée avant l'écriture : le morceau est retiré d'une playlist fermée.
+
+Pour l'éviter, la vérification se fait **dans l'écriture** :
+
+```php
+use oihana\arango\db\enums\AQL ;
+
+use function oihana\arango\db\operators\equal ;
+use function oihana\core\strings\key ;
+
+$playlist = $playlists->arrayRemove([
+    Arango::OWNER      => 'playlist-42',
+    Arango::FIELD      => 'tracks',
+    Arango::VALUE      => 'track-A',
+    Arango::CONDITIONS => [ equal( key( 'status' , AQL::DOC ) , '@status' ) ],
+    Arango::BINDS      => [ 'status' => 'open' ],
+]);
+
+if ( $playlist === null )
+{
+    // La playlist n'existe pas, ou elle n'est plus ouverte : rien n'a été écrit.
+}
+```
+```aql
+FOR doc IN @@collection FILTER doc._key == @key && doc.status == @status
+  LET __arr = REMOVE_VALUE(doc.tracks, @value)
+  UPDATE doc WITH { … } IN @@collection RETURN NEW
+```
+
+- Les cinq écritures d'un seul document acceptent ces deux clés : `arrayInsert`, `arrayRemove`, `arrayMove`, `arrayReorder` et `arrayUpdate`. Elles ont le même sens que pour `update()` et `delete()`.
+- Quand le document ne remplit pas les conditions, la méthode retourne `null`. Le tableau, son compteur et la date `modified` ne changent pas.
+- `arrayContains` et `arrayPurgeRef` ne lisent pas ces clés.
+- Si deux requêtes écrivent le même document au même instant, ArangoDB peut en refuser une : la méthode lève alors une `ConflictException`, comme pour toute écriture.
 
 ### `arrayInsert`
 

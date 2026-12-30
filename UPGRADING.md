@@ -541,6 +541,17 @@ points :
 
 See `wiki/en/projection.md`.
 
+#### 55. The conditions of a controller reach the writes of a list
+
+A condition that `beforeModelCall()`, or the init of the controller, gives to an `ArrayPropertyController` was read by the
+existence probe only. The five writes now carry it too, in their own `FILTER`.
+
+- a document that leaves the scope between the probe and the write is no longer written ;
+- `addItem()`, `removeItem()`, `reorderItems()`, and a `moveItem()` by value, answered `200` with an empty result when the write
+  matched no document. They now answer `404`, and `afterArrayWrite()` does not run ;
+- in code, `arrayInsert()`, `arrayMove()`, `arrayRemove()`, `arrayReorder()` and `arrayUpdate()` read `Arango::CONDITIONS` and
+  `Arango::BINDS`, which they ignored. A call that already gives them must give conditions the document meets.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

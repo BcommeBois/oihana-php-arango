@@ -39,6 +39,10 @@ use oihana\arango\controllers\traits\properties\ArrayPropertyControllerTrait;
  * {@see ArrayPropertyControllerTrait::afterArrayWrite()} to bring whatever the owner
  * derives from that array up to date before the response is built.
  *
+ * Override {@see ArrayPropertyControllerTrait::beforeArrayWrite()} to state the conditions
+ * the owner must still meet when it is written, and
+ * {@see ArrayPropertyControllerTrait::respondNothingWritten()} to answer when it does not.
+ *
  * @package oihana\arango\controllers
  */
 class ArrayPropertyController extends PropertyController

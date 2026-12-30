@@ -417,6 +417,21 @@ final class PropertyControllerScopeTest extends ControllerTestCase
         $this->assertSame( [ ScopedPropertyController::CONDITION ] , $init[ Arango::CONDITIONS ] ?? null ) ;
     }
 
+    /**
+     * The scope is in the write too : a document that leaves it between the probe and the write is not written, and
+     * the answer is the one of an unknown document.
+     */
+    public function testAnArrayWriteExcludedByItsOwnFilterAnswers404() :void
+    {
+        $model = $this->recordingArrayModel() ;
+        $model->objectResult = null ; // the probe passes, the scoped write matches nothing
+
+        $response = $this->makeScopedArrayController( $model )->removeItem( $this->makeRequest() , $this->makeResponse() , [ Arango::ID => 'p42' , Arango::VALUE => 'A' ] ) ;
+
+        $this->assertStringContainsString( ScopedPropertyController::CONDITION , $model->lastQuery ) ;
+        $this->assertSame( 404 , $response->getStatusCode() ) ;
+    }
+
     // ---- non-regression --------------------------------------------------
 
     /**

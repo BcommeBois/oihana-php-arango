@@ -32,6 +32,7 @@ use oihana\exceptions\BindException;
 use oihana\exceptions\http\Error409;
 use oihana\exceptions\UnsupportedOperationException;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 
@@ -1135,5 +1136,79 @@ final class ArrayIntegrationTest extends IntegrationTestCase
 
         $this->assertSame( [ 'l1:0' , 'l3:1' ] , self::ranks( $doc[ 'lines' ] ) ) ;
         $this->assertSame( 2 , $doc[ 'numberOfLines' ] ) ;
+    }
+
+    // ---------------------------------------------------------------- conditions
+
+    /**
+     * The five writes of a single document.
+     *
+     * @return array<string,array{0:string,1:array,2:array<int,string>}> The method, its arguments, and the ids it leaves.
+     */
+    public static function conditionalWrites() :array
+    {
+        return
+        [
+            'insert'  => [ 'arrayInsert'  , [ Arango::VALUE => [ 'id' => 'c3' ] ] , [ 'c1' , 'c2' , 'c3' ] ] ,
+            'move'    => [ 'arrayMove'    , [ Arango::VALUE => 'c1' , Arango::POSITION => 1 ] , [ 'c2' , 'c1' ] ] ,
+            'remove'  => [ 'arrayRemove'  , [ Arango::VALUE => 'c1' ] , [ 'c2' ] ] ,
+            'reorder' => [ 'arrayReorder' , [ Arango::VALUE => [ 'c2' , 'c1' ] ] , [ 'c2' , 'c1' ] ] ,
+            'update'  => [ 'arrayUpdate'  , [ Arango::VALUE => 'c1' , Arango::PATCH => [ 'id' => 'c9' ] ] , [ 'c9' , 'c2' ] ] ,
+        ] ;
+    }
+
+    /**
+     * The same write, on a document that meets the condition and on one that does not : the first is written, the second
+     * keeps its list, its counter and its date, and the method returns null.
+     *
+     * @param string            $method The array write.
+     * @param array             $init   Its own arguments.
+     * @param array<int,string> $ids    The ids left by the write.
+     *
+     * @return void
+     * @throws ArangoException
+     * @throws BindException
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     * @throws Throwable
+     * @throws TomlError
+     */
+    #[DataProvider( 'conditionalWrites' )]
+    public function testAWriteOnlyTouchesADocumentThatMeetsItsCondition( string $method , array $init , array $ids ) :void
+    {
+        $seed = static fn( string $key , string $status ) :array =>
+        [
+            '_key'             => $key ,
+            'status'           => $status ,
+            'chapters'         => [ [ 'id' => 'c1' ] , [ 'id' => 'c2' ] ] ,
+            'numberOfChapters' => 2 ,
+            'modified'         => '2020-01-01T00:00:00.000Z' ,
+        ] ;
+
+        $draft  = 'draft-'  . $method ;
+        $closed = 'closed-' . $method ;
+
+        $this->seedDoc( $seed( $draft , 'draft' ) ) ;
+        $model = $this->seedDoc( $seed( $closed , 'closed' ) ) ;
+
+        $write = static fn( string $owner ) :?object => $model->{ $method }
+        ([
+            ...$init ,
+            Arango::OWNER      => $owner ,
+            Arango::FIELD      => 'chapters' ,
+            Arango::CONDITIONS => [ 'doc.status == @status || doc.status == @other' ] ,
+            Arango::BINDS      => [ 'status' => 'draft' , 'other' => 'open' ] ,
+        ]) ;
+
+        $before = $this->doc( $closed ) ;
+
+        $this->assertIsObject( $write( $draft ) ) ;
+        $this->assertSame( $ids , array_column( $this->doc( $draft )[ 'chapters' ] , 'id' ) ) ;
+
+        $this->assertNull( $write( $closed ) ) ;
+        $this->assertSame( $before , $this->doc( $closed ) ) ; // `_rev` included : not written at all
     }
 }

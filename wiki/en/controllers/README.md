@@ -254,7 +254,7 @@ documents **after** the hook: a hook that removes rows from the page still lower
 | Controller | What is announced |
 |---|---|
 | `PropertyController` | `get`; and on `patch`: `exist`, `update`, `get` (+ `afterWrite`) |
-| `ArrayPropertyController` | `exist` — the array queries build their own `FILTER` and never read this `$init`, so the probe is the only call that hook governs, and it is where the scope bites; plus `get` (+ `afterWrite`) when `RESPOND_WITH_OWNER` reads the owner back, or when the caller may not read the whole list |
+| `ArrayPropertyController` | `exist` — the hook runs once, before the existence probe; the conditions it poses go into the array write too; plus `get` (+ `afterWrite`) when `RESPOND_WITH_OWNER` reads the owner back, or when the caller may not read the whole list |
 | `EdgesController` | `delete` and `exist`, composed with `EdgesController::CALL`, which says **which collection** the call is about (`from`, `to`, `edges`) |
 | `TraversalController` | `traverse` and `traverseFirst` — neither `list` nor `get`: the call goes to the edges model |
 | `ConceptSchemeController` | `list` |
@@ -560,11 +560,11 @@ Conditions that do not depend on the request need no subclass at all: declare th
 | the `update()` of `patch()` | ✅ | narrows the write's own `FILTER`: out of scope → matches nothing → `RETURN NEW` is null → 404 |
 | the post-`patch()` reload | ✅ | also a read — a write response that bypassed the scope would hand back what the scope withholds |
 | the existence probe of `patch()` and of the six array operations | ✅ | reports the document missing before the operation runs |
-| the six array writes themselves | ❌ | they build their own `FILTER` and do not read `Arango::CONDITIONS`; the probe above is their gate |
+| the five array writes themselves | ✅ | the conditions posed before the probe are in the write's own `FILTER` too: out of scope → nothing is written → 404 |
 
 The `update()` and the probe are **both** scoped on purpose, and it is not redundant. Two queries can disagree: a document going out of scope between the probe and the write used to be updated anyway. Now the write re-checks the predicate itself, atomically, and answers 404 rather than writing.
 
-The array operations keep the probe as their only gate: `arrayInsert()`, `arrayMove()` and their siblings compile their own `FILTER` and never read `Arango::CONDITIONS`, so enriching their init would change nothing.
+The five array writes follow the same rule: `arrayInsert()`, `arrayMove()` and the three others [read `Arango::CONDITIONS`](../db/arrays.md#writing-under-a-condition-arangoconditions). Only `hasItem()`, which writes nothing, relies on the probe alone.
 
 #### A filtered document answers 200, not 404
 
@@ -670,6 +670,31 @@ class InvoiceLinesController extends ArrayPropertyController
 
 Two things the option leaves alone: `hasItem()` — a read, which touches nothing and reaches neither the hook nor the reload — and every failure. A `404` on an item key matching no element answers its status; the write was guarded into a no-op, so there is nothing to recompute and nothing to read back.
 
+### Writing only if the document still allows it
+
+An invoice no longer changes once it is sent. Checking it before the write is not enough: it may be sent in between. `beforeArrayWrite()` runs right before the write, and the conditions it adds are checked **by the write itself**.
+
+```php
+class InvoiceLinesController extends ArrayPropertyController
+{
+    protected function beforeArrayWrite( ?Request $request , array $args , array &$write ) : void
+    {
+        $write[ Arango::CONDITIONS ][]      = equal( key( 'status' , AQL::DOC ) , '@status' ) ;
+        $write[ Arango::BINDS ][ 'status' ] = 'draft' ;
+    }
+
+    protected function respondNothingWritten( ?Request $request , ?Response $response , array $args , array $init ) : mixed
+    {
+        return $this->fail( $request , $response , HttpStatusCode::CONFLICT , 'This invoice is no longer a draft' ) ;
+    }
+}
+```
+
+- `$write` holds the whole write: `OWNER`, `FIELD`, `VALUE`, and `SIDE`, `POSITION` or `PATCH` depending on the operation. The value is already computed.
+- These conditions apply to **the write only**. Neither `afterArrayWrite()` nor the reading of the owner document receives them: the write may have changed what they test.
+- When nothing was written, `afterArrayWrite()` does not run, and the answer comes from `respondNothingWritten()`. It is a `404` by default: the library cannot tell whether the document was deleted or does not meet the conditions. Your controller can give the real reason.
+- `hasItem()` writes nothing: neither method concerns it.
+
 ### A list the caller may not read
 
 The six operations follow the lock of the list (`Field::REQUIRES`), and those of its elements. A write is always done: the right to write is the one of the route. Only the answer changes.
@@ -699,7 +724,7 @@ The answer of a write is then a second read, the one a `PATCH` of the property a
 | Code | When |
 |---|---|
 | `400 Bad Request` | the targeted property is not declared in the model's `AQL::ARRAYS` |
-| `404 Not Found` | the owner document does not exist; or (`hasItem`) the value is absent from the array, or the caller may not read it; or (`moveItem`) the value is absent from the array; or (`moveItem`/`updateItem` by key) no element carries the requested key |
+| `404 Not Found` | the owner document does not exist, or no longer meets the [conditions of the write](#writing-only-if-the-document-still-allows-it); or (`hasItem`) the value is absent from the array, or the caller may not read it; or (`moveItem`) the value is absent from the array; or (`moveItem`/`updateItem` by key) no element carries the requested key |
 | `422 Unprocessable Entity` | the operation **does not exist** on that property: `moveItem`/`reorderItems` on a `sortedSet` field, `updateItem`/`reorderItems` on a property with no item key, or a property declared both `sortedSet` and [numbered](../db/arrays.md#numbering-the-elements-arangoposition_key) |
 
 All six operations — `hasItem` included — run the owner existence probe first. It is the seam a [scope](#scoping-a-property-controller) acts on: an owner outside the scope is reported missing, and neither the write nor the membership answer is reached. A membership answer on a document the caller may not see would be a disclosure of its own.

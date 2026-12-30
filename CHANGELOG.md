@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2026-12-30** — **An element of a list can be written under a condition.** `arrayInsert()`, `arrayMove()`, `arrayRemove()`,
+  `arrayReorder()` and `arrayUpdate()` accept `Arango::CONDITIONS` and `Arango::BINDS`, like `update()` and `delete()`. The
+  document is checked and written by the same query : another request can no longer change it in between. When it does not meet
+  the conditions, nothing is written and the method returns `null`. Without a condition, the query is the same as before.
+  `ArrayPropertyController` gains two methods to override : `beforeArrayWrite()` states the conditions, right before the write,
+  and `respondNothingWritten()` answers when nothing was written. Documented in `wiki/{fr,en}/db/arrays.md` and
+  `wiki/{fr,en}/controllers/README.md`.
 - **2026-12-30** — **`Search::FUZZY_ANALYZER` compares a mistyped word with the whole words.** With a stemming Analyzer, the typo
   was looked for on the stem : `text_fr` keeps « devis » as `dev`, one letter away from « de », and a search for it found every
   text that holds « de » ; « ateleir » did not find « atelier ». The option names, on the View or on a field, an Analyzer that
