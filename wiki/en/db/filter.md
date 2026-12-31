@@ -312,16 +312,16 @@ use function oihana\arango\db\helpers\trustedAlt;
 $this->injectFilter( $init , 'name' , $v , alt: trustedAlt( [ 'like' , 'doc.pattern' ] ) ) ;
 ```
 
-**What is not bound, and why.** Six entries already render their parameter safely, and a `@name` token would come back out of them as a literal:
+A **list** and an **object** are bound like a text, whole: `["push",["a","b"]]` gives `PUSH(doc.tags,@q_482913)`.
 
-| Entry | What already protects it |
+**What is not bound, and why.** Two entries check their parameter, then write it themselves:
+
+| Entry | What it accepts |
 |---|---|
-| `contains`, `concatSeparator` | quoted **and** escaped |
-| `coalesce`, `notNull` | inlined as strict literals (`json_encode`) |
-| `percentile` | its method is one of two names, checked against that list |
-| `pluck` | its parameter is an attribute name, validated |
+| `percentile` | a position, and one of two method names |
+| `pluck` | an attribute name |
 
-Ints and booleans are not bound either: they cannot carry AQL.
+Numbers, booleans and `null` are not bound either: they cannot carry AQL.
 
 **Where the rule applies.** Everywhere a request may supply a string: `?filter=` (both sides, plus the date filters and the `[*]` expansion), `?group={"alt":…}`, and the `{op,val,alt}` object of [`?facets=`](facets.md) — including when it **overrides** an `alt` declared on the facet. A chain declared in your own code (`Field::ALTERS`, `Facet::ALT`) keeps the interpolation.
 
@@ -593,7 +593,7 @@ nothing to quote ; an unknown one answers `400`.
 
 You may pass **several** fallbacks (first non-`null` wins): `alt:[["coalesce", "doc.fallback", "N/A"]]`… but note:
 
-> 🔒 The default values come from the URL: they are **always inlined as strict AQL literals** (via `json_encode` — quoted/escaped strings, never the raw passthrough). A default therefore **cannot** reference another field (`doc.other`) or a function: it is treated as literal data. This is deliberate (injection-safe).
+> 🔒 The default values come from the URL: they are **always literal data** — a text, a list or an object is bound, a number, a boolean or `null` is written as it is. A default therefore **cannot** reference another field (`doc.other`) or a function: this is deliberate.
 
 ## Complex conditions
 

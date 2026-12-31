@@ -166,4 +166,26 @@ final class AltBindsIntegrationTest extends IntegrationTestCase
             (string) $this->refusalWithout( $filter , $binds , 'day' )
         ) ;
     }
+
+    /**
+     * A text and a list are compared as values, and give the documents one expects.
+     *
+     * @throws ArangoException
+     */
+    public function testATextAndAListReachTheServerAsValues() :void
+    {
+        $cases =
+        [
+            [ [ 't1' ]        , [ 'key' => 'tags'    , 'val' => [ 'internal' , [ 'a' , 'b' ] ] , 'alt' => [ [ 'push' , [ 'a' , 'b' ] ] ] ] ] ,
+            [ [ 't1' , 't2' ] , [ 'key' => 'created' , 'val' => '2026-08-01/x'                 , 'alt' => [ [ 'concatSeparator' , '/' , 'x' ] ] ] ] ,
+            [ []              , [ 'key' => 'created' , 'val' => '2026-08-01/t1'                , 'alt' => [ [ 'concatSeparator' , '/' , 'doc._key' ] ] ] ] ,
+        ] ;
+
+        foreach ( $cases as [ $expected , $filter ] )
+        {
+            $binds = [] ;
+
+            $this->assertSame( $expected , $this->keys( $this->model()->prepareFilter( $filter , $binds ) , $binds ) ) ;
+        }
+    }
 }

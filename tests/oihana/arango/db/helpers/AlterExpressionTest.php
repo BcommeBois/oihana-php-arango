@@ -451,14 +451,14 @@ final class AlterExpressionTest extends TestCase
     }
 
     /**
-     * Only strings are bound. An int or a bool cannot carry AQL, and the arms cast
+     * A number and a bool are not bound. They cannot carry AQL, and the arms cast
      * them — binding the `3` of `split` would still work, but binding the boolean of
      * `like` would turn `(bool) '@b1'` into an unconditional true.
      *
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    public function testOnlyStringParametersAreBound(): void
+    public function testANumberAndABoolAreNotBound(): void
     {
         $binds = [] ;
 
@@ -474,14 +474,12 @@ final class AlterExpressionTest extends TestCase
     }
 
     /**
-     * Five codes are excluded because they already render their parameter safely and
-     * would quote a `@name` token into a meaningless literal. `contains` routes
-     * through `aqlValue()`, which quotes *and escapes*.
+     * `contains` is bound like the others, and its token is not quoted on the way.
      *
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    public function testAnAlreadySafeArmIsLeftAlone(): void
+    public function testContainsIsBoundLikeTheOthers(): void
     {
         $binds = [] ;
 
@@ -492,8 +490,8 @@ final class AlterExpressionTest extends TestCase
             [ Arango::BINDER => $this->binder( $binds ) , FilterParam::VAL => true ]
         ) ;
 
-        $this->assertSame( "CONTAINS(doc.name,'mo\\') || true || (\\'nth')" , $result ) ; // escaped, not bound
-        $this->assertSame( [] , $binds ) ;
+        $this->assertSame( 'CONTAINS(doc.name,@b0)' , $result ) ;
+        $this->assertSame( [ 'b0' => "mo') || true || ('nth" ] , $binds ) ;
     }
 
     /**

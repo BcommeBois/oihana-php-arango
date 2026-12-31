@@ -199,6 +199,33 @@ class FilterAltBindsTest extends TestCase
     }
 
     // ========================================
+    // THE LISTS AND THE OBJECTS
+    // ========================================
+
+    /**
+     * A list or an object travels with the values, whole, like a text.
+     *
+     * @throws BindException
+     * @throws ReflectionException
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    public function testAListAndAnObjectAreBoundWhole(): void
+    {
+        foreach ( [ [ 'a' , 'b' ] , [ 'name' => 'a' ] , [ [ 'a' ] ] ] as $value )
+        {
+            foreach ( [ 'concat' , 'concatSeparator' , 'push' , 'remove' , 'unshift' ] as $function )
+            {
+                $binds  = [] ;
+                $result = $this->model->prepareFilter( [ 'key' => 'name' , 'val' => 'x' , 'alt' => [ [ $function , $value ] ] ] , $binds ) ;
+
+                $this->assertEveryPlaceholderIsBound( $result , $binds ) ;
+                $this->assertContains( $value , $binds , $function ) ;
+            }
+        }
+    }
+
+    // ========================================
     // THE GUARD
     // ========================================
 

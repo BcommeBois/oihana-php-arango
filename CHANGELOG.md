@@ -145,6 +145,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2026-12-31** — **Every parameter of an `alt` that comes from a request is bound.** The lists and the objects are now bound like
+  the texts, and the rule holds for every function but `percentile` and `pluck`, which check what they receive. A number, a boolean
+  and `null` are written as before, and a chain declared in a model does not change. Documented in `wiki/{fr,en}/db/filter.md`.
 - **2026-12-28** — **A property only another skin declares is read as this skin declares it.** With one projection per skin
   (`AQL::SKIN_FIELDS`), `Arango::IN` read such a property as it is stored : a relation came as a list, and an attribute under
   another name (`Field::NAME`) was missing. The first declaration found now applies : the `'*'` bucket, `AQL::FIELDS`, then the

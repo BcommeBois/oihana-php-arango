@@ -313,16 +313,16 @@ use function oihana\arango\db\helpers\trustedAlt;
 $this->injectFilter( $init , 'name' , $v , alt: trustedAlt( [ 'like' , 'doc.pattern' ] ) ) ;
 ```
 
-**Ce qui n'est pas lié, et pourquoi.** Six entrées rendent déjà leur paramètre sans danger, et un `@nom` y ressortirait en littéral :
+Une **liste** et un **objet** sont liés comme un texte, en entier : `["push",["a","b"]]` donne `PUSH(doc.tags,@q_482913)`.
 
-| Entrée | Ce qui la protège déjà |
+**Ce qui n'est pas lié, et pourquoi.** Deux entrées contrôlent leur paramètre, puis l'écrivent elles-mêmes :
+
+| Entrée | Ce qu'elle accepte |
 |---|---|
-| `contains`, `concatSeparator` | quotées **et échappées** |
-| `coalesce`, `notNull` | inlinées en littéraux stricts (`json_encode`) |
-| `percentile` | sa méthode est l'un de deux noms, vérifié dans cette liste |
-| `pluck` | son paramètre est un nom d'attribut, validé |
+| `percentile` | une position, et l'un de deux noms de méthode |
+| `pluck` | un nom d'attribut |
 
-Les entiers et les booléens ne sont pas liés non plus : ils ne peuvent pas porter d'AQL.
+Les nombres, les booléens et `null` ne sont pas liés non plus : ils ne peuvent pas porter d'AQL.
 
 **Où s'applique la règle.** Partout où une requête peut fournir une chaîne : `?filter=` (des deux côtés, plus les filtres de date et l'expansion `[*]`), `?group={"alt":…}`, et l'objet `{op,val,alt}` de [`?facets=`](facets.md) — y compris quand il **remplace** un `alt` déclaré sur la facette. Une chaîne déclarée dans ton code (`Field::ALTERS`, `Facet::ALT`) garde l'interpolation.
 
@@ -594,7 +594,7 @@ répond `400`.
 
 On peut fournir **plusieurs** valeurs de repli (la première non-`null` gagne) : `alt:[["coalesce", "doc.fallback", "N/A"]]`… mais attention :
 
-> 🔒 Les valeurs par défaut viennent de l'URL : elles sont **toujours inlinées comme littéraux AQL stricts** (via `json_encode` — chaînes quotées/échappées, jamais de passthrough brut). Une valeur par défaut **ne peut donc pas** référencer un autre champ (`doc.autre`) ni une fonction : elle est traitée comme une donnée littérale. C'est volontaire (anti-injection).
+> 🔒 Les valeurs par défaut viennent de l'URL : ce sont **toujours des données littérales** — un texte, une liste ou un objet est lié, un nombre, un booléen ou `null` est écrit tel quel. Une valeur par défaut **ne peut donc pas** référencer un autre champ (`doc.autre`) ni une fonction : c'est volontaire.
 
 ## Conditions complexes
 

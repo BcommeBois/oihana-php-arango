@@ -302,28 +302,17 @@ class FilterFunction
     ];
 
     /**
-     * The codes whose string parameters are **not** bound, even when a binder is
-     * supplied — each because it already renders its parameter safely, and would
-     * quote or re-read a `@name` token into something meaningless:
+     * The codes whose parameters are **not** bound, even when a binder is supplied :
      *
-     * - `contains` / `concatSeparator` — routed through {@see aqlValue()}, which
-     *   quotes **and escapes** (`'mo\') || true || (\'nth'`). A bound token would
-     *   come back out as the literal string `'@q_123456'`.
-     * - `coalesce` / `notNull` — already inlined as strict AQL literals via
-     *   `json_encode`, the one arm hardened when the option was introduced.
-     * - `percentile` — its method is one of the two names of {@see PercentileMethod},
-     *   checked against that list and written by the library.
+     * - `percentile` — its position is cast to an integer, and its method is one of the
+     *   two names of {@see PercentileMethod}, checked against that list.
      * - `pluck` — its parameter is an **attribute name**, not a value: AQL has no
      *   bind parameter for that position, and {@see assertAttributeName()} guards it.
      */
     private const array UNBOUND_FUNCTIONS =
     [
-        self::COALESCE         ,
-        self::CONCAT_SEPARATOR ,
-        self::CONTAINS         ,
-        self::NOT_NULL         ,
-        self::PERCENTILE       ,
-        self::PLUCK            ,
+        self::PERCENTILE ,
+        self::PLUCK      ,
     ];
 
     /**
@@ -379,9 +368,9 @@ class FilterFunction
         }
 
         // A request-supplied chain hands down a binder ({@see Arango::BINDER}); a model
-        // declaration never does. Only **string** parameters are bound: an int or a bool
-        // cannot carry AQL, and the arms cast them ((int), (bool)) — a bound token would
-        // break the cast instead of protecting anything.
+        // declaration never does. The strings, the lists and the objects are bound. A number,
+        // a bool or a null cannot carry AQL, and the arms cast them ((int), (bool)) : a bound
+        // token would break the cast instead of protecting anything.
         $binder = $init[ Arango::BINDER ] ?? null ;
         $bound  = false ;
 
@@ -395,7 +384,7 @@ class FilterFunction
         {
             foreach ( $params as $index => $param )
             {
-                if ( is_string( $param ) )
+                if ( is_string( $param ) || is_array( $param ) || is_object( $param ) )
                 {
                     $params[ $index ] = $binder( $param ) ;
                     $bound            = true ;
@@ -406,12 +395,11 @@ class FilterFunction
         return match ( $funcName )
         {
             // Conditional functions
-            // The default value(s) come from the URL, so they are inlined as
-            // strict AQL literals via json_encode (always quoted/escaped, never
-            // the raw passthrough aqlValue() does) — injection-safe.
+            // The strings of a request are already `@name` tokens. Every other default
+            // value is inlined as a strict AQL literal via json_encode.
 
             self::COALESCE   ,
-            self::NOT_NULL   => notNull   ( $key , ...array_map( fn( $v ) => json_encode( $v , JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) , $params ) ) ,
+            self::NOT_NULL   => notNull   ( $key , ...array_map( fn( $v ) => $bound && is_string( $v ) ? $v : json_encode( $v , JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) , $params ) ) ,
 
             // Misc functions
 

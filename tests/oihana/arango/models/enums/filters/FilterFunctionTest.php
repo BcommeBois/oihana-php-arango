@@ -5,6 +5,8 @@ namespace tests\oihana\arango\models\enums\filters;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+use TypeError;
+
 use oihana\arango\enums\Arango;
 use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\enums\filters\FilterFunction;
@@ -566,7 +568,7 @@ class FilterFunctionTest extends TestCase
     }
 
     // ========================================
-    // APPLY - A REQUEST (the string parameters are bound)
+    // APPLY - A REQUEST (the parameters are bound)
     // ========================================
 
     /**
@@ -589,9 +591,85 @@ class FilterFunctionTest extends TestCase
         $this->assertSame( 'FIND_FIRST(doc.name,@p,0)'   , FilterFunction::apply( FilterFunction::FIND_FIRST , 'doc.name' , [ 'a' , 0 ]        , $this->request() ) ) ;
     }
 
+    /**
+     * The functions whose parameters are written in the query, because no bind parameter can stand there : each one checks
+     * what it receives.
+     */
+    private const array CHECKED = [ FilterFunction::PERCENTILE , FilterFunction::PLUCK ] ;
+
+    /**
+     * Every function of the catalogue, so that one added later is held to the same rule.
+     *
+     * @return array<string, array{0:string}>
+     */
+    public static function catalogue() :array
+    {
+        $functions = array_diff( FilterFunction::enums() , self::CHECKED ) ;
+
+        return array_combine( $functions , array_map( static fn( string $function ) :array => [ $function ] , $functions ) ) ;
+    }
+
+    /**
+     * The rule holds whatever the function, the place of the parameter and its shape.
+     */
+    #[DataProvider( 'catalogue' )]
+    public function testApplyBindsTheParametersOfARequest( string $function ): void
+    {
+        $texts = [ 'ZZZ' , 'doc.ZZZ' , '@ZZZ' , 'things/ZZZ' , "'ZZZ'" , '"ZZZ"' , 'LOWER(ZZZ)' , '[ZZZ]' , '{ZZZ:1}' ] ;
+
+        $shapes =
+        [
+            'text'         => static fn( string $text ) :string => $text ,
+            'list'         => static fn( string $text ) :array  => [ $text ] ,
+            'list of list' => static fn( string $text ) :array  => [ [ $text ] ] ,
+            'object'       => static fn( string $text ) :array  => [ 'name' => $text ] ,
+            'object, name' => static fn( string $text ) :array  => [ $text => 1 ] ,
+            'instance'     => static fn( string $text ) :object => (object) [ 'name' => $text ] ,
+        ] ;
+
+        $options = [ Arango::BINDER => static fn( mixed $value ) :string => '@p' , FilterParam::VAL => true ] ;
+
+        foreach ( [ 0 , 1 , 2 , 3 , 4 ] as $position )
+        {
+            foreach ( $shapes as $name => $shape )
+            {
+                foreach ( $texts as $text )
+                {
+                    $params = [ ...array_fill( 0 , $position , 1 ) , $shape( $text ) ] ;
+
+                    try
+                    {
+                        $result = FilterFunction::apply( $function , 'doc.name' , $params , $options ) ;
+                    }
+                    catch ( ValidationException | TypeError )
+                    {
+                        $result = '' ; // refused : nothing is written
+                    }
+
+                    $this->assertStringNotContainsString( 'ZZZ' , $result , sprintf( '%s, %s at %d' , $function , $name , $position ) ) ;
+                }
+            }
+        }
+    }
+
+    public function testApplyBindsTheListsAndTheObjects(): void
+    {
+        $this->assertSame( 'APPEND(doc.tags,@p,true)'         , FilterFunction::apply( FilterFunction::APPEND           , 'doc.tags' , [ [ 'a' , 'b' ] , true ] , $this->request() ) ) ;
+        $this->assertSame( 'CONCAT(doc.name,@p,1)'            , FilterFunction::apply( FilterFunction::CONCAT           , 'doc.name' , [ [ 'a' ] , 1 ]          , $this->request() ) ) ;
+        $this->assertSame( 'CONCAT_SEPARATOR(@p,doc.name,@p)' , FilterFunction::apply( FilterFunction::CONCAT_SEPARATOR , 'doc.name' , [ ', ' , [ 'a' ] ]       , $this->request() ) ) ;
+        $this->assertSame( 'PUSH(doc.tags,@p)'                , FilterFunction::apply( FilterFunction::PUSH             , 'doc.tags' , [ [ 'name' => 'a' ] ]    , $this->request() ) ) ;
+    }
+
+    public function testApplyKeepsTheTypeOfADefaultValue(): void
+    {
+        $this->assertSame( 'NOT_NULL(doc.name,@p,0,true,null)' , FilterFunction::apply( FilterFunction::COALESCE , 'doc.name' , [ 'a' , 0 , true , null ] , $this->request() ) ) ;
+        $this->assertSame( 'NOT_NULL(doc.name,@p)'             , FilterFunction::apply( FilterFunction::NOT_NULL , 'doc.name' , [ [ 'a' ] ]              , $this->request() ) ) ;
+        $this->assertSame( 'NOT_NULL(doc.name,"a",0)'          , FilterFunction::apply( FilterFunction::COALESCE , 'doc.name' , [ 'a' , 0 ] ) ) ;
+    }
+
     public function testApplyCosSimilarityTakesAList(): void
     {
-        $this->assertSame( 'COSINE_SIMILARITY(doc.vector,[1,0.5])' , FilterFunction::apply( FilterFunction::COS_SIMILARITY , 'doc.vector' , [ [ 1 , 0.5 ] ] , $this->request() ) ) ;
+        $this->assertSame( 'COSINE_SIMILARITY(doc.vector,@p)' , FilterFunction::apply( FilterFunction::COS_SIMILARITY , 'doc.vector' , [ [ 1 , 0.5 ] ] , $this->request() ) ) ;
     }
 
     public function testApplyConvertsADateWithAKnownTimezone(): void

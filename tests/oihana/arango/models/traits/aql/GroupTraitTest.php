@@ -427,6 +427,35 @@ class GroupTraitTest extends TestCase
     }
 
     /**
+     * Every shape of parameter is bound there too.
+     *
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    public function testAGroupAltParameterIsBoundWhateverItsShape() :void
+    {
+        $stub = $this->stub( [ 'cat' => 'category' ] ) ;
+
+        foreach ( [ 'doc.other' , [ 'doc.other' ] , [ 'name' => 'doc.other' ] ] as $value )
+        {
+            $binds = [] ;
+
+            $spec = $stub->prepareCollect
+            (
+                [ Arango::GROUP => [ Group::BY => 'cat' , Group::ALT => [ 'cat' => [ [ 'concatSeparator' , '-' , $value ] ] ] ] ] ,
+                AQL::DOC ,
+                $binds
+            ) ;
+
+            $aql = aqlCollect( $spec ) ;
+
+            $this->assertStringNotContainsString( 'other' , $aql ) ;
+            $this->assertMatchesRegularExpression( '/CONCAT_SEPARATOR\(@\w+,doc\.category,@\w+\)/' , $aql ) ;
+            $this->assertSame( [ '-' , $value ] , array_values( $binds ) ) ;
+        }
+    }
+
+    /**
      * And a legitimate one keeps working, without the client having to quote it.
      *
      * @throws UnsupportedOperationException
