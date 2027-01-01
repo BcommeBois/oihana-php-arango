@@ -26,7 +26,6 @@ trait HasFacetListField
      * @param array $binds
      * @param array $facet
      * @param string $doc
-     * @param bool $sortable
      *
      * @return string
      *
@@ -56,16 +55,16 @@ trait HasFacetListField
      * (@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords)
      * ```
      */
-    protected function prepareFacetListField( string $key , mixed $value , array &$binds , array $facet , string $doc , bool $sortable = false ) :string
+    protected function prepareFacetListField( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string
     {
-        return $this->prepareFacetIn( $key , $value , $binds , $facet , $doc , $sortable ) ;
+        return $this->prepareFacetIn( $key , $value , $binds , $facet , $doc ) ;
     }
 
     /**
      * Prepares a sortable list field facet: same membership as
-     * {@see prepareFacetListField()}, plus a `SORT POSITION(...)` clause that
-     * ranks the matched documents by the order of the requested values (a value
-     * appearing first in the request sorts first).
+     * {@see prepareFacetListField()}. The order of the requested values ranks the
+     * documents (a value appearing first in the request sorts first) : the sort of
+     * the query writes it, see {@see FacetTrait::prepareFacetRank()}.
      *
      * @param string $key
      * @param mixed $value
@@ -97,11 +96,11 @@ trait HasFacetListField
      * ```
      * Generated AQL :
      * ```aql
-     * (@tags_0 IN doc.tags || @tags_1 IN doc.tags || @tags_2 IN doc.tags) SORT POSITION([@tags_0,@tags_1,@tags_2],doc.tags,true)
+     * (@tags_0 IN doc.tags || @tags_1 IN doc.tags || @tags_2 IN doc.tags)
      * ```
      */
     protected function prepareFacetListFieldSorted( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string
     {
-        return $this->prepareFacetIn( $key , $value , $binds , $facet , $doc , true ) ;
+        return $this->prepareFacetIn( $key , $value , $binds , $facet , $doc ) ;
     }
 }

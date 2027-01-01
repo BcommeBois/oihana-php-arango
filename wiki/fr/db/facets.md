@@ -233,7 +233,33 @@ Opérateurs (de `FilterArrayComparator`) : `any.in` (défaut), `all.in`, `none.i
 
 `any.in` lit un index déclaré sur `keywords[*]`, jusqu'à 100 valeurs et sans `alt` — voir [Une liste simple](filter.md#une-liste-simple--la-même-écriture). Les autres opérateurs lisent chaque document.
 
-> `LIST`, `LIST_FIELD` et `LIST_FIELD_SORTED` sont des **alias historiques** de `IN` (opérateur `any.in`). `LIST_FIELD_SORTED` ajoute un `SORT POSITION(...)` qui ordonne selon l'ordre des valeurs demandées.
+> `LIST` et `LIST_FIELD` sont des **alias historiques** de `IN` (opérateur `any.in`). `LIST_FIELD_SORTED` garde les mêmes documents, et les range en plus.
+
+#### Ranger selon l'ordre des valeurs demandées — `LIST_FIELD_SORTED`
+
+**La situation.** Avec les utilisateurs du [début de la page](#en-php), on cherche ceux qui aiment le jardin ou le sport, les jardiniers d'abord. Le modèle est trié par nom :
+
+```php
+AQL::FACETS       => [ 'tags' => [ Facet::TYPE => Facet::LIST_FIELD_SORTED ] ] ,
+AQL::SORTABLE     => [ 'name' ] ,
+AQL::SORT_DEFAULT => 'name' ,
+```
+```
+?facets={"tags":"jardin,sport"}   // Zoé, puis Alice et Bob
+```
+
+Zoé porte la première valeur demandée, elle passe en tête. Alice et Bob portent tous deux la seconde : le tri par défaut les départage.
+
+```aql
+FILTER (@tags_0 IN doc.tags || @tags_1 IN doc.tags)
+SORT MIN((doc.tags)[* FILTER POSITION([@tags_0,@tags_1],CURRENT) RETURN POSITION([@tags_0,@tags_1],CURRENT,true)]) ASC, doc.name ASC
+```
+
+- **Un document qui porte plusieurs des valeurs compte pour la première demandée.** Avec `"cuisine,sport"`, Alice porte les deux : elle est rangée avec « cuisine ».
+- **Un `?sort=` demandé par le client l'emporte** : l'ordre des valeurs n'est alors pas ajouté. Une recherche View classée par pertinence et un `?near=` utilisable l'emportent aussi.
+- **Seul `any.in` range, et à partir de deux valeurs différentes.** Avec `all.in`, `none.in` ou une seule valeur, la facette restreint la liste sans la ranger.
+- **Deux facettes de ce type se suivent** dans l'ordre où elles sont écrites : la seconde départage les égalités de la première.
+- ⚠ **Ce tri ne lit aucun index** : il est calculé pour chaque document trouvé.
 
 ### `Facet::EDGE` — existence d'un sommet lié *(simple)*
 
@@ -552,7 +578,7 @@ La clé structurelle de jointure (`doc_x.<KEY> == doc.<PROPERTY>` d'un `JOIN_COM
 
 ### Sur la facette `Facet::IN` (membership tableau)
 
-`Facet::IN` (et ses alias `LIST` / `LIST_FIELD` / `LIST_FIELD_SORTED`) accepte `alt` côté définition **et** URL, comme FIELD/EDGE/JOIN. Particularité : la propriété comparée est un **tableau**, donc le côté champ est **projeté élément par élément** (`doc.tags[* RETURN LOWER(CURRENT)]`) — un simple `LOWER(doc.tags)` renverrait `null`. Le côté valeur enveloppe chaque valeur demandée, et le `SORT POSITION(...)` éventuel reste cohérent :
+`Facet::IN` (et ses alias `LIST` / `LIST_FIELD` / `LIST_FIELD_SORTED`) accepte `alt` côté définition **et** URL, comme FIELD/EDGE/JOIN. Particularité : la propriété comparée est un **tableau**, donc le côté champ est **projeté élément par élément** (`doc.tags[* RETURN LOWER(CURRENT)]`) — un simple `LOWER(doc.tags)` renverrait `null`. Le côté valeur enveloppe chaque valeur demandée ; l'ordre de `LIST_FIELD_SORTED` compare les mêmes valeurs transformées :
 
 ```
 ?facets={"tags":{"val":["TECH","News"],"alt":{"key":"lower","val":true}}}

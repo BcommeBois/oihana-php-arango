@@ -9,6 +9,7 @@ use oihana\arango\db\enums\Logic;
 use oihana\arango\enums\Arango;
 use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\enums\Facet;
+use oihana\arango\models\enums\filters\FilterArrayComparator;
 use oihana\arango\models\enums\filters\FilterParam;
 use oihana\arango\models\traits\aql\facets\HasFacetArrayComplex;
 use oihana\arango\models\traits\aql\facets\HasFacetEdge;
@@ -23,6 +24,7 @@ use oihana\arango\models\traits\aql\facets\HasFacetList;
 use oihana\arango\models\traits\aql\facets\HasFacetListField;
 use oihana\enums\Boolean;
 use oihana\enums\Char;
+use oihana\enums\Order;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
@@ -79,6 +81,53 @@ trait FacetTrait
     {
         $this->facets = $init[ self::FACETS ] ?? $this->facets ;
         return $this ;
+    }
+
+    /**
+     * Tells whether the facets asked for rank the documents, see {@see prepareFacetRank()}.
+     *
+     * @param array $init The init of the request : `Arango::FACETS`, and the authorizer.
+     *
+     * @return bool
+     *
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws UnsupportedOperationException
+     * @throws ValidationException When the value of a facet cannot be read.
+     */
+    public function hasFacetRank( array $init = [] ) :bool
+    {
+        return $this->rankedFacets( $init ) !== [] ;
+    }
+
+    /**
+     * Writes the order the {@see Facet::LIST_FIELD_SORTED} facets ask for : the documents that hold the first value asked
+     * for come first, then those that hold the second one.
+     *
+     * {@see \oihana\arango\models\traits\aql\SortTrait::prepareSort()} puts it before the default sort. It is never part of the
+     * `FILTER` : a `SORT` written there takes in every condition that follows.
+     *
+     * @param array      $init   The init of the request : `Arango::FACETS`, and the authorizer.
+     * @param array|null $binds  The bind variables, populated by reference.
+     * @param string     $docRef The document reference the facets are read from.
+     *
+     * @return array<int,string> One criterion per facet, in the order of the request.
+     *
+     * @throws BindException
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws UnsupportedOperationException
+     * @throws ValidationException When the value of a facet cannot be read.
+     */
+    protected function prepareFacetRank( array $init , ?array &$binds = null , string $docRef = AQL::DOC ) :array
+    {
+        $binds ??= [] ;
+        $orders  = [] ;
+        foreach( $this->rankedFacets( $init ) as $key => [ $facet , $alt , $values ] )
+        {
+            $orders[] = $this->facetInRank( (string) $key , $values , $alt , $binds , $facet , $docRef ) . Char::SPACE . Order::ASC ;
+        }
+        return $orders ;
     }
 
     /**
@@ -141,11 +190,7 @@ trait FacetTrait
             // on the facet) is NEUTRALISED to `false` — a hidden field is not filterable
             // through a facet (no facet oracle). Never dropped: dropping an ANDed facet
             // would loosen the result, itself a leak.
-            [ $path , $whole ] = facetRead( $key , $facet , $this->fieldFacetAlt( $facet , $value ) ) ;
-
-            if ( !isAuthorized( $facet , $init )
-              || !isAttributeAuthorized( $key , $this->fields ?? null , $init )
-              || !isReadAuthorized( $path , modelProjections( $this ) , $init , $whole ) )
+            if ( !$this->isFacetAuthorized( $key , $facet , $value , $init ) )
             {
                 $predicates[] = Boolean::FALSE ;
                 continue ;
@@ -174,6 +219,67 @@ trait FacetTrait
         }
 
         return predicates( $predicates , $logicalOperator ) ;
+    }
+
+    /**
+     * Tells whether the caller may read what a facet reads.
+     *
+     * @param string $key   The name of the facet.
+     * @param array  $facet The declaration of the facet.
+     * @param mixed  $value The value asked for.
+     * @param array  $init  The init of the request, which carries the authorizer.
+     *
+     * @return bool
+     *
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     */
+    private function isFacetAuthorized( string $key , array $facet , mixed $value , array $init ) :bool
+    {
+        [ $path , $whole ] = facetRead( $key , $facet , $this->fieldFacetAlt( $facet , $value ) ) ;
+
+        return isAuthorized( $facet , $init )
+            && isAttributeAuthorized( $key , $this->fields ?? null , $init )
+            && isReadAuthorized( $path , modelProjections( $this ) , $init , $whole ) ;
+    }
+
+    /**
+     * The facets asked for that rank the documents, with their `alt` chain and their values.
+     *
+     * Only `any.in` with two values or more has an order to give : with the other operators, or with a single value, every
+     * document found has the same rank. A facet on a hidden field ranks nothing.
+     *
+     * @param array $init The init of the request.
+     *
+     * @return array<array-key,array{0:array,1:mixed,2:array<int,mixed>}>
+     *
+     * @throws ContainerExceptionInterface
+     * @throws NotFoundExceptionInterface
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    private function rankedFacets( array $init ) :array
+    {
+        $facets = $init[ Arango::FACETS ] ?? null ;
+        $ranked = [] ;
+
+        foreach( is_array( $facets ) ? $facets : [] as $key => $value )
+        {
+            $facet = $this->facets[ $key ] ?? null ;
+            if( !is_array( $facet ) || ( $facet[ Facet::TYPE ] ?? null ) !== Facet::LIST_FIELD_SORTED )
+            {
+                continue ;
+            }
+
+            [ $op , $alt , $values ] = $this->readFacetIn( (string) $key , $value , $facet ) ;
+
+            if( $op === FilterArrayComparator::ANY_IN && count( $values ) > 1 && $this->isFacetAuthorized( (string) $key , $facet , $value , $init ) )
+            {
+                $ranked[ $key ] = [ $facet , $alt , $values ] ;
+            }
+        }
+
+        return $ranked ;
     }
 
     /**

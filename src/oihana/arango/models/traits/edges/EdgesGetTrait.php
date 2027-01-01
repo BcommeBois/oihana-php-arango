@@ -590,7 +590,7 @@ trait EdgesGetTrait
         $for    = aqlTraversal ( $init , $bindVars ) ;
         $filter = aqlFilter    ( $filter ) ;
         $limit  = aqlLimit     ( $init[ AQL::LIMIT ] ?? 0 , $init[ AQL::OFFSET ] ?? 0 )  ;
-        $sort   = aqlSort      (  $sort ?? $target?->prepareSort( [ ...$init , Arango::NEAR => null , Arango::SEARCH => null ] , docRef : $vertexRef , binds : $bindVars ) ) ;
+        $sort   = aqlSort      (  $sort ?? $target?->prepareSort( [ ...$init , Arango::FACETS => null , Arango::NEAR => null , Arango::SEARCH => null ] , docRef : $vertexRef , binds : $bindVars ) ) ;
 
         if( !$raw && ( $target instanceof Documents ) )
         {

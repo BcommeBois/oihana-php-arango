@@ -253,9 +253,34 @@ Operators (from `FilterArrayComparator`): `any.in` (default), `all.in`, `none.in
 `any.in` reads an index declared on `keywords[*]`, up to 100 values and without `alt` — see
 [A simple list](filter.md#a-simple-list--the-same-spelling). The other operators read every document.
 
-> `LIST`, `LIST_FIELD` and `LIST_FIELD_SORTED` are **historical aliases** of `IN`
-> (operator `any.in`). `LIST_FIELD_SORTED` appends a `SORT POSITION(...)` ordering
-> by the requested values' order.
+> `LIST` and `LIST_FIELD` are **historical aliases** of `IN` (operator `any.in`).
+> `LIST_FIELD_SORTED` keeps the same documents, and orders them too.
+
+#### Order by the values asked for — `LIST_FIELD_SORTED`
+
+**The situation.** With the users of the [beginning of the page](#in-php), we look for those who like the garden or sport, the gardeners first. The model is sorted by name:
+
+```php
+AQL::FACETS       => [ 'tags' => [ Facet::TYPE => Facet::LIST_FIELD_SORTED ] ] ,
+AQL::SORTABLE     => [ 'name' ] ,
+AQL::SORT_DEFAULT => 'name' ,
+```
+```
+?facets={"tags":"garden,sport"}   // Zoé, then Alice and Bob
+```
+
+Zoé has the first value asked for, and comes first. Alice and Bob both have the second one: the default sort decides between them.
+
+```aql
+FILTER (@tags_0 IN doc.tags || @tags_1 IN doc.tags)
+SORT MIN((doc.tags)[* FILTER POSITION([@tags_0,@tags_1],CURRENT) RETURN POSITION([@tags_0,@tags_1],CURRENT,true)]) ASC, doc.name ASC
+```
+
+- **A document that has several of the values counts for the first one asked for.** With `"cooking,sport"`, Alice has both: she is placed with "cooking".
+- **A `?sort=` asked for by the client wins**: the order of the values is then not added. A View search ranked by relevance and a usable `?near=` win too.
+- **Only `any.in` orders, from two different values on.** With `all.in`, `none.in` or a single value, the facet restricts the list without ordering it.
+- **Two facets of this type follow each other** in the order they are written: the second one decides between the equal documents of the first.
+- ⚠ **This sort reads no index**: it is computed for each document found.
 
 ### `Facet::EDGE` — existence of a linked vertex *(simple)*
 
@@ -602,7 +627,7 @@ The structural join key (`doc_x.<KEY> == doc.<PROPERTY>` of a `JOIN_COMPLEX`) is
 
 ### On the `Facet::IN` facet (array membership)
 
-`Facet::IN` (and its `LIST` / `LIST_FIELD` / `LIST_FIELD_SORTED` aliases) accepts `alt` from the definition **and** the URL, like FIELD/EDGE/JOIN. One specificity: the compared property is an **array**, so the field side is **projected element-wise** (`doc.tags[* RETURN LOWER(CURRENT)]`) — a plain `LOWER(doc.tags)` would return `null`. The value side wraps each requested value, and any `SORT POSITION(...)` stays consistent:
+`Facet::IN` (and its `LIST` / `LIST_FIELD` / `LIST_FIELD_SORTED` aliases) accepts `alt` from the definition **and** the URL, like FIELD/EDGE/JOIN. One specificity: the compared property is an **array**, so the field side is **projected element-wise** (`doc.tags[* RETURN LOWER(CURRENT)]`) — a plain `LOWER(doc.tags)` would return `null`. The value side wraps each requested value; the order of `LIST_FIELD_SORTED` compares the same transformed values:
 
 ```
 ?facets={"tags":{"val":["TECH","News"],"alt":{"key":"lower","val":true}}}

@@ -96,6 +96,8 @@ AQL::SORTABLE     => [ Prop::CREATED , Prop::NAME ] ,
 AQL::SORT_DEFAULT => descKey( Prop::CREATED ) ,        // '-created' — la clé est whitelistée : OK
 ```
 
+Sans `?sort=`, trois demandes passent avant le tri par défaut, dans cet ordre : la pertinence d'une [recherche View](search/overview.md), la distance d'un [`?near=`](#tri-par-distance-near), puis l'ordre des valeurs d'une [facette `LIST_FIELD_SORTED`](facets.md#ranger-selon-lordre-des-valeurs-demandées--list_field_sorted). Les deux premières remplacent le tri par défaut ; la troisième le garde pour départager les égalités.
+
 ### Un tri qui n'a rien résolu vaut un tri absent
 
 **La situation.** Un client demande `?sort=-price` sur un modèle qui ne déclare pas `price` triable — ou qui le déclare, mais derrière une permission que ce lecteur n'a pas. Le critère est écarté, comme toujours. Et s'il était le seul, il ne reste **aucun** critère.

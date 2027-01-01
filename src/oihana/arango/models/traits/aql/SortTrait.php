@@ -262,7 +262,11 @@ trait SortTrait
      * 🔑 **A point given without a sort outranks the default sort**, as an active search does : a caller who
      * gives a position asks for the nearest first. A point that cannot be used leaves the default in place.
      *
-     * @param array $init Per-call parameters. Reads `Arango::SORT` (grammar), `Arango::NEAR` (geo anchor) and
+     * 🔑 **A `Facet::LIST_FIELD_SORTED` facet ranks before the default sort.** The documents follow the order of the
+     * values asked for, and the default sort settles the equal ranks. A sort that was asked for, an active search
+     * and a usable point win over it.
+     *
+     * @param array $init Per-call parameters. Reads `Arango::SORT` (grammar), `Arango::NEAR` (geo anchor), `Arango::FACETS` and
      *                    `AQL::SORT_DEFAULT`, the default sort of this call, read before the one of the model.
      * @param array|null $sortable URL-key → field-path whitelist. Defaults to `$this->sortable`.
      * @param string $docRef The document variable the fields hang off (default `doc`).
@@ -445,11 +449,21 @@ trait SortTrait
             return $this->prepareSort( [ ...$init , AQL::SORT_DEFAULT => null ] , $sortable , $docRef , $binds ) ;
         }
 
+        // The order a facet asks for comes before the default sort, which settles the equal ranks. A sort that was
+        // asked for, a search and a point order the list on their own : the rank leaves them alone.
+        $ranks = $binds !== null
+              && $explicit === null
+              && !$scoreActive
+              && $nearExpression === null
+              && is_callable( [ $this , 'prepareFacetRank' ] )
+               ? $this->prepareFacetRank( $init , $binds , $docRef )
+               : [] ;
+
         // 🚨 The tiebreaker comes last, and it comes after the re-entry above : a sort
         // that resolved to nothing must still fall back on the model's default, and a
         // tiebreaker appended before that test would make `$orders` non-empty and cost
         // the default its turn.
-        return compile( [ ...$orders , ...$this->sortTiebreakOrders( $named , $sortable , $init , $docRef , $binds ) ] , Char::COMMA . Char::SPACE ) ;
+        return compile( [ ...$ranks , ...$orders , ...$this->sortTiebreakOrders( $named , $sortable , $init , $docRef , $binds ) ] , Char::COMMA . Char::SPACE ) ;
     }
 
     /**

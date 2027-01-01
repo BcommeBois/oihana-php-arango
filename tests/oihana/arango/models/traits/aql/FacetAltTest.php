@@ -200,14 +200,12 @@ class FacetAltTest extends TestCase
         $this->assertStringNotContainsString( 'LOWER(@' , $result ) ;
     }
 
-    public function testInSortableKeepsPositionConsistentWithAlt(): void
+    public function testInAltOnBothSides(): void
     {
         $facet  = [ Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
-        $result = $this->stub->callIn( 'tags' , [ 'TECH' , 'News' ] , $this->binds , $facet , AQL::DOC , true ) ;
+        $result = $this->stub->callIn( 'tags' , [ 'TECH' , 'News' ] , $this->binds , $facet , AQL::DOC ) ;
 
-        // SORT POSITION(...) reuses the SAME altered array + projected field.
-        $this->assertStringContainsString( 'SORT POSITION([LOWER(@', $result ) ;
-        $this->assertStringContainsString( 'doc.tags[* RETURN LOWER(CURRENT)],true)' , $result ) ;
+        $this->assertSame( 'TO_ARRAY([LOWER(@tags_0),LOWER(@tags_1)]) ANY IN doc.tags[* RETURN LOWER(CURRENT)]' , $result ) ;
     }
 
     public function testInNoAltIsUnchanged(): void

@@ -8,6 +8,7 @@ use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Traversal;
 use oihana\arango\enums\Arango;
 use oihana\arango\enums\Field;
+use oihana\arango\models\enums\Facet;
 
 use org\schema\DefinedTerm;
 use org\schema\Place;
@@ -63,6 +64,21 @@ final class EdgesGetTraitTest extends TestCase
             'FOR vertex IN OUTBOUND @startVertex @@edgeCollection_X FILTER vertex != null RETURN vertex' ,
             $this->normalize( $edges->lastQuery ) ,
         ) ;
+    }
+
+    /**
+     * A traversal writes no facet condition : it must not take the order a facet asks for either.
+     */
+    public function testAFacetOfTheCallDoesNotOrderTheVertices() :void
+    {
+        $roles         = new MockDocuments( 'roles' ) ;
+        $roles->facets = [ 'tags' => [ Facet::TYPE => Facet::LIST_FIELD_SORTED ] ] ;
+        $edges         = new MockEdges( 'follows' ) ;
+
+        $edges->getOutboundVertices( 'users/1' , [ AQL::TO => $roles , Arango::FACETS => [ 'tags' => 'new,sale' ] ] ) ;
+
+        $this->assertStringNotContainsString( 'SORT' , $edges->lastQuery ) ;
+        $this->assertArrayNotHasKey( 'tags_0' , $edges->lastBinds ) ;
     }
 
     public function testGetAnyVerticesBuildsAnyTraversal() :void

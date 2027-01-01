@@ -92,9 +92,12 @@ trait DocumentsControllerListTrait
                 Arango::NEAR   => $this->prepareNear  ( $request , $init , $params ) ,
             ] ;
 
-            // Without a `?sort=`, the sort above is a default of the server : a point comes before it.
-            // It stays the order of the list when the model cannot use the point.
-            if( $modelInit[ Arango::NEAR ] !== null && getQueryParamString( $request , Arango::SORT ) === null )
+            $isDocuments = $this->model instanceof Documents && !$this->model->mock ;
+
+            // Without a `?sort=`, the sort above is a default of the server : a point comes before it, and so does
+            // the order a facet asks for. It stays the order of the list when the model cannot use the point.
+            if( getQueryParamString( $request , Arango::SORT ) === null
+             && ( $modelInit[ Arango::NEAR ] !== null || ( $isDocuments && $this->model->hasFacetRank( $modelInit ) ) ) )
             {
                 $modelInit[ AQL::SORT_DEFAULT ] = $modelInit[ Arango::SORT ] ;
                 $modelInit[ Arango::SORT      ] = null ;
@@ -107,8 +110,6 @@ trait DocumentsControllerListTrait
             $facetCounts = $this->prepareFacetCounts     ( $request , $init , $params ) ;
             $facetLimit  = $this->prepareFacetCountsLimit( $request , $init , $params ) ;
             $bounds      = $this->prepareBounds     ( $request , $init , $params ) ;
-
-            $isDocuments = $this->model instanceof Documents && !$this->model->mock ;
 
             // Inject the request-scoped authorizer BEFORE the meta-only branch:
             // meta-only still issues model calls (count/facetCounts/bounds), so

@@ -96,6 +96,8 @@ AQL::SORTABLE     => [ Prop::CREATED , Prop::NAME ] ,
 AQL::SORT_DEFAULT => descKey( Prop::CREATED ) ,        // '-created' — the key is whitelisted: OK
 ```
 
+Without a `?sort=`, three requests come before the default sort, in this order: the relevance of a [View search](search/overview.md), the distance of a [`?near=`](#distance-sorting-near), then the order of the values of a [`LIST_FIELD_SORTED` facet](facets.md#order-by-the-values-asked-for--list_field_sorted). The first two replace the default sort; the third one keeps it to decide between equal documents.
+
 ### A sort that resolved to nothing is worth no sort at all
 
 **The situation.** A client asks for `?sort=-price` on a model that does not declare `price` sortable — or declares it behind a permission this reader does not hold. The criterion is dropped, as always. And if it was the only one, **no** criterion is left.

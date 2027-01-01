@@ -255,12 +255,12 @@ class FacetTraitTest extends TestCase
         $this->assertSame( [ 'keywords_0' => 'k1' , 'keywords_1' => 'k2' ] , $binds ) ;
     }
 
-    public function testListFieldSortedAppendsSortPosition() :void
+    public function testListFieldSortedWritesItsConditionAlone() :void
     {
         $binds = [] ;
         $this->assertSame
         (
-            '(@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords) SORT POSITION([@keywords_0,@keywords_1],doc.keywords,true)' ,
+            '(@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords)' ,
             $this->stub()->callListFieldSorted( 'keywords' , 'k1,k2' , $binds , [] , AQL::DOC ) ,
         ) ;
     }
@@ -756,16 +756,6 @@ class FacetTraitTest extends TestCase
         (
             'TO_ARRAY([@keywords_0,@keywords_1]) ALL IN doc.keywords' ,
             $this->stub()->callIn( 'keywords' , 'k1,k2' , $binds , [ Facet::OP => 'all.in' ] , AQL::DOC ) ,
-        ) ;
-    }
-
-    public function testInSortableAppendsSortPosition() :void
-    {
-        $binds = [] ;
-        $this->assertSame
-        (
-            '(@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords) SORT POSITION([@keywords_0,@keywords_1],doc.keywords,true)' ,
-            $this->stub()->callIn( 'keywords' , 'k1,k2' , $binds , [] , AQL::DOC , true ) ,
         ) ;
     }
 

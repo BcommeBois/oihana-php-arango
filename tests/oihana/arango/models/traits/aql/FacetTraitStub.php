@@ -65,13 +65,12 @@ class FacetTraitStub
      * @param array $binds
      * @param array $facet
      * @param string $doc
-     * @param bool $sortable
      * @return string
      * @throws BindException
      */
-    public function callListField( string $key , mixed $value , array &$binds , array $facet , string $doc , bool $sortable = false ) :string
+    public function callListField( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string
     {
-        return $this->prepareFacetListField( $key , $value , $binds , $facet , $doc , $sortable ) ;
+        return $this->prepareFacetListField( $key , $value , $binds , $facet , $doc ) ;
     }
 
     /**
@@ -207,13 +206,12 @@ class FacetTraitStub
      * @param array $binds
      * @param array $facet
      * @param string $doc
-     * @param bool $sortable
      * @return string
      * @throws BindException
      */
-    public function callIn( string $key , mixed $value , array &$binds , array $facet , string $doc , bool $sortable = false ) :string
+    public function callIn( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string
     {
-        return $this->prepareFacetIn( $key , $value , $binds , $facet , $doc , $sortable ) ;
+        return $this->prepareFacetIn( $key , $value , $binds , $facet , $doc ) ;
     }
 
 }

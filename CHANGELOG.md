@@ -179,6 +179,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **A `Facet::LIST_FIELD_SORTED` facet orders the list, and no longer cancels the conditions that follow it.** It wrote
+  its `SORT` in the middle of the `FILTER` : another facet, the filter, the search and the conditions of the call, written after
+  it, became a part of the sort and restricted nothing. `list()`, `stream()`, `count()`, `last()`, `facetCounts()` and `bounds()` read too many
+  documents. The order itself had no effect : it looked for the whole list of the document among the values. The facet now writes only
+  its condition, and the sort of the query puts first the documents that hold the first value asked for. The sort a client asks for
+  wins, and the default sort decides between equal documents. `prepareFacetIn()` and `prepareFacetListField()` lose their
+  `$sortable` parameter. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/facets.md` and `wiki/{fr,en}/db/sort.md`.
 - **2027-01-01** — **`?near=` orders a list by distance.** `DocumentsController` did not read the parameter : the list came back in its usual
   order, without an error. It now gives the point to the model, and a `?near=` that is not a JSON object answers `400`. A point
   given without a `?sort=` comes before the default sort of the model and of the controller, which used to win ; the sort a client

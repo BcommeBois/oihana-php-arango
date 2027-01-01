@@ -8,6 +8,7 @@ use oihana\arango\db\enums\Comparator;
 use oihana\arango\db\enums\Logic;
 use oihana\arango\db\enums\Operation;
 use oihana\arango\enums\Arango;
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\enums\Facet;
 use oihana\arango\models\enums\filters\FilterArrayComparator;
 use oihana\arango\models\enums\filters\FilterParam;
@@ -18,6 +19,7 @@ use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
 use function oihana\arango\db\functions\arrays\arrayMap;
 use function oihana\arango\db\functions\arrays\position;
+use function oihana\arango\db\functions\numerics\min;
 use function oihana\arango\db\functions\toArray;
 use function oihana\arango\db\helpers\alterExpression;
 use function oihana\arango\db\helpers\resolveAltSides;
@@ -74,7 +76,6 @@ trait HasFacetIn
      * @param array $binds The bind variables, populated by reference.
      * @param array $facet The facet definition (`Facet::PROPERTY`, `Facet::OP`).
      * @param string $doc The document reference the array is read from.
-     * @param bool $sortable When true, append `SORT POSITION(...)` to order by the requested values.
      *
      * @return string
      *
@@ -117,13 +118,106 @@ trait HasFacetIn
      * ```aql
      * (@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords)
      * ```
-     * With `$sortable = true` (the {@see Facet::LIST_FIELD_SORTED} entry point),
-     * a `SORT POSITION(...)` clause is appended to rank by the requested order :
+     */
+    protected function prepareFacetIn( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string
+    {
+        [ $op , $alt , $values , $lookup ] = $this->readFacetIn( $key , $value , $facet ) ;
+
+        if( $values === [] )
+        {
+            return Char::EMPTY ;
+        }
+
+        $comparator = FilterArrayComparator::getAlias( $op ) ;
+
+        // `alt` wraps each requested value (val side) and the compared document
+        // property (key side).
+        [ $keyChain , $valChain ] = resolveAltSides( $alt ) ;
+        $bound = [ Arango::BINDER => $this->binder( $binds ) ] ;
+
+        $property = $facet[ Facet::PROPERTY ] ?? $key ;
+        $docProp  = key( $property , $doc ) ;
+
+        // doc.<property> is an ARRAY: a field-side alt must map over each element
+        // (LOWER(doc.tags) would be null; doc.tags[* RETURN LOWER(CURRENT)] is right).
+        if( $keyChain !== null )
+        {
+            $docProp = arrayMap( $docProp , alterExpression( Clause::CURRENT , $keyChain , $bound ) ) ;
+        }
+
+        $items = $this->bindFacetIn( $key , $values , $valChain , $binds ) ;
+        $array = betweenBrackets( compile( $items , Char::COMMA ) ) ;
+
+        $condition = $lookup ? listLookup( $items , $docProp ) : compile( [ toArray( $array ) , $comparator , $docProp ] ) ;
+
+        // The value comes first here : `[ @v ] ANY >= doc.<property>` gives the document a maximum, and a missing property is
+        // under every one of them.
+        if( in_array( $op , self::PROPERTY_MAXIMUMS , true ) )
+        {
+            $condition = betweenParentheses( predicates( [ predicate( $docProp , Comparator::GREATER_THAN , AQL::NULL ) , $condition ] , Logic::AND ) ) ;
+        }
+
+        // (@key_0 IN doc.$property || …) or TO_ARRAY([@key_0,…]) <op> doc.$property
+        return $condition ;
+    }
+
+    /**
+     * Writes the rank of a document among the values asked for : the place of the first one its list holds.
+     *
+     * It belongs to the `SORT` of the query, never to its `FILTER` : {@see FacetTrait::prepareFacetRank()} gives it to
+     * the sort.
+     *
+     * The list is read between parentheses : a path that already expands a list (`offers[*].sellerId`) is then ranked as a
+     * whole, not one item at a time.
+     *
+     * @param string $key The facet key.
+     * @param array $values The values asked for, in their order.
+     * @param mixed $alt The `alt` chain applied to both sides, as in the condition.
+     * @param array $binds The bind variables, populated by reference. The values take the names the condition gives them.
+     * @param array $facet The facet definition (`Facet::PROPERTY`).
+     * @param string $doc The document reference the array is read from.
+     *
+     * @return string
+     *
+     * @throws BindException
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     *
+     * @example
      * ```aql
-     * (@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords) SORT POSITION([@keywords_0,@keywords_1],doc.keywords,true)
+     * MIN((doc.tags)[* FILTER POSITION([@tags_0,@tags_1],CURRENT) RETURN POSITION([@tags_0,@tags_1],CURRENT,true)])
      * ```
      */
-    protected function prepareFacetIn( string $key , mixed $value , array &$binds , array $facet , string $doc , bool $sortable = false ) :string
+    protected function facetInRank( string $key , array $values , mixed $alt , array &$binds , array $facet , string $doc ) :string
+    {
+        [ $keyChain , $valChain ] = resolveAltSides( $alt ) ;
+
+        $array = betweenBrackets( compile( $this->bindFacetIn( $key , $values , $valChain , $binds ) , Char::COMMA ) ) ;
+        $item  = $keyChain === null ? Clause::CURRENT : alterExpression( Clause::CURRENT , $keyChain , [ Arango::BINDER => $this->binder( $binds ) ] ) ;
+        $list  = betweenParentheses( key( $facet[ Facet::PROPERTY ] ?? $key , $doc ) ) ;
+
+        return min( $list . betweenBrackets( compile
+        ([
+            Char::ASTERISK    ,
+            Operation::FILTER , position( $array , $item ) ,
+            Operation::RETURN , position( $array , $item , true ) ,
+        ])) ) ;
+    }
+
+    /**
+     * Reads the request of an array membership facet, without binding anything.
+     *
+     * @param string $key The facet key.
+     * @param mixed $value The value asked for : a CSV string, a list, or an `{op, val, alt}` object.
+     * @param array $facet The facet definition (`Facet::OP`, `Facet::ALT`).
+     *
+     * @return array{0:string,1:mixed,2:array<int,mixed>,3:bool} The operator, the `alt` chain, the values — `[]` when nothing is
+     *         chosen —, and whether each one is looked up on its own ({@see distinctLookupValues()}).
+     *
+     * @throws ValidationException When the operator is unknown, or when the request carries no value.
+     * @throws RequestValidationException
+     */
+    protected function readFacetIn( string $key , mixed $value , array $facet ) :array
     {
         $op  = $facet[ Facet::OP  ] ?? FilterArrayComparator::ANY_IN ;
         $alt = $facet[ Facet::ALT ] ?? null ;
@@ -149,56 +243,35 @@ trait HasFacetIn
             default                                   => [ $value ] ,
         } ;
 
-        if( empty( $values ) )
-        {
-            return Char::EMPTY ;
-        }
-
-        $comparator = FilterArrayComparator::getAlias( $op ) ;
-
-        // `alt` wraps each requested value (val side) and the compared document
-        // property (key side). Applying valChain to the items before they are
-        // bracketed keeps the membership test and the SORT POSITION(...) clause
-        // consistent.
-        [ $keyChain , $valChain ] = resolveAltSides( $alt ) ;
-        $bound = [ Arango::BINDER => $this->binder( $binds ) ] ;
-
         // `any.in` is written as the lookup of each value, the spelling an index serves. An
         // `alt` transforms what the index holds as it is : it keeps the array operator.
-        $lookups = $op === FilterArrayComparator::ANY_IN && $keyChain === null && $valChain === null ? distinctLookupValues( $values ) : null ;
-        $values  = $lookups ?? $values ;
+        $lookups = $op === FilterArrayComparator::ANY_IN && resolveAltSides( $alt ) === [ null , null ] ? distinctLookupValues( $values ) : null ;
 
-        $property = $facet[ Facet::PROPERTY ] ?? $key ;
-        $docProp  = key( $property , $doc ) ;
+        return [ $op , $alt , $lookups ?? $values , $lookups !== null ] ;
+    }
 
-        // doc.<property> is an ARRAY: a field-side alt must map over each element
-        // (LOWER(doc.tags) would be null; doc.tags[* RETURN LOWER(CURRENT)] is right).
-        if( $keyChain !== null )
-        {
-            $docProp = arrayMap( $docProp , alterExpression( Clause::CURRENT , $keyChain , $bound ) ) ;
-        }
-
+    /**
+     * Binds each value of an array membership facet, as `@<key>_<index>`, and applies the `alt` chain of the value side.
+     *
+     * @param string $key The facet key.
+     * @param array $values The values asked for.
+     * @param mixed $valChain The `alt` chain of the value side, or `null`.
+     * @param array $binds The bind variables, populated by reference.
+     *
+     * @return array<int,string>
+     *
+     * @throws BindException
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    private function bindFacetIn( string $key , array $values , mixed $valChain , array &$binds ) :array
+    {
+        $bound = [ Arango::BINDER => $this->binder( $binds ) ] ;
         $items = [] ;
         foreach( $values as $index => $item )
         {
             $items[] = alterExpression( $this->bind( $item , $binds , $key . Char::UNDERLINE . $index ) , $valChain , $bound ) ;
         }
-        $array = betweenBrackets( compile( $items , Char::COMMA ) ) ;
-
-        $condition = $lookups !== null ? listLookup( $items , $docProp ) : compile( [ toArray( $array ) , $comparator , $docProp ] ) ;
-
-        // The value comes first here : `[ @v ] ANY >= doc.<property>` gives the document a maximum, and a missing property is
-        // under every one of them.
-        if( in_array( $op , self::PROPERTY_MAXIMUMS , true ) )
-        {
-            $condition = betweenParentheses( predicates( [ predicate( $docProp , Comparator::GREATER_THAN , AQL::NULL ) , $condition ] , Logic::AND ) ) ;
-        }
-
-        // (@key_0 IN doc.$property || …) or TO_ARRAY([@key_0,…]) <op> doc.$property, then [ SORT POSITION(…) ]
-        return compile
-        ([
-            $condition ,
-            $sortable ? compile( [ Operation::SORT , position( $array , $docProp , true ) ] ) : null
-        ]);
+        return $items ;
     }
 }

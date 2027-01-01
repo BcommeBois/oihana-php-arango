@@ -4,6 +4,7 @@ namespace tests\oihana\arango\controllers;
 
 use oihana\arango\controllers\DocumentsController;
 use oihana\arango\enums\Arango;
+use oihana\arango\models\enums\Facet;
 use oihana\arango\models\enums\ArrayMode;
 
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -201,6 +202,42 @@ final class DocumentsControllerReadInitTest extends ControllerTestCase
 
         $this->assertStringContainsString( $expected , strtr( $model->lastQuery , $names ) ) ;
         $this->assertCount( str_contains( $expected , 'DISTANCE' ) ? 2 : 0 , $names , 'a coordinate is bound only when it is read' ) ;
+    }
+
+    /**
+     * @return array<string,array{0:array,1:array,2:string}>
+     */
+    public static function facetRanks() :array
+    {
+        $ranked  = [ Arango::FACETS => '{"tags":"new,sale"}' ] ;
+        $single  = [ Arango::FACETS => '{"tags":"sale"}' ] ;
+        $default = [ 'sortDefault' => '-year' ] ;
+        $rank    = 'SORT MIN((doc.tags)[* FILTER POSITION([@tags_0,@tags_1],CURRENT) RETURN POSITION([@tags_0,@tags_1],CURRENT,true)]) ASC' ;
+
+        return
+        [
+            'before the default of the model'      => [ $ranked                                , []       , $rank . ', doc.name ASC'  ] ,
+            'before the default of the controller' => [ $ranked                                , $default , $rank . ', doc.year DESC' ] ,
+            'with an empty sort'                   => [ [ ...$ranked , Arango::SORT => '' ]     , $default , $rank . ', doc.name ASC'  ] ,
+            'the sort of the client comes first'   => [ [ ...$ranked , Arango::SORT => 'name' ] , $default , 'SORT doc.name ASC'       ] ,
+            'a single value gives no order'        => [ $single                                , $default , 'SORT doc.year DESC'      ] ,
+        ] ;
+    }
+
+    /**
+     * The default sort of the controller reaches the model as the sort of the call : the order of the facet would never win.
+     */
+    #[DataProvider( 'facetRanks' )]
+    public function testTheOrderOfAFacetComesBeforeTheDefaultSort( array $query , array $definition , string $expected ) :void
+    {
+        $model              = new MockDocuments( 'shelf' ) ;
+        $model->facets      = [ 'tags' => [ Facet::TYPE => Facet::LIST_FIELD_SORTED ] ] ;
+        $model->sortable    = [ 'name' => 'name' , 'year' => 'year' ] ;
+        $model->sortDefault = 'name' ;
+
+        $this->makeDocumentsController( $model , $definition )->list( $this->makeRequest( $query ) ) ;
+
+        $this->assertStringContainsString( $expected , $model->lastQuery ) ;
     }
 
     public function testAPointThatCannotBeReadAnswers400() :void

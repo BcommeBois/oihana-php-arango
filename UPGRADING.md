@@ -584,6 +584,18 @@ or by any unique attribute, does not change. The edges left by the previous dele
 In code, `Arango::NEAR` without `Arango::SORT` also comes before `AQL::SORT_DEFAULT`. A controller that read `?near=` itself, in
 `beforeModelCall()`, can drop that code.
 
+#### 60. A `Facet::LIST_FIELD_SORTED` facet orders the list and keeps the other conditions
+
+Only the models that declare this type of facet are concerned. When a request asks for it :
+
+- the conditions written after it apply : another facet, the filter, the search, `Arango::CONDITIONS`. They were ignored, so a list,
+  a count or a bound can now be smaller ;
+- without a `?sort=`, and with two values or more, the documents that hold the first value asked for come first, before the
+  default sort of the model and of the controller. To keep the default order, declare `Facet::LIST_FIELD` instead : it keeps the
+  same documents.
+
+A subclass that calls or overrides `prepareFacetIn()` or `prepareFacetListField()` drops the last parameter, `$sortable`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking
