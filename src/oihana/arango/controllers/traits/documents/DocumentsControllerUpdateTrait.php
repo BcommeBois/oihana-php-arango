@@ -143,6 +143,12 @@ trait DocumentsControllerUpdateTrait
 
             $this->afterModelCall( $request , $writeInit , $document ) ;
 
+            // A value shared by several documents writes all of them : the answer shows the first one.
+            if( is_array( $document ) )
+            {
+                $document = $document[ 0 ] ?? null ;
+            }
+
             // `UPDATE`/`REPLACE … RETURN NEW` yields a row only when its FILTER
             // matched, so a null document means the target was gone by the time the
             // write ran — deleted between the existence probe above and this line.

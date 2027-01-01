@@ -42,6 +42,8 @@ trait OnUpdateRelations
      * Invoked when a document is inserted, replaced or updated in a Documents
      * to update the document's relations (edges).
      *
+     * A value shared by several documents updates or replaces all of them : the relations of each one are written.
+     *
      * @param Payload $payload The payload notice.
      *
      * @return void
@@ -61,13 +63,18 @@ trait OnUpdateRelations
      */
     public function onUpdateRelations( Payload $payload ):void
     {
-        updateRelations
-        (
-            document  : $payload->data ,
-            relations : $payload->context[ Arango::RELATIONS ] ?? null ,
-            documents : $payload->target  ,
-            container : $this->container
-        ) ;
+        $data = $payload->data ;
+
+        foreach ( is_array( $data ) && array_is_list( $data ) ? $data : [ $data ] as $document )
+        {
+            updateRelations
+            (
+                document  : $document ,
+                relations : $payload->context[ Arango::RELATIONS ] ?? null ,
+                documents : $payload->target  ,
+                container : $this->container
+            ) ;
+        }
     }
 
     /**

@@ -179,6 +179,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **`update()`, `replace()` and `updateDate()` return every document they write.** With one value shared by several documents,
+  as `[ Arango::KEY => 'city' , Arango::VALUE => 'Lyon' ]`, they wrote all of them, but returned the first one and gave it alone to the
+  `afterUpdate` or `afterReplace` signal : the relations of the others (`Arango::RELATIONS`) were not written, and the level of the users of
+  the other roles was not computed again. They now return and announce their list, as `delete()` does, and both listeners go through it.
+  When one document or none is written, nothing changes. The controllers still answer one document. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/models/writing.md` and `wiki/{fr,en}/lifecycle-signals-cascade.md`.
 - **2027-01-01** — **`update()`, `updateDate()`, `replace()` and `get()` refuse an attribute without its value.** With `Arango::KEY => 'email'` and
   no `Arango::VALUE`, the query compared the attribute with `null` : it wrote every document that has no `email`, and `get()` returned one of
   them. The call now throws an `InvalidArgumentException`, before any query and any signal. `_key`, `_id` and `_rev` exist in every document :

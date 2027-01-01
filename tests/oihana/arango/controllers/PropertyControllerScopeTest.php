@@ -251,6 +251,21 @@ final class PropertyControllerScopeTest extends ControllerTestCase
     }
 
     /**
+     * A definition can match another attribute than the key. When several documents share the value, the answer shows the first one.
+     */
+    public function testAPatchByASharedValueAnswersOneDocument() :void
+    {
+        $model = $this->recordingModel() ;
+        $model->documentsResult = [ (object) [ '_key' => 'alice' ] , (object) [ '_key' => 'bob' ] ] ;
+
+        $request = $this->makeRequest( [] , 'PATCH' )->withParsedBody( [ 'emails' => [ 'new@x' ] ] ) ;
+        $result  = $this->makeScopedController( $model )->patch( $request , null , [ Arango::ID => 'Lyon' ] , [ Arango::KEY => 'city' ] ) ;
+
+        $this->assertSame( [ 'replaced@x' ] , $result ) ; // what the hook of the double answers for one document
+        $this->assertSame( 'alice' , $model->initOf( 'get' )[ Arango::VALUE ] ) ;
+    }
+
+    /**
      * The existence probe is scoped, so a document outside the scope is reported
      * missing and the write never runs.
      */

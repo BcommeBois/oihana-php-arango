@@ -258,31 +258,29 @@ class UserMaxLevelResolver
      */
     public function onRoleUpdated( Payload $payload ) :void
     {
-        /** @var mixed $role */
-        $role    = $payload->data ?? null ;
-        $roleKey = null ;
+        $data = $payload->data ?? null ;
 
-        if( is_object( $role ) )
+        // A value shared by several roles writes all of them : the signal then carries their list.
+        foreach( is_array( $data ) ? $data : [ $data ] as $role )
         {
-            $candidate = $role->_key ?? null ;
-            $roleKey   = is_string( $candidate ) && $candidate !== '' ? $candidate : null ;
-        }
+            $roleKey = is_object( $role ) ? ( $role->_key ?? null ) : null ;
 
-        if( $roleKey === null )
-        {
-            return ;
-        }
+            if( !is_string( $roleKey ) || $roleKey === '' )
+            {
+                continue ;
+            }
 
-        try
-        {
-            $this->recomputeForRole( $roleKey ) ;
-        }
-        catch( Throwable $e )
-        {
-            $this->logger?->warning
-            (
-                __METHOD__ . ' failed to recompute maxLevel for role ' . $roleKey . ': ' . $e->getMessage()
-            ) ;
+            try
+            {
+                $this->recomputeForRole( $roleKey ) ;
+            }
+            catch( Throwable $e )
+            {
+                $this->logger?->warning
+                (
+                    __METHOD__ . ' failed to recompute maxLevel for role ' . $roleKey . ': ' . $e->getMessage()
+                ) ;
+            }
         }
     }
 

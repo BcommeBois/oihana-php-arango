@@ -163,7 +163,7 @@ trait DocumentsReplaceTrait
      *     touch?: bool|null                   // False : `modified` is not stamped ({@see Arango::TOUCH}).
      * } $init The initialization options for the REPLACE operation.
      *
-     * @return ?object The replaced document, or `null` if no matching document was found.
+     * @return null|array|object The replaced document, `null` if none matched, or the list of them when several documents hold the value.
      *
      * @throws ArangoException If the database request fails.
      * @throws BindException If an error occurs when preparing bind variables.
@@ -179,7 +179,7 @@ trait DocumentsReplaceTrait
      * @throws UnsupportedOperationException
      * @throws Throwable
      */
-    public function replace( array $init = [] ) : ?object
+    public function replace( array $init = [] ) : null|array|object
     {
         assertMatchValue( $init , __FUNCTION__ ) ;
 

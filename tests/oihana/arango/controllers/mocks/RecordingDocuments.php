@@ -120,7 +120,7 @@ class RecordingDocuments extends MockDocuments
     /**
      * @inheritDoc
      */
-    public function replace( array $init = [] ) :?object
+    public function replace( array $init = [] ) :null|array|object
     {
         $this->calls[] = [ 'replace' , $init ] ;
         return parent::replace( $init ) ;
@@ -129,7 +129,7 @@ class RecordingDocuments extends MockDocuments
     /**
      * @inheritDoc
      */
-    public function update( array $init = [] ) :?object
+    public function update( array $init = [] ) :null|array|object
     {
         $this->calls[] = [ 'update' , $init ] ;
         return parent::update( $init ) ;

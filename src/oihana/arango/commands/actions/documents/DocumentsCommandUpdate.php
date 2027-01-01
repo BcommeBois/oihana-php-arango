@@ -97,7 +97,7 @@ trait DocumentsCommandUpdate
             $io->text( success( sprintf( "The document <info>%s</info> is updated" , $value ) ) );
             if( $output->isVerbose() )
             {
-                $this->outputDocuments( [ $result ] , $input , $output ) ;
+                $this->outputDocuments( is_array( $result ) ? $result : [ $result ] , $input , $output ) ;
             }
         }
 

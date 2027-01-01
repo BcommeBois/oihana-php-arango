@@ -56,7 +56,7 @@ class MockDocuments extends Documents
     /** Canned value returned by {@see getFirstResult()}. */
     public mixed $firstResult = null ;
 
-    /** Canned value returned by {@see getDocuments()}. */
+    /** Canned value returned by {@see getDocuments()}. When it is empty, an update or a replacement answers {@see $objectResult} alone. */
     public array $documentsResult = [] ;
 
     /** The collection name passed to the last {@see collectionTruncate()} call. */
@@ -192,6 +192,12 @@ class MockDocuments extends Documents
         $this->lastOptions = $options ;
         $this->lastContext = $context ;
         $this->lastRaw     = $raw ;
+
+        if( $this->documentsResult === [] && $this->objectResult !== null && preg_match( '/ (UPDATE|REPLACE) doc WITH /' , $query ) )
+        {
+            return [ $this->objectResult ] ;
+        }
+
         return $this->documentsResult ;
     }
 

@@ -653,6 +653,17 @@ $users->get( [ Arango::KEY => 'email' , Arango::VALUE => $email ] ) ; // throws 
 Check the value before the call when it may be `null`. To find the documents that do not have an attribute, use `list()` with a filter or a
 condition ; to change them, pass the keys found to `updateMany()`.
 
+#### 66. `update()`, `replace()` and `updateDate()` return a list when one value writes several documents
+
+`$users->update( [ Arango::KEY => 'city' , Arango::VALUE => 'Lyon' , … ] )` writes every user of the city. It returned the first one, and gave
+it alone to the `afterUpdate` signal. When it writes several documents, it now returns their list, and the signal carries it ; `replace()` and
+`updateDate()` do the same, the latter without a signal. A write by `_key`, or by any unique attribute, does not change. Three things to check :
+
+- code that reads `$user->_key` after such a call, or `$notice->data->_key` in a listener, has to go through the list ;
+- the relations given with the write (`Arango::RELATIONS`) are now written for every document, not for the first one only ;
+- the three methods are declared `null|array|object`. A subclass that overrides one of them as `?object` and returns the result of the parent
+  has to widen its own return type.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

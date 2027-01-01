@@ -871,4 +871,26 @@ class DocumentsControllerWriteTest extends ControllerTestCase
         $this->assertSame( [ 'id' => 'k1' , 'workspace' => 'w1' ] , $model->initOf( 'exist' )[ Arango::ARGS ] ?? null ) ;
         $this->assertSame( 'k1' , $model->initOf( 'exist' )[ Arango::VALUE ] ) ;
     }
+
+    /**
+     * A definition can match another attribute than the key. When several documents share the value, the answer shows the first one.
+     */
+    public function testAnUpdateByASharedValueAnswersOneDocument() :void
+    {
+        foreach ( [ 'PATCH' , 'PUT' ] as $method )
+        {
+            $model = new RecordingDocuments( 'users' ) ;
+            $model->firstResult     = 1 ; // exist() → true
+            $model->objectResult    = (object) [ '_key' => 'alice' , 'reloaded' => true ] ;
+            $model->documentsResult = [ (object) [ '_key' => 'alice' ] , (object) [ '_key' => 'bob' ] ] ;
+
+            $controller = $this->makeDocumentsController( $model ) ;
+            $request    = $this->makeRequest( [] , $method )->withParsedBody( [ 'zone' => 'B' ] ) ;
+            $init       = [ Arango::KEY => 'city' ] ;
+
+            $this->assertSame( $model->objectResult , $controller->update( $request , null , [ 'id' => 'Lyon' ] , $init ) ) ;
+            $this->assertSame( 'alice' , $model->initOf( 'get' )[ Arango::VALUE ] ) ;
+            $this->assertSame( $model->documentsResult[ 0 ] , $controller->update( $request , null , [ 'id' => 'Lyon' ] , [ ...$init , Arango::RAW => true ] ) ) ;
+        }
+    }
 }

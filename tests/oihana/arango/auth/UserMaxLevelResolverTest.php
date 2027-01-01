@@ -385,4 +385,19 @@ class UserMaxLevelResolverTest extends TestCase
             logger            : null
         ) ;
     }
+
+    /**
+     * A value shared by several roles writes all of them : each one is recomputed, and one failure does not stop the next.
+     */
+    public function testRoleUpdatedListenerRecomputesEveryRoleOfAList() :void
+    {
+        $roles = [ (object) [ '_key' => 'role-a' ] , new stdClass() , (object) [ '_key' => 'role-b' ] ] ;
+
+        foreach ( [ null , new RuntimeException( 'boom' ) ] as $failure )
+        {
+            $this->usersCalls = [] ;
+            $this->createResolver( throwOnResult: $failure )->onRoleUpdated( new Payload( type: 'afterUpdate' , data: $roles ) ) ;
+            $this->assertSame( [ 'role-a' , 'role-b' ] , array_map( fn( $call ) => $call[ 1 ][ 'roleKey' ] , $this->usersCalls ) ) ;
+        }
+    }
 }

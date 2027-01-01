@@ -327,4 +327,23 @@ final class DocumentsCommandWriteActionsTest extends TestCase
         $this->assertSame( 0 , $code ) ;
         $this->assertStringContainsString( 'The document is upserted' , $output->fetch() ) ;
     }
+
+    /**
+     * A value shared by several documents : the verbose output shows them all.
+     */
+    public function testUpdateAndReplaceRenderEveryDocumentOfASharedValue() :void
+    {
+        foreach ( [ 'callUpdate' , 'callReplace' ] as $call )
+        {
+            $model = $this->model() ;
+            $model->documentsResult = [ (object) [ '_key' => 'alice' ] , (object) [ '_key' => 'bob' ] ] ;
+
+            $output = $this->verboseOutput() ;
+            $this->command( $model )->$call( $this->input() , $output , [ 'Lyon' , '{"zone":"B"}' , 'city' ] ) ;
+
+            $text = $output->fetch() ;
+            $this->assertStringContainsString( 'alice' , $text ) ;
+            $this->assertStringContainsString( 'bob'   , $text ) ;
+        }
+    }
 }

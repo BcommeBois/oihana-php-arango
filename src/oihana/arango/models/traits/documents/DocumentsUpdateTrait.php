@@ -203,7 +203,7 @@ trait DocumentsUpdateTrait
      * ]);
      * ```
      *
-     * @return ?object The updated document, or `null` if no document matched the key.
+     * @return null|array|object The updated document, `null` if none matched, or the list of them when several documents hold the value.
      *
      * @throws ArangoException If the database request fails.
      * @throws BindException If an error occurs while binding variables.
@@ -219,7 +219,7 @@ trait DocumentsUpdateTrait
      * @throws UnsupportedOperationException
      * @throws Throwable
      */
-    public function update( array $init = [] ) : ?object
+    public function update( array $init = [] ) : null|array|object
     {
         assertMatchValue( $init , __FUNCTION__ ) ;
 
@@ -249,7 +249,7 @@ trait DocumentsUpdateTrait
      * @param array  $init     Additional options like binds, return clause, etc.
      * @param string $property The document property to update (default: Schema::MODIFIED).
      *
-     * @return object|null The updated document.
+     * @return null|array|object The updated document, `null` if none matched, or the list of them when several documents hold the value.
      *
      * @throws ArangoException
      * @throws BindException
@@ -268,7 +268,7 @@ trait DocumentsUpdateTrait
         array   $init     = [] ,
         string  $property = Schema::MODIFIED
     )
-    : ?object
+    : null|array|object
     {
         assertMatchValue( $init , __FUNCTION__ ) ;
 
@@ -298,7 +298,7 @@ trait DocumentsUpdateTrait
      *
      * @param string $operation The type of operation: `Operation::UPDATE` or `Operation::REPLACE`.
      *
-     * @return object|null Returns the updated or replaced document, or `null` if no matching document was found.
+     * @return null|array|object The updated or replaced document, `null` if none matched, or the list of them when several documents hold the value.
      *
      * @throws InvalidArgumentException If `$operation` is not `UPDATE` or `REPLACE`.
      * @throws ArangoException If the database request fails.
@@ -311,7 +311,7 @@ trait DocumentsUpdateTrait
      * @throws NotFoundExceptionInterface If the DI container cannot locate a dependency.
      * @throws ReflectionException If reflection fails when preparing the document.
      */
-    protected function executeWriteOperation( array $init , string $operation = Operation::UPDATE ): ?object
+    protected function executeWriteOperation( array $init , string $operation = Operation::UPDATE ) : null|array|object
     {
         if( $operation !== Operation::UPDATE && $operation !== Operation::REPLACE )
         {
@@ -358,6 +358,9 @@ trait DocumentsUpdateTrait
             $this->debugQuery( __METHOD__ , $query , $binds ) ;
         }
 
-        return $this->getObject( $query , $binds ) ;
+        $documents = $this->getDocuments( $query , $binds ) ;
+
+        // One value can match several documents when the key is shared : every one of them is returned and announced.
+        return count( $documents ) < 2 ? ( $documents[ 0 ] ?? null ) : $documents ;
     }
 }

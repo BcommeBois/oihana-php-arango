@@ -77,7 +77,7 @@ Les exemples partent des mêmes données, inventées. La collection `users` cont
 | `insert()` | `afterInsert` | le document créé |
 | `update()` ou `replace()`, avec une clé connue | `afterUpdate` ou `afterReplace` | le document modifié ; avec `Arango::RETURN => Clause::OLD`, le document tel qu'il était avant |
 | `update()` ou `replace()`, avec une clé inconnue | `afterUpdate` ou `afterReplace` | `null` |
-| `update()` avec `KEY => 'city'` , `VALUE => 'Lyon'` | `afterUpdate` | **un seul** document, alors qu'Alice et Bob sont modifiés |
+| `update()` ou `replace()`, avec `KEY => 'city'` , `VALUE => 'Lyon'` | `afterUpdate` ou `afterReplace` | la liste d'Alice et de Bob ; le document s'il n'y en a qu'un ; `null` s'il n'y en a aucun |
 | `upsert()` ou `repsert()` | `afterUpsert` | le document écrit ; avec `Clause::WITH_STATUS`, un objet qui contient `doc` et `type` |
 | `arrayInsert()`, `arrayRemove()`, `arrayMove()`, `arrayReorder()`, `arrayUpdate()` (voir [Champs-tableaux](db/arrays.md#signaux)) | `afterUpdate` | le document modifié, ou `null` s'il n'existe pas |
 | `delete()` avec `VALUE => 'alice'` | `afterDelete` | le document supprimé |

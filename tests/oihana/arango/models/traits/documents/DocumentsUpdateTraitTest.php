@@ -2,6 +2,7 @@
 
 namespace tests\oihana\arango\models\traits\documents;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use oihana\arango\db\enums\Clause;
 use oihana\arango\db\enums\Operation;
 use oihana\arango\enums\Arango;
@@ -196,5 +197,49 @@ final class DocumentsUpdateTraitTest extends TestCase
         $this->assertInstanceOf( BeforeUpdate::class , $before[ 0 ] ) ;
         $this->assertInstanceOf( AfterUpdate::class , $after[ 0 ] ) ;
         $this->assertSame( $result , $after[ 0 ]->data ) ;
+    }
+
+    /**
+     * @return array<string,array{0:string,1:?string}>
+     */
+    public static function writes() :array
+    {
+        return
+        [
+            'update'     => [ 'update'     , 'afterUpdate'  ] ,
+            'replace'    => [ 'replace'    , 'afterReplace' ] ,
+            'updateDate' => [ 'updateDate' , null ] , // tells no listener
+        ] ;
+    }
+
+    /**
+     * One value several documents share writes all of them : they are all returned, and all announced.
+     */
+    #[DataProvider( 'writes' )]
+    public function testASharedValueReturnsAndAnnouncesEveryDocument( string $method , ?string $signal ) :void
+    {
+        $alice = (object) [ '_key' => 'alice' ] ;
+        $bob   = (object) [ '_key' => 'bob'   ] ;
+
+        foreach ( [ [ [ $alice , $bob ] , [ $alice , $bob ] ] , [ [ $alice ] , $alice ] , [ [] , null ] ] as [ $written , $expected ] )
+        {
+            $model = new MockDocuments( 'users' ) ;
+            $model->documentsResult = $written ;
+            $model->initializeUpdateSignals() ;
+            $model->initializeReplaceSignals() ;
+
+            $announced = [] ;
+
+            if( $signal !== null )
+            {
+                $model->$signal->connect( function( $notice ) use ( &$announced ) { $announced[] = $notice->data ; } ) ;
+            }
+
+            $init   = [ Arango::KEY => 'city' , Arango::VALUE => 'Lyon' ] ;
+            $result = $model->$method( $method === 'updateDate' ? $init : [ ...$init , Arango::DOC => [ 'zone' => 'B' ] ] ) ;
+
+            $this->assertSame( $expected , $result ) ;
+            $this->assertSame( $signal === null ? [] : [ $expected ] , $announced ) ;
+        }
     }
 }

@@ -171,6 +171,7 @@ FOR doc IN @@collection
 | `VALUE => 'alice'` , `DOC => [ 'city' => null ]` | the city is now `null` | Alice, with `city: null` |
 | `VALUE => 'alice'` , `DOC => [ 'settings' => [ 'theme' => 'light' ] ]` | the theme changes, the language is kept | Alice, up to date |
 | `VALUE => 'unknown'` , `DOC => [ 'city' => 'Nantes' ]` | nothing | `null` |
+| `KEY => 'city'` , `VALUE => 'Lyon'` , `DOC => [ 'zone' => 'B' ]` | Alice and Bob are changed | the list of both |
 | `VALUE => 'alice'`, without `DOC` | nothing | an `InvalidArgumentException` |
 
 So an object is completed, but a list is replaced as a whole. To add a single item to a list, see [Array fields](../db/arrays.md).
@@ -224,13 +225,13 @@ $users->update
 | Signal | What `data` holds |
 |---|---|
 | `beforeUpdate` | `null`: nothing is written yet. |
-| `afterUpdate` | What the method returns: the changed document, or `null` when none was found. |
+| `afterUpdate` | What the method returns: the changed document, the list of the documents when the value is shared, or `null` when none was found. |
 
-A listener of `afterUpdate` must therefore check `data` before using it.
+A listener of `afterUpdate` must therefore check `data` before using it: see [What a listener receives](../lifecycle-signals-cascade.md#what-a-listener-receives).
 
 ### The pitfalls of `update()` and `replace()`
 
-- **Use them with a unique value.** A shared value changes **all** the documents that hold it, and the method returns only one. With `Arango::KEY => 'city'` and `Arango::VALUE => 'Lyon'`, Alice and Bob are both changed, but you receive only Alice, and so do the listeners. To change several documents, use [`updateMany()`](#updatemany--change-several-documents-all-or-none).
+- **A shared value changes all the documents that hold it.** With `Arango::KEY => 'city'` and `Arango::VALUE => 'Lyon'`, Alice and Bob are both changed. The method then returns their list, not an object: plan for both, or choose a unique attribute. To give each document its own changes, use [`updateMany()`](#updatemany--change-several-documents-all-or-none).
 - **Do not forget `Arango::VALUE` when you give `Arango::KEY`.** `Arango::KEY => 'nickname'` without a value, or with `null`, throws an `InvalidArgumentException`, before any write and any signal: the call would aim at all the documents that have no `nickname`. To change them, find them with `list()`, then use [`updateMany()`](#updatemany--change-several-documents-all-or-none). With `_key`, `_id` or `_rev`, which every document has, an absent value changes nothing and returns `null`.
 - **A key is a text.** `Arango::VALUE => 12` does not find the document whose key is `'12'`, and returns `null`.
 - **`null` means "not found or refused".** The method throws no error when the document does not exist or does not meet the conditions.
@@ -344,7 +345,7 @@ FOR doc IN @@collection
 
 `replace()` reads the same options as [`update()`](#the-options-1), except `keepNull` and `mergeObjects`, which make no sense here.
 
-**What the listeners receive.** `beforeReplace` holds `null`. `afterReplace` holds what the method returns: the replaced document, or `null`.
+**What the listeners receive.** `beforeReplace` holds `null`. `afterReplace` holds what the method returns: the replaced document, the list of the documents when the value is shared, or `null`.
 
 **The pitfalls.** They are [the ones of `update()`](#the-pitfalls-of-update-and-replace), and they cost more: with a shared value, all the documents that hold it receive the same content. There is one more: with `Arango::TOUCH => false`, the creation date is no longer taken again. Give it in the document.
 

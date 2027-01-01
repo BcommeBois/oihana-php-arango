@@ -171,6 +171,7 @@ FOR doc IN @@collection
 | `VALUE => 'alice'` , `DOC => [ 'city' => null ]` | la ville vaut maintenant `null` | Alice, avec `city: null` |
 | `VALUE => 'alice'` , `DOC => [ 'settings' => [ 'theme' => 'light' ] ]` | le thème change, la langue est gardée | Alice, à jour |
 | `VALUE => 'inconnu'` , `DOC => [ 'city' => 'Nantes' ]` | rien | `null` |
+| `KEY => 'city'` , `VALUE => 'Lyon'` , `DOC => [ 'zone' => 'B' ]` | Alice et Bob sont modifiés | la liste des deux |
 | `VALUE => 'alice'`, sans `DOC` | rien | une `InvalidArgumentException` |
 
 Un objet est donc complété, mais une liste est remplacée en entier. Pour ajouter un seul élément à une liste, voir [Champs-tableaux](../db/arrays.md).
@@ -224,13 +225,13 @@ $users->update
 | Signal | Ce que contient `data` |
 |---|---|
 | `beforeUpdate` | `null` : rien n'est encore écrit. |
-| `afterUpdate` | Ce que la méthode rend : le document modifié, ou `null` si aucun n'a été trouvé. |
+| `afterUpdate` | Ce que la méthode rend : le document modifié, la liste des documents si la valeur est partagée, ou `null` si aucun n'a été trouvé. |
 
-Un écouteur de `afterUpdate` doit donc vérifier `data` avant de s'en servir.
+Un écouteur de `afterUpdate` doit donc vérifier `data` avant de s'en servir : voir [Ce que reçoit un écouteur](../lifecycle-signals-cascade.md#ce-que-reçoit-un-écouteur).
 
 ### Les pièges de `update()` et de `replace()`
 
-- **Employez-les avec une valeur unique.** Une valeur partagée modifie **tous** les documents qui la portent, et la méthode n'en rend qu'un. Avec `Arango::KEY => 'city'` et `Arango::VALUE => 'Lyon'`, Alice et Bob sont modifiés tous les deux, mais vous ne recevez qu'Alice, et les écouteurs aussi. Pour modifier plusieurs documents, utilisez [`updateMany()`](#updatemany--modifier-plusieurs-documents-tous-ou-aucun).
+- **Une valeur partagée modifie tous les documents qui la portent.** Avec `Arango::KEY => 'city'` et `Arango::VALUE => 'Lyon'`, Alice et Bob sont modifiés tous les deux. La méthode rend alors leur liste, et non un objet : prévoyez les deux, ou choisissez un attribut unique. Pour donner à chaque document ses propres changements, utilisez [`updateMany()`](#updatemany--modifier-plusieurs-documents-tous-ou-aucun).
 - **N'oubliez pas `Arango::VALUE` quand vous donnez `Arango::KEY`.** `Arango::KEY => 'nickname'` sans valeur, ou avec `null`, lève une `InvalidArgumentException`, avant toute écriture et avant tout signal : l'appel viserait tous les documents qui n'ont pas de `nickname`. Pour les modifier, cherchez-les avec `list()`, puis utilisez [`updateMany()`](#updatemany--modifier-plusieurs-documents-tous-ou-aucun). Avec `_key`, `_id` ou `_rev`, que tous les documents possèdent, une valeur absente ne modifie rien et rend `null`.
 - **Une clé est un texte.** `Arango::VALUE => 12` ne trouve pas le document de clé `'12'`, et rend `null`.
 - **`null` veut dire « introuvable ou refusé ».** La méthode ne lève pas d'erreur quand le document n'existe pas ou ne remplit pas les conditions.
@@ -344,7 +345,7 @@ FOR doc IN @@collection
 
 `replace()` lit les mêmes options qu'[`update()`](#les-options-1), sauf `keepNull` et `mergeObjects`, qui n'ont pas de sens ici.
 
-**Ce que reçoivent les écouteurs.** `beforeReplace` porte `null`. `afterReplace` porte ce que la méthode rend : le document remplacé, ou `null`.
+**Ce que reçoivent les écouteurs.** `beforeReplace` porte `null`. `afterReplace` porte ce que la méthode rend : le document remplacé, la liste des documents si la valeur est partagée, ou `null`.
 
 **Les pièges.** Ce sont [ceux d'`update()`](#les-pièges-de-update-et-de-replace), et ils coûtent plus cher : avec une valeur partagée, tous les documents qui la portent reçoivent le même contenu. Il y en a un de plus : avec `Arango::TOUCH => false`, la date de création n'est plus reprise. Donnez-la dans le document.
 

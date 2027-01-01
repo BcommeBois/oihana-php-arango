@@ -92,6 +92,12 @@ trait PropertyControllerPatchTrait
                 $document = $this->model->update( $updateInit )  ;
                 $this->afterModelCall( $request , $updateInit , $document ) ;
 
+                // A value shared by several documents writes all of them : the answer shows the first one.
+                if( is_array( $document ) )
+                {
+                    $document = $document[ 0 ] ?? null ;
+                }
+
                 // `UPDATE … RETURN NEW` yields a row only when its FILTER matched, so a
                 // null document means the write reached nothing: the target was deleted
                 // between the existence probe above and this line, or the scope the hook

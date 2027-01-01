@@ -4,7 +4,10 @@ namespace tests\oihana\arango\models\helpers\relations;
 
 use oihana\arango\db\enums\Traversal;
 use oihana\arango\enums\Arango;
+use oihana\arango\controllers\enums\AQLType;
 use oihana\arango\models\Edges;
+use oihana\models\enums\NoticeType;
+use oihana\signals\notices\Payload;
 
 use UnexpectedValueException;
 use PHPUnit\Framework\TestCase;
@@ -181,5 +184,34 @@ final class UpdateEdgeRelationTest extends TestCase
             [ Arango::EDGES => $this->spy() , Arango::KEY => 'absent' ] ,
             (object) [ '_key' => 'u1' ] ,
         ) ;
+    }
+
+    /**
+     * A value shared by several documents writes all of them : the signal carries their list, and the relations of each one are written.
+     */
+    public function testTheRelationsOfEveryDocumentOfAListAreWritten() :void
+    {
+        $alice = (object) [ '_key' => 'alice' ] ;
+        $bob   = (object) [ '_key' => 'bob'   ] ;
+
+        $cases =
+        [
+            [ [ $alice , $bob ]     , [ 'existFrom:alice' , 'insert:alice->roles/9' , 'existFrom:bob' , 'insert:bob->roles/9' ] ] ,
+            [ $alice                , [ 'existFrom:alice' , 'insert:alice->roles/9' ] ] ,
+            [ [ '_key' => 'alice' ] , [ 'existFrom:alice' , 'insert:alice->roles/9' ] ] , // one document, as an array
+            [ null                  , [] ] ,
+        ] ;
+
+        $model = new MockDocuments( 'users' ) ;
+
+        foreach ( $cases as [ $data , $calls ] )
+        {
+            $spy      = $this->spy() ;
+            $relation = [ Arango::TYPE => AQLType::EDGE , Arango::EDGES => $spy , Arango::VALUE => 'roles/9' ] ;
+
+            $model->onUpdateRelations( new Payload( type: NoticeType::AFTER_UPDATE , data: $data , target: $model , context: [ Arango::RELATIONS => [ 'roles' => $relation ] ] ) ) ;
+
+            $this->assertSame( $calls , $spy->calls ) ;
+        }
     }
 }

@@ -77,7 +77,7 @@ The examples start from the same invented data. The `users` collection holds Ali
 | `insert()` | `afterInsert` | the created document |
 | `update()` or `replace()`, with a known key | `afterUpdate` or `afterReplace` | the changed document; with `Arango::RETURN => Clause::OLD`, the document as it was before |
 | `update()` or `replace()`, with an unknown key | `afterUpdate` or `afterReplace` | `null` |
-| `update()` with `KEY => 'city'` , `VALUE => 'Lyon'` | `afterUpdate` | **only one** document, although Alice and Bob are changed |
+| `update()` or `replace()`, with `KEY => 'city'` , `VALUE => 'Lyon'` | `afterUpdate` or `afterReplace` | the list of Alice and Bob; the document if there is only one; `null` if there is none |
 | `upsert()` or `repsert()` | `afterUpsert` | the written document; with `Clause::WITH_STATUS`, an object that holds `doc` and `type` |
 | `arrayInsert()`, `arrayRemove()`, `arrayMove()`, `arrayReorder()`, `arrayUpdate()` (see [Array fields](db/arrays.md#signals)) | `afterUpdate` | the changed document, or `null` if it does not exist |
 | `delete()` with `VALUE => 'alice'` | `afterDelete` | the deleted document |
