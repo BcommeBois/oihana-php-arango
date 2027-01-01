@@ -42,7 +42,7 @@ So you can send all three in the same request — they stack (logical AND betwee
 | **Operator** | always `LIKE %term%` (case-insensitive) | any `FilterComparator`/`FilterArrayComparator` | the same (reused) |
 | **Internal combination** | OR over (each term × each field) | AND/OR/NOT, nestable (`["and"/"or"/"not", …]`) | none — each facet is independent, all AND-ed |
 | **Model declaration** | `searchable` list | `AQL::FILTERS` → a `FilterType` per field | `Arango::FACETS` → a `Facet::TYPE` per facet |
-| **Whitelist** | fixed `searchable` fields | typed `FILTERS` fields | **undeclared key = ignored** |
+| **Whitelist** | fixed `searchable` fields | typed `FILTERS` fields | **undeclared key = refused (`400`)** |
 | **Relations (edge/join)** | no | **yes**, via a [relation path](filter.md#filtering-through-relations-edges--joins--nested-documents) (existence "has at least one linked match") | **first-class** (existence, aggregates, UI facets) |
 | **Specific to** | — | dates (`now`/`tz`), `between`, `AT LEAST (n)`, `pluck`/`coalesce` alters | `between` (FIELD), `*_AGGREGATE`, `LIST*` aliases, `Facet::PROPERTY` |
 

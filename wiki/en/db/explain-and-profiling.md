@@ -99,7 +99,7 @@ $init =
 [
     'active' => true ,
     'filter' => [ 'key' => 'age' , 'op' => 'ge' , 'val' => 30 ] ,
-    'sort'   => [ 'name' => 'ASC' ] ,
+    'sort'   => 'name' ,
     'limit'  => 20 ,
 ] ;
 

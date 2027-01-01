@@ -225,9 +225,12 @@ RETURN { p: false ? 1 : N/A }    → ERROR 1203: collection or view not found: A
 RETURN { p: false ? 1 : 'N/A' }  → OK  [ { "p": "N/A" } ]
 ```
 
-The failure is therefore loud and immediate, never a wrong value slipping through unnoticed.
-The rule fits in one sentence: **a literal containing a `/` or a `.` is declared with
-`aqlString()`**. The others (`'unknown'`, `'not set'`, `0`, `null`) need nothing.
+For `N/A`, the failure is loud. For a number written as a text, it does not show: `'12'` becomes
+the number `12`, and `'true'` the boolean `true`. Compared to a text, it is never equal to it.
+
+The rule: **a text that is not made of ordinary words is declared with `aqlString()`**. That is the
+case of a number, of `true` and `false`, and of any text containing a `/`, a `.`, an `@` or
+parentheses. Plain words (`'unknown'`, `'not set'`), `0` and `null` need nothing.
 
 ## Combining with other options
 
@@ -639,9 +642,12 @@ Unlike `Field::REQUIRES` (open when no authorizer is present), `Field::WHERE` **
 - a bind **missing** from the final map → the AQL query **fails** (ArangoDB error) → no data.
   A missing bind is **never** reinterpreted as "no filter" (that would be fail-open).
 
-Out-of-scope elements are **never read** from the database: filter, sort and facet can
-therefore infer nothing from them. The application wiring (resolving the list, injecting the
-binds) happens **outside** the library, in the consumer project.
+`Field::WHERE` acts on the response, and on it alone. A filter or a facet declared on the same list
+compares **all** its elements, including the ones the response does not show. When those elements
+must not be known, declare the list neither in `AQL::FILTERS` nor in `AQL::FACETS`.
+
+The application wiring (resolving the list, injecting the binds) happens **outside** the library,
+in the consumer project.
 
 ### Skinned field: the orphan bind is pruned automatically
 

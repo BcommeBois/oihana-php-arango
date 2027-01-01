@@ -30,6 +30,7 @@ If you only need to **issue a query and read JSON**, use the client. If you want
 | 9 | [HTTP grouping `?groupBy=` / `?group=`](grouping.md) | `GROUP BY` via `COLLECT`: URL syntax (`?groupBy=` CSV + `?group=` JSON), `Arango::GROUP` / `Group` vocabulary, the three uses (distinct / count / aggregates), group sorting, raw `Arango::COLLECT` spec, `groupable` whitelist and security. |
 | 10 | [Sorting `?sort=` / `?near=`](sort.md) | The fail-closed `AQL::SORTABLE` whitelist (three notations), `SORT_DEFAULT`, the **sort permission gate** (inherited from `$fields` or explicit — no sort oracle), the synthetic `distance` / `score` keys, and **distance sorting `?near=`** (whitelisted geo key, `GeoIndex`). |
 | 11 | [Explaining and profiling queries](explain-and-profiling.md) | Typed `explain()` / `explainList()` → `ExplainResult` (optimizer rules, **which indexes the query actually uses**) and profiling via the `'profile'` option → `getProfile()` / `getStats()` → `ProfileResult` / `ExecutionStats` (scanned / filtered / time / per-phase timings). |
+| 12 | [Embedded array fields](arrays.md) | Add, remove, move or change an element of a list stored in a document, in a single query. |
 
 ## The `db/` source map
 

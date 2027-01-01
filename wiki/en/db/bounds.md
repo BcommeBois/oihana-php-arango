@@ -68,8 +68,8 @@ Two input forms:
 use oihana\arango\db\enums\AQL ;
 use oihana\arango\models\enums\Bound ;
 
-$products = new Documents
-([
+$products = new Documents( $container ,
+[
     AQL::BOUNDS =>
     [
         'width'  => [ Bound::POSITIVE => true ] ,              // flat field, drop the <= 0
@@ -159,7 +159,7 @@ measure. Here the same relation is declared twice, once raw and once excluding
 the sentinel:
 
 ```php
-public array $bounds =
+public ?array $bounds =
 [
     'score' => [
         AQL::COLLECTION => 'reviews' ,
@@ -248,7 +248,7 @@ The permission is **inherited** from the attribute the bound reads, whatever nam
 
 ```php
 public array $fields = [ 'price' => [ Field::REQUIRES => 'sales:read' ] ] ; // projection
-public array $bounds = [ 'price' ] ; // inherits from $fields
+public ?array $bounds = [ 'price' ] ; // inherits from $fields
 // or explicit: 'price' => [ Bound::PROPERTY => 'offers[*].price' , Bound::REQUIRES => 'sales:read' ]
 ```
 

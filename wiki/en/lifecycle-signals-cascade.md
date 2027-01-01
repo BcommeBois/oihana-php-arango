@@ -94,14 +94,14 @@ When you `delete()` a **vertex** (a `Documents` used as a graph vertex), its `af
 
 ### Layer 1 — automatic edge purge
 
-**Always on, nothing to declare.** An `Edges` model receives its `from` (source, `_from`) and `to` (target, `_to`) vertices at construction. While wiring them (`initializeFrom()` / `initializeTo()`), the `Edges` **subscribes** to each vertex's `afterDelete` signal:
+**Active as soon as the `Edges` model is loaded.** An `Edges` model receives its `from` (source, `_from`) and `to` (target, `_to`) vertices at construction. While wiring them (`initializeFrom()` / `initializeTo()`), the `Edges` **subscribes** to each vertex's `afterDelete` signal:
 
 ```php
 // EdgesFromTrait::registerFrom() — automatic subscription
 $this->from->afterDelete->connect( [ $this , 'onDeleteVertex' ] ) ;
 ```
 
-When the vertex is deleted, `onDeleteVertex()` calls `deleteEdges()`, which removes **every edge touching that vertex** — on both the `_from` **and** the `_to` side. The result: no orphan edge survives. That is the referential-integrity guarantee, with no application code.
+When the vertex is deleted, `onDeleteVertex()` calls `deleteEdges()`, which removes **every edge touching that vertex** — on both the `_from` **and** the `_to` side. The result: no edge points to a deleted document any more.
 
 ```php
 use oihana\arango\db\enums\AQL ;
@@ -118,6 +118,18 @@ $users->delete( [ AQL::VALUE => 'alice' ] ) ;
 // → every user_has_roles edge from (or pointing to) 'alice' is removed.
 //   The linked 'roles' documents themselves stay intact (see layer 2).
 ```
+
+**Load the edge model before deleting.** A container creates a model only when it is asked for. If nobody has asked for `user_has_roles` yet, that model listens to nothing: Alice is deleted and her edges remain. To prevent it, the vertex model names its edges in `AQL::EDGES`; `delete()` loads them before deleting:
+
+```php
+$users = new Documents( $container ,
+[
+    AQL::COLLECTION => 'users' ,
+    AQL::EDGES      => [ AQL::RESOLVE => [ 'user_has_roles' ] ] , // the identifier of the model in the container
+]) ;
+```
+
+`AQL::RESOLVE` is for the edges the document does not show. A relation already declared in `AQL::EDGES`, with its `AQL::MODEL`, is loaded the same way.
 
 ### Layer 2 — directional purge of linked documents (`Purge`)
 
@@ -275,7 +287,7 @@ Three design decisions are worth knowing, because they turn against you if you t
 
 **The cache key is required, and unique per resolver.** Two resolvers behind one key would serve each other's set. There is no default value, precisely so none can be inherited by accident.
 
-The TTL is not the refresh mechanism — it is a **safety net**. The normal path stays the signal-driven invalidation, which is immediate; the TTL bounds staleness in case an invalidation point was ever missed. A `ttl: 0` bypasses the cache entirely and re-reads on every call: handy for debugging, ruinous in production.
+The TTL is not the refresh mechanism — it is a **safety net**. The normal path stays the signal-driven invalidation, which is immediate; the TTL bounds staleness in case an invalidation point was ever missed. A `ttl: 0` no longer writes to the cache, and so re-reads on every call: handy for debugging, ruinous in production. A value already in the cache is still served: call `invalidate()` first.
 
 > **Memcached is shared by every worker**, so one invalidation reaches the whole fleet — not just the process that received the write.
 
@@ -342,7 +354,7 @@ The resolver therefore passes `Arango::IN` **and** `Arango::FIELDS`. `IN` keeps 
 
 A dotted field (`code.value`) is left un-narrowed — it would render as an unquoted `a.b` object key, which is not valid AQL; the wide read is slower, never wrong. All of it lives in a protected `listInit()`: a model whose `alter()` needs other fields disables it by overriding that method, with no extra constructor parameter to carry around.
 
-For everything else — required cache key, TTL as a safety net, `ttl: 0` bypassing it, `invalidate()` wirable through `Arango::INVALIDATES` — the class behaves exactly like the one it extends.
+For everything else — required cache key, TTL as a safety net, `ttl: 0` no longer writing to the cache, `invalidate()` wirable through `Arango::INVALIDATES` — the class behaves exactly like the one it extends.
 
 ### What is silently skipped
 
@@ -365,7 +377,9 @@ The wiring is **tolerant**: a dubious declaration is skipped, never fatal. An in
 | **The cascade fires on a vertex `delete()`** | It is wired to `afterDelete`. An `update()` / `replace()` triggers **no** edge cascade. |
 | **Wiring = `from` / `to` provided** | The subscription only exists if the `Edges` knows its vertices (`AQL::FROM` / `AQL::TO`). An `Edges` with no vertices purges nothing automatically. |
 | **`target` decides the direction** | The directional purge relies on the vertex actually deleted. `OUTBOUND`/`INBOUND` are respected even when `from` and `to` point to the same collection. |
-| **Purge cycles** | A purge triggers a `delete()` that re-emits `afterDelete`. Two models purging each other in `BOTH` may loop — declare the purge on a single side, or break the cycle. |
+| **The purge spreads** | A purge triggers a `delete()` that re-emits `afterDelete`. With `Purge::BOTH`, it starts again from each deleted document: every document linked step by step disappears, not only the direct neighbours. |
+| **`truncate()` does not cascade** | Emptying the collection of a vertex leaves its edges in place. |
+| **Keep the `Edges` model** | A signal does not hold its listeners. An `Edges` model nothing keeps any more — neither the container nor a variable — stops listening. |
 | **Performance** | The purge deletes in **bulk** through an AQL `REMOVE` query (no PHP loop document by document). |
 | **`?->` on signals** | The models initialize their signals but always emit through `?->emit()`: if a signal was released (`release*Signals()`), the emission is simply skipped, never an error. |
 | **Invalidation is wired by default** | `Documents` calls `initializeInvalidations()` at the end of its constructor; with no `Arango::INVALIDATES` declared, nothing is connected and the model is unchanged. |

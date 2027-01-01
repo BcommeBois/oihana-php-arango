@@ -34,7 +34,7 @@ Conteneur de documents partageant la même nature. Deux types : **collection de 
 
 ### Cursor
 
-Itérateur côté client sur le résultat d'une requête AQL. ArangoDB stream les résultats par lots — le *cursor* expose les méthodes pour avancer (`hasNext`, `next`, `fetch`).
+Itérateur côté client sur le résultat d'une requête AQL. ArangoDB stream les résultats par lots — on parcourt le *cursor* avec `foreach`, ou avec `all()`, `map()`, `forEach()` et `reduce()`. `hasMore()` dit si le serveur garde encore des lots.
 
 ### Database
 

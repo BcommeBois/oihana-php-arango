@@ -135,8 +135,8 @@ The swept fields are declared in the **`AQL::SEARCHABLE`** (= `'searchable'`) li
 use oihana\arango\models\Documents ;
 use oihana\arango\db\enums\AQL ;
 
-$users = new Documents
-([
+$users = new Documents( $container ,
+[
     AQL::COLLECTION => 'users' ,
     AQL::SEARCHABLE => [ 'name' , 'firstName' , 'email' ] , // fields swept by ?search
 ]) ;

@@ -87,8 +87,8 @@ use oihana\arango\db\enums\AQL ;
 use oihana\arango\models\enums\Facet ;
 use oihana\arango\models\enums\filters\FilterComparator ;
 
-$articles = new Documents
-([
+$articles = new Documents( $container ,
+[
     Arango::FACETS =>
     [
         'withStatus' => [ Facet::TYPE => Facet::FIELD ] ,
@@ -519,7 +519,7 @@ Arango::FACETS => [
 `alt` wraps the **linked-document field** and the value, inside the `LENGTH(…)`:
 ```php
 Prop::LOCATION => [
-    Facet::TYPE => Facet::EDGE , Facet::EDGE => 'orgs_places' ,
+    Facet::TYPE => Facet::EDGE , AQL::EDGE => 'orgs_places' ,
     AQL::FIELDS => 'name' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ,
 ]
 ```
@@ -613,7 +613,7 @@ The permission is **inherited** from the attribute the facet reads — its `Face
 
 ```php
 public array $fields = [ 'name' => true , 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
-public array $facets = [ 'salary' => [ Facet::TYPE => Facet::FIELD ] ] ; // inherits from $fields
+public ?array $facets = [ 'salary' => [ Facet::TYPE => Facet::FIELD ] ] ; // inherits from $fields
 // or explicit: 'salary' => [ Facet::TYPE => Facet::FIELD , Field::REQUIRES => 'hr:read' ]
 ```
 

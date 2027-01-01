@@ -25,7 +25,7 @@ Les deux se calculent à côté de la liste, sur le **même ensemble filtré**, 
 | Champ visé | **discret** (catégorie, statut, mot-clé) | **continu** (largeur, poids, prix) |
 | Usage UI | une liste de cases à cocher | un curseur d'intervalle min/max |
 
-On demande une ventilation sur un prix continu donnerait des milliers de lignes `{valeur, compte}` — inexploitable. La borne répond à la vraie question : « entre quelles valeurs mon curseur doit-il s'étendre ? ». Les deux se **combinent** dans le même appel (facettes discrètes + bornes numériques, un seul aller-retour).
+Demander une répartition sur un prix continu donnerait des milliers de lignes `{valeur, compte}` — inexploitable. La borne répond à la vraie question : « entre quelles valeurs mon curseur doit-il s'étendre ? ». Les deux se **combinent** dans le même appel (facettes discrètes + bornes numériques, un seul aller-retour).
 
 ## Syntaxe URL
 
@@ -68,8 +68,8 @@ Deux formes d'entrée :
 use oihana\arango\db\enums\AQL ;
 use oihana\arango\models\enums\Bound ;
 
-$products = new Documents
-([
+$products = new Documents( $container ,
+[
     AQL::BOUNDS =>
     [
         'width'  => [ Bound::POSITIVE => true ] ,              // champ plat, ignore les <= 0
@@ -159,7 +159,7 @@ mesurer. Ici la même relation est déclarée deux fois, une fois brute et une f
 en excluant la sentinelle :
 
 ```php
-public array $bounds =
+public ?array $bounds =
 [
     'score' => [
         AQL::COLLECTION => 'reviews' ,
@@ -251,7 +251,7 @@ La permission est **héritée** de l'attribut que la borne lit, quel que soit le
 
 ```php
 public array $fields = [ 'price' => [ Field::REQUIRES => 'sales:read' ] ] ; // projection
-public array $bounds = [ 'price' ] ; // hérite de $fields
+public ?array $bounds = [ 'price' ] ; // hérite de $fields
 // ou explicite : 'price' => [ Bound::PROPERTY => 'offers[*].price' , Bound::REQUIRES => 'sales:read' ]
 ```
 

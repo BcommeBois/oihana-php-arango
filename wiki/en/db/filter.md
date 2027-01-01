@@ -1048,8 +1048,8 @@ AQL::EDGES =>
 // Documents created on a Monday
 {"key":"created","val":1,"alt":"dateDayOfWeek"}
 
-// Documents created in the last 30 days
-{"key":"created","val":"2026-04-17","op":"ge","alt":["dateSubtract",30,"day"]}
+// On April 17, 2026: documents created in the last 30 days
+{"key":"created","val":"2026-04-17","op":"ge","alt":["dateAdd",30,"day"]}
 ```
 
 ### Array filters
@@ -1113,8 +1113,7 @@ The comparator stays in `op`; `quant` says **how many elements** of the array mu
 | `"none"` | **none** | `…[? NONE FILTER CURRENT <cmp> @v]` | `…[? NONE FILTER …]` |
 | `n` *(integer)* | **at least n** | `…[? AT LEAST (n) FILTER CURRENT <cmp> @v]` | `…[? AT LEAST (n) FILTER …]` |
 
-> **Scalars vs objects — two AQL operators, one vocabulary.**
-> Both families emit the **question-mark** operator; only the condition differs (`CURRENT` for a scalar, `CURRENT.<field>` for an object).
+> **One vocabulary, and now one operator.** Both families emit the **question-mark** operator; only the condition differs (`CURRENT` for a scalar, `CURRENT.<field>` for an object).
 >
 > ⚠ **Scalar arrays used to use the array comparison operator** (`doc.scores AT LEAST (2) >= @v`). It reads well and it counts wrong: ArangoDB answers `true` to `AT LEAST (n)` **whenever the array holds fewer than `n` elements**, whatever they are. So "at least 3 ratings >= 4" kept every product with **fewer than 3 ratings**. `any`, `all` and `none` were correct in either spelling — measured row for row — but all four were aligned rather than leaving two shapes behind one key.
 >
@@ -1406,7 +1405,7 @@ Whitelisting *what can be filtered* (`AQL::FILTERS`) says nothing about *what ma
 
 ```php
 public array $fields  = [ 'name' => true , 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
-public array $filters = [ 'name' => FilterType::STRING , 'salary' => FilterType::NUMBER ] ;
+public ?array $filters = [ 'name' => FilterType::STRING , 'salary' => FilterType::NUMBER ] ;
 ```
 
 The filter **inherits** the permission of the attribute it reads, whatever name `$fields` serves it under ([the field read, under all its names](../projection.md#what-a-lock-closes--the-field-read-under-all-its-names)). When refused, the predicate is **neutralised to `false`** — never dropped (dropping an AND term would loosen the result, another leak). So it composes safely in `and`/`or`/`not`:
@@ -1428,7 +1427,7 @@ The filter **inherits** the permission of the attribute it reads, whatever name 
 **The situation.** `items` is always projected (no `Field::REQUIRES` on the `$fields` side), yet we only want holders of `items:filter` to filter through it.
 
 ```php
-public array $filters =
+public ?array $filters =
 [
     'items' => [ AQL::TYPE => Filter::ARRAY_EXPANSION , Field::REQUIRES => 'items:filter' , AQL::FILTERS => [ 'ref' => FilterType::STRING ] ] ,
 ] ;

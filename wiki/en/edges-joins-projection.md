@@ -272,7 +272,7 @@ $tree = buildTree( $flat , rootKey: 'animals' ) ; // parent source defaults to '
 $tree = buildTree( $flat , parentSource: 'broader' , rootKey: 'animals' ) ; // stored-parent case
 ```
 
-To have the tree delivered **automatically** in the response, wire `buildTreeAlter()` as an `Alter::MAP` on the hierarchy field. The alteration runs after the query, reads the root from the enclosing document's `_key`, and replaces the flat list with the nested tree:
+To have the tree delivered **automatically** in the response, declare `buildTreeAlter()` as an `Alter::MAP` in `AQL::ALTERS`, at the root of the model, under the name of the hierarchy field. The alteration runs after the query, reads the root from the enclosing document's `_key`, and replaces the flat list with the nested tree:
 
 ```php
 use oihana\models\enums\Alter ;
@@ -280,11 +280,11 @@ use function oihana\arango\models\helpers\buildTreeAlter ;
 
 AQL::FIELDS =>
 [
-    Prop::DESCENDANTS =>
-    [
-        Field::FILTER => Filter::EDGES ,
-        Field::ALTERS => [ [ Alter::MAP , buildTreeAlter() ] ] , // flat → children[]
-    ],
+    Prop::DESCENDANTS => Filter::EDGES ,
+],
+AQL::ALTERS =>
+[
+    Prop::DESCENDANTS => [ Alter::MAP , buildTreeAlter() ] , // flat → children[]
 ],
 AQL::EDGES =>
 [
@@ -292,13 +292,15 @@ AQL::EDGES =>
     [
         AQL::MODEL     => 'concept_links' ,
         AQL::DIRECTION => Traversal::OUTBOUND ,
-        AQL::MAX_DEPTH => 5 ,       // Lot A — descend up to 5 levels
-        AQL::WITH_PATH => true ,     // Lot B — inject _parent used by buildTree
+        AQL::MAX_DEPTH => 5 ,       // descend up to 5 levels
+        AQL::WITH_PATH => true ,     // inject _parent used by buildTree
     ],
 ],
 ```
 
 The consumer then receives, on each document, a `descendants` field already nested as `children[]` — a single traversal plus an in-memory reshape, at any depth.
+
+> **Not in `Field::ALTERS`.** [`Field::ALTERS`](projection.md) transforms a plain field inside the query itself. On a relation, it is ignored: the list would stay flat.
 
 > **Single parent per node.** `buildTree()` expects each node to reference **one** parent. With `AQL::WITH_PATH` this is guaranteed by the traversal's global vertex uniqueness. A polyhierarchy where a concept has several parents (an array-valued `broader`) is out of scope for the tree reshape — the flat list (with `?filter=` / `quant`) remains the correct surface for that.
 
@@ -894,7 +896,7 @@ AQL::PRUNE => [ 'archived' , true ] ,                            // where we sto
 | `true` without `AQL::WHERE` | **Exception** — there is nothing to negate, so it is a wiring error. Staying silent would leave the masked descent in the result, which is exactly what the key exists to prevent. |
 | Malformed condition | Exception at build time, like `AQL::WHERE` |
 | Depth-1 relation | Accepted, no effect — a definition may gain depth later |
-| `Filter::EDGES_COUNT` | **Not concerned**: the count is always a depth-1 traversal (it does not emit the declared range), and pruning a single-level walk changes nothing. ⚠️ Should the count ever honour the depth range, it must honour `AQL::PRUNE` at the same time. |
+| `Filter::EDGES_COUNT` | Pruned the same way: the count follows the declared depth and stops at the same vertices as the list. |
 
 > **A bonus: the reconstructed tree becomes consistent again.** With `AQL::WITH_PATH`, `c` arrived announcing "my parent is `b`" — a parent absent from the result, which `buildTree()` had nowhere to attach. If `c` no longer comes, the problem disappears.
 

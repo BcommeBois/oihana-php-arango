@@ -73,8 +73,8 @@ use oihana\arango\db\enums\AQL ;
 use oihana\arango\models\enums\Facet ;
 use oihana\arango\models\enums\filters\FilterComparator ;
 
-$articles = new Documents
-([
+$articles = new Documents( $container ,
+[
     Arango::FACETS =>
     [
         'withStatus' => [ Facet::TYPE => Facet::FIELD ] ,
@@ -469,7 +469,7 @@ Arango::FACETS => [
 `alt` enveloppe le **champ du document lié** et la valeur, à l'intérieur du `LENGTH(…)` :
 ```php
 Prop::LOCATION => [
-    Facet::TYPE => Facet::EDGE , Facet::EDGE => 'orgs_places' ,
+    Facet::TYPE => Facet::EDGE , AQL::EDGE => 'orgs_places' ,
     AQL::FIELDS => 'name' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ,
 ]
 ```
@@ -555,7 +555,7 @@ La permission est **héritée** de l'attribut que la facette lit — son `Facet:
 
 ```php
 public array $fields = [ 'name' => true , 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
-public array $facets = [ 'salary' => [ Facet::TYPE => Facet::FIELD ] ] ; // hérite de $fields
+public ?array $facets = [ 'salary' => [ Facet::TYPE => Facet::FIELD ] ] ; // hérite de $fields
 // ou explicite : 'salary' => [ Facet::TYPE => Facet::FIELD , Field::REQUIRES => 'hr:read' ]
 ```
 

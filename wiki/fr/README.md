@@ -84,6 +84,19 @@ Pour le détail (instanciation du client `ArangoDB`, options de requête, projec
 - [Bind variables `db/binds/`](db/binds.md) — `aqlBind`, validation et formatage des valeurs injectées.
 - [Filtres HTTP `?filter=`](db/filter.md) — syntaxe `?filter=`, opérateurs (`eq`, `ne`, `like`, `in`, ...), transformations `alt`, chaînage, `FilterType::*`.
 - [Filtrage interne — `AQL::CONDITIONS` + `AQL::BINDS`](db/filter-internal.md) — conditions serveur-only, `FilterType::VIRTUAL`, règle de choix URL vs interne.
+- [Recherche et filtrage](db/search-and-filtering.md) — quand utiliser `?search=`, `?filter=` ou `?facets=`.
+- [Recherche `?search=`](db/search/README.md) — chercher un texte dans plusieurs champs.
+- [Recherche View (ArangoSearch)](db/search/overview.md) — la même recherche, accélérée par un index et classée par pertinence.
+- [Options de recherche par champ](db/search/per-field-options.md) — régler la recherche champ par champ, tolérer les fautes de frappe, demander une partie des mots.
+- [Champs de tableaux d'objets](db/search/array-fields.md) — chercher dans une liste d'objets, comme `contactPoints[*].email`.
+- [Recherche dans plusieurs collections](db/search/federated.md) — une seule barre de recherche, une seule liste de résultats.
+- [Analyzers](db/analyzers.md) — comment ArangoSearch prépare le texte, et comment créer un analyzer.
+- [Facettes `?facets=`](db/facets.md) — restreindre une liste par valeurs, et compter les documents de chaque valeur.
+- [Bornes `?bounds=`](db/bounds.md) — la plus petite et la plus grande valeur d'un champ.
+- [Tri `?sort=` et `?near=`](db/sort.md) — ordonner une liste, aussi par distance.
+- [Regroupement `?groupBy=` et `?group=`](db/grouping.md) — une ligne par groupe, avec comptes et sommes.
+- [Champs-tableaux embarqués](db/arrays.md) — ajouter, retirer, déplacer ou modifier un élément d'une liste rangée dans un document.
+- [Expliquer et profiler les requêtes](db/explain-and-profiling.md) — savoir quels index une requête utilise, et où passe le temps.
 
 ### Options et configuration
 

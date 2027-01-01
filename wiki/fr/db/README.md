@@ -30,6 +30,7 @@ Si vous avez juste besoin de **lancer une requête et lire du JSON**, prenez le 
 | 9 | [Regroupement HTTP `?groupBy=` / `?group=`](grouping.md) | `GROUP BY` via `COLLECT` : syntaxe URL (`?groupBy=` CSV + `?group=` JSON), vocabulaire `Arango::GROUP` / `Group`, les trois usages (distinct / comptage / agrégats), tri des groupes, spec brute `Arango::COLLECT`, whitelist `groupable` et sécurité. |
 | 10 | [Tri `?sort=` / `?near=`](sort.md) | La *whitelist* fail-closed `AQL::SORTABLE` (3 notations), `SORT_DEFAULT`, le **contrôle d'autorisation** du tri (hérité de `$fields` ou explicite — pas d'oracle de tri), les clés synthétiques `distance` / `score`, et le **tri par distance `?near=`** (clé géo whitelistée, `GeoIndex`). |
 | 11 | [Expliquer et profiler les requêtes](explain-and-profiling.md) | `explain()` / `explainList()` typés → `ExplainResult` (règles d'optimiseur, **quels index la requête utilise réellement**) et profiling via l'option `'profile'` → `getProfile()` / `getStats()` → `ProfileResult` / `ExecutionStats` (scanné / filtré / temps / timings par phase). |
+| 12 | [Champs-tableaux embarqués](arrays.md) | Ajouter, retirer, déplacer ou modifier un élément d'une liste rangée dans un document, en une seule requête. |
 
 ## Cartographie du dossier `db/`
 

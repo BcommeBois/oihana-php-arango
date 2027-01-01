@@ -231,9 +231,13 @@ RETURN { p: false ? 1 : N/A }    → ERREUR 1203 : collection or view not found:
 RETURN { p: false ? 1 : 'N/A' }  → OK  [ { "p": "N/A" } ]
 ```
 
-L'échec est donc franc et immédiat, jamais une valeur fausse qui passerait inaperçue. La règle
-tient en une phrase : **un littéral qui contient un `/` ou un `.` se déclare avec
-`aqlString()`**. Les autres (`'inconnu'`, `'Non renseigné'`, `0`, `null`) n'en ont pas besoin.
+Pour `N/A`, l'échec est franc. Pour un nombre écrit en texte, il ne se voit pas : `'12'` devient
+le nombre `12`, et `'true'` le booléen `true`. Comparé à un texte, il ne lui est jamais égal.
+
+La règle : **un texte qui n'est pas fait de mots ordinaires se déclare avec `aqlString()`**. C'est
+le cas d'un nombre, de `true` et `false`, et de tout texte qui contient un `/`, un `.`, un `@` ou
+des parenthèses. Les mots simples (`'inconnu'`, `'Non renseigné'`), `0` et `null` n'en ont pas
+besoin.
 
 ## Combinaison avec les autres options
 
@@ -652,9 +656,13 @@ Contrairement à `Field::REQUIRES` (ouvert en l'absence d'authorizer), `Field::W
   donnée. Un bind manquant n'est **jamais** réinterprété en « pas de filtre » (ce serait
   *fail-open*).
 
-Les éléments hors périmètre ne sont **jamais lus** en base : filtre, tri et facette ne
-peuvent donc rien en inférer. Le câblage applicatif (résoudre la liste, injecter les binds)
-se fait **hors** de la librairie, dans le projet consommateur.
+`Field::WHERE` agit sur la réponse, et sur elle seule. Un filtre ou une facette déclarés sur la
+même liste comparent **tous** ses éléments, y compris ceux que la réponse ne montre pas. Si ces
+éléments ne doivent pas être connus, ne déclarez la liste ni dans `AQL::FILTERS`, ni dans
+`AQL::FACETS`.
+
+Le câblage applicatif (résoudre la liste, injecter les binds) se fait **hors** de la librairie,
+dans le projet consommateur.
 
 ### Champ skinné : le bind orphelin est élagué automatiquement
 

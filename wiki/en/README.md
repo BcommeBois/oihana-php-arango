@@ -84,6 +84,19 @@ For details (instantiating the `ArangoDB` client, query options, projection, edg
 - [Bind variables `db/binds/`](db/binds.md) — `aqlBind`, validation and formatting of injected values.
 - [HTTP filters `?filter=`](db/filter.md) — `?filter=` syntax, operators (`eq`, `ne`, `like`, `in`, ...), `alt` transformations, chaining, `FilterType::*`.
 - [Internal filtering — `AQL::CONDITIONS` + `AQL::BINDS`](db/filter-internal.md) — server-only conditions, `FilterType::VIRTUAL`, URL vs internal decision rule.
+- [Search and filtering](db/search-and-filtering.md) — when to use `?search=`, `?filter=` or `?facets=`.
+- [Search `?search=`](db/search/README.md) — look for a text in several fields.
+- [View search (ArangoSearch)](db/search/overview.md) — the same search, accelerated by an index and ranked by relevance.
+- [Per-field search options](db/search/per-field-options.md) — tune the search field by field, accept typos, ask for a part of the words.
+- [Object-array fields](db/search/array-fields.md) — search in a list of objects, like `contactPoints[*].email`.
+- [Search in several collections](db/search/federated.md) — a single search bar, a single list of results.
+- [Analyzers](db/analyzers.md) — how ArangoSearch prepares the text, and how to create an analyzer.
+- [Facets `?facets=`](db/facets.md) — restrict a list by values, and count the documents of each value.
+- [Bounds `?bounds=`](db/bounds.md) — the smallest and the largest value of a field.
+- [Sorting `?sort=` and `?near=`](db/sort.md) — order a list, also by distance.
+- [Grouping `?groupBy=` and `?group=`](db/grouping.md) — one row per group, with counts and sums.
+- [Embedded array fields](db/arrays.md) — add, remove, move or change an element of a list stored in a document.
+- [Explaining and profiling queries](db/explain-and-profiling.md) — know which indexes a query uses, and where the time goes.
 
 ### Options and configuration
 

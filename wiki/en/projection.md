@@ -19,7 +19,7 @@ This page describes the **projection** layer: which fields come out in the respo
 
 The AQL projection layer decides, for each HTTP request, which fields and which relations (edges, joins) to include in the response. The decision relies on three building blocks:
 
-- the **request skin**: passed via `?skin=full`, `?skin=default`, or injected by the controller through `SKIN_METHODS` (defaulting to `default` for a list, `full` for a single GET);
+- the **request skin**: passed via `?skin=full`, `?skin=default`, or injected by the controller through `Arango::SKIN_METHODS` or `Arango::SKIN_DEFAULT` (see [Skins](controllers/skins.md)). Without a skin, no field is left out: the fields reserved for a skin come out too;
 - the **`Field::SKINS` markers** on the fields: declare the skins that activate the field;
 - the **edge or join definition** in `AQL::EDGES` / `AQL::JOINS`: declares the projection of related documents.
 
@@ -683,7 +683,7 @@ On the data `{ name: "  Jean DUPONT  ", title: "Hello World" }`, the projection 
 - **Opt-in per field**: a field without `Field::ALTERS` is projected unchanged (no change to existing behaviour).
 - **Default scalar projection only** (`key: doc.key`). On a field carrying a **typed `Field::FILTER`** (`BOOL`, `DATETIME`, `NUMBER`…) or a **structural** one (`EDGE`, `JOIN`, `MAP`, `DOCUMENT`…), `Field::ALTERS` is **ignored**: a scalar chain (`LOWER`, `TRIM`…) makes no sense on a sub-object or a type conversion. Use one **or** the other.
 - **`Field::NAME`** selects the source attribute; the output key stays the one from the definition (handy to expose a transformed field under another name, e.g. `slug`).
-- No injection risk: function names are **whitelisted** (`FilterFunction`) — an unknown function is a no-op.
+- No injection risk: function names are **whitelisted** (`FilterFunction`) — an unknown function throws an `UnsupportedOperationException`.
 
 ## Internal reference — the `matchesSkin` helper
 

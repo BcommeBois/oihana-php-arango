@@ -1049,8 +1049,8 @@ Les transformations [`alt`](#transformations-alt) s'appliquent normalement à la
 // Documents créés le lundi
 {"key":"created","val":1,"alt":"dateDayOfWeek"}
 
-// Documents créés dans les 30 derniers jours
-{"key":"created","val":"2026-04-17","op":"ge","alt":["dateSubtract",30,"day"]}
+// Le 17 avril 2026 : documents créés dans les 30 derniers jours
+{"key":"created","val":"2026-04-17","op":"ge","alt":["dateAdd",30,"day"]}
 ```
 
 ### Filtres sur tableau
@@ -1406,7 +1406,7 @@ Whitelister *ce qu'on peut filtrer* (`AQL::FILTERS`) ne dit rien sur *ce qu'on a
 
 ```php
 public array $fields  = [ 'name' => true , 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
-public array $filters = [ 'name' => FilterType::STRING , 'salary' => FilterType::NUMBER ] ;
+public ?array $filters = [ 'name' => FilterType::STRING , 'salary' => FilterType::NUMBER ] ;
 ```
 
 Le filtre **hérite** de la permission de l'attribut qu'il lit, quel que soit le nom sous lequel `$fields` le sert ([le champ lu, sous tous ses noms](../projection.md#ce-quun-verrou-ferme--le-champ-lu-sous-tous-ses-noms)). Refusé, le prédicat est **neutralisé en `false`** — jamais retiré (retirer une condition d'un `ET` élargirait le résultat, autre fuite). Il compose donc sans risque dans `and`/`or`/`not` :
@@ -1428,7 +1428,7 @@ Le filtre **hérite** de la permission de l'attribut qu'il lit, quel que soit le
 **La situation.** `items` est toujours projeté (aucun `Field::REQUIRES` côté `$fields`), mais on ne veut le laisser filtrer qu'aux porteurs de `items:filter`.
 
 ```php
-public array $filters =
+public ?array $filters =
 [
     'items' => [ AQL::TYPE => Filter::ARRAY_EXPANSION , Field::REQUIRES => 'items:filter' , AQL::FILTERS => [ 'ref' => FilterType::STRING ] ] ,
 ] ;

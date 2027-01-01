@@ -126,11 +126,11 @@ Détail des trois notations, du contrôle d'autorisation et du tri par distance 
 | `upsert( $init )` | `?object` | Insert ou update selon présence. |
 | `repsert( $init )` | `?object` | Insert ou replace selon présence. |
 | `delete( $init )` | `null\|array\|object` | Suppression d'un document (cascade *edges* si déclarés). |
-| `truncate()` | `void` | Vide la collection. |
+| `truncate()` | `bool` | Vide la collection. Rend `false` si elle n'a pas été vidée. |
 | `stream( $init )` | `Generator` | Itération paresseuse (utile pour gros volumes). |
 | `foundRows()` | `int` | *Full count* après une `list` paginée : le total de la dernière lecture **de ce modèle**. Les requêtes que lancent ses transformations (`Alter::MAP`, `Alter::GET`…) par d'autres modèles ne le changent pas. |
 
-Chaque méthode accepte un tableau `$init` aux clés `Arango::*` (différentes des `AQL::*` de la définition) qui surcharge le comportement par appel : `Arango::ID`, `Arango::LIMIT`, `Arango::OFFSET`, `Arango::SKIN`, `Arango::SORT`, `Arango::FILTER`, etc.
+Chaque méthode accepte un tableau `$init` aux clés `Arango::*` (différentes des `AQL::*` de la définition) qui surcharge le comportement par appel : `Arango::VALUE`, `Arango::LIMIT`, `Arango::OFFSET`, `Arango::SKIN`, `Arango::SORT`, `Arango::FILTER`, etc.
 
 ```php
 $users->list([
@@ -305,7 +305,7 @@ $mirror = [ ...$record , 'created' => '2024-05-12' , 'modified' => '2025-11-03' 
 
 $model->repsert
 ([
-    Arango::FILTER  => [ 'identifier == @identifier' ] ,
+    Arango::FILTER  => [ '$CURRENT.identifier == @identifier' ] ,
     Arango::BINDS   => [ 'identifier' => $record[ 'identifier' ] ] ,
     Arango::INSERT  => $mirror ,
     Arango::REPLACE => $mirror ,
@@ -313,7 +313,10 @@ $model->repsert
 ]) ;
 ```
 
-La même clé gouverne le rafraîchissement de `modified` par les verbes de tableau et par `update()` /
+Dans `Arango::FILTER`, `$CURRENT` désigne le document cherché. Écrivez la condition entre apostrophes : entre
+guillemets, PHP prendrait `$CURRENT` pour une de ses variables.
+
+`Arango::TOUCH` gouverne aussi le rafraîchissement de `modified` par les verbes de tableau et par `update()` /
 `replace()` (défaut `true`). Une relation de type `EDGE` ne la lit pas : l'écriture du document, qui
 porte la relation, le date déjà. Un champ déplacé par une tâche de maintenance — un fichier rangé ailleurs, un index recalculé — ne
 change pas le document pour ceux qui le lisent : il garde son `modified`.
@@ -379,10 +382,10 @@ Le contrat est `UpdateManyModel` (`oihana/php-models`), qu'étend `ArangoDocumen
 
 Étend `Documents` avec quatre spécificités :
 
-1. **`AQL::FROM` et `AQL::TO`** déclarent les modèles des vertex de chaque côté de l'arête. Permet la validation et les requêtes typées.
+1. **`AQL::FROM` et `AQL::TO`** déclarent les modèles des vertex de chaque côté de l'arête. Une insertion ne vérifie pas que les deux documents existent.
 2. **Traits dédiés** : `EdgesGetTrait`, `EdgesCountTrait`, `EdgesInsertTrait`, `EdgesDeleteTrait`, `EdgesPurgeTrait`, `EdgesExistTrait`, plus `EdgesFromTrait` et `EdgesToTrait` qui exposent la cascade automatique.
-3. **Cascade par signal** : un `Documents::delete()` sur un vertex émet un signal `afterDelete` capturé par `EdgesFromTrait`/`EdgesToTrait`, qui purgent les arêtes pointant vers le vertex supprimé. Aucune ligne d'application à écrire — c'est la garantie d'intégrité référentielle.
-4. **`purge()`** : suppression en bloc de toutes les arêtes d'une collection (utile pour les *resets*).
+3. **Cascade par signal** : un `Documents::delete()` sur un vertex émet un signal `afterDelete` capturé par `EdgesFromTrait`/`EdgesToTrait`, qui suppriment les arêtes du vertex supprimé. Le modèle des arêtes doit être chargé à ce moment-là : voir [Purge automatique des arêtes](lifecycle-signals-cascade.md#couche-1--purge-automatique-des-arêtes).
+4. **`AQL::PURGE`** : supprime aussi les documents de l'autre bout des arêtes (voir [Purge dirigée](lifecycle-signals-cascade.md#couche-2--purge-dirigée-des-documents-liés-purge)). Pour vider une collection d'arêtes, appelez `truncate()`.
 
 ```php
 use oihana\arango\models\Edges ;
@@ -452,15 +455,15 @@ Ciblent les particularités d'une collection d'arêtes (vertex `_from`/`_to`).
 
 | Trait | Méthode exposée |
 |---|---|
-| `EdgesGetTrait` | `get()` adapté aux arêtes |
-| `EdgesCountTrait` | `count()` avec filtre sur `_from`/`_to` ; `countBrokenEdges()`, les arêtes vers un document supprimé |
-| `EdgesExistTrait` | `exist()` |
-| `EdgesInsertTrait` | `insert()` avec validation de vertex |
-| `EdgesDeleteTrait` | `delete()` |
-| `EdgesPurgeTrait` | `purge()` (bulk delete) |
+| `EdgesGetTrait` | `getVertices()`, `getOutboundVertices()`, `getInboundVertices()`, `getAnyVertices()`, et leurs variantes `getFirst…Vertex()` |
+| `EdgesCountTrait` | `countEdges()` ; `countVertices()` et ses variantes ; `countBrokenEdges()`, les arêtes vers un document supprimé |
+| `EdgesExistTrait` | `existEdge()`, `existEdgeFrom()`, `existEdgeTo()`, et `has…Vertex()` |
+| `EdgesInsertTrait` | `insertEdge()` |
+| `EdgesDeleteTrait` | `deleteEdge()`, `deleteEdgeFrom()`, `deleteEdgeTo()`, `deleteEdges()` |
+| `EdgesPurgeTrait` | Aucune : il lit la déclaration `AQL::PURGE` |
 | `EdgesFromTrait` | Hook `afterDelete` du vertex source |
 | `EdgesToTrait` | Hook `afterDelete` du vertex cible |
-| `EdgesTrait` | *Umbrella* |
+| `EdgesTrait` | Aucune : il lit la déclaration `AQL::EDGES`, celle de `Documents` |
 
 ### Traits *query builders* `queries/` (6 traits)
 
@@ -471,7 +474,7 @@ Génèrent le texte AQL d'une opération de lecture. Indépendants du modèle ha
 | `ListQueryTrait` | Requête `FOR ... [FILTER ...] [SORT ...] [LIMIT ...] RETURN ...` |
 | `GetQueryTrait` | Requête de récupération unique |
 | `LastQueryTrait` | Variante avec tri inverse + `LIMIT 1` |
-| `CountQueryTrait` | Variante avec `COLLECT WITH COUNT INTO ...` |
+| `CountQueryTrait` | Compte les documents trouvés (`RETURN LENGTH(FOR ... RETURN 1)`) |
 | `ExistQueryTrait` | Compte les valeurs trouvées, chacune une fois (`RETURN DISTINCT doc._key`) |
 | `UpsertQueryTrait` | Requête `UPSERT` paramétrée |
 
@@ -500,24 +503,32 @@ Le grand bloc fonctionnel : chaque trait apporte une capacité (filtrage, tri, r
 L'intérêt de la composition fine : on peut hériter d'un trait sans consommer toute la machinerie `Documents`. Exemple — un service de *batch* qui a juste besoin de produire une requête `LIST` :
 
 ```php
+use oihana\arango\enums\Arango ;
 use oihana\arango\models\traits\queries\ListQueryTrait ;
 
 class UserStatsBatch
 {
     use ListQueryTrait ;
 
-    public function build( array $filters ) : string
+    public function __construct()
     {
-        return $this->buildListQuery
-        ([
-            AQL::COLLECTION => 'users'   ,
-            AQL::CONDITIONS => $filters  ,
-        ]) ;
+        $this->collection = 'users' ;
+        $this->initializeQueryID( 'user_stats' ) ; // le préfixe des variables de la requête
+    }
+
+    public function build( array $conditions , array &$binds = [] ) : string
+    {
+        return $this->buildListQuery( [ Arango::CONDITIONS => $conditions ] , $binds ) ;
     }
 }
+
+$binds = [] ;
+$query = new UserStatsBatch()->build( [ 'doc.active == true' ] , $binds ) ;
+// $query : FOR doc IN @@collection FILTER doc.active == true RETURN doc
+// $binds : [ '@collection' => 'users' ]
 ```
 
-Aucune dépendance à `Documents`, à un conteneur DI, à un `ArangoDB`. Juste de l'AQL généré.
+Ni `Documents`, ni conteneur, ni connexion à ArangoDB : le trait écrit la requête et remplit `$binds`, à vous de les exécuter.
 
 ## Intégration DI
 

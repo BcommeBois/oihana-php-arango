@@ -42,7 +42,7 @@ On peut donc envoyer les trois dans la même requête — ils se cumulent (logiq
 | **Opérateur** | toujours `LIKE %terme%` (insensible à la casse) | tout `FilterComparator`/`FilterArrayComparator` | les mêmes (réutilisés) |
 | **Combinaison interne** | OR sur (chaque terme × chaque champ) | ET/OU/NON imbriquables (`["and"/"or"/"not", …]`) | aucune — chaque facette est indépendante, toutes ANDées |
 | **Déclaration modèle** | liste `searchable` | `AQL::FILTERS` → un `FilterType` par champ | `Arango::FACETS` → un `Facet::TYPE` par facette |
-| **Whitelist** | champs `searchable` fixés | champs `FILTERS` typés | **clé non déclarée = ignorée** |
+| **Whitelist** | champs `searchable` fixés | champs `FILTERS` typés | **clé non déclarée = refusée (`400`)** |
 | **Relations (edge/join)** | non | **oui**, via un [chemin de relation](filter.md#filtrer-à-travers-les-relations-edges--joins--documents-imbriqués) (existence « a au moins un lié qui matche ») | **first-class** (existence, agrégats, facettes d'UI) |
 | **Spécifiques** | — | dates (`now`/`tz`), `between`, `AT LEAST (n)`, alters `pluck`/`coalesce` | `between` (FIELD), `*_AGGREGATE`, alias `LIST*`, `Facet::PROPERTY` |
 

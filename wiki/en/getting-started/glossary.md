@@ -34,7 +34,7 @@ Container for documents sharing the same nature. Two kinds: **document collectio
 
 ### Cursor
 
-Client-side iterator over the result of an AQL query. ArangoDB streams results in batches — the *cursor* exposes the methods to advance (`hasNext`, `next`, `fetch`).
+Client-side iterator over the result of an AQL query. ArangoDB streams results in batches — the *cursor* is read with `foreach`, or with `all()`, `map()`, `forEach()` and `reduce()`. `hasMore()` tells whether the server still holds batches.
 
 ### Database
 

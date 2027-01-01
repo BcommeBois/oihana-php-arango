@@ -94,14 +94,14 @@ Quand on `delete()` un **sommet** (un `Documents` qui sert de vertex), son signa
 
 ### Couche 1 — purge automatique des arêtes
 
-**Toujours active, rien à déclarer.** Un modèle `Edges` reçoit ses sommets `from` (source, `_from`) et `to` (cible, `_to`) à la construction. Au câblage (`initializeFrom()` / `initializeTo()`), l'`Edges` **s'abonne** au signal `afterDelete` de chaque sommet :
+**Active dès que le modèle `Edges` est chargé.** Un modèle `Edges` reçoit ses sommets `from` (source, `_from`) et `to` (cible, `_to`) à la construction. Au câblage (`initializeFrom()` / `initializeTo()`), l'`Edges` **s'abonne** au signal `afterDelete` de chaque sommet :
 
 ```php
 // EdgesFromTrait::registerFrom() — abonnement automatique
 $this->from->afterDelete->connect( [ $this , 'onDeleteVertex' ] ) ;
 ```
 
-Quand le sommet est supprimé, `onDeleteVertex()` appelle `deleteEdges()`, qui retire **toutes les arêtes touchant ce sommet** — côté `_from` **et** côté `_to`. Résultat : aucune arête orpheline ne subsiste. C'est la garantie d'intégrité référentielle, sans code applicatif.
+Quand le sommet est supprimé, `onDeleteVertex()` appelle `deleteEdges()`, qui retire **toutes les arêtes touchant ce sommet** — côté `_from` **et** côté `_to`. Résultat : aucune arête ne pointe plus vers un document supprimé.
 
 ```php
 use oihana\arango\db\enums\AQL ;
@@ -118,6 +118,18 @@ $users->delete( [ AQL::VALUE => 'alice' ] ) ;
 // → toutes les arêtes user_has_roles partant de (ou pointant vers) 'alice' sont supprimées.
 //   Les documents 'roles' liés, eux, restent intacts (voir couche 2).
 ```
+
+**Charger le modèle des arêtes avant de supprimer.** Un conteneur ne crée un modèle que lorsqu'on le lui demande. Si personne n'a encore demandé `user_has_roles`, ce modèle n'écoute rien : Alice est supprimée et ses arêtes restent. Pour l'éviter, le modèle du sommet nomme ses arêtes dans `AQL::EDGES` ; `delete()` les charge avant de supprimer :
+
+```php
+$users = new Documents( $container ,
+[
+    AQL::COLLECTION => 'users' ,
+    AQL::EDGES      => [ AQL::RESOLVE => [ 'user_has_roles' ] ] , // l'identifiant du modèle dans le conteneur
+]) ;
+```
+
+`AQL::RESOLVE` sert aux arêtes que le document n'affiche pas. Une relation déjà déclarée dans `AQL::EDGES`, avec son `AQL::MODEL`, est chargée de la même façon.
 
 ### Couche 2 — purge dirigée des documents liés (`Purge`)
 
@@ -275,7 +287,7 @@ Trois décisions de conception méritent d'être connues, parce qu'elles se reto
 
 **La clé de cache est requise, et unique par résolveur.** Deux résolveurs derrière une même clé se serviraient l'ensemble l'un de l'autre. Il n'y a pas de valeur par défaut, précisément pour qu'on ne puisse pas en hériter une par mégarde.
 
-Le TTL, lui, n'est pas le mécanisme de rafraîchissement — c'est un **filet**. Le chemin normal reste l'invalidation par signal, immédiate ; le TTL borne la fraîcheur au cas où un point d'invalidation aurait été oublié. Un `ttl: 0` court-circuite complètement le cache et relit à chaque appel : pratique pour déboguer, ruineux en production.
+Le TTL, lui, n'est pas le mécanisme de rafraîchissement — c'est un **filet**. Le chemin normal reste l'invalidation par signal, immédiate ; le TTL borne la fraîcheur au cas où un point d'invalidation aurait été oublié. Un `ttl: 0` n'écrit plus rien dans le cache et relit donc à chaque appel : pratique pour déboguer, ruineux en production. Une valeur déjà en cache est encore servie : appelez `invalidate()` avant.
 
 > **Memcached est partagé par tous les workers**, donc une seule invalidation atteint toute la flotte — pas seulement le processus qui a reçu l'écriture.
 
@@ -342,7 +354,7 @@ Le résolveur passe donc `Arango::IN` **et** `Arango::FIELDS`. `IN` conserve la 
 
 Un champ pointé (`code.value`) est laissé sans restriction — il produirait une clé d'objet `a.b` non quotée, invalide en AQL ; la lecture large est plus lente, jamais fausse. Le tout vit dans une méthode `listInit()` protégée : un modèle dont l'`alter()` exige d'autres champs la neutralise en la surchargeant, sans paramètre supplémentaire à porter.
 
-Pour le reste — clé de cache requise, TTL en filet, `ttl: 0` qui court-circuite, `invalidate()` câblable par `Arango::INVALIDATES` — la classe se comporte exactement comme celle dont elle hérite.
+Pour le reste — clé de cache requise, TTL en filet, `ttl: 0` qui n'écrit plus en cache, `invalidate()` câblable par `Arango::INVALIDATES` — la classe se comporte exactement comme celle dont elle hérite.
 
 ### Ce qui est ignoré en silence
 
@@ -365,7 +377,9 @@ Le câblage est **tolérant** : une déclaration douteuse est sautée, jamais fa
 | **La cascade part sur `delete()` d'un sommet** | Elle est branchée sur `afterDelete`. Un `update()` / `replace()` n'enclenche **aucune** cascade d'arêtes. |
 | **Câblage = `from` / `to` fournis** | L'abonnement n'existe que si l'`Edges` connaît ses sommets (`AQL::FROM` / `AQL::TO`). Un `Edges` sans sommets ne purge rien automatiquement. |
 | **Le `target` distingue le sens** | La purge dirigée s'appuie sur le sommet réellement supprimé. `OUTBOUND`/`INBOUND` sont donc respectés même si `from` et `to` pointent vers la même collection. |
-| **Cycles de purge** | Une purge déclenche un `delete()` qui ré-émet `afterDelete`. Deux modèles qui se purgent mutuellement en `BOTH` peuvent boucler — déclarez la purge d'un seul côté, ou cassez le cycle. |
+| **La purge se propage** | Une purge déclenche un `delete()` qui ré-émet `afterDelete`. Avec `Purge::BOTH`, elle repart de chaque document supprimé : tous les documents reliés de proche en proche disparaissent, pas seulement les voisins directs. |
+| **`truncate()` ne cascade pas** | Vider la collection d'un sommet laisse ses arêtes en place. |
+| **Gardez le modèle `Edges`** | Un signal ne retient pas ses écouteurs. Un modèle `Edges` que plus rien ne garde — ni le conteneur, ni une variable — n'écoute plus. |
 | **Performance** | La purge supprime en **masse** via une requête AQL `REMOVE` (pas de boucle PHP document par document). |
 | **`?->` sur les signaux** | Les modèles initialisent leurs signaux, mais émettent toujours en `?->emit()` : si un signal était libéré (`release*Signals()`), l'émission est simplement ignorée, jamais une erreur. |
 | **L'invalidation est câblée d'office** | `Documents` appelle `initializeInvalidations()` en fin de constructeur ; sans `Arango::INVALIDATES` déclaré, rien n'est connecté et le modèle est inchangé. |

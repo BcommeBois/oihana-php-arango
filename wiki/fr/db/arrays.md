@@ -544,9 +544,25 @@ Quand un enfant change, on peut vouloir « toucher » les documents parents qui 
 // Quand un "track" est modifié, on rafraîchit les playlists qui le contiennent.
 $tracks->afterUpdate->connect( function( AfterUpdate $event ) use ( $playlists )
 {
-    $playlists->arrayPurgeRef([ /* … */ ]); // ou un updateDate ciblé sur les parents concernés
+    if ( $event->data === null )
+    {
+        return ; // rien n'a été modifié
+    }
+
+    $parents = $playlists->list
+    ([
+        Arango::CONDITIONS => [ '@track IN doc.tracks' ] ,
+        Arango::BINDS      => [ 'track' => $event->data->_key ] ,
+    ]) ;
+
+    foreach ( $parents as $playlist )
+    {
+        $playlists->updateDate( [ Arango::VALUE => $playlist->_key ] ) ;
+    }
 });
 ```
+
+`updateDate()` met la date `modified` du document à maintenant, et n'émet aucun signal : la propagation s'arrête là.
 
 Avantage : la propagation reste **explicite, testable et sous votre contrôle**, plutôt qu'un balayage AQL massif caché dans le modèle.
 

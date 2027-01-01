@@ -126,11 +126,11 @@ The three notations, the permission gate and distance sorting `?near=` are detai
 | `upsert( $init )` | `?object` | Insert or update depending on existence. |
 | `repsert( $init )` | `?object` | Insert or replace depending on existence. |
 | `delete( $init )` | `null\|array\|object` | Document removal (cascade on *edges* if declared). |
-| `truncate()` | `void` | Empties the collection. |
+| `truncate()` | `bool` | Empties the collection. Returns `false` when it was not emptied. |
 | `stream( $init )` | `Generator` | Lazy iteration (useful for large volumes). |
 | `foundRows()` | `int` | *Full count* after a paginated `list`: the total of the last read **of this model**. The queries its alterations (`Alter::MAP`, `Alter::GET`…) run through other models do not change it. |
 
-Each method accepts an `$init` array with `Arango::*` keys (different from the definition's `AQL::*`) that overrides behavior per call: `Arango::ID`, `Arango::LIMIT`, `Arango::OFFSET`, `Arango::SKIN`, `Arango::SORT`, `Arango::FILTER`, etc.
+Each method accepts an `$init` array with `Arango::*` keys (different from the definition's `AQL::*`) that overrides behavior per call: `Arango::VALUE`, `Arango::LIMIT`, `Arango::OFFSET`, `Arango::SKIN`, `Arango::SORT`, `Arango::FILTER`, etc.
 
 ```php
 $users->list([
@@ -302,7 +302,7 @@ $mirror = [ ...$record , 'created' => '2024-05-12' , 'modified' => '2025-11-03' 
 
 $model->repsert
 ([
-    Arango::FILTER  => [ 'identifier == @identifier' ] ,
+    Arango::FILTER  => [ '$CURRENT.identifier == @identifier' ] ,
     Arango::BINDS   => [ 'identifier' => $record[ 'identifier' ] ] ,
     Arango::INSERT  => $mirror ,
     Arango::REPLACE => $mirror ,
@@ -310,7 +310,10 @@ $model->repsert
 ]) ;
 ```
 
-The same key governs whether the array verbs and `update()` / `replace()` refresh `modified` (default
+In `Arango::FILTER`, `$CURRENT` is the document being looked for. Write the condition between single quotes: between
+double quotes, PHP would take `$CURRENT` for one of its variables.
+
+`Arango::TOUCH` also governs whether the array verbs and `update()` / `replace()` refresh `modified` (default
 `true`). An `EDGE` relation does not read it : the write of the document, which carries the relation,
 already dates it. A field moved by a maintenance task — a file stored elsewhere, an index computed again —
 does not change the document for those who read it : it keeps its `modified`.
@@ -375,10 +378,10 @@ The contract is `UpdateManyModel` (`oihana/php-models`), which `ArangoDocumentsM
 
 Extends `Documents` with four specifics:
 
-1. **`AQL::FROM` and `AQL::TO`** declare the vertex models on each side of the edge. Enables validation and typed queries.
+1. **`AQL::FROM` and `AQL::TO`** declare the vertex models on each side of the edge. An insertion does not check that both documents exist.
 2. **Dedicated traits**: `EdgesGetTrait`, `EdgesCountTrait`, `EdgesInsertTrait`, `EdgesDeleteTrait`, `EdgesPurgeTrait`, `EdgesExistTrait`, plus `EdgesFromTrait` and `EdgesToTrait` which expose the automatic cascade.
-3. **Cascade by signal**: a `Documents::delete()` on a vertex emits an `afterDelete` signal captured by `EdgesFromTrait`/`EdgesToTrait`, which purge the edges pointing to the deleted vertex. No application line to write — referential integrity guaranteed.
-4. **`purge()`**: bulk deletion of all edges in a collection (useful for *resets*).
+3. **Cascade by signal**: a `Documents::delete()` on a vertex emits an `afterDelete` signal captured by `EdgesFromTrait`/`EdgesToTrait`, which remove the edges of the deleted vertex. The edge model must be loaded by then: see [Automatic edge purge](lifecycle-signals-cascade.md#layer-1--automatic-edge-purge).
+4. **`AQL::PURGE`**: also removes the documents at the other end of the edges (see [Directional purge](lifecycle-signals-cascade.md#layer-2--directional-purge-of-linked-documents-purge)). To empty an edge collection, call `truncate()`.
 
 ```php
 use oihana\arango\models\Edges ;
@@ -448,15 +451,15 @@ Target the specifics of an edge collection (`_from`/`_to` vertices).
 
 | Trait | Method exposed |
 |---|---|
-| `EdgesGetTrait` | `get()` adapted to edges |
-| `EdgesCountTrait` | `count()` with `_from`/`_to` filter; `countBrokenEdges()`, the edges to a deleted document |
-| `EdgesExistTrait` | `exist()` |
-| `EdgesInsertTrait` | `insert()` with vertex validation |
-| `EdgesDeleteTrait` | `delete()` |
-| `EdgesPurgeTrait` | `purge()` (bulk delete) |
+| `EdgesGetTrait` | `getVertices()`, `getOutboundVertices()`, `getInboundVertices()`, `getAnyVertices()`, and their `getFirst…Vertex()` variants |
+| `EdgesCountTrait` | `countEdges()`; `countVertices()` and its variants; `countBrokenEdges()`, the edges to a deleted document |
+| `EdgesExistTrait` | `existEdge()`, `existEdgeFrom()`, `existEdgeTo()`, and `has…Vertex()` |
+| `EdgesInsertTrait` | `insertEdge()` |
+| `EdgesDeleteTrait` | `deleteEdge()`, `deleteEdgeFrom()`, `deleteEdgeTo()`, `deleteEdges()` |
+| `EdgesPurgeTrait` | None: it reads the `AQL::PURGE` declaration |
 | `EdgesFromTrait` | Source vertex `afterDelete` hook |
 | `EdgesToTrait` | Target vertex `afterDelete` hook |
-| `EdgesTrait` | *Umbrella* |
+| `EdgesTrait` | None: it reads the `AQL::EDGES` declaration, the one of `Documents` |
 
 ### *Query builders* traits `queries/` (6 traits)
 
@@ -467,7 +470,7 @@ Generate the AQL text of a read operation. Independent from the high-level model
 | `ListQueryTrait` | Query `FOR ... [FILTER ...] [SORT ...] [LIMIT ...] RETURN ...` |
 | `GetQueryTrait` | Single-document retrieval query |
 | `LastQueryTrait` | Variant with reverse sort + `LIMIT 1` |
-| `CountQueryTrait` | Variant with `COLLECT WITH COUNT INTO ...` |
+| `CountQueryTrait` | Counts the documents found (`RETURN LENGTH(FOR ... RETURN 1)`) |
 | `ExistQueryTrait` | Counts the values found, each one once (`RETURN DISTINCT doc._key`) |
 | `UpsertQueryTrait` | Parameterized `UPSERT` query |
 
@@ -496,24 +499,32 @@ The big functional block: each trait brings one capability (filtering, sorting, 
 The point of fine composition: you can inherit from a trait without consuming the whole `Documents` machinery. Example — a *batch* service that just needs to produce a `LIST` query:
 
 ```php
+use oihana\arango\enums\Arango ;
 use oihana\arango\models\traits\queries\ListQueryTrait ;
 
 class UserStatsBatch
 {
     use ListQueryTrait ;
 
-    public function build( array $filters ) : string
+    public function __construct()
     {
-        return $this->buildListQuery
-        ([
-            AQL::COLLECTION => 'users'   ,
-            AQL::CONDITIONS => $filters  ,
-        ]) ;
+        $this->collection = 'users' ;
+        $this->initializeQueryID( 'user_stats' ) ; // the prefix of the variables of the query
+    }
+
+    public function build( array $conditions , array &$binds = [] ) : string
+    {
+        return $this->buildListQuery( [ Arango::CONDITIONS => $conditions ] , $binds ) ;
     }
 }
+
+$binds = [] ;
+$query = new UserStatsBatch()->build( [ 'doc.active == true' ] , $binds ) ;
+// $query : FOR doc IN @@collection FILTER doc.active == true RETURN doc
+// $binds : [ '@collection' => 'users' ]
 ```
 
-No dependency on `Documents`, on a DI container, on an `ArangoDB`. Just generated AQL.
+No `Documents`, no container, no connection to ArangoDB: the trait writes the query and fills `$binds`, running them is up to you.
 
 ## DI integration
 

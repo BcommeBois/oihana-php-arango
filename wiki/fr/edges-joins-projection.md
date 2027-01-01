@@ -272,7 +272,7 @@ $tree = buildTree( $flat , rootKey: 'animals' ) ; // source du parent = '_parent
 $tree = buildTree( $flat , parentSource: 'broader' , rootKey: 'animals' ) ; // cas parent stocké
 ```
 
-Pour que l'arbre soit livré **automatiquement** dans la réponse, câblez `buildTreeAlter()` en `Alter::MAP` sur le champ hiérarchique. L'altération s'exécute après la requête, lit la racine depuis le `_key` du document englobant et remplace la liste à plat par l'arbre imbriqué :
+Pour que l'arbre soit livré **automatiquement** dans la réponse, déclarez `buildTreeAlter()` en `Alter::MAP` dans `AQL::ALTERS`, à la racine du modèle, sous le nom du champ hiérarchique. L'altération s'exécute après la requête, lit la racine depuis le `_key` du document englobant et remplace la liste à plat par l'arbre imbriqué :
 
 ```php
 use oihana\models\enums\Alter ;
@@ -280,11 +280,11 @@ use function oihana\arango\models\helpers\buildTreeAlter ;
 
 AQL::FIELDS =>
 [
-    Prop::DESCENDANTS =>
-    [
-        Field::FILTER => Filter::EDGES ,
-        Field::ALTERS => [ [ Alter::MAP , buildTreeAlter() ] ] , // plat → children[]
-    ],
+    Prop::DESCENDANTS => Filter::EDGES ,
+],
+AQL::ALTERS =>
+[
+    Prop::DESCENDANTS => [ Alter::MAP , buildTreeAlter() ] , // plat → children[]
 ],
 AQL::EDGES =>
 [
@@ -292,13 +292,15 @@ AQL::EDGES =>
     [
         AQL::MODEL     => 'concept_links' ,
         AQL::DIRECTION => Traversal::OUTBOUND ,
-        AQL::MAX_DEPTH => 5 ,       // Lot A — descendre jusqu'à 5 niveaux
-        AQL::WITH_PATH => true ,     // Lot B — injecte le _parent utilisé par buildTree
+        AQL::MAX_DEPTH => 5 ,       // descendre jusqu'à 5 niveaux
+        AQL::WITH_PATH => true ,     // injecte le _parent utilisé par buildTree
     ],
 ],
 ```
 
 Le consommateur reçoit alors, sur chaque document, un champ `descendants` déjà imbriqué en `children[]` — une seule traversée plus un remodelage en mémoire, à n'importe quelle profondeur.
+
+> **Pas dans `Field::ALTERS`.** [`Field::ALTERS`](projection.md) transforme un champ simple dans la requête elle-même. Sur une relation, il est ignoré : la liste resterait à plat.
 
 > **Un seul parent par nœud.** `buildTree()` attend que chaque nœud référence **un** parent. Avec `AQL::WITH_PATH`, c'est garanti par l'unicité globale des sommets de la traversée. Une polyhiérarchie où un concept a plusieurs parents (un `broader` sous forme de tableau) est hors du périmètre du remodelage en arbre — la liste à plat (avec `?filter=` / `quant`) reste la bonne surface pour ce cas.
 
@@ -310,7 +312,7 @@ Le consommateur reçoit alors, sur chaque document, un champ `descendants` déj�
 
 ## Projeter les propriétés de l'edge — `Field::SCOPE`
 
-Par défaut, les champs déclarés dans le `AQL::FIELDS` d'une définition d'edge sont projetés depuis le **vecteur cible** du traversal (l'autre bout de la relation). Mais un edge n'est pas qu'un connecteur : il porte souvent sa propre métadonnée (`created`, `weight`, `role`, `order`, …). Le marqueur `Field::SCOPE` permet de remonter ces propriétés **dans le même objet**, à côté des champs du vecteur.
+Par défaut, les champs déclarés dans le `AQL::FIELDS` d'une définition d'edge sont projetés depuis le **sommet cible** du traversal (l'autre bout de la relation). Mais un edge n'est pas qu'un connecteur : il porte souvent sa propre métadonnée (`created`, `weight`, `role`, `order`, …). Le marqueur `Field::SCOPE` permet de remonter ces propriétés **dans le même objet**, à côté des champs du sommet.
 
 ```php
 use oihana\arango\db\enums\AQL ;
@@ -325,7 +327,7 @@ AQL::EDGES =>
         AQL::MODEL  => EdgesDefinition::PERSON_HAS_FRIEND ,
         AQL::FIELDS =>
         [
-            Prop::NAME => Filter::DEFAULT ,                                  // depuis le vecteur cible
+            Prop::NAME => Filter::DEFAULT ,                                  // depuis le sommet cible
             'since'    => [ Field::FILTER => Filter::DATETIME ,
                             Field::NAME  => 'created' ,
                             Field::SCOPE => Scope::EDGE ] ,                  // depuis l'edge
@@ -348,16 +350,16 @@ LET friends = (
 
 Règles et points importants :
 
-- **Valeur du scope.** `Scope::VERTEX` (défaut) lit depuis le vecteur, `Scope::EDGE` lit depuis l'edge. Les constantes valent exactement `AQL::VERTEX` / `AQL::EDGE`, donc `Field::SCOPE => AQL::EDGE` est strictement équivalent et évite un `use` supplémentaire si `AQL` est déjà importé.
-- **Absence = vecteur.** Un champ sans `Field::SCOPE` se comporte comme avant — la fonctionnalité est 100 % rétro-compatible.
-- **Collision de noms.** Les deux sources peuvent porter le même attribut (`name` sur le vecteur ET sur l'edge). Comme la **clé du champ = le label de sortie**, il suffit de donner un label distinct au champ edge et d'aliaser sa source avec `Field::NAME` : `'edgeName' => [ Field::NAME => 'name' , Field::SCOPE => Scope::EDGE ]`.
-- **Ordre.** La projection conserve l'ordre de déclaration des champs dans `AQL::FIELDS` — vecteur et edge peuvent être entrelacés librement.
-- **Garde-fou — hors traversal.** `Field::SCOPE => edge` n'a de sens qu'à l'intérieur d'une sous-requête d'edge. Posé à la racine, sur un *join* ou dans un sous-document imbriqué (où l'edge n'existe plus), il **lève une exception** (`UnsupportedOperationException`) plutôt que de retomber silencieusement sur le vecteur.
+- **Valeur du scope.** `Scope::VERTEX` (défaut) lit depuis le sommet, `Scope::EDGE` lit depuis l'edge. Les constantes valent exactement `AQL::VERTEX` / `AQL::EDGE`, donc `Field::SCOPE => AQL::EDGE` est strictement équivalent et évite un `use` supplémentaire si `AQL` est déjà importé.
+- **Absence = sommet.** Un champ sans `Field::SCOPE` se comporte comme avant — la fonctionnalité est 100 % rétro-compatible.
+- **Collision de noms.** Les deux sources peuvent porter le même attribut (`name` sur le sommet ET sur l'edge). Comme la **clé du champ = le label de sortie**, il suffit de donner un label distinct au champ edge et d'aliaser sa source avec `Field::NAME` : `'edgeName' => [ Field::NAME => 'name' , Field::SCOPE => Scope::EDGE ]`.
+- **Ordre.** La projection conserve l'ordre de déclaration des champs dans `AQL::FIELDS` — sommet et edge peuvent être entrelacés librement.
+- **Garde-fou — hors traversal.** `Field::SCOPE => edge` n'a de sens qu'à l'intérieur d'une sous-requête d'edge. Posé à la racine, sur un *join* ou dans un sous-document imbriqué (où l'edge n'existe plus), il **lève une exception** (`UnsupportedOperationException`) plutôt que de retomber silencieusement sur le sommet.
 - **Garde-fou — filtres structurels.** `Field::SCOPE => edge` sur un filtre structurel (`Filter::EDGE`, `Filter::EDGES`, `Filter::JOIN`, `Filter::JOINS`, `Filter::EDGES_COUNT`, …) n'aurait aucun effet (ces filtres sont pilotés par une variable précalculée, pas par le document de référence) : il **lève une exception** au lieu d'être ignoré.
 
 ## Trier une relation — `AQL::SORT`
 
-`AQL::SORT` sur la définition d'une relation range ses éléments. Sans lui, une arête se trie sur sa date de création, de la plus récente à la plus ancienne (`SORT e.created DESC`). Avec lui, il nomme les propriétés du tri, sur le **vecteur cible** par défaut, ou sur l'**edge** quand la propriété le demande :
+`AQL::SORT` sur la définition d'une relation range ses éléments. Sans lui, une arête se trie sur sa date de création, de la plus récente à la plus ancienne (`SORT e.created DESC`). Avec lui, il nomme les propriétés du tri, sur le **sommet cible** par défaut, ou sur l'**edge** quand la propriété le demande :
 
 ```php
 use oihana\arango\db\enums\AQL ;
@@ -386,20 +388,20 @@ SORT e.rank ASC, e.created ASC, v.name ASC
 
 Règles :
 
-- **Clé texte ou clé entière.** Une entrée à clé texte est une propriété et sa portée ; une entrée à clé entière (ce que PHP donne à `'name'` seul) est une propriété du vecteur. Le tri suit l'ordre d'écriture.
+- **Clé texte ou clé entière.** Une entrée à clé texte est une propriété et sa portée ; une entrée à clé entière (ce que PHP donne à `'name'` seul) est une propriété du sommet. Le tri suit l'ordre d'écriture.
 - **Portée.** `Scope::VERTEX` (défaut) ou `Scope::EDGE` — les mêmes valeurs que `Field::SCOPE`, donc `AQL::EDGE` vaut `Scope::EDGE`.
 - **Un seul ordre.** `AQL::ORDER` (`Order::ASC` par défaut, ou `Order::DESC`) vaut pour toutes les propriétés.
 - **Départager.** Deux éléments égaux sur toutes les propriétés n'ont pas d'ordre sûr : ils peuvent s'échanger d'un appel à l'autre. Pour un ordre total, finir la liste par une propriété unique, `'_key' => Scope::EDGE` par exemple.
 - **`null` d'abord.** ArangoDB range `null` avant toute valeur : un edge sans `rank` sort en tête en `ASC`.
-- **Traversée à plusieurs niveaux** (`AQL::MAX_DEPTH`). L'edge trié est le dernier du chemin, celui qui mène au vecteur.
+- **Traversée à plusieurs niveaux** (`AQL::MAX_DEPTH`). L'edge trié est le dernier du chemin, celui qui mène au sommet.
 - **Jointure.** Un *join* se trie de la même façon, sur le document joint ; il n'a pas d'edge.
 - **Garde-fou.** Un tri illisible lève une `ValidationException` au lieu de trier sur autre chose : une liste vide, un nom qui n'est pas un nom d'attribut sûr (`a.b`, pas `a-b`), une portée inconnue, `Scope::EDGE` sur un *join*.
 
 ## Envelopper la référence sous une clé — `Filter::WRAP`
 
-`Field::SCOPE` remonte une **métadonnée scalaire** de l'edge à côté des champs du vecteur (projection à plat). Son pendant symétrique, `Filter::WRAP`, fait l'inverse pour un **objet** : il **enveloppe la référence courante entière sous une clé nommée**, au lieu d'aplatir ses champs à la racine.
+`Field::SCOPE` remonte une **métadonnée scalaire** de l'edge à côté des champs du sommet (projection à plat). Son pendant symétrique, `Filter::WRAP`, fait l'inverse pour un **objet** : il **enveloppe la référence courante entière sous une clé nommée**, au lieu d'aplatir ses champs à la racine.
 
-Le cas typique : une traversée d'edge retourne par défaut le vecteur cible *à plat*. Quand le modèle de sortie attend l'entité liée **rangée dans une sous-clé** (par exemple `subject`), à côté de la métadonnée d'edge (`role`), `Filter::WRAP` produit cette forme imbriquée — impossible à obtenir avec la projection à plat.
+Le cas typique : une traversée d'edge retourne par défaut le sommet cible *à plat*. Quand le modèle de sortie attend l'entité liée **rangée dans une sous-clé** (par exemple `subject`), à côté de la métadonnée d'edge (`role`), `Filter::WRAP` produit cette forme imbriquée — impossible à obtenir avec la projection à plat.
 
 ```php
 use oihana\arango\db\enums\AQL ;
@@ -415,7 +417,7 @@ AQL::EDGES =>
         AQL::FIELDS =>
         [
             'role'    => [ Field::SCOPE => Scope::EDGE ] ,                   // scalaire, depuis l'edge
-            'subject' =>                                                     // objet, enveloppe le vecteur
+            'subject' =>                                                     // objet, enveloppe le sommet
             [
                 Field::FILTER => Filter::WRAP ,
                 Field::FIELDS =>
@@ -429,7 +431,7 @@ AQL::EDGES =>
 ]
 ```
 
-AQL généré (le vecteur est rangé sous `subject`, l'edge reste à plat) :
+AQL généré (le sommet est rangé sous `subject`, l'edge reste à plat) :
 
 ```aql
 LET memberships = (
@@ -441,16 +443,16 @@ LET memberships = (
 Règles et points importants :
 
 - **Liste de champs requise par défaut.** `Field::FIELDS` projette les sous-champs **contre la référence elle-même** (`v.id`), et non contre un sous-attribut (`v.subject.id`) — c'est la différence clé avec `Filter::DOCUMENT`, qui plonge dans `ref.clé`. Sans `Field::FIELDS`, la projection **lève une exception** (`UnsupportedOperationException`) : envelopper l'objet entier doit être délibéré.
-- **Objet entier — opt-in `Field::RAW`.** Pour embarquer la référence telle quelle, sans liste de champs, déclarer `Field::RAW => true` : la sortie devient `subject: v` (tous les attributs du vecteur, sans projection). C'est le seul moyen d'omettre `Field::FIELDS`.
+- **Objet entier — opt-in `Field::RAW`.** Pour embarquer la référence telle quelle, sans liste de champs, déclarer `Field::RAW => true` : la sortie devient `subject: v` (tous les attributs du sommet, sans projection). C'est le seul moyen d'omettre `Field::FIELDS`.
 - **Vecteur par défaut, edge possible.** Comme tout champ, `Field::SCOPE => Scope::EDGE` bascule la référence enveloppée vers l'edge — on enveloppe alors **l'edge entier** sous la clé (utile pour exposer le lien lui-même comme objet).
 - **Différence avec `Filter::DOCUMENT`.** `Filter::DOCUMENT` imbrique un **sous-attribut existant** (`address: { city: v.address.city }`). `Filter::WRAP` enveloppe **la référence elle-même** sous une clé neuve (`subject: { … v … }`).
-- **Compagnon de `Field::SCOPE`.** `Field::SCOPE` remonte des **scalaires** d'edge à plat ; `Filter::WRAP` range un **objet** (vecteur ou edge) sous une clé. Les deux se combinent librement dans le même `AQL::FIELDS`.
+- **Compagnon de `Field::SCOPE`.** `Field::SCOPE` remonte des **scalaires** d'edge à plat ; `Filter::WRAP` range un **objet** (sommet ou edge) sous une clé. Les deux se combinent librement dans le même `AQL::FIELDS`.
 
-### Porter les relations du vecteur enveloppé — `Field::EDGES`
+### Porter les relations du sommet enveloppé — `Field::EDGES`
 
-Un vecteur enveloppé peut aussi porter **ses propres relations**, imbriquées **sous la même clé**. Le cas typique : une liste de liens projetée sous la forme `[{ subject: <vecteur> }]`, où le `subject` est lui-même lié à une **3ᵉ entité** par un autre edge (souvent traversé en `INBOUND`). On veut cette entité **rangée dans le `subject`** (`subject.worksFor`), **en une seule requête** — ni aplatie au niveau de l'entrée, ni via un second aller-retour.
+Un sommet enveloppé peut aussi porter **ses propres relations**, imbriquées **sous la même clé**. Le cas typique : une liste de liens projetée sous la forme `[{ subject: <sommet> }]`, où le `subject` est lui-même lié à une **3ᵉ entité** par un autre edge (souvent traversé en `INBOUND`). On veut cette entité **rangée dans le `subject`** (`subject.worksFor`), **en une seule requête** — ni aplatie au niveau de l'entrée, ni via un second aller-retour.
 
-La déclaration reprend **exactement la grammaire du niveau racine** : le **marqueur de cardinalité** (`Filter::EDGE` unique / `Filter::EDGES` liste / `Filter::EDGES_COUNT` comptage) dans `Field::FIELDS`, et la **définition de la sous-traversée** dans `Field::EDGES`, sous la même clé. La sous-traversée part **du vecteur enveloppé** (et non du document racine).
+La déclaration reprend **exactement la grammaire du niveau racine** : le **marqueur de cardinalité** (`Filter::EDGE` unique / `Filter::EDGES` liste / `Filter::EDGES_COUNT` comptage) dans `Field::FIELDS`, et la **définition de la sous-traversée** dans `Field::EDGES`, sous la même clé. La sous-traversée part **du sommet enveloppé** (et non du document racine).
 
 ```php
 use oihana\arango\db\enums\AQL ;
@@ -513,7 +515,7 @@ Règles et points importants :
 - **Profondeur naturelle.** La sous-traversée est un edge ordinaire : elle porte elle-même ses propres `AQL::EDGES` / `AQL::JOINS`, donc l'entité liée peut projeter plus loin (`subject.worksFor.locatedIn`). Chaque niveau ajoute une sous-requête `FOR` : c'est une question de **performance**, pas de limite dure — garder l'imbrication peu profonde (2–3 niveaux).
 - **`Field::RAW` exclut `Field::EDGES`.** Une référence brute (`subject: v`) n'a pas d'objet projeté où greffer une relation — les combiner **lève une exception**.
 - **Marqueur et définition vont de pair.** Comme au niveau racine, les deux sont nécessaires : une définition dans `Field::EDGES` sans marqueur dans `Field::FIELDS` est simplement **inutilisée** (rien n'est projeté) ; à l'inverse, un marqueur **sans** définition projette une **référence `LET` fantôme** → erreur AQL à l'exécution. Toujours déclarer les deux.
-- **Jointures aussi.** La même mécanique vaut pour les **joins** : un marqueur `Filter::JOIN` / `Filter::JOINS` dans `Field::FIELDS` et une définition dans un `Field::JOINS` compagnon — le join résout alors une référence stockée **sur le vecteur enveloppé** (`vertex.role`). `Field::EDGES` et `Field::JOINS` se combinent librement sous une même clé.
+- **Jointures aussi.** La même mécanique vaut pour les **joins** : un marqueur `Filter::JOIN` / `Filter::JOINS` dans `Field::FIELDS` et une définition dans un `Field::JOINS` compagnon — le join résout alors une référence stockée **sur le sommet enveloppé** (`vertex.role`). `Field::EDGES` et `Field::JOINS` se combinent librement sous une même clé.
 - **Rétro-compatible.** Un `Filter::WRAP` sans `Field::EDGES` ni `Field::JOINS` se comporte exactement comme avant.
 
 ## Projeter un *join* — `Filter::JOIN` / `Filter::JOINS`
@@ -701,11 +703,11 @@ Options utiles : la clé du parent (`Arango::PROPERTY`, défaut le nom du champ)
 
 ## Edge polymorphe — arête cible selon un champ discriminant
 
-Le pendant, côté **edges**, de la [jointure polymorphe](#jointure-polymorphe--collection-cible-selon-un-champ-discriminant). Là où un edge ordinaire traverse **une** collection d'arêtes figée (`AQL::MODEL`), un **edge polymorphe** choisit **à l'exécution** l'arête (et donc le sommet cible) à traverser, d'après la valeur d'un champ du **vecteur de départ** (le document source). Exemple : un nœud porte un champ `kind`, et l'on veut suivre `warehouse_edges` si `kind == "warehouse"`, `company_edges` si `kind == "company"`.
+Le pendant, côté **edges**, de la [jointure polymorphe](#jointure-polymorphe--collection-cible-selon-un-champ-discriminant). Là où un edge ordinaire traverse **une** collection d'arêtes figée (`AQL::MODEL`), un **edge polymorphe** choisit **à l'exécution** l'arête (et donc le sommet cible) à traverser, d'après la valeur d'un champ du **sommet de départ** (le document source). Exemple : un nœud porte un champ `kind`, et l'on veut suivre `warehouse_edges` si `kind == "warehouse"`, `company_edges` si `kind == "company"`.
 
 La définition remplace `AQL::MODEL` par les mêmes trois clés que la jointure polymorphe :
 
-- **`Arango::DISCRIMINATOR`** — le champ du **vecteur de départ** qui décide (chemin scalaire, ex. `kind`).
+- **`Arango::DISCRIMINATOR`** — le champ du **sommet de départ** qui décide (chemin scalaire, ex. `kind`).
 - **`Arango::MAP`** — la table `type => définition d'edge`, une branche par valeur ; chaque branche est **une définition d'edge classique** (son `AQL::MODEL`, sa `AQL::DIRECTION`, sa projection, sa profondeur…).
 - **`Arango::FALLBACK`** — (optionnel) la branche pour une valeur ne correspondant à **aucun** type déclaré ; `null` = aucune.
 
@@ -720,7 +722,7 @@ AQL::EDGES =>
 [
     'area' =>
     [
-        Arango::DISCRIMINATOR => 'kind' ,          // le champ du vecteur de départ qui décide
+        Arango::DISCRIMINATOR => 'kind' ,          // le champ du sommet de départ qui décide
         Arango::MAP           =>
         [
             'warehouse' =>
@@ -894,7 +896,7 @@ AQL::PRUNE => [ 'archived' , true ] ,                            // où l'on s'a
 | `true` sans `AQL::WHERE` | **Exception** — il n'y a rien à nier, c'est une erreur de câblage. Rester silencieux laisserait la descendance masquée dans le résultat, exactement ce que la clé sert à éviter. |
 | Condition malformée | Exception à la construction, comme pour `AQL::WHERE` |
 | Relation à profondeur 1 | Accepté, sans effet — une définition peut gagner de la profondeur plus tard |
-| `Filter::EDGES_COUNT` | **Pas concerné** : le compte est toujours une traversée de profondeur 1 (il n'émet pas la plage déclarée), et élaguer une marche d'un seul niveau ne change rien. ⚠️ Si le compte honore un jour la profondeur, il devra honorer `AQL::PRUNE` en même temps. |
+| `Filter::EDGES_COUNT` | Élagué de la même façon : le compte suit la profondeur déclarée et s'arrête aux mêmes sommets que la liste. |
 
 > **Bénéfice en prime : l'arbre reconstruit redevient cohérent.** Avec `AQL::WITH_PATH`, `c` arrivait en annonçant « mon parent est `b` » — un parent absent du résultat, que `buildTree()` ne savait pas où accrocher. Si `c` ne vient plus, le problème disparaît.
 

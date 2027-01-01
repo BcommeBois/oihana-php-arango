@@ -34,7 +34,7 @@ Objet JSON (URL-encodé) avec des clés courtes :
 
 | Clé | Rôle | Exemple |
 |---|---|---|
-| `by` | champ(s) de regroupement | `"category"` · `"category,status"` · `{"year":"created"}` |
+| `by` | champ(s) de regroupement | `"category"` · `"category,status"` · `"year"` |
 | `agg` | agrégats | `{"total":"sum:amount","moy":"avg:amount"}` |
 | `count` | comptage par groupe | `true` ou `"n"` (nom de variable) |
 | `sort` | tri sur les variables de groupe/agrégat | `"-count"` · `"category,-total"` |
@@ -48,13 +48,13 @@ Objet JSON (URL-encodé) avec des clés courtes :
 
 
 ```
-GET /sales?group={"by":{"year":"created"},"alt":{"year":"dateYear"},"agg":{"total":"sum:amount"},"sort":"-total"}
+GET /sales?group={"by":"year","alt":{"year":"dateYear"},"agg":{"total":"sum:amount"},"sort":"-total"}
 // COLLECT year = DATE_YEAR(doc.created) AGGREGATE total = SUM(doc.amount) SORT total DESC RETURN {year, total}
 ```
 
 Les fonctions d'agrégat disponibles (`agg`) sont `sum`, `avg`, `min`, `max` (catalogue `FacetAggregator`, partagé avec les facettes). La forme `"func:field"` est équivalente à `["func","field"]`.
 
-Les **champs** qu'un client peut agréger se déclarent dans [`Arango::AGGREGATABLE`](#restreindre-les-champs-agrégeables). ⚠ **Sans cette liste, aucun champ n'est agrégeable** : les exemples de cette page supposent que le modèle déclare `amount` et `speed.value`, comme il déclare ses dimensions dans `Arango::GROUPABLE`.
+Les **champs** qu'un client peut agréger se déclarent dans [`Arango::AGGREGATABLE`](#restreindre-les-champs-agrégeables). ⚠ **Sans cette liste, aucun champ n'est agrégeable** : les exemples de cette page supposent que le modèle déclare `amount` et `speed.value`, comme il déclare ses dimensions dans `Arango::GROUPABLE`. `year` y est le nom donné à la date de création : `[ 'category' => 'category' , 'status' => 'status' , 'year' => 'created' ]`.
 
 ## Côté modèle
 
@@ -100,7 +100,7 @@ $model->list
 ([
     Arango::GROUP =>
     [
-        Group::BY  => [ 'year' => 'created' ] ,
+        Group::BY  => 'year' ,
         Group::ALT => [ 'year' => 'dateYear' ] ,
         Group::AGG => [ 'total' => 'sum:amount' , 'moy' => 'avg:amount' ] ,
     ] ,
@@ -175,14 +175,14 @@ $model->list([ Arango::GROUP => [ Group::BY => 'year' , Group::AGG => [ 'total' 
 
 ## Champs à points et nommage
 
-Un champ imbriqué devient une variable à underscore (identifiant AQL valide) :
+Un champ imbriqué devient une variable à underscore (identifiant AQL valide). C'est ce nom que `Arango::GROUPABLE` déclare, ici `[ 'address_city' => 'address.city' ]` :
 
 ```php
 $model->list([ Arango::GROUP => [ Group::BY => 'address.city' ] ]) ;
 // COLLECT address_city = doc.address.city RETURN { address_city }
 ```
 
-Pour nommer explicitement la variable, utiliser la forme `{ varName: field }` : `Group::BY => [ 'city' => 'address.city' ]`.
+Pour donner un autre nom à la variable, déclarez-le dans le modèle : avec `Arango::GROUPABLE => [ 'city' => 'address.city' ]`, `Group::BY => 'city'` donne `COLLECT city = doc.address.city`. La requête ne choisit que parmi les noms déclarés : elle ne peut ni en inventer un, ni l'associer à un autre champ.
 
 ## Tri des groupes
 
@@ -199,8 +199,8 @@ La projection est dérivée automatiquement (clés de groupe + agrégats + compt
 ```php
 $model->list
 ([
-    Arango::GROUP  => [ Group::BY => [ 'y' => 'created' ] , Group::ALT => [ 'y' => 'dateYear' ] , Group::AGG => [ 't' => 'sum:amount' ] ] ,
-    Arango::RETURN => '{ year: y, revenue: t }' ,
+    Arango::GROUP  => [ Group::BY => 'year' , Group::ALT => [ 'year' => 'dateYear' ] , Group::AGG => [ 't' => 'sum:amount' ] ] ,
+    Arango::RETURN => '{ period: year, revenue: t }' ,
 ]) ;
 ```
 

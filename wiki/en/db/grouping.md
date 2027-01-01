@@ -34,7 +34,7 @@ A JSON object (URL-encoded) with short keys:
 
 | Key | Role | Example |
 |---|---|---|
-| `by` | grouping field(s) | `"category"` · `"category,status"` · `{"year":"created"}` |
+| `by` | grouping field(s) | `"category"` · `"category,status"` · `"year"` |
 | `agg` | aggregates | `{"total":"sum:amount","avg":"avg:amount"}` |
 | `count` | per-group count | `true` or `"n"` (variable name) |
 | `sort` | sort on group/aggregate variables | `"-count"` · `"category,-total"` |
@@ -48,13 +48,13 @@ A JSON object (URL-encoded) with short keys:
 
 
 ```
-GET /sales?group={"by":{"year":"created"},"alt":{"year":"dateYear"},"agg":{"total":"sum:amount"},"sort":"-total"}
+GET /sales?group={"by":"year","alt":{"year":"dateYear"},"agg":{"total":"sum:amount"},"sort":"-total"}
 // COLLECT year = DATE_YEAR(doc.created) AGGREGATE total = SUM(doc.amount) SORT total DESC RETURN {year, total}
 ```
 
 The available aggregate functions (`agg`) are `sum`, `avg`, `min`, `max` (the `FacetAggregator` catalogue, shared with facets). The `"func:field"` form is equivalent to `["func","field"]`.
 
-The **fields** a client may aggregate are declared in [`Arango::AGGREGATABLE`](#restricting-aggregatable-fields). ⚠ **Without that list, no field is aggregatable**: the examples of this page assume a model that declares `amount` and `speed.value`, as it declares its dimensions in `Arango::GROUPABLE`.
+The **fields** a client may aggregate are declared in [`Arango::AGGREGATABLE`](#restricting-aggregatable-fields). ⚠ **Without that list, no field is aggregatable**: the examples of this page assume a model that declares `amount` and `speed.value`, as it declares its dimensions in `Arango::GROUPABLE`. There, `year` is the name given to the creation date: `[ 'category' => 'category' , 'status' => 'status' , 'year' => 'created' ]`.
 
 ## Model side
 
@@ -100,7 +100,7 @@ $model->list
 ([
     Arango::GROUP =>
     [
-        Group::BY  => [ 'year' => 'created' ] ,
+        Group::BY  => 'year' ,
         Group::ALT => [ 'year' => 'dateYear' ] ,
         Group::AGG => [ 'total' => 'sum:amount' , 'avg' => 'avg:amount' ] ,
     ] ,
@@ -175,14 +175,14 @@ $model->list([ Arango::GROUP => [ Group::BY => 'year' , Group::AGG => [ 'total' 
 
 ## Dotted fields and naming
 
-A nested field becomes an underscore variable (a valid AQL identifier):
+A nested field becomes an underscore variable (a valid AQL identifier). That is the name `Arango::GROUPABLE` declares, here `[ 'address_city' => 'address.city' ]`:
 
 ```php
 $model->list([ Arango::GROUP => [ Group::BY => 'address.city' ] ]) ;
 // COLLECT address_city = doc.address.city RETURN { address_city }
 ```
 
-To name the variable explicitly, use the `{ varName: field }` form: `Group::BY => [ 'city' => 'address.city' ]`.
+To give the variable another name, declare it in the model: with `Arango::GROUPABLE => [ 'city' => 'address.city' ]`, `Group::BY => 'city'` gives `COLLECT city = doc.address.city`. The request only picks among the declared names: it can neither invent one nor tie it to another field.
 
 ## Group sorting
 
@@ -199,8 +199,8 @@ The projection is derived automatically (group keys + aggregates + count). For a
 ```php
 $model->list
 ([
-    Arango::GROUP  => [ Group::BY => [ 'y' => 'created' ] , Group::ALT => [ 'y' => 'dateYear' ] , Group::AGG => [ 't' => 'sum:amount' ] ] ,
-    Arango::RETURN => '{ year: y, revenue: t }' ,
+    Arango::GROUP  => [ Group::BY => 'year' , Group::ALT => [ 'year' => 'dateYear' ] , Group::AGG => [ 't' => 'sum:amount' ] ] ,
+    Arango::RETURN => '{ period: year, revenue: t }' ,
 ]) ;
 ```
 
@@ -478,7 +478,7 @@ public ?array $aggregatable = [ 'salary' => 'salary' ] ;
 | `?group[group_by]=salary` → `COLLECT salary = doc.salary` | dimension **dropped** |
 | `?group[group_agg][m]=max:salary` → `MAX(doc.salary)` | aggregate **dropped** |
 
-> **Migration (BC).** `groupable = null` no longer means "everything groupable" but **nothing**: declare `AQL::GROUPABLE` with the keys a client may group on. **Fail-open**: with no `REQUIRES` / authorizer, a whitelisted field groups normally. **Depth**: a deep path (`address.city`) is gated at the **exact sub-field**, not only the root; and a whole object (`address`) is refused when it holds a locked field. See [Field projection](../projection.md) and [Sorting](sort.md#sort-permission).
+> **Migration (BC).** `groupable = null` no longer means "everything groupable" but **nothing**: declare `AQL::GROUPABLE` with the keys a client may group on (the ones of `SORT_DEFAULT` included). **Fail-open**: with no `REQUIRES` / authorizer, a whitelisted field groups normally. **Depth**: a deep path (`address.city`) is gated at the **exact sub-field**, not only the root; and a whole object (`address`) is refused when it holds a locked field. See [Field projection](../projection.md) and [Sorting](sort.md#sort-permission).
 
 ## See also
 
