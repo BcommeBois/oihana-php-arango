@@ -46,7 +46,7 @@ use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
 
 /**
- * Provides utilities for counting relationships (edges) and unique neighbors (vertices)
+ * Provides utilities for counting relationships (edges) and the documents they lead to (vertices)
  * in an ArangoDB edge collection.
  *
  * This trait extends {@see ArangoTrait} and {@see VerticesTrait} and offers
@@ -68,16 +68,21 @@ use function oihana\core\strings\key;
  * #### 2. Vertex Counting (via `countVertices`, `countOutboundVertices`, etc.)
  *
  * **What it does:**
- * Counts the *unique vertex documents* reached by a traversal
- * (`OUTBOUND`, `INBOUND`, `ANY`). It uses `FOR ... COLLECT WITH COUNT`.
+ * Counts the *vertex documents* reached by a traversal (`OUTBOUND`, `INBOUND`, `ANY`), once for each path that
+ * leads to them. An edge whose vertex no longer exists is not counted. It uses `FOR ... COLLECT WITH COUNT`.
  *
  * **Use case:**
- * Answers "How many *unique neighbors* does vertex X have?"
+ * Answers "How many documents does `getVertices()` return for vertex X?"
  *
  * **Example:**
  *
  * If 'user/1' follows 'user/2' twice,
- * `countOutboundVertices('user/1')` will return `1` (as 'user/2' is one unique vertex).
+ * `countOutboundVertices('user/1')` will return `2`, as `getOutboundVertices('user/1')` returns 'user/2' twice.
+ *
+ * To count a vertex once, whatever the number of paths, give these options :
+ * ```php
+ * $edges->countOutboundVertices( 'user/1' , [ AQL::OPTIONS => [ 'order' => 'bfs' , 'uniqueVertices' => 'global' ] ] ) ; // 1
+ * ```
  *
  * ### Usage
  *
@@ -87,7 +92,7 @@ use function oihana\core\strings\key;
  * // How many edge documents connect 'users/1' to 'posts/5'?
  * $edgeCount = $edges->countEdges('users/1', 'posts/5');
  *
- * // How many unique users does 'users/1' follow?
+ * // How many users does 'users/1' follow? (one followed twice counts twice)
  * $vertexCount = $edges->countOutboundVertices('users/1');
  * ```
  *
@@ -100,15 +105,15 @@ trait EdgesCountTrait
     use PrepareTraversalTrait ;
 
     /**
-     * Counts all unique vertices connected in any direction from the given vertex.
+     * Counts the vertices connected in any direction from the given vertex.
      *
      * This is a convenience method for `countVertices(Traversal::ANY, ...)`.
-     * It counts unique *neighbors* (vertices), not *relations* (edges).
+     * A vertex connected by two edges counts twice : see {@see countVertices()} to count it once.
      *
      * @param string|null $vertex Optional '_key' or '_id' of the vertex to start from.
      * @param array $init Optional query initialization array (e.g., `AQL::GRAPH`).
      *
-     * @return int The total count of unique connected vertices.
+     * @return int The total count of connected vertices.
      *
      * @throws ArangoException
      * @throws BindException
@@ -189,7 +194,7 @@ trait EdgesCountTrait
     /**
      * Counts the number of edge documents matching the specified vertices.
      *
-     * This counts the *relations* (edges), not the unique neighbors.
+     * This counts the *relations* (edges), even those whose vertex no longer exists.
      *
      * @param string|null $from Optional '_from' vertex identifier.
      * @param string|null $to   Optional '_to' vertex identifier.
@@ -219,15 +224,15 @@ trait EdgesCountTrait
     }
 
     /**
-     * Counts all unique inbound vertices connected to the given 'to' vertex.
+     * Counts the inbound vertices connected to the given 'to' vertex.
      *
      * This is a convenience method for `countVertices(Traversal::INBOUND, ...)`.
-     * It counts unique *neighbors* (vertices), not *relations* (edges).
+     * A vertex connected by two edges counts twice : see {@see countVertices()} to count it once.
      *
      * @param string|null $to   Optional '_key' or '_id' of the vertex to traverse to.
      * @param array       $init Optional query initialization array (e.g., `AQL::GRAPH`).
      *
-     * @return int The total count of unique inbound vertices.
+     * @return int The total count of inbound vertices.
      *
      * @throws ArangoException
      * @throws BindException
@@ -244,15 +249,15 @@ trait EdgesCountTrait
     }
 
     /**
-     * Counts all unique outbound vertices connected from the given 'from' vertex.
+     * Counts the outbound vertices connected from the given 'from' vertex.
      *
      * This is a convenience method for `countVertices(Traversal::OUTBOUND, ...)`.
-     * It counts unique *neighbors* (vertices), not *relations* (edges).
+     * A vertex connected by two edges counts twice : see {@see countVertices()} to count it once.
      *
      * @param string|null $from Optional '_key' or '_id' of the vertex to start from.
      * @param array       $init Optional query initialization array (e.g., `AQL::GRAPH`).
      *
-     * @return int The total count of unique outbound vertices.
+     * @return int The total count of outbound vertices.
      *
      * @throws ArangoException
      * @throws BindException
@@ -271,7 +276,9 @@ trait EdgesCountTrait
     /**
      * Counts all vertices connected with a specific direction.
      *
-     * This counts the destination vertex documents.
+     * This counts the destination vertex documents that exist, as `getVertices()` returns them : once for each path, so a
+     * vertex connected by two edges counts twice. To count it once, give
+     * `AQL::OPTIONS => [ 'order' => 'bfs' , 'uniqueVertices' => 'global' ]`.
      *
      * @param string $direction The direction of the relation: {@see Traversal::OUTBOUND}, {@see Traversal::INBOUND}, or {@see Traversal::ANY}.
      * @param string|null $vertex Optional '_key' or '_id' of the vertex to start the relation from.
