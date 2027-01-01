@@ -74,7 +74,7 @@ The counter follows the [array methods](#the-methods), and every write that give
 
 ### Default value on creation
 
-Declared array fields are **initialized to `[]` on document creation** (and their `counter` to `0`): `insert()` — and the INSERT branch of `upsert()` — seeds these defaults for any field declared in `AQL::ARRAYS` that the payload omits. A brand-new document is therefore always ready for `arrayInsert`/`arrayContains` with no missing-field special case. An array you provide is never overwritten, and its counter takes its length.
+Declared array fields are **initialized to `[]` on document creation** (and their `counter` to `0`): `insert()` — and the INSERT branch of `upsert()` — seeds these defaults for any field declared in `AQL::ARRAYS` that the payload omits. A brand-new document is therefore always ready for `arrayInsert`/`arrayContains` with no missing-field special case. An array you provide is never overwritten, and its counter takes its length. With the `overwriteMode: "update"` option, `insert()` does not seed these defaults on a document that already exists: its arrays are kept.
 
 ## Ordering modes (`ArrayMode`)
 

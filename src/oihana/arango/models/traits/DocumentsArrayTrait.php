@@ -1011,6 +1011,39 @@ trait DocumentsArrayTrait
     }
 
     /**
+     * Returns the defaults a document received only because it is new : the empty arrays it does not give itself, with their counters.
+     *
+     * An `insert()` that updates a document already stored must not write them, or the arrays of that document would be emptied.
+     *
+     * @param array $given The attributes the document gives.
+     * @param array $doc   The document about to be written, once completed.
+     *
+     * @return array<string,array|int> e.g. `[ 'tracks' => [] , 'numberOfTracks' => 0 ]`.
+     */
+    protected function addedArrayDefaults( array $given , array $doc ) : array
+    {
+        $added = [] ;
+
+        foreach ( $this->arrays as $field => $config )
+        {
+            if ( array_key_exists( $field , $given ) || ( $doc[ $field ] ?? null ) !== [] )
+            {
+                continue ;
+            }
+
+            $added[ $field ] = [] ;
+
+            $counter = $config[ Arango::COUNTER ] ?? null ;
+            if ( $counter !== null )
+            {
+                $added[ $counter ] = 0 ;
+            }
+        }
+
+        return $added ;
+    }
+
+    /**
      * Sets the counter of every declared array field the document gives to the number of its elements.
      *
      * It serves the writes of a whole document. A number given by hand is replaced : the counter says the length of the

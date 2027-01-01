@@ -111,6 +111,19 @@ A value already taken in a [unique index](../indexes.md#unique-lookup--persisten
 | `[ 'overwriteMode' => 'update' ]` | her attributes are changed, the others are kept | Alice, changed |
 | `[ 'overwriteMode' => 'replace' ]` | her whole content is replaced | Alice, replaced |
 
+**The situation.** The new city of Alice comes in, and we do not know whether she is already registered.
+
+```php
+$alice = $users->insert
+([
+    Arango::DOC     => [ '_key' => 'alice' , 'city' => 'Nantes' ] ,
+    Arango::OPTIONS => [ 'overwriteMode' => 'update' ] ,
+]) ;
+// name : "Alice" , city : "Nantes" , visits : 12 , …
+```
+
+Alice keeps her creation date, with `update` as with `replace`. Only a `created` given in the document changes it. `update` also keeps the lists declared in [`AQL::ARRAYS`](../db/arrays.md) that you do not give. If Alice did not exist, she would be created with the present date and empty lists.
+
 ### What the listeners receive
 
 | Signal | What `data` holds |
@@ -123,7 +136,7 @@ When the database refuses the write, only the listeners of `beforeInsert` have b
 ### The pitfalls
 
 - **`insert()` always replaces `modified`.** A `created` given in the document is kept, but a `modified` is lost, even with `Arango::TOUCH => false`. To copy a document with both its dates, use [`repsert()`](#repsert--create-or-replace).
-- **`overwriteMode: "update"` and `"replace"` change the creation date** of a document that already existed, if you give none. To keep it, use `upsert()` or `repsert()`.
+- **With `overwriteMode: "update"`, `Arango::ENSURE` receives what you give, not the stored document.** A function that sets `visits` to `0` when it is missing would therefore reset the counter of Alice to `0`. To complete the new documents only, use [`upsert()`](#upsert--create-or-change).
 - **A `null` is also removed inside an object or a list.** The list `[ 'a' , null , 'b' ]` is stored as `[ 'a' , 'b' ]`.
 
 ## `update()` — change a document

@@ -16,11 +16,13 @@ use Psr\Container\NotFoundExceptionInterface;
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\Operation;
+use oihana\arango\db\enums\OverwriteMode;
 use oihana\arango\db\options\InsertOptions;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\traits\aql\PrepareDocumentTrait;
 use oihana\arango\models\traits\ArangoTrait;
 
+use oihana\enums\Char;
 use oihana\exceptions\BindException;
 use oihana\exceptions\http\Error409;
 use oihana\exceptions\UnsupportedOperationException;
@@ -30,6 +32,9 @@ use oihana\models\notices\BeforeInsert;
 use oihana\models\traits\signals\HasInsertSignals;
 
 use function oihana\arango\db\operations\aqlInsert;
+use function oihana\arango\db\operations\aqlLet;
+use function oihana\arango\db\operations\aqlOptions;
+use function oihana\core\strings\compile;
 
 trait DocumentsInsertTrait
 {
@@ -38,7 +43,16 @@ trait DocumentsInsertTrait
         PrepareDocumentTrait ;
 
     /**
+     * The AQL variable holding a document given as an AQL text, when the query also reads its `_key`.
+     */
+    protected const string DOCUMENT_VAR = '__doc' ;
+
+    /**
      * Insert a new document into the collection.
+     *
+     * With the `overwriteMode` `update` or `replace` in `Arango::OPTIONS`, a document already stored under the same key is written instead. It
+     * keeps its `created` unless the document gives one, and `update` keeps the arrays of `AQL::ARRAYS` the document does not give.
+     *
      * @param array{
      *     binds?      :array|null ,
      *     conditions? :array|null ,
@@ -90,24 +104,37 @@ trait DocumentsInsertTrait
             $ensure = $this->ensureArrayDefaults( $ensure ) ;
         }
 
+        $options       = $this->writeOptions( $init , InsertOptions::class , Operation::INSERT ) ;
+        $overwriteMode = $this->resolveOverwriteMode( $options ) ;
+        $variable      = null ;
+
+        if ( $overwriteMode !== null && is_string( $doc ) && $doc !== Char::EMPTY )
+        {
+            $variable = aqlLet( self::DOCUMENT_VAR , $doc ) ; // read twice, evaluated once
+            $doc      = self::DOCUMENT_VAR ;
+        }
+
         $docClause = $this->prepareDocumentClause
         (
-            doc        : $doc ,
-            operation  : Operation::INSERT ,
-            binds    : $bindVars ,
-            removeKeys : $removeKeys ,
-            conditions : $conditions ,
-            ensure     : $ensure ,
+            doc           : $doc ,
+            operation     : Operation::INSERT ,
+            binds         : $bindVars ,
+            removeKeys    : $removeKeys ,
+            conditions    : $conditions ,
+            ensure        : $ensure ,
+            overwriteMode : $overwriteMode ,
         ) ;
 
-        $query = aqlInsert
+        $insert = aqlInsert
         ([
             AQL::BIND_COLLECTION => AQL::COLLECTION  ,
             AQL::COLLECTION      => $this->collection ,
             AQL::DOC             => $docClause ,
-            AQL::OPTIONS         => $this->writeOptions( $init , InsertOptions::class , Operation::INSERT ) ,
+            AQL::OPTIONS         => $options ,
         ]
         , $bindVars , $this->getQueryID() ) ;
+
+        $query = compile( [ $variable , $insert ] ) ;
 
         if( $debug === true )
         {
@@ -124,5 +151,19 @@ trait DocumentsInsertTrait
         )) ;
 
         return $document ;
+    }
+
+    /**
+     * Returns the mode of an `INSERT` that may write a document already stored, whatever the form of its options.
+     *
+     * @param mixed $options The options of the write : an array, an {@see InsertOptions}, or an AQL text.
+     *
+     * @return string|null {@see OverwriteMode::UPDATE}, {@see OverwriteMode::REPLACE}, or null when a stored document is never written.
+     */
+    private function resolveOverwriteMode( mixed $options ) :?string
+    {
+        $pattern = sprintf( '/\boverwriteMode\b["\'`]?\s*:\s*["\'](%s|%s)["\']/' , OverwriteMode::UPDATE , OverwriteMode::REPLACE ) ;
+
+        return preg_match( $pattern , aqlOptions( [ AQL::OPTIONS => $options ] , InsertOptions::class ) , $matches ) === 1 ? $matches[ 1 ] : null ;
     }
 }

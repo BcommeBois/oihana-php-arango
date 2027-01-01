@@ -7,7 +7,10 @@ use DateInvalidTimeZoneException;
 use DateMalformedStringException;
 use InvalidArgumentException;
 
+use oihana\arango\db\enums\AQL;
+use oihana\arango\db\enums\EmptyObject;
 use oihana\arango\db\enums\Operation;
+use oihana\arango\db\enums\OverwriteMode;
 use oihana\arango\enums\Arango;
 use oihana\core\options\CompressOption;
 use oihana\enums\Char;
@@ -16,13 +19,18 @@ use oihana\exceptions\BindException;
 use org\schema\constants\Schema;
 
 use function oihana\arango\db\functions\dates\dateISO8601;
+use function oihana\arango\db\functions\document;
 use function oihana\arango\db\functions\documents\keep;
 use function oihana\arango\db\functions\documents\merge;
+use function oihana\arango\db\functions\notNull;
 use function oihana\arango\db\helpers\aqlDocument;
+use function oihana\arango\db\operators\equal;
+use function oihana\arango\db\operators\ternary;
 use function oihana\core\accessors\ensureKeyValue;
 use function oihana\core\arrays\compress;
 use function oihana\core\date\now;
 use function oihana\core\objects\toAssociativeArray;
+use function oihana\core\strings\key;
 use function oihana\core\strings\keyValue;
 use function oihana\core\strings\lower;
 
@@ -63,6 +71,9 @@ trait PrepareDocumentTrait
      *                               being copied ({@see \oihana\arango\enums\Arango::TOUCH}).
      * @param string|null $former    The variable of the document a `REPLACE` overwrites. Its `created` is kept, unless the
      *                               new document gives one or `$touch` is `false`.
+     * @param string|null $overwriteMode The mode of an `INSERT` that may write a document already stored ({@see OverwriteMode::UPDATE} or
+     *                               {@see OverwriteMode::REPLACE}). That document keeps its `created`, and its arrays when it is updated :
+     *                               see {@see initialClause()}.
      *
      * @return string The AQL document clause as a string.
      *
@@ -80,6 +91,7 @@ trait PrepareDocumentTrait
         ?Closure $ensure     = null ,
         bool     $touch      = true ,
         ?string  $former     = null ,
+        ?string  $overwriteMode = null ,
     )
     : string
     {
@@ -94,7 +106,9 @@ trait PrepareDocumentTrait
 
             if ( $touch && $operation === Operation::INSERT )
             {
-                array_unshift( $expressions , aqlDocument( [ keyValue( Schema::CREATED , dateISO8601() ) ] ) ) ; // first : the document wins when it gives one
+                $initial = aqlDocument( [ keyValue( Schema::CREATED , dateISO8601() ) ] ) ;
+
+                array_unshift( $expressions , $overwriteMode !== null ? $this->initialClause( $initial , $doc , $overwriteMode ) : $initial ) ; // first : the document wins when it gives one
             }
 
             if ( $touch && $former !== null && $operation === Operation::REPLACE )
@@ -113,7 +127,8 @@ trait PrepareDocumentTrait
                 CompressOption::RECURSIVE   => true ,
             ]);
 
-            $now = now() ;
+            $now   = now() ;
+            $given = $doc ;
 
             if ( $touch && $operation === Operation::INSERT )
             {
@@ -135,6 +150,25 @@ trait PrepareDocumentTrait
                 $doc = $this->countArrays( $doc ) ; // last : the arrays are the ones written
             }
 
+            $initial = [] ;
+
+            if ( $operation === Operation::INSERT && $overwriteMode !== null )
+            {
+                $doc = is_object( $doc ) ? toAssociativeArray( $doc ) : $doc ; // Arango::ENSURE may return an object
+
+                if ( !isset( $given[ Schema::CREATED ] ) && ( $doc[ Schema::CREATED ] ?? null ) === $now )
+                {
+                    $initial[ Schema::CREATED ] = $now ;
+                }
+
+                if ( $overwriteMode === OverwriteMode::UPDATE && method_exists( $this , 'addedArrayDefaults' ) )
+                {
+                    $initial = [ ...$initial , ...$this->addedArrayDefaults( $given , $doc ) ] ;
+                }
+
+                $doc = array_diff_key( $doc , $initial ) ;
+            }
+
             $keepsCreated = $touch && $former !== null && $operation === Operation::REPLACE && !isset( $doc[ Schema::CREATED ] ) ;
 
             if ( $keepsCreated )
@@ -143,6 +177,11 @@ trait PrepareDocumentTrait
             }
 
             $clause = $this->bind( $doc , $binds , lower($operation) ) ;
+
+            if ( $initial !== [] )
+            {
+                return merge( [ $this->initialClause( $this->bind( $initial , $binds ) , $clause , $overwriteMode ) , $clause ] ) ;
+            }
 
             return $keepsCreated ? merge( [ keep( $former , Schema::CREATED ) , $clause ] ) : $clause ;
         }
@@ -153,6 +192,30 @@ trait PrepareDocumentTrait
                 $operation . ' failed, the `doc` option must be a non-empty string, an object, or an associative array.'
             ) ;
         }
+    }
+
+    /**
+     * Builds the part of a document that only a new one receives, for an `INSERT` that may write a document already stored.
+     *
+     * The query reads the document of the same key when it writes it :
+     * ```aql
+     * DOCUMENT(@@collection,@insert._key) == null ? @initial : {}             // update  : a stored document receives nothing
+     * KEEP(NOT_NULL(DOCUMENT(@@collection,@insert._key),@initial),"created") // replace : it gives its own date
+     * ```
+     *
+     * @param string $initial       The attributes of a new document, as an AQL expression.
+     * @param string $doc           The document to write, as an AQL expression : its `_key` tells which document is stored.
+     * @param string $overwriteMode {@see OverwriteMode::UPDATE} or {@see OverwriteMode::REPLACE}.
+     *
+     * @return string
+     */
+    private function initialClause( string $initial , string $doc , string $overwriteMode ) : string
+    {
+        $stored = document( AQL::VAR_COLLECTION , key( Schema::_KEY , $doc ) ) ;
+
+        return $overwriteMode === OverwriteMode::REPLACE
+             ? keep( notNull( $stored , $initial ) , Schema::CREATED )
+             : ternary( equal( $stored , 'null' ) , $initial , EmptyObject::COMPACT ) ;
     }
 
     /**

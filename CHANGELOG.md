@@ -182,6 +182,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **`insert()` on a document already stored keeps its creation date and its arrays.** With `overwriteMode : "update"` or
+  `"replace"`, the document took the present moment as its `created`. With `"update"`, every array of `AQL::ARRAYS` that the new document did
+  not give was also emptied : `tags: ["a","b"]` became `[]`. The query now reads the stored document when it writes it, and gives the date and the
+  empty arrays to a new document only. See `UPGRADING.md`. Documented in `wiki/{fr,en}/models/writing.md` and `wiki/{fr,en}/db/arrays.md`.
 - **2027-01-01** — **The counter of an embedded array is right when a whole document is written.** A document created with three tags got
   `numberOfTags: 0` ; `update()`, `updateMany()` and an `upsert()` that updates kept the former number, and `replace()` lost it. Only the array
   methods, such as `arrayInsert()`, counted. Every write that gives the array now sets its `Arango::COUNTER` to its length, and a number given by

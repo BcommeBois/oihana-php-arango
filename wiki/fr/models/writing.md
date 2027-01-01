@@ -111,6 +111,19 @@ Une valeur déjà prise dans un [index unique](../indexes.md#lookup-unique--pers
 | `[ 'overwriteMode' => 'update' ]` | ses attributs sont modifiés, les autres gardés | Alice, modifiée |
 | `[ 'overwriteMode' => 'replace' ]` | tout son contenu est remplacé | Alice, remplacée |
 
+**La situation.** On reçoit la nouvelle ville d'Alice, sans savoir si elle est déjà inscrite.
+
+```php
+$alice = $users->insert
+([
+    Arango::DOC     => [ '_key' => 'alice' , 'city' => 'Nantes' ] ,
+    Arango::OPTIONS => [ 'overwriteMode' => 'update' ] ,
+]) ;
+// name : "Alice" , city : "Nantes" , visits : 12 , …
+```
+
+Alice garde sa date de création, avec `update` comme avec `replace`. Seul un `created` donné dans le document la change. `update` garde aussi les listes déclarées dans [`AQL::ARRAYS`](../db/arrays.md) que vous ne donnez pas. Si Alice n'existait pas, elle serait créée avec la date du moment et des listes vides.
+
 ### Ce que reçoivent les écouteurs
 
 | Signal | Ce que contient `data` |
@@ -123,7 +136,7 @@ Quand la base refuse l'écriture, seuls les écouteurs de `beforeInsert` ont ét
 ### Les pièges
 
 - **`insert()` remplace toujours `modified`.** Un `created` donné dans le document est gardé, mais un `modified` est perdu, même avec `Arango::TOUCH => false`. Pour copier un document avec ses deux dates, utilisez [`repsert()`](#repsert--créer-ou-remplacer).
-- **`overwriteMode: "update"` et `"replace"` changent la date de création** d'un document qui existait déjà, si vous n'en donnez pas. Pour la garder, utilisez `upsert()` ou `repsert()`.
+- **Avec `overwriteMode: "update"`, `Arango::ENSURE` reçoit ce que vous donnez, pas le document rangé.** Une fonction qui met `visits` à `0` quand il manque remettrait donc à `0` le compteur d'Alice. Pour ne compléter que les nouveaux documents, utilisez [`upsert()`](#upsert--créer-ou-modifier).
 - **Un `null` est aussi retiré à l'intérieur d'un objet ou d'une liste.** La liste `[ 'a' , null , 'b' ]` est rangée `[ 'a' , 'b' ]`.
 
 ## `update()` — modifier un document

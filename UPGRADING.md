@@ -731,6 +731,17 @@ FOR doc IN posts
     UPDATE doc WITH { numberOfTags : LENGTH( doc.tags ) } IN posts
 ```
 
+#### 71. `insert()` with an `overwriteMode` keeps the creation date, and the arrays
+
+Only the calls of `insert()` and `insertEdge()` that give `overwriteMode : "update"` or `"replace"` in `Arango::OPTIONS` are concerned, when the
+document already exists :
+
+- it keeps its `created`, which was replaced with the present moment. Give a `created` in the document to change it ;
+- with `"update"`, it keeps the arrays of `AQL::ARRAYS` that the new document does not give. They were emptied, with their counters. To empty one,
+  give it : `'tags' => []`.
+
+The dates and the elements already lost are not restored.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

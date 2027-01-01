@@ -74,7 +74,7 @@ Le compteur suit les [méthodes de tableaux](#les-méthodes), et toutes les écr
 
 ### Valeur par défaut à la création
 
-Les champs-tableaux déclarés sont **initialisés à `[]` à la création** du document (et leur `counter` à `0`) : `insert()` — et la branche INSERT d'`upsert()` — pose ces défauts pour tout champ déclaré dans `AQL::ARRAYS` que le payload ne fournit pas. Ainsi un document neuf est toujours prêt pour `arrayInsert`/`arrayContains` sans cas particulier « champ absent ». Un tableau fourni n'est jamais écrasé, et son compteur prend sa longueur.
+Les champs-tableaux déclarés sont **initialisés à `[]` à la création** du document (et leur `counter` à `0`) : `insert()` — et la branche INSERT d'`upsert()` — pose ces défauts pour tout champ déclaré dans `AQL::ARRAYS` que le payload ne fournit pas. Ainsi un document neuf est toujours prêt pour `arrayInsert`/`arrayContains` sans cas particulier « champ absent ». Un tableau fourni n'est jamais écrasé, et son compteur prend sa longueur. Avec l'option `overwriteMode: "update"`, `insert()` ne pose pas ces défauts sur un document qui existe déjà : ses tableaux sont gardés.
 
 ## Modes d'ordre (`ArrayMode`)
 

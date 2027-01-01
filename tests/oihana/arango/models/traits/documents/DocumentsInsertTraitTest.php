@@ -19,6 +19,15 @@ use tests\oihana\arango\models\traits\documents\mocks\MockDocuments;
  */
 final class DocumentsInsertTraitTest extends TestCase
 {
+    private function playlists() :MockDocuments
+    {
+        $model = new MockDocuments( 'Playlist' ) ;
+        $model->objectResult = (object) [ '_key' => 'p1' ] ;
+        $model->arrays = [ 'tracks' => [ Arango::MODE => ArrayMode::LIST , Arango::COUNTER => 'numberOfTracks' ] ] ;
+
+        return $model ;
+    }
+
     public function testInsertBuildsMergeClauseForStringDocument() :void
     {
         $model = new MockDocuments( 'users' ) ;
@@ -62,6 +71,84 @@ final class DocumentsInsertTraitTest extends TestCase
         $this->assertSame( [] , $insert[ 'tracks' ] ) ;         // missing array field seeded to []
         $this->assertSame( 0 , $insert[ 'numberOfTracks' ] ) ;  // its counter seeded to 0
         $this->assertSame( 'Marc' , $insert[ 'name' ] ) ;
+    }
+
+    /**
+     * With the mode `update`, what only a new document receives travels apart from what the document gives.
+     */
+    public function testInsertThatUpdatesKeepsTheDefaultsOfANewDocumentApart() :void
+    {
+        $model = $this->playlists() ;
+
+        $model->insert( [ Arango::DOC => [ '_key' => 'p1' , 'name' => 'Jazz' ] , Arango::OPTIONS => [ 'overwriteMode' => 'update' ] ] ) ;
+
+        $this->assertSame( 1 , preg_match
+        (
+            '/^INSERT MERGE\(DOCUMENT\(@@collection,@insert\._key\) == null \? @(q\w*) : \{\},@insert\) INTO @@collection OPTIONS \{"overwriteMode":"update"\} RETURN NEW$/' ,
+            $model->lastQuery ,
+            $matches
+        ) , $model->lastQuery ) ;
+
+        $this->assertSame( [ '_key' , 'name' , 'modified' ]               , array_keys( $model->lastBinds[ 'insert' ] ) ) ;
+        $this->assertSame( [ 'created' , 'tracks' , 'numberOfTracks' ]    , array_keys( $model->lastBinds[ $matches[ 1 ] ] ) ) ;
+    }
+
+    public function testInsertThatReplacesKeepsTheCreationOnly() :void
+    {
+        $model = $this->playlists() ;
+
+        $model->insert( [ Arango::DOC => [ '_key' => 'p1' ] , Arango::OPTIONS => [ 'overwriteMode' => 'replace' ] ] ) ;
+
+        $this->assertSame( 1 , preg_match
+        (
+            '/^INSERT MERGE\(KEEP\(NOT_NULL\(DOCUMENT\(@@collection,@insert\._key\),@(q\w*)\),"created"\),@insert\) INTO @@collection OPTIONS \{"overwriteMode":"replace"\} RETURN NEW$/' ,
+            $model->lastQuery ,
+            $matches
+        ) , $model->lastQuery ) ;
+
+        $this->assertSame( [ '_key' , 'modified' , 'tracks' , 'numberOfTracks' ] , array_keys( $model->lastBinds[ 'insert' ] ) ) ;
+        $this->assertSame( [ 'created' ] , array_keys( $model->lastBinds[ $matches[ 1 ] ] ) ) ;
+    }
+
+    /**
+     * A document that gives everything leaves nothing to look for : the query is the usual one.
+     */
+    public function testInsertThatUpdatesReadsNothingWhenTheDocumentIsComplete() :void
+    {
+        $model = $this->playlists() ;
+
+        $model->insert
+        ([
+            Arango::DOC     => [ '_key' => 'p1' , 'tracks' => [ 'a' ] , 'created' => '2024-05-12T00:00:00.000Z' ] ,
+            Arango::OPTIONS => [ 'overwriteMode' => 'update' ] ,
+        ]) ;
+
+        $this->assertSame( 'INSERT @insert INTO @@collection OPTIONS {"overwriteMode":"update"} RETURN NEW' , $model->lastQuery ) ;
+    }
+
+    public function testInsertThatUpdatesReadsAnAqlTextOnce() :void
+    {
+        $model = $this->playlists() ;
+
+        $model->insert( [ Arango::DOC => '{_key:UUID()}' , Arango::OPTIONS => [ 'overwriteMode' => 'update' ] ] ) ;
+
+        $this->assertSame
+        (
+            'LET __doc = {_key:UUID()} INSERT MERGE(DOCUMENT(@@collection,__doc._key) == null ? {created:DATE_ISO8601(DATE_NOW())} : {},__doc,{modified:DATE_ISO8601(DATE_NOW())}) INTO @@collection OPTIONS {"overwriteMode":"update"} RETURN NEW' ,
+            $model->lastQuery
+        ) ;
+    }
+
+    public function testInsertThatIgnoresOrRefusesReadsNothing() :void
+    {
+        foreach ( [ 'ignore' , 'conflict' ] as $mode )
+        {
+            $model = $this->playlists() ;
+
+            $model->insert( [ Arango::DOC => [ '_key' => 'p1' ] , Arango::OPTIONS => [ 'overwriteMode' => $mode ] ] ) ;
+
+            $this->assertSame( 'INSERT @insert INTO @@collection OPTIONS {"overwriteMode":"' . $mode . '"} RETURN NEW' , $model->lastQuery ) ;
+        }
     }
 
     public function testDebugFlagLogsButDoesNotAlterTheInsert() :void
