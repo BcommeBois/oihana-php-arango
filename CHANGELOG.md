@@ -179,12 +179,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **The filters and the facets read only the elements the response shows.** On a list projected with `Field::WHERE`, a filter,
+  a `match`, a quantifier, a number of elements or a facet compared every element : looking for the city of a hidden address found the
+  document. Each list is now read without its hidden elements, behind an object, inside another list and through a relation too. An
+  equality keeps its index. A value that holds such a list answers `false`, as a locked field does. `visibleKey()` and `noOpt()` are added,
+  and `listLookup()` accepts the stored list. The search, the sort and the grouping do not follow the condition. ⚠️ See
+  `UPGRADING.md`. Documented in `wiki/{fr,en}/db/conditional-fields.md`.
 - **2027-01-01** — **The facet counts and the bounds read only the elements the response shows.** A list projected with `Field::WHERE`
   leaves some elements out, but `facetCounts()` and `bounds()` read all of them : they gave the city of a hidden address, or the price
   of a hidden offer. Each `[*]` hop now carries the condition of its list. A dimension or a bound whose value holds such a list
   whole is left out, and so is one on a related document whose model is named. `visibleItems()`, `holdsRestrictedList()` and
-  `fieldSource()` are added, and `expandArrayPath()` accepts a condition for each hop. The filters, the facets of a request, the
-  search and the sort do not follow the condition. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/conditional-fields.md`.
+  `fieldSource()` are added, and `expandArrayPath()` accepts a condition for each hop. ⚠️ See `UPGRADING.md`.
+  Documented in `wiki/{fr,en}/db/conditional-fields.md`.
 - **2027-01-01** — **A `Facet::LIST_FIELD_SORTED` facet orders the list, and no longer cancels the conditions that follow it.** It wrote
   its `SORT` in the middle of the `FILTER` : another facet, the filter, the search and the conditions of the call, written after
   it, became a part of the sort and restricted nothing. `list()`, `stream()`, `count()`, `last()`, `facetCounts()` and `bounds()` read too many

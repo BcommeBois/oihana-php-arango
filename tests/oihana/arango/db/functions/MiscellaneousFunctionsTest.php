@@ -13,6 +13,7 @@ use function oihana\arango\db\functions\document;
 use function oihana\arango\db\functions\firstDocument;
 use function oihana\arango\db\functions\firstList;
 use function oihana\arango\db\functions\length;
+use function oihana\arango\db\functions\noOpt;
 use function oihana\arango\db\functions\notNull;
 use function oihana\core\strings\betweenBrackets;
 use function oihana\core\strings\betweenDoubleQuotes;
@@ -54,6 +55,11 @@ class MiscellaneousFunctionsTest extends TestCase
         $this->assertEquals("FIRST_DOCUMENT(doc)", firstDocument('doc' ) );
         $this->assertEquals('FIRST_DOCUMENT("hello")', firstDocument( betweenDoubleQuotes('hello') ) );
         $this->assertEquals('FIRST_DOCUMENT(null,"hello",doc)', firstDocument( 'null', betweenDoubleQuotes('hello') , 'doc' ) );
+    }
+
+    public function testNoOpt():void
+    {
+        $this->assertSame( 'NOOPT(doc.tags[* FILTER CURRENT.public])' , noOpt( 'doc.tags[* FILTER CURRENT.public]' ) ) ;
     }
 
     public function testFirstList():void

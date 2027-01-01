@@ -19,6 +19,7 @@ use function oihana\arango\db\operations\aqlFor;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operators\greaterThan;
 use function oihana\arango\models\helpers\permissions\modelProjections;
+use function oihana\arango\models\helpers\permissions\visibleItems;
 use function oihana\core\strings\key;
 use function oihana\core\strings\predicates;
 
@@ -93,6 +94,16 @@ trait HasFacetArrayComplex
         {
             return Char::EMPTY ;
         }
+
+        // An element the response leaves out (Field::WHERE) answers nothing either.
+        $visible = [] ;
+
+        foreach( array_keys( (array) $value ) as $subKey )
+        {
+            $visible[] = visibleItems( $key , (string) $subKey , modelProjections( $this ) , $itemRef , $init ?? [] ) ?? Char::EMPTY ;
+        }
+
+        $filters = [ ...array_unique( array_filter( $visible ) ) , ...$filters ] ;
 
         // A document where the list is missing, null or not an array is left out : a bare FOR
         // over it is an AQL error (1563) that fails the whole query.

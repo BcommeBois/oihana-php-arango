@@ -31,8 +31,8 @@ use function oihana\arango\models\helpers\facets\resolveFacetValue;
 use function oihana\arango\models\helpers\facets\unreadableFacet;
 use function oihana\arango\models\helpers\permissions\alteredRead;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
+use function oihana\arango\models\helpers\permissions\visibleKey;
 use function oihana\core\strings\betweenParentheses;
-use function oihana\core\strings\key;
 use function oihana\core\strings\predicates;
 
 /**
@@ -123,14 +123,23 @@ trait HasFacetSimpleConditions
         // A value matches ANY of the fields : one the caller may not read is left out, as in a
         // search. Without any left the facet answers `false`, never the whole list.
         $projections = facetTargetProjections( $facet , $this->container ) ;
-        $fields      = array_filter( $fields , static function( string $field ) use ( $alt , $init , $projections ) :bool
+        $reads       = [] ; // the key of each field : a list keeps only the elements the response shows (Field::WHERE)
+
+        foreach( $fields as $field )
         {
             [ $path , $whole ] = alteredRead( $field , $alt ) ;
 
-            return isReadAuthorized( $path , $projections , $init , $whole ) ;
-        }) ;
+            $visible = isReadAuthorized( $path , $projections , $init , $whole )
+                     ? visibleKey( $field , $docRef , $projections , $init , substr( $path , strlen( $field ) + 1 ) , whole : $whole )
+                     : null ;
 
-        if( $fields === [] )
+            if( $visible !== null )
+            {
+                $reads[ $field ] = $visible ;
+            }
+        }
+
+        if( $reads === [] )
         {
             return Boolean::FALSE ;
         }
@@ -144,7 +153,7 @@ trait HasFacetSimpleConditions
         } ;
 
         $bound     = [ Arango::BINDER => $this->binder( $binds ) ] ;
-        $keysOnly  = array_all( $fields , static fn( string $field ) :bool => is_string( facetFieldTerm( $field , 0 ) ) ) ;
+        $keysOnly  = array_all( $reads , static fn( string $read , string $field ) :bool => is_string( facetFieldTerm( $field , 0 ) ) ) ;
         $positives = [] ;
         $negatives = [] ;
 
@@ -156,7 +165,7 @@ trait HasFacetSimpleConditions
             $terms = [] ; // a value is bound once for each type its fields hold
             $group = [] ;
 
-            foreach( $fields as $field )
+            foreach( $reads as $field => $read )
             {
                 $term = facetFieldTerm( $field , $item ) ;
                 $type = get_debug_type( $term ) ;
@@ -168,7 +177,7 @@ trait HasFacetSimpleConditions
                     $bound
                 ) ;
 
-                $group[] = buildComparison( alterExpression( key( $field , $docRef ) , $keyChain , $bound ) , $comparator , $terms[ $type ] ) ;
+                $group[] = buildComparison( alterExpression( $read , $keyChain , $bound ) , $comparator , $terms[ $type ] ) ;
             }
 
             $term = count( $group ) > 1 ? betweenParentheses( predicates( $group , Logic::OR ) , trim : false ) : $group[ 0 ] ;

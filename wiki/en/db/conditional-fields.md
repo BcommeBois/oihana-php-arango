@@ -642,38 +642,55 @@ Unlike `Field::REQUIRES` (open when no authorizer is present), `Field::WHERE` **
 - a bind **missing** from the final map → the AQL query **fails** (ArangoDB error) → no data.
   A missing bind is **never** reinterpreted as "no filter" (that would be fail-open).
 
-### What the counts and the bounds read
+### What the filters, the facets and the bounds read
 
 **The situation.** Alice has an address in Lyon, in the south, and one in Lille, in the north. Bob lives
 in Lyon. The caller is only allowed the south: the response shows Lyon twice, never Lille.
 
-The [facet counts](facets.md#facet-counts-facetcounts) and the [bounds](bounds.md) follow the same
-rule, with nothing more to declare:
+The [filters](filter.md), the [facets](facets.md), their
+[counts](facets.md#facet-counts-facetcounts) and the [bounds](bounds.md) follow the same rule, with
+nothing more to declare. A hidden element never answers them:
 
 | Request | Result |
 |---|---|
+| `?filter={"key":"addresses[*].city","val":"Lyon"}` | Alice and Bob |
+| `?filter={"key":"addresses[*].city","val":"Lille"}` | nobody |
+| `?filter={"key":"addresses[*].city","val":"Lille","quant":"none"}` | Alice and Bob: they have no visible address in Lille |
+| `?filter={"key":"addresses[*]","quant":2}` | nobody: Alice has a single visible address |
+| `?facets={"city":"Lille"}`, on `addresses[*].city` | nobody |
 | `?facetCounts=city`, on `addresses[*].city` | Lyon: 2. Lille does not appear |
 | `?bounds=size`, on `addresses[*].size` | the sizes of Lyon only |
 
+In a filter, the list is replaced by its visible elements:
+
 ```aql
-FOR item IN (IS_ARRAY(doc.addresses) ? doc.addresses : [])
-FILTER item.region IN @allowedRegions
-COLLECT value = item.city WITH COUNT INTO count
+LENGTH((IS_ARRAY(doc.addresses)
+  ? NOOPT(doc.addresses[* FILTER CURRENT.region IN @allowedRegions])
+  : null)[* FILTER CURRENT.size > @size]) > 0
 ```
 
-- **Give the variable to these calls too.** `facetCounts()` and `bounds()` read `AQL::BINDS`, as
-  `list()` does. Without `allowedRegions`, the query fails: it never opens the list.
+`NOOPT()` does not change the value. It keeps ArangoDB from answering with an index on
+`addresses[*].city`, which holds the hidden elements too. An equality still uses its index: the
+condition first looks the value up in the whole list, then checks the visible elements.
+
+- **Give the variable to all these calls.** `count()`, `facetCounts()` and `bounds()` read
+  `AQL::BINDS`, as `list()` does. Without `allowedRegions`, the query fails: it never opens the list.
 - **A rule declared for one skin holds for all of them**, even when the request asks for another one.
 - **When two fields read the same list**, an element counts as soon as one of them shows it.
-- **A value that holds the whole list is left out**: a `Facet::FIELD` facet on `addresses`, or on the
-  object that holds it, would show the hidden elements.
-- **A computed facet (`Facet::EXPRESSION`) is not concerned**: it reads what your function writes. The
-  function has to set the condition itself.
+- **A value that holds the list cannot be restricted.** Comparing the `company` object that holds
+  `places` would read the hidden elements: a filter or a facet then answers `false`, a count or a bound
+  is left out. Testing whether the object is there remains allowed.
+- **Through a relation, the rule of the related model applies.** A filter on
+  `friend.addresses[*].city` therefore needs the variable of that model too. A relation facet follows it
+  when it names the model (`AQL::MODEL`).
+- **A filter written in your code follows the rule, as the one of a client does.** A raw AQL condition
+  (`AQL::CONDITIONS`) does not.
+- **A custom filter and a computed facet (`Facet::EXPRESSION`) are not concerned**: they read what your
+  function writes. The function has to set the condition itself.
 
-⚠ A filter, a facet asked for with `?facets=`, a search or a sort on the same list still compares
-**all** its elements, including the ones the response does not show. When those elements must not be
-known, declare the list in none of `AQL::FILTERS`, `AQL::FACETS`, `AQL::SEARCHABLE` and
-`AQL::SORTABLE`.
+⚠ A search, a sort or a grouping on the same list reads **all** its elements, including the ones the
+response does not show. When those elements must not be known, declare the list in none of
+`AQL::SEARCHABLE`, `AQL::SORTABLE` and `AQL::GROUPABLE`.
 
 The application wiring (resolving the list, injecting the binds) happens **outside** the library,
 in the consumer project.

@@ -26,6 +26,7 @@ trait HasFacetListField
      * @param array $binds
      * @param array $facet
      * @param string $doc
+     * @param array $init
      *
      * @return string
      *
@@ -55,9 +56,9 @@ trait HasFacetListField
      * (@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords)
      * ```
      */
-    protected function prepareFacetListField( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string
+    protected function prepareFacetListField( string $key , mixed $value , array &$binds , array $facet , string $doc , array $init = [] ) :string
     {
-        return $this->prepareFacetIn( $key , $value , $binds , $facet , $doc ) ;
+        return $this->prepareFacetIn( $key , $value , $binds , $facet , $doc , $init ) ;
     }
 
     /**
@@ -71,6 +72,7 @@ trait HasFacetListField
      * @param array $binds
      * @param array $facet
      * @param string $doc
+     * @param array $init
      *
      * @return string
      *
@@ -99,8 +101,8 @@ trait HasFacetListField
      * (@tags_0 IN doc.tags || @tags_1 IN doc.tags || @tags_2 IN doc.tags)
      * ```
      */
-    protected function prepareFacetListFieldSorted( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string
+    protected function prepareFacetListFieldSorted( string $key , mixed $value , array &$binds , array $facet , string $doc , array $init = [] ) :string
     {
-        return $this->prepareFacetIn( $key , $value , $binds , $facet , $doc ) ;
+        return $this->prepareFacetIn( $key , $value , $binds , $facet , $doc , $init ) ;
     }
 }

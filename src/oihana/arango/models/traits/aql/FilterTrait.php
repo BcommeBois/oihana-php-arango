@@ -48,6 +48,7 @@ use function oihana\arango\models\helpers\permissions\alteredRead;
 use function oihana\arango\models\helpers\permissions\filterRead;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
+use function oihana\arango\models\helpers\permissions\visibleKey;
 use function oihana\arango\models\helpers\unknownFilterKey;
 use function oihana\arango\models\helpers\unreadableFilter;
 use function oihana\arango\models\helpers\writeCustomFilter;
@@ -662,6 +663,30 @@ trait FilterTrait
                         return Boolean::FALSE ;
                     }
 
+                    // The elements the response leaves out (Field::WHERE) answer nothing either.
+                    $visible = $this->visibleList( $baseKey , $docRef , $init , $this->filterProjections( $auth ) , $auth ) ;
+                    $stored  = key( $baseKey , $docRef ) ;
+
+                    if ( $visible === null )
+                    {
+                        return Boolean::FALSE ;
+                    }
+
+                    if ( $visible !== $stored && is_array( $init[ FilterParam::MATCH ] ) )
+                    {
+                        return $this->buildMatchCondition
+                        (
+                            $init[ FilterParam::MATCH ] ,
+                            $binds ,
+                            $visible ,
+                            is_array( $definition ) ? $definition[ AQL::FILTERS ] ?? [] : [] ,
+                            requestAlt( $init[ FilterParam::ALT ] ?? null ) ,
+                            $init[ FilterParam::QUANT ] ?? null ,
+                            $key ,
+                            $stored ,
+                        ) ;
+                    }
+
                     return $this->prepareFilterArray( $init , $binds , $docRef ) ;
                 }
             }
@@ -679,9 +704,18 @@ trait FilterTrait
                     return Boolean::FALSE ;
                 }
 
+                $source = $this->visibleSource( $definition , $init , $docRef , $this->filterProjections( $auth ) , $auth ) ;
+
+                if ( $source === null )
+                {
+                    return Boolean::FALSE ;
+                }
+
+                [ $init , $docRef , $stored ] = $source ;
+
                 return match( $definition )
                 {
-                    FilterType::ARRAY   => $this->prepareFilterArray   ( $init , $binds , $docRef ) ,
+                    FilterType::ARRAY   => $this->prepareFilterArray   ( $init , $binds , $docRef , $stored ) ,
                     FilterType::BOOL    => $this->prepareFilterBoolean ( $init , $binds , $docRef ) , // ?filter={ "key":"flag"  , "val":true    }
                     FilterType::DATE    => $this->prepareFilterDate    ( $init , $binds , $docRef ) , // ?filter={ "key":"hello" , "val":"world" }
                     FilterType::GEO     => $this->prepareFilterGeo     ( $init , $binds , $docRef ) , // ?filter={ "key":"geo" , "op":"distance" , "val":{ "latitude":48.85 , "longitude":2.35 } , "max":5000 }
@@ -788,6 +822,92 @@ trait FilterTrait
     protected function isValueFilter( mixed $definition ) :bool
     {
         return is_string( $definition ) && FilterType::includes( $definition ) && $definition !== FilterType::VIRTUAL ;
+    }
+
+    /**
+     * The key of a list whose elements are the question, without its `[*]` : the elements the response leaves out
+     * (`Field::WHERE`) are not in it.
+     *
+     * @param string $list        The path of the list, below `$docRef` (`addresses`, `stops[*].scans`).
+     * @param string $docRef      The reference the path starts from.
+     * @param array  $init        The filter : its `match` names what is read of the elements. Without one, they are counted.
+     * @param array  $projections The projections the path is resolved against.
+     * @param array  $auth        The caller's permission context.
+     * @param string $parent      The path of `$docRef` in the projections.
+     *
+     * @return string|null The key, or `null` when the filter reads a value that cannot be restricted.
+     *
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    protected function visibleList( string $list , string $docRef , array $init , array $projections , array $auth , string $parent = Char::EMPTY ) :?string
+    {
+        $match = $init[ FilterParam::MATCH ] ?? null ;
+        $key   = visibleKey
+        (
+            path        : $list . Operator::ARRAY_EXPANSION ,
+            docRef      : $docRef ,
+            projections : $projections ,
+            init        : $auth ,
+            leaves      : is_array( $match ) ? $this->collectMatchFields( $match ) : [] ,
+            parent      : $parent ,
+            whole       : is_array( $match ) ,
+        ) ;
+
+        return $key === null ? null : substr( $key , 0 , -strlen( Operator::ARRAY_EXPANSION ) ) ;
+    }
+
+    /**
+     * Gives a filter the value it may read : a list keeps only the elements the response shows (`Field::WHERE`).
+     *
+     * The filter comes back as it is when nothing is restricted. Otherwise its key is the whole expression, to be read without a
+     * document reference.
+     *
+     * @param mixed  $type        The declared type of the filter.
+     * @param array  $init        The filter.
+     * @param string $docRef      The reference its key starts from.
+     * @param array  $projections The projections the key is resolved against.
+     * @param array  $auth        The caller's permission context.
+     * @param string $parent      The path of `$docRef` in the projections.
+     *
+     * @return array{0:array,1:string,2:string|null}|null The filter, its reference and the key as it is stored when it was restricted ;
+     *                                                    `null` when the value cannot be restricted : the filter answers `false`.
+     *
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    protected function visibleSource( mixed $type , array $init , string $docRef , array $projections , array $auth , string $parent = Char::EMPTY ) :?array
+    {
+        // A point reads its two coordinates, and a virtual filter writes nothing.
+        if ( $type === FilterType::GEO || $type === FilterType::VIRTUAL )
+        {
+            return [ $init , $docRef , null ] ;
+        }
+
+        $path     = (string) $init[ FilterParam::KEY ] ;
+        $relative = str_replace( Operator::ARRAY_EXPANSION , Char::EMPTY , $parent === Char::EMPTY ? $path : $parent . Char::DOT . $path ) ;
+
+        [ $read , $whole ] = filterRead( $relative , $init ) ;
+
+        $visible = visibleKey
+        (
+            path        : $path ,
+            docRef      : $docRef ,
+            projections : $projections ,
+            init        : $auth ,
+            leaves      : substr( $read , strlen( $relative ) + 1 ) ,
+            parent      : $parent ,
+            // Inside an element, a length would count what the response leaves out.
+            whole       : $whole || ( requestAlt( $init[ FilterParam::ALT ] ?? null ) !== null && str_contains( $path , Operator::ARRAY_EXPANSION ) ) ,
+        ) ;
+        $stored = key( $path , $docRef ) ;
+
+        return match( true )
+        {
+            $visible === $stored                            => [ $init , $docRef , null ] ,
+            $visible === null || $type === FilterType::BOOL => null , // a list is never true nor false
+            default                                         => [ [ ...$init , FilterParam::KEY => $visible ] , Char::EMPTY , $stored ] ,
+        } ;
     }
 
     private function collectMatchFields( array $match ) : array

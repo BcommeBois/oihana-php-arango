@@ -387,9 +387,16 @@ trait HasHierarchicalFilter
         // on the elements flattened across the outer list.
         if ( $isInnerList )
         {
+            $visible = $this->visibleList( substr( $fullPath , 0 , -strlen( Operator::ARRAY_EXPANSION ) ) , $docRef , $init , $projections , $auth , implode( Char::DOT , $fieldPath ) ) ;
+
+            if ( $visible === null )
+            {
+                return Boolean::FALSE ;
+            }
+
             return $this->buildInnerListCondition
             (
-                substr( key( $fullPath , $docRef ) , 0 , -strlen( Operator::ARRAY_EXPANSION ) ) ,
+                $visible ,
                 $this->innerListFilters( $segmentInfo->nestedFilters ?? [] , $remainingSegments ) ,
                 $init ,
                 $binds ,
@@ -419,7 +426,9 @@ trait HasHierarchicalFilter
             $arrayInit[ FilterParam::QUANT ] = $init[ FilterParam::QUANT ] ;
         }
 
-        return $this->prepareFilterArray( $arrayInit , $binds , $docRef ) ;
+        $source = $this->visibleSource( FilterType::ARRAY , $arrayInit , $docRef , $projections , $auth , implode( Char::DOT , $fieldPath ) ) ;
+
+        return $source === null ? Boolean::FALSE : $this->prepareFilterArray( $source[ 0 ] , $binds , $source[ 1 ] , $source[ 2 ] ) ;
     }
 
     /**
@@ -1150,7 +1159,14 @@ trait HasHierarchicalFilter
         // satisfies the condition » and there is no condition here to satisfy.
         if ( $segmentInfo->type === Filter::ARRAY_EXPANSION )
         {
-            $match = $init[ FilterParam::MATCH ] ?? null ;
+            $match  = $init[ FilterParam::MATCH ] ?? null ;
+            $stored = key( $fieldKey , $docRef ) ;
+            $list   = $this->visibleList( $fieldKey , $docRef , $init , $projections , $auth , implode( Char::DOT , $fieldPath ) ) ;
+
+            if ( $list === null )
+            {
+                return Boolean::FALSE ;
+            }
 
             // ⚠ A `match` is NOT the cardinality question.
             //
@@ -1187,11 +1203,12 @@ trait HasHierarchicalFilter
                 (
                     $match ,
                     $binds ,
-                    key( $fieldKey , $docRef ) ,
+                    $list ,
                     $segmentInfo->nestedFilters ?? [] ,
                     requestAlt( $init[ FilterParam::ALT ] ?? null ) ,
                     $init[ FilterParam::QUANT ] ?? null ,
                     implode( Char::DOT , $segmentInfo->path ) ,
+                    $list === $stored ? null : $stored ,
                 ) ;
             }
 
@@ -1209,10 +1226,24 @@ trait HasHierarchicalFilter
 
             return predicate
             (
-                leftOperand  : length( key( $fieldKey , $docRef ) . Operator::ARRAY_EXPANSION ) ,
+                leftOperand  : length( $list . Operator::ARRAY_EXPANSION ) ,
                 operator     : $quantifier->comparator ,
                 rightOperand : (string) $quantifier->threshold ,
             ) ;
+        }
+
+        $stored = null ;
+
+        if ( $readsValue )
+        {
+            $source = $this->visibleSource( $segmentInfo->type , $fieldInit , $docRef , $projections , $auth , implode( Char::DOT , $fieldPath ) ) ;
+
+            if ( $source === null )
+            {
+                return Boolean::FALSE ;
+            }
+
+            [ $fieldInit , $docRef , $stored ] = $source ;
         }
 
         try
@@ -1253,7 +1284,7 @@ trait HasHierarchicalFilter
             {
                 return match( $segmentInfo->type )
                 {
-                    FilterType::ARRAY  => $this->prepareFilterArray   ( $fieldInit , $binds , $docRef ) ,
+                    FilterType::ARRAY  => $this->prepareFilterArray   ( $fieldInit , $binds , $docRef , $stored ) ,
                     FilterType::BOOL   => $this->prepareFilterBoolean ( $fieldInit , $binds , $docRef ) ,
                     FilterType::DATE   => $this->prepareFilterDate    ( $fieldInit , $binds , $docRef ) ,
                     FilterType::GEO    => $this->prepareFilterGeo     ( $fieldInit , $binds , $docRef ) ,

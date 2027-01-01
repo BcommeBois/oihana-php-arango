@@ -28,6 +28,8 @@ use function oihana\arango\models\helpers\facets\assertFacetOperator;
 use function oihana\arango\models\helpers\facets\resolveFacetValue;
 use function oihana\arango\models\helpers\facets\unreadableFacet;
 use function oihana\arango\models\helpers\listLookup;
+use function oihana\arango\models\helpers\permissions\modelProjections;
+use function oihana\arango\models\helpers\permissions\visibleKey;
 use function oihana\core\strings\betweenBrackets;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
@@ -76,6 +78,7 @@ trait HasFacetIn
      * @param array $binds The bind variables, populated by reference.
      * @param array $facet The facet definition (`Facet::PROPERTY`, `Facet::OP`).
      * @param string $doc The document reference the array is read from.
+     * @param array $init The request-level init, which carries the authorizer.
      *
      * @return string
      *
@@ -119,7 +122,7 @@ trait HasFacetIn
      * (@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords)
      * ```
      */
-    protected function prepareFacetIn( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string
+    protected function prepareFacetIn( string $key , mixed $value , array &$binds , array $facet , string $doc , array $init = [] ) :string
     {
         [ $op , $alt , $values , $lookup ] = $this->readFacetIn( $key , $value , $facet ) ;
 
@@ -135,8 +138,8 @@ trait HasFacetIn
         [ $keyChain , $valChain ] = resolveAltSides( $alt ) ;
         $bound = [ Arango::BINDER => $this->binder( $binds ) ] ;
 
-        $property = $facet[ Facet::PROPERTY ] ?? $key ;
-        $docProp  = key( $property , $doc ) ;
+        $stored  = key( $facet[ Facet::PROPERTY ] ?? $key , $doc ) ;
+        $docProp = $this->facetInList( $key , $facet , $doc , $init ) ;
 
         // doc.<property> is an ARRAY: a field-side alt must map over each element
         // (LOWER(doc.tags) would be null; doc.tags[* RETURN LOWER(CURRENT)] is right).
@@ -148,7 +151,7 @@ trait HasFacetIn
         $items = $this->bindFacetIn( $key , $values , $valChain , $binds ) ;
         $array = betweenBrackets( compile( $items , Char::COMMA ) ) ;
 
-        $condition = $lookup ? listLookup( $items , $docProp ) : compile( [ toArray( $array ) , $comparator , $docProp ] ) ;
+        $condition = $lookup ? listLookup( $items , $docProp , $docProp === $stored ? null : $stored ) : compile( [ toArray( $array ) , $comparator , $docProp ] ) ;
 
         // The value comes first here : `[ @v ] ANY >= doc.<property>` gives the document a maximum, and a missing property is
         // under every one of them.
@@ -176,6 +179,7 @@ trait HasFacetIn
      * @param array $binds The bind variables, populated by reference. The values take the names the condition gives them.
      * @param array $facet The facet definition (`Facet::PROPERTY`).
      * @param string $doc The document reference the array is read from.
+     * @param array $init The request-level init, which carries the authorizer.
      *
      * @return string
      *
@@ -188,13 +192,13 @@ trait HasFacetIn
      * MIN((doc.tags)[* FILTER POSITION([@tags_0,@tags_1],CURRENT) RETURN POSITION([@tags_0,@tags_1],CURRENT,true)])
      * ```
      */
-    protected function facetInRank( string $key , array $values , mixed $alt , array &$binds , array $facet , string $doc ) :string
+    protected function facetInRank( string $key , array $values , mixed $alt , array &$binds , array $facet , string $doc , array $init = [] ) :string
     {
         [ $keyChain , $valChain ] = resolveAltSides( $alt ) ;
 
         $array = betweenBrackets( compile( $this->bindFacetIn( $key , $values , $valChain , $binds ) , Char::COMMA ) ) ;
         $item  = $keyChain === null ? Clause::CURRENT : alterExpression( Clause::CURRENT , $keyChain , [ Arango::BINDER => $this->binder( $binds ) ] ) ;
-        $list  = betweenParentheses( key( $facet[ Facet::PROPERTY ] ?? $key , $doc ) ) ;
+        $list  = betweenParentheses( $this->facetInList( $key , $facet , $doc , $init ) ) ;
 
         return min( $list . betweenBrackets( compile
         ([
@@ -273,5 +277,24 @@ trait HasFacetIn
             $items[] = alterExpression( $this->bind( $item , $binds , $key . Char::UNDERLINE . $index ) , $valChain , $bound ) ;
         }
         return $items ;
+    }
+
+    /**
+     * The list a facet compares, with only the elements the response shows (`Field::WHERE`). A value that cannot be restricted is refused
+     * before, see {@see FacetTrait::prepareFacets()}.
+     *
+     * @param string $key The facet key.
+     * @param array $facet The facet definition (`Facet::PROPERTY`).
+     * @param string $doc The document reference the array is read from.
+     * @param array $init The request-level init, which carries the authorizer.
+     *
+     * @return string
+     *
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    private function facetInList( string $key , array $facet , string $doc , array $init ) :string
+    {
+        return (string) visibleKey( (string) ( $facet[ Facet::PROPERTY ] ?? $key ) , $doc , modelProjections( $this ) , $init , whole : false ) ;
     }
 }

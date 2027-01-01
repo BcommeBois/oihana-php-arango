@@ -26,6 +26,7 @@ trait HasFacetList
      * @param array $binds
      * @param array $facet
      * @param string $doc
+     * @param array $init
      *
      * @return string
      *
@@ -55,8 +56,8 @@ trait HasFacetList
      * (@keywords_0 IN doc.keywords || @keywords_1 IN doc.keywords)
      * ```
      */
-    protected function prepareFacetList( string $key , mixed $value , array &$binds , array $facet , string $doc ) :string
+    protected function prepareFacetList( string $key , mixed $value , array &$binds , array $facet , string $doc , array $init = [] ) :string
     {
-        return $this->prepareFacetIn( $key , $value , $binds , $facet , $doc ) ;
+        return $this->prepareFacetIn( $key , $value , $binds , $facet , $doc , $init ) ;
     }
 }

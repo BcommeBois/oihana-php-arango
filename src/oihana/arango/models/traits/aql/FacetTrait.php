@@ -41,6 +41,7 @@ use function oihana\arango\models\helpers\isAttributeAuthorized;
 use function oihana\arango\models\helpers\isAuthorized;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
+use function oihana\arango\models\helpers\permissions\visibleKey;
 use function oihana\core\strings\predicates;
 
 /**
@@ -125,7 +126,7 @@ trait FacetTrait
         $orders  = [] ;
         foreach( $this->rankedFacets( $init ) as $key => [ $facet , $alt , $values ] )
         {
-            $orders[] = $this->facetInRank( (string) $key , $values , $alt , $binds , $facet , $docRef ) . Char::SPACE . Order::ASC ;
+            $orders[] = $this->facetInRank( (string) $key , $values , $alt , $binds , $facet , $docRef , $init ) . Char::SPACE . Order::ASC ;
         }
         return $orders ;
     }
@@ -202,14 +203,14 @@ trait FacetTrait
                 Facet::EDGE                 => $this->prepareFacetEdge            ( $key , $value , $binds , $facet , $docRef , $init ) ,
                 Facet::EDGE_AGGREGATE       => $this->prepareFacetEdgeAggregate   ( $key , $value , $binds , $facet , $docRef , $init ) ,
                 Facet::EDGE_COMPLEX         => $this->prepareFacetEdgeComplex     ( $key , $value , $binds , $facet , $docRef , $init ) ,
-                Facet::IN                   => $this->prepareFacetIn              ( $key , $value , $binds , $facet , $docRef ) ,
+                Facet::IN                   => $this->prepareFacetIn              ( $key , $value , $binds , $facet , $docRef , $init ) ,
                 Facet::JOIN                 => $this->prepareFacetJoin            ( $key , $value , $binds , $facet , $docRef , $init ) ,
                 Facet::JOIN_AGGREGATE       => $this->prepareFacetJoinAggregate   ( $key , $value , $binds , $facet , $docRef , $init ) ,
                 Facet::JOIN_COMPLEX         => $this->prepareFacetJoinComplex     ( $key , $value , $binds , $facet , $docRef , $init ) ,
-                Facet::LIST                 => $this->prepareFacetList            ( $key , $value , $binds , $facet , $docRef ) ,
-                Facet::LIST_FIELD           => $this->prepareFacetListField       ( $key , $value , $binds , $facet , $docRef ) ,
-                Facet::LIST_FIELD_SORTED    => $this->prepareFacetListFieldSorted ( $key , $value , $binds , $facet , $docRef ) ,
-                /* Facet::FIELD */ default  => $this->prepareFacetField           ( $key , $value , $binds , $facet , $docRef ) ,
+                Facet::LIST                 => $this->prepareFacetList            ( $key , $value , $binds , $facet , $docRef , $init ) ,
+                Facet::LIST_FIELD           => $this->prepareFacetListField       ( $key , $value , $binds , $facet , $docRef , $init ) ,
+                Facet::LIST_FIELD_SORTED    => $this->prepareFacetListFieldSorted ( $key , $value , $binds , $facet , $docRef , $init ) ,
+                /* Facet::FIELD */ default  => $this->prepareFacetField           ( $key , $value , $binds , $facet , $docRef , $init ) ,
             };
 
             if( $predicate !== Char::EMPTY )
@@ -240,7 +241,38 @@ trait FacetTrait
 
         return isAuthorized( $facet , $init )
             && isAttributeAuthorized( $key , $this->fields ?? null , $init )
-            && isReadAuthorized( $path , modelProjections( $this ) , $init , $whole ) ;
+            && isReadAuthorized( $path , modelProjections( $this ) , $init , $whole )
+            && $this->isFacetValueVisible( $key , $facet , $path , $whole , $init ) ;
+    }
+
+    /**
+     * Tells whether the value a facet compares can leave out the list elements the response does not show (`Field::WHERE`).
+     *
+     * A facet on a related document checks the value on its own model, and a computed facet reads what its function writes.
+     *
+     * @param string $key   The name of the facet.
+     * @param array  $facet The declaration of the facet.
+     * @param string $path  The path the facet reads.
+     * @param bool   $whole Whether the value is read, or only its length.
+     * @param array  $init  The init of the request, which carries the authorizer.
+     *
+     * @return bool
+     *
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    private function isFacetValueVisible( string $key , array $facet , string $path , bool $whole , array $init ) :bool
+    {
+        $types = [ Facet::FIELD , Facet::IN , Facet::LIST , Facet::LIST_FIELD , Facet::LIST_FIELD_SORTED ] ;
+
+        if( isset( $facet[ Facet::EXPRESSION ] ) || !in_array( $facet[ Facet::TYPE ] ?? Facet::FIELD , $types , true ) )
+        {
+            return true ;
+        }
+
+        $property = (string) ( $facet[ Facet::PROPERTY ] ?? $key ) ;
+
+        return visibleKey( $property , Char::EMPTY , modelProjections( $this ) , $init , substr( $path , strlen( $property ) + 1 ) , whole : $whole ) !== null ;
     }
 
     /**

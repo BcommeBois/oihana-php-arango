@@ -163,7 +163,7 @@ RETURN MERGE( __bounds, { price: price } )
 
 - Les comptes sont **conjonctifs** : calculés sur l'ensemble **déjà filtré** (mêmes `?filter` / `?facets` / `?search` que la liste). Avec une [recherche View](search/overview.md) active, la sous-requête itère la View avec le **même `SEARCH`** que la liste, donc les bornes reflètent exactement l'ensemble affiché.
 - **Chaque `[*]` est une boucle `FOR`** ; les tableaux imbriqués se déplient d'un cran par marqueur (`offers[*].tiers[*].amount`).
-- Si la projection ne montre qu'une partie de la liste (`Field::WHERE`), **seuls les éléments montrés sont mesurés** — voir [Ce que lisent les comptages et les bornes](conditional-fields.md#ce-que-lisent-les-comptages-et-les-bornes).
+- Si la projection ne montre qu'une partie de la liste (`Field::WHERE`), **seuls les éléments montrés sont mesurés** — voir [Ce que lisent les filtres, les facettes et les bornes](conditional-fields.md#ce-que-lisent-les-filtres-les-facettes-et-les-bornes).
 - Le conteneur et le sous-champ sont gardés par [`assertAttributeName`](helpers.md#garde-anti-injection--isattributename--assertattributename) : un chemin dangereux fait échouer la borne, sans jamais atteindre l'AQL.
 
 > C'est l'optimum atteignable par `COLLECT` : borner six champs plats coûte **une** passe, pas six. Pour transformer la liste elle-même en agrégation, voir le [Regroupement `?groupBy=`](grouping.md).

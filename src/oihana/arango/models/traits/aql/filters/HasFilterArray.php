@@ -138,6 +138,7 @@ trait HasFilterArray
      * @param array $init
      * @param array|null $binds
      * @param string $docRef
+     * @param string|null $stored The key as the document stores it, when the key of the filter reads only a part of the list ({@see visibleKey()}).
      *
      * @return string
      *
@@ -149,7 +150,8 @@ trait HasFilterArray
     (
          array $init   = [] ,
         ?array &$binds = null ,
-        string $docRef = AQL::DOC
+        string $docRef = AQL::DOC ,
+       ?string $stored = null
     )
     :string
     {
@@ -228,7 +230,7 @@ trait HasFilterArray
                     // builder applies to it is applied here too.
                     assertAttributeName( $field , fromRequest: true ) ;
 
-                    return $this->elementLookup( $baseKey . Operator::ARRAY_EXPANSION . Char::DOT . $field , $values , $binds ) ;
+                    return $this->elementLookup( $baseKey . Operator::ARRAY_EXPANSION . Char::DOT . $field , $values , $binds , $stored ) ;
                 }
 
                 // Determine the inline filter condition
@@ -257,7 +259,7 @@ trait HasFilterArray
 
         if ( $values !== null )
         {
-            return $this->elementLookup( $this->prepareFilterArrayKey( $init , $docRef , $binds ) , $values , $binds ) ;
+            return $this->elementLookup( $this->prepareFilterArrayKey( $init , $docRef , $binds ) , $values , $binds , $stored ) ;
         }
 
         // Scalar array with the unified `quant` key → array comparison operator
@@ -477,6 +479,8 @@ trait HasFilterArray
      *                                  inline condition.
      * @param mixed      $quant         The element-axis quantifier, or null for the
      *                                  existential form.
+     * @param string|null $stored       The key of the array as the document stores it, when
+     *                                  `$baseKey` reads only a part of it.
      *
      * @return string
      *
@@ -492,7 +496,8 @@ trait HasFilterArray
         array   $allowedFields ,
         mixed   $alt           ,
         mixed   $quant         ,
-        string  $at = Char::EMPTY
+        string  $at     = Char::EMPTY ,
+        ?string $stored = null
     )
     :string
     {
@@ -510,7 +515,9 @@ trait HasFilterArray
             $guarded = $binds ?? [] ;
             buildCombinedInlineFilter( $match , $guarded , $allowedFields , $alt , $at ) ;
 
-            return $this->elementLookup( $baseKey . Operator::ARRAY_EXPANSION . Char::DOT . $single[ 0 ] , [ $single[ 1 ] ] , $binds ) ;
+            $field = Operator::ARRAY_EXPANSION . Char::DOT . $single[ 0 ] ;
+
+            return $this->elementLookup( $baseKey . $field , [ $single[ 1 ] ] , $binds , $stored === null ? null : $stored . $field ) ;
         }
 
         $inlineCondition = buildCombinedInlineFilter( $match , $binds , $allowedFields , $alt , $at ) ;
@@ -555,12 +562,13 @@ trait HasFilterArray
      * @param string                           $list   The list : a simple one (`doc.tags`), or the sub-field of its elements (`doc.offers[*].seller.id`), already checked as a name.
      * @param array<int,int|float|string|bool> $values The values to look up, distinct ; none names no document.
      * @param array|null                       &$binds The bind variables, populated by reference.
+     * @param string|null                      $stored The list as the document stores it, when `$list` is only a part of it.
      *
      * @return string
      *
      * @throws BindException
      */
-    private function elementLookup( string $list , array $values , ?array &$binds ) :string
+    private function elementLookup( string $list , array $values , ?array &$binds , ?string $stored = null ) :string
     {
         $terms = [] ;
 
@@ -569,7 +577,7 @@ trait HasFilterArray
             $terms[] = aqlBind( $value , $binds ) ;
         }
 
-        return listLookup( $terms , $list ) ;
+        return listLookup( $terms , $list , $stored ) ;
     }
 
     /**

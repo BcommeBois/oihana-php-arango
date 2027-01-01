@@ -642,6 +642,8 @@ public ?array $facets = [ 'salary' => [ Facet::TYPE => Facet::FIELD ] ] ; // hé
 | `?facets=` (facette-filtre) | **neutralisée en `false`** (comme un filtre — jamais élargie) |
 | `?facetCounts=` (distribution) | **dimension écartée** (retire une sortie, n'assouplit rien) |
 
+**Une liste montrée en partie.** Quand la projection ne montre que certains éléments d'une liste (`Field::WHERE`), une facette ne trouve que ceux-là — voir [Ce que lisent les filtres, les facettes et les bornes](conditional-fields.md#ce-que-lisent-les-filtres-les-facettes-et-les-bornes).
+
 > **Fail-open** identique aux filtres (aucun `REQUIRES` ou aucun *authorizer* → facette normale). **Champ agrégé** : le champ d'une facette aggregate est verrouillé par **liste blanche** (`AQL::FIELDS`) et, en option, par le `Field::REQUIRES` du **modèle cible** (`AQL::MODEL`) — voir *Permission du champ agrégé*. **Sous-champs d'une facette complexe** : les deux mêmes verrous — voir [Les sous-champs qu'une requête peut lire](#les-sous-champs-quune-requête-peut-lire-aqlfields). **Facettes de relation** (EDGE/JOIN) : verrouillées par un `Field::REQUIRES` posé **sur la facette** (pas d'héritage automatique depuis une relation homonyme), et par ceux du **modèle cible** quand la facette le nomme (`AQL::MODEL`) : un champ réservé est retiré de la recherche, la facette ne trouve rien s'il n'en reste aucun, et son compte n'est pas servi. Voir [La projection des champs](../projection.md) et [Tri](sort.md#permission-de-tri).
 
 ## Compteurs de facettes `?facetCounts=`
@@ -729,7 +731,7 @@ LET currency = (FOR doc IN @@products FILTER doc.category == @0
 - **Chaque `[*]` est une boucle `FOR`**, donc les tableaux d'objets imbriqués sont comptés par feuille ; le chemin entre deux marqueurs descend à l'intérieur de l'élément (`a[*].b.c[*].d`).
 - Le conteneur et le sous-champ sont gardés par [`assertAttributeName`](helpers.md#garde-anti-injection--isattributename--assertattributename) : un chemin dangereux fait échouer la facette, sans jamais atteindre l'AQL.
 - `offers[*]` sans sous-champ compte l'élément lui-même (comme une facette `IN` simple).
-- Si la projection ne montre qu'une partie de la liste (`Field::WHERE`), **seuls les éléments montrés sont comptés** — voir [Ce que lisent les comptages et les bornes](conditional-fields.md#ce-que-lisent-les-comptages-et-les-bornes).
+- Si la projection ne montre qu'une partie de la liste (`Field::WHERE`), **seuls les éléments montrés sont comptés** — voir [Ce que lisent les filtres, les facettes et les bornes](conditional-fields.md#ce-que-lisent-les-filtres-les-facettes-et-les-bornes).
 
 Les tableaux imbriqués se déplient d'un cran par marqueur — ex. `offers[*].prices[*].currency` :
 

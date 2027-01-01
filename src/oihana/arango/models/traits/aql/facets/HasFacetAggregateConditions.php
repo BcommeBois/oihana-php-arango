@@ -26,10 +26,10 @@ use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operators\greaterThan;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
+use function oihana\arango\models\helpers\permissions\visibleKey;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\func;
-use function oihana\core\strings\key;
 use function oihana\core\strings\predicate;
 use function oihana\core\strings\predicates;
 
@@ -196,13 +196,16 @@ trait HasFacetAggregateConditions
             // aggregated field inherits that model's Field::REQUIRES per request — a
             // refused field neutralises the facet. Absent AQL::MODEL → skipped (the
             // whitelist above already bounds the surface).
-            if( !isReadAuthorized( (string) $field , facetTargetProjections( $facet , $this->container ) , $init ) )
+            $projections = facetTargetProjections( $facet , $this->container ) ;
+            $read        = visibleKey( (string) $field , $docRef , $projections , $init ) ;
+
+            if( $read === null || !isReadAuthorized( (string) $field , $projections , $init ) )
             {
                 return Boolean::FALSE ;
             }
 
             assertAttributeName( $field , fromRequest: true ) ; // guard the (possibly URL-provided) field against AQL injection
-            $return = aqlReturn( key( $field , $docRef ) ) ;
+            $return = aqlReturn( $read ) ;
         }
 
         $filter     = $prefix !== null ? aqlFilter( $prefix ) : Char::EMPTY ;

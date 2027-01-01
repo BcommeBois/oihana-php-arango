@@ -19,8 +19,9 @@ use function oihana\arango\models\helpers\facets\combineFacetTerms;
 use function oihana\arango\models\helpers\facets\readFacetTerm;
 use function oihana\arango\models\helpers\facets\unknownFacet;
 use function oihana\arango\models\helpers\facets\unreadableFacet;
+use function oihana\arango\models\helpers\permissions\alteredRead;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
-use function oihana\core\strings\key;
+use function oihana\arango\models\helpers\permissions\visibleKey;
 
 /**
  * Shared builder for the per-field conditions of the "complex" existential
@@ -127,13 +128,17 @@ trait HasFacetComplexConditions
                 continue ;
             }
 
-            if( !isReadAuthorized( $path . $subKey , $projections , $init ) )
+            // A list keeps only the elements the response shows (Field::WHERE).
+            [ $read , $whole ] = alteredRead( $subKey , $facet[ Facet::ALT ] ?? null ) ;
+            $visible           = visibleKey( $subKey , $docRef , $projections , $init , substr( $read , strlen( $subKey ) + 1 ) , rtrim( $path , Char::DOT ) , $whole ) ;
+
+            if( $visible === null || !isReadAuthorized( $path . $subKey , $projections , $init ) )
             {
                 $filters[] = Boolean::FALSE ;
                 continue ;
             }
 
-            $field    = alterExpression( key( $subKey , $docRef ) , $keyChain ) ;
+            $field    = alterExpression( $visible , $keyChain ) ;
             $bindName = $key . Char::UNDERLINE . str_replace( Char::DOT , Char::UNDERLINE , $subKey ) ;
             $wanted   = [] ;
             $excluded = [] ;

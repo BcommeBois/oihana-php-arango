@@ -1504,6 +1504,8 @@ The filter **inherits** the permission of the attribute it reads, whatever name 
 
 **Relations.** A relation locked at its definition (`AQL::REQUIRES` on the edge/join) cannot be filtered through: the whole traversal is neutralised. Both gates compose (logical AND).
 
+**A list shown in part.** When the projection shows only some elements of a list (`Field::WHERE`), a filter reads those alone — see [What the filters, the facets and the bounds read](conditional-fields.md#what-the-filters-the-facets-and-the-bounds-read).
+
 **On the filter definition itself.** The gate above *inherits* the projection's permission. But sometimes the projection is guarded by **another mechanism** — or deliberately always displayed — and so carries no `Field::REQUIRES`: the filter would then stay open. You then declare the permission **directly on the filter definition**, exactly as a facet carries its own.
 
 **The situation.** `items` is always projected (no `Field::REQUIRES` on the `$fields` side), yet we only want holders of `items:filter` to filter through it.

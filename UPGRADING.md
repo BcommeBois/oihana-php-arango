@@ -605,6 +605,22 @@ Only the models that declare `Field::WHERE` on a list, and count or measure that
   `list()` does, whatever the skin. Without it, the query fails. `DocumentsController` gives the three calls the same variables ;
 - a `Facet::FIELD` facet or a bound on the list itself, or on the object that holds it, is no longer answered.
 
+#### 62. The filters and the facets follow `Field::WHERE`
+
+Only the models that declare `Field::WHERE` on a list, and filter that list, are concerned :
+
+- a filter or a facet no longer finds a document by an element the response leaves out. `none`, `all` and a number of elements
+  are answered on the visible elements too ;
+- a filter written in your code follows the condition as the one of a client does. To read every element, write a raw
+  condition (`AQL::CONDITIONS`) ;
+- when the condition reads a variable (`aqlBindRef( 'regions' )`), every call that filters the list needs it in `AQL::BINDS` : `count()` as
+  well as `list()`, and the calls on another model whose filter goes through a relation to this one. Without it, the query fails ;
+- a filter or a facet that compares the object holding the list answers `false`. Testing its presence still works.
+
+A subclass that overrides `prepareFacetIn()`, `prepareFacetList()`, `prepareFacetListField()`, `prepareFacetListFieldSorted()`,
+`facetInRank()` or `prepareFacetField()` adds the last parameter, `array $init = []`. One that overrides `prepareFilterArray()` or
+`buildMatchCondition()` adds `?string $stored = null`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

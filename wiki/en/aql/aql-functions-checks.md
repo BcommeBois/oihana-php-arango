@@ -79,6 +79,14 @@ notNull( 'doc.nickname' , 'doc.firstName' , "'Anonymous'" ) ;
 // "NOT_NULL(doc.nickname, doc.firstName, 'Anonymous')"
 ```
 
+## Out of the optimizer's reach
+
+| Function | Signature | AQL output |
+|---|---|---|
+| `noOpt` | `(mixed $expression)` | `NOOPT(<expression>)` |
+
+The value does not change: ArangoDB simply stops looking inside the expression for an index to use. This helps when the index holds more than the expression reads, such as a list that is already filtered.
+
 ## Documents (root)
 
 | Function | Signature | AQL output |

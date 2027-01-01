@@ -79,6 +79,14 @@ notNull( 'doc.nickname' , 'doc.firstName' , "'Anonymous'" ) ;
 // "NOT_NULL(doc.nickname, doc.firstName, 'Anonymous')"
 ```
 
+## Hors de portée de l'optimiseur
+
+| Fonction | Signature | Sortie AQL |
+|---|---|---|
+| `noOpt` | `(mixed $expression)` | `NOOPT(<expression>)` |
+
+La valeur ne change pas : ArangoDB ne cherche simplement plus à l'intérieur de l'expression de quoi utiliser un index. C'est utile quand l'index contient plus que ce que l'expression lit, comme une liste déjà filtrée.
+
 ## Documents (root)
 
 | Fonction | Signature | Sortie AQL |
