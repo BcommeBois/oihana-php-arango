@@ -35,6 +35,7 @@ use function oihana\arango\models\helpers\permissions\alteredRead;
 use function oihana\arango\models\helpers\permissions\edgeProjections;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
+use function oihana\arango\models\helpers\permissions\visibleKey;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\func;
 use function oihana\core\strings\key;
@@ -538,7 +539,13 @@ trait GroupTrait
 
             assertAttributeName( $entry ) ; // guards against AQL injection through the field path.
 
-            $out[ $name ] = func( $function , key( $entry , $docRef ) ) ;
+            // A list keeps only the elements the response shows (Field::WHERE).
+            $read = visibleKey( $entry , $docRef , modelProjections( $this ) , $init ) ;
+
+            if ( $read !== null )
+            {
+                $out[ $name ] = func( $function , $read ) ;
+            }
         }
 
         return $out ;
@@ -645,14 +652,19 @@ trait GroupTrait
 
         $container               = property_exists( $this , 'container' ) ? $this->container : null ;
         [ $edges , , $direction ] = resolveEdgeContext( $definition , $container ) ;
-        [ $read , $whole ]        = alteredRead( compile( $path , Char::DOT ) , $alt ) ;
+        $path                     = compile( $path , Char::DOT ) ;
+        $projections              = edgeProjections( $edges , $direction ) ;
+        [ $read , $whole ]        = alteredRead( $path , $alt ) ;
 
-        if ( !isReadAuthorized( $read , edgeProjections( $edges , $direction ) , $init , $whole ) )
+        if ( !isReadAuthorized( $read , $projections , $init , $whole ) )
         {
             return null ;
         }
 
-        return buildEdgeGroupExpression( $var , $definition , $path , AQL::DOC , $container ) ;
+        // A list keeps only the elements the related model shows (Field::WHERE).
+        $value = visibleKey( $path , $var . '_v' , $projections , $init , substr( $read , strlen( $path ) + 1 ) , whole : $whole ) ;
+
+        return $value === null ? null : buildEdgeGroupExpression( $var , $definition , $path , AQL::DOC , $container , $value ) ;
     }
 
     private function collectAssign( array $group , string $docRef , array $init = [] , ?array &$binds = null ) :array
@@ -716,7 +728,13 @@ trait GroupTrait
 
             assertAttributeName( $field ) ; // guards against AQL injection through the field path.
 
-            $assign[ $var ] = alterExpression( key( $field , $docRef ) , $chain , $init ) ;
+            // A list keeps only the elements the response shows (Field::WHERE).
+            $read = visibleKey( $field , $docRef , modelProjections( $this ) , $init , substr( $path , strlen( $field ) + 1 ) , whole : $whole ) ;
+
+            if ( $read !== null )
+            {
+                $assign[ $var ] = alterExpression( $read , $chain , $init ) ;
+            }
         }
 
         return $assign ;

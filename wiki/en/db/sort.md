@@ -485,6 +485,8 @@ The entry carries its own field (`Field::PATH` → `doc.internal.rank`) and its 
 
 > **Resolution rule.** The explicit permission on the `SORTABLE` entry wins; otherwise it is inherited from the **target field in `$fields`, at the resolved path** (depth included — never the URL key's homonym); otherwise no permission (the field sorts freely). No permission, or no authorizer injected → free sort (*fail-open* — exactly the `fields` semantics).
 
+**A list shown in part.** When the projection shows only some elements of a list (`Field::WHERE`), the sort and the distance read those alone — see [What a request reads](conditional-fields.md#what-a-request-reads).
+
 ## The synthetic `distance` and `score` keys
 
 Two sort keys name not a field but a **computation**, and are resolved **upstream** of the whitelist — so they sort even without a `SORTABLE`:

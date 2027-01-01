@@ -480,6 +480,8 @@ public ?array $aggregatable = [ 'salary' => 'salary' ] ;
 
 > **Migration (BC).** `groupable = null` no longer means "everything groupable" but **nothing**: declare `AQL::GROUPABLE` with the keys a client may group on (the ones of `SORT_DEFAULT` included). **Fail-open**: with no `REQUIRES` / authorizer, a whitelisted field groups normally. **Depth**: a deep path (`address.city`) is gated at the **exact sub-field**, not only the root; and a whole object (`address`) is refused when it holds a locked field. See [Field projection](../projection.md) and [Sorting](sort.md#sort-permission).
 
+**A list shown in part.** When the projection shows only some elements of a list (`Field::WHERE`), a group or an aggregate reads those alone — see [What a request reads](conditional-fields.md#what-a-request-reads).
+
 ## See also
 
 - [Helpers: `aqlCollect()` / `aqlCollectReturn()`](../aql/aql-operations.md#aggregation) — the low-level AQL building blocks.

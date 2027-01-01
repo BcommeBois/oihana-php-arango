@@ -621,6 +621,18 @@ A subclass that overrides `prepareFacetIn()`, `prepareFacetList()`, `prepareFace
 `facetInRank()` or `prepareFacetField()` adds the last parameter, `array $init = []`. One that overrides `prepareFilterArray()` or
 `buildMatchCondition()` adds `?string $stored = null`.
 
+#### 63. The sort, the grouping and the simple search follow `Field::WHERE`
+
+Only the models that declare `Field::WHERE` on a list, and sort, group or search on that list, are concerned :
+
+- the order of `?sort=` and `?near=`, the groups, the aggregates and `?search=` no longer depend on an element the response leaves out ;
+- when the condition reads a variable (`aqlBindRef( 'regions' )`), the calls that sort, group or search on the list need it in `AQL::BINDS`.
+  This includes the default sort and the tiebreaker of the model, even in a skin that does not show the list. Without it, the query fails ;
+- a sort, a group or an aggregate on the object that holds the list is left out. So is a search field, and a search left with no field
+  finds nothing ;
+- a computed aggregate (`AggregateExpression`) still reads what its `compile()` writes ;
+- a search through a View (`AQL::VIEW`) still reads every element. Do not declare the list there when its hidden elements must not be known.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

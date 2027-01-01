@@ -490,6 +490,8 @@ L'entrée porte son propre champ (`Field::PATH` → `doc.internal.rank`) et sa p
 
 > **Règle de résolution.** La permission explicite de l'entrée `SORTABLE` gagne ; sinon on hérite de celle du **champ visé dans `$fields`, au chemin résolu** (profondeur incluse — jamais le champ homonyme de la clé URL) ; sinon aucune permission (le champ trie librement). Aucune permission, ou aucun *authorizer* branché → tri libre (*fail-open* — exactement la sémantique des `fields`).
 
+**Une liste montrée en partie.** Quand la projection ne montre que certains éléments d'une liste (`Field::WHERE`), le tri et la distance ne lisent que ceux-là — voir [Ce que lit une requête](conditional-fields.md#ce-que-lit-une-requête).
+
 ## Les clés synthétiques `distance` et `score`
 
 Deux clés de tri ne désignent pas un champ mais un **calcul**, et sont résolues **en amont** de la *whitelist* — elles trient donc même sans `SORTABLE` :

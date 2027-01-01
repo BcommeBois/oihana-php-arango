@@ -1505,7 +1505,7 @@ Le filtre **hérite** de la permission de l'attribut qu'il lit, quel que soit le
 
 **Relations.** Une relation verrouillée à sa définition (`AQL::REQUIRES` sur l'edge/join) ne peut pas être filtrée à travers : la traversée entière est neutralisée. Les deux contrôles d'autorisation composent (logique ET).
 
-**Une liste montrée en partie.** Quand la projection ne montre que certains éléments d'une liste (`Field::WHERE`), un filtre ne lit que ceux-là — voir [Ce que lisent les filtres, les facettes et les bornes](conditional-fields.md#ce-que-lisent-les-filtres-les-facettes-et-les-bornes).
+**Une liste montrée en partie.** Quand la projection ne montre que certains éléments d'une liste (`Field::WHERE`), un filtre ne lit que ceux-là — voir [Ce que lit une requête](conditional-fields.md#ce-que-lit-une-requête).
 
 **Sur la définition du filtre.** Le contrôle d'autorisation ci-dessus *hérite* de la permission de la projection. Mais parfois la projection est gardée par un **autre mécanisme** — ou volontairement toujours affichée — et ne porte donc pas de `Field::REQUIRES` : le filtre resterait alors ouvert. On déclare alors la permission **directement sur la définition du filtre**, exactement comme une facette porte la sienne.
 

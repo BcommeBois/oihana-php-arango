@@ -161,6 +161,8 @@ AQL::SEARCHABLE =>
 
 Le champ gardé n'est balayé que si l'**autorizer** de la requête (closure `Arango::AUTHORIZER`, injecté par le contrôleur, consulté par `isAuthorized()`) accorde un sujet — exactement comme le [gating de projection](../../projection.md) (`Field::REQUIRES`) et la [recherche View](per-field-options.md#permissions-de-recherche). Sans autorizer, la couche est désactivée (fail-open). **Si tous les champs cherchables sont refusés**, la recherche ne ramène **rien** (`FILTER false`) — elle n'est jamais silencieusement ignorée (ce qui renverrait tout).
 
+**Une liste montrée en partie.** Quand la projection ne montre que certains éléments d'une liste (`Field::WHERE`), la recherche simple ne lit que ceux-là — voir [Ce que lit une requête](../conditional-fields.md#ce-que-lit-une-requête).
+
 ## Cas limites
 
 | Entrée | Résultat |

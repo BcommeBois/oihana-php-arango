@@ -483,6 +483,8 @@ public ?array $aggregatable = [ 'salary' => 'salary' ] ;
 
 > **Migration (BC).** `groupable = null` ne signifie plus « tout groupable » mais **rien** : déclare `AQL::GROUPABLE` avec les clés que le client peut grouper (celles du `SORT_DEFAULT` incluses). **Fail-open** : sans `REQUIRES`/*authorizer*, un champ whitelisté se groupe normalement. **Profondeur** : un chemin profond (`address.city`) est **contrôlé au sous-champ exact**, pas seulement à la racine ; et un objet entier (`address`) est refusé quand il contient un champ réservé. Voir [La projection des champs](../projection.md) et [Tri](sort.md#permission-de-tri).
 
+**Une liste montrée en partie.** Quand la projection ne montre que certains éléments d'une liste (`Field::WHERE`), un groupe ou un agrégat ne lit que ceux-là — voir [Ce que lit une requête](conditional-fields.md#ce-que-lit-une-requête).
+
 ## Voir aussi
 
 - [Helpers : `aqlCollect()` / `aqlCollectReturn()`](../aql/aql-operations.md#agrégation) — les briques AQL bas niveau.

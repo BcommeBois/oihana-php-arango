@@ -62,6 +62,7 @@ use function oihana\core\strings\key;
  * @param array|string $path The field of the related document carrying the value.
  * @param string $startVertex The document the traversal departs from.
  * @param ContainerInterface|null $container Resolves an `AQL::MODEL` given by container id.
+ * @param string|null $value The AQL expression read on the related document (`<key>_v`), when it is not the plain `$path`.
  *
  * @return string The `FIRST( FOR … RETURN … )` expression.
  *
@@ -83,7 +84,8 @@ function buildEdgeGroupExpression
     array               $definition  ,
     array|string        $path        ,
     string              $startVertex = AQL::DOC ,
-    ?ContainerInterface $container   = null
+    ?ContainerInterface $container   = null ,
+    ?string             $value       = null
 )
 : string
 {
@@ -116,6 +118,6 @@ function buildEdgeGroupExpression
         ]) ,
         filterVertexExists( $vertex ) ,
         aqlFilter( [ $condition , $edgeCondition ] ) ,
-        aqlReturn( key( compile( $path , '.' ) , $vertex ) ) ,
+        aqlReturn( $value ?? key( compile( $path , '.' ) , $vertex ) ) ,
     ]) ) ;
 }

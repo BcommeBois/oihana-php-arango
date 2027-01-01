@@ -34,6 +34,7 @@ use function oihana\arango\models\helpers\isAuthorized;
 use function oihana\arango\models\helpers\normalizeSortable;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
+use function oihana\arango\models\helpers\permissions\visibleKey;
 use function oihana\core\strings\betweenDoubleQuotes;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
@@ -628,7 +629,8 @@ trait SortTrait
             return $this->translatedSortExpression( $entry , $path , $init , $docRef ) ;
         }
 
-        return key( $path , $docRef ) ;
+        // A list keeps only the elements the response shows (Field::WHERE).
+        return visibleKey( $path , $docRef , modelProjections( $this ) , $init ) ;
     }
 
     /**
@@ -754,13 +756,19 @@ trait SortTrait
      * @param array  $init   The request-level init. Reads `Arango::LANG` and `Arango::DEFAULT_LANG`.
      * @param string $docRef The document variable the fields hang off.
      *
-     * @return string The ordering expression.
+     * @return string|null The ordering expression, or `null` when the value holds a restricted list (`Field::WHERE`).
      *
      * @throws ValidationException When a language tag or the `Field::ELSE` path is invalid.
      */
-    private function translatedSortExpression( mixed $entry , string $path , array $init , string $docRef ) : string
+    private function translatedSortExpression( mixed $entry , string $path , array $init , string $docRef ) : ?string
     {
-        $source = key( $path , $docRef ) ;
+        $projections = modelProjections( $this ) ;
+        $source      = visibleKey( $path , $docRef , $projections , $init ) ;
+
+        if ( $source === null )
+        {
+            return null ;
+        }
 
         $languages = [] ;
 
@@ -800,9 +808,11 @@ trait SortTrait
 
             assertAttributeName( $else ) ;
 
-            if ( $this->isSortAuthorized( $else , null , $init ) )
+            $other = $this->isSortAuthorized( $else , null , $init ) ? visibleKey( $else , $docRef , $projections , $init ) : null ;
+
+            if ( $other !== null )
             {
-                $sources[] = key( $else , $docRef ) ;
+                $sources[] = $other ;
             }
         }
 
@@ -1215,12 +1225,19 @@ trait SortTrait
             return null ;
         }
 
-        $field = compile( $field , Char::DOT ) ;
+        $projections = modelProjections( $this ) ;
+        $storedLat   = visibleKey( $field . Char::DOT . Schema::LATITUDE  , $docRef , $projections , $init ) ;
+        $storedLng   = visibleKey( $field . Char::DOT . Schema::LONGITUDE , $docRef , $projections , $init ) ;
+
+        if( $storedLat === null || $storedLng === null )
+        {
+            return null ;
+        }
 
         return distance
         (
-            key( $field . Char::DOT . Schema::LATITUDE  , $docRef ) ,
-            key( $field . Char::DOT . Schema::LONGITUDE , $docRef ) ,
+            $storedLat ,
+            $storedLng ,
             $this->bind( $latitude  , $binds ) ,
             $this->bind( $longitude , $binds )
         ) ;

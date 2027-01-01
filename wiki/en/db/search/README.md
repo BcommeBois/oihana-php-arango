@@ -161,6 +161,8 @@ AQL::SEARCHABLE =>
 
 The gated field is swept only when the request **authorizer** (the `Arango::AUTHORIZER` closure, injected by the controller, consulted by `isAuthorized()`) grants a subject — exactly like the [projection gating](../../projection.md) (`Field::REQUIRES`) and the [View search](per-field-options.md#search-permissions). With no authorizer the layer is disabled (fail-open). **If every searchable field is denied**, the search returns **nothing** (`FILTER false`) — it is never silently dropped (which would return everything).
 
+**A list shown in part.** When the projection shows only some elements of a list (`Field::WHERE`), the simple search reads those alone — see [What a request reads](../conditional-fields.md#what-a-request-reads).
+
 ## Edge cases
 
 | Input | Result |

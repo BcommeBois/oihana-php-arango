@@ -699,7 +699,7 @@ public ?array $facets = [ 'salary' => [ Facet::TYPE => Facet::FIELD ] ] ; // inh
 | `?facets=` (facet-filter) | **neutralised to `false`** (like a filter — never loosened) |
 | `?facetCounts=` (distribution) | **dimension dropped** (removes an output, loosens nothing) |
 
-**A list shown in part.** When the projection shows only some elements of a list (`Field::WHERE`), a facet finds those alone — see [What the filters, the facets and the bounds read](conditional-fields.md#what-the-filters-the-facets-and-the-bounds-read).
+**A list shown in part.** When the projection shows only some elements of a list (`Field::WHERE`), a facet finds those alone — see [What a request reads](conditional-fields.md#what-a-request-reads).
 
 > **Fail-open** as for filters (no `REQUIRES` or no authorizer → normal facet). **Aggregated field**: an aggregate facet's field is locked by a **whitelist** (`AQL::FIELDS`) and, optionally, by the **target model's** `Field::REQUIRES` (`AQL::MODEL`) — see *Permission on the aggregated field*. **Sub-fields of a complex facet**: the same two layers — see [The sub-fields a request may read](#the-sub-fields-a-request-may-read-aqlfields). **Relation facets** (EDGE/JOIN): locked with a `Field::REQUIRES` **on the facet** (no auto-inheritance from a homonymous relation), and by those of the **target model** when the facet names it (`AQL::MODEL`): a locked field is left out of the search, the facet finds nothing when none is left, and its count is not served. See [Field projection](../projection.md) and [Sorting](sort.md#sort-permission).
 
@@ -792,7 +792,7 @@ LET currency = (FOR doc IN @@products FILTER doc.category == @0
 - **Each `[*]` is one `FOR` hop**, so nested object arrays are counted per leaf element; the path between two markers descends within the element (`a[*].b.c[*].d`).
 - The container and sub-field are guarded by [`assertAttributeName`](helpers.md#injection-guard--isattributename--assertattributename): a dangerous path fails the facet, never reaching the AQL.
 - `offers[*]` with no sub-field counts the element itself (like a plain `IN` facet).
-- When the projection shows only a part of the list (`Field::WHERE`), **only the elements it shows are counted** — see [What the filters, the facets and the bounds read](conditional-fields.md#what-the-filters-the-facets-and-the-bounds-read).
+- When the projection shows only a part of the list (`Field::WHERE`), **only the elements it shows are counted** — see [What a request reads](conditional-fields.md#what-a-request-reads).
 
 Nested arrays unwind one hop per marker — e.g. `offers[*].prices[*].currency`:
 

@@ -642,14 +642,15 @@ Unlike `Field::REQUIRES` (open when no authorizer is present), `Field::WHERE` **
 - a bind **missing** from the final map → the AQL query **fails** (ArangoDB error) → no data.
   A missing bind is **never** reinterpreted as "no filter" (that would be fail-open).
 
-### What the filters, the facets and the bounds read
+### What a request reads
 
 **The situation.** Alice has an address in Lyon, in the south, and one in Lille, in the north. Bob lives
 in Lyon. The caller is only allowed the south: the response shows Lyon twice, never Lille.
 
 The [filters](filter.md), the [facets](facets.md), their
-[counts](facets.md#facet-counts-facetcounts) and the [bounds](bounds.md) follow the same rule, with
-nothing more to declare. A hidden element never answers them:
+[counts](facets.md#facet-counts-facetcounts), the [bounds](bounds.md), the [sort](sort.md), the
+[grouping](grouping.md) and the [simple search](search/README.md) follow the same rule, with nothing
+more to declare. A hidden element never answers them:
 
 | Request | Result |
 |---|---|
@@ -660,6 +661,8 @@ nothing more to declare. A hidden element never answers them:
 | `?facets={"city":"Lille"}`, on `addresses[*].city` | nobody |
 | `?facetCounts=city`, on `addresses[*].city` | Lyon: 2. Lille does not appear |
 | `?bounds=size`, on `addresses[*].size` | the sizes of Lyon only |
+| `?search=Lille`, on `addresses[*].city` | nobody |
+| `?sort=city`, on `addresses[*].city` | Alice and Bob are equal: Lille does not decide between them |
 
 In a filter, the list is replaced by its visible elements:
 
@@ -674,23 +677,25 @@ LENGTH((IS_ARRAY(doc.addresses)
 condition first looks the value up in the whole list, then checks the visible elements.
 
 - **Give the variable to all these calls.** `count()`, `facetCounts()` and `bounds()` read
-  `AQL::BINDS`, as `list()` does. Without `allowedRegions`, the query fails: it never opens the list.
+  `AQL::BINDS`, as `list()` does. Without `allowedRegions`, the query fails: it never opens the list. A
+  default sort on the list needs it too, even when the skin does not show the list.
 - **A rule declared for one skin holds for all of them**, even when the request asks for another one.
 - **When two fields read the same list**, an element counts as soon as one of them shows it.
 - **A value that holds the list cannot be restricted.** Comparing the `company` object that holds
-  `places` would read the hidden elements: a filter or a facet then answers `false`, a count or a bound
-  is left out. Testing whether the object is there remains allowed.
+  `places` would read the hidden elements: a filter or a facet then answers `false`, a count, a bound, a
+  sort, a grouping or a search field is left out. Testing whether the object is there remains allowed.
 - **Through a relation, the rule of the related model applies.** A filter on
   `friend.addresses[*].city` therefore needs the variable of that model too. A relation facet follows it
   when it names the model (`AQL::MODEL`).
 - **A filter written in your code follows the rule, as the one of a client does.** A raw AQL condition
   (`AQL::CONDITIONS`) does not.
-- **A custom filter and a computed facet (`Facet::EXPRESSION`) are not concerned**: they read what your
-  function writes. The function has to set the condition itself.
+- **A custom filter, a computed facet (`Facet::EXPRESSION`) and a computed aggregate
+  (`AggregateExpression`) are not concerned**: they read what your code writes. That code has to set the
+  condition itself.
 
-⚠ A search, a sort or a grouping on the same list reads **all** its elements, including the ones the
-response does not show. When those elements must not be known, declare the list in none of
-`AQL::SEARCHABLE`, `AQL::SORTABLE` and `AQL::GROUPABLE`.
+⚠ **A View search does not follow the rule.** The index of a View holds all the elements: searching
+"Lille" finds Alice there. When the hidden elements must not be known, do not declare the list in the
+fields of `AQL::VIEW`.
 
 The application wiring (resolving the list, injecting the binds) happens **outside** the library,
 in the consumer project.

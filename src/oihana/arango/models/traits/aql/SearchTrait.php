@@ -43,6 +43,7 @@ use function oihana\arango\db\functions\strings\regexTest;
 use function oihana\arango\db\functions\strings\tokens;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
+use function oihana\arango\models\helpers\permissions\visibleKey;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\func;
@@ -368,14 +369,22 @@ trait SearchTrait
             // `false` (zero rows) — it must NEVER drop the search silently (that
             // would return everything).
             $projections = modelProjections( $this ) ;
-            $specs       = array_filter
-            (
-                $specs ,
-                static fn( array $spec , $field ) => isAuthorized( $spec , $init ) && isReadAuthorized( (string) $field , $projections , $init ) ,
-                ARRAY_FILTER_USE_BOTH
-            ) ;
+            $paths       = [] ;
 
-            if( count( $specs ) === 0 )
+            foreach( $specs as $field => $spec )
+            {
+                // A list keeps only the elements the response shows (Field::WHERE).
+                $path = isAuthorized( $spec , $init ) && isReadAuthorized( (string) $field , $projections , $init )
+                      ? visibleKey( (string) $field , $docRef , $projections , $init )
+                      : null ;
+
+                if( $path !== null )
+                {
+                    $paths[] = $path ;
+                }
+            }
+
+            if( $paths === [] )
             {
                 return Boolean::FALSE ; // every searchable field denied → match nothing
             }
@@ -386,7 +395,6 @@ trait SearchTrait
             // default) keeps the historical whole-term substring match, byte for
             // byte. Fields and comma-terms stay OR-ed either way.
             $likes     = [] ;
-            $paths     = array_map( static fn( int|string $field ) :string => key( (string) $field , $docRef ) , array_keys( $specs ) ) ;
             $termIndex = 0 ;
 
             foreach( searchTerms( $search ) as $term )

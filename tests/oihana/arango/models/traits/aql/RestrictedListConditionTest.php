@@ -10,6 +10,7 @@ use oihana\arango\enums\Arango;
 use oihana\arango\enums\Field;
 use oihana\arango\enums\Filter;
 use oihana\arango\models\enums\Facet;
+use oihana\arango\models\enums\Group as GroupBy;
 use oihana\arango\models\enums\filters\FilterType;
 
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -81,7 +82,7 @@ final class RestrictedListConditionTest extends TestCase
         $this->knows     = new MockEdges( 'knows' ) ;
         $this->knows->to = $users ;
         $container->set( 'knows.model' , $this->knows ) ;
-        $users->edges = [ 'knows' => [ AQL::MODEL => 'knows.model' , AQL::DIRECTION => Traversal::OUTBOUND ] ] ;
+        $users->edges = [ 'knows' => [ AQL::MODEL => 'knows.model' , AQL::DIRECTION => Traversal::OUTBOUND , AQL::FIELDS => [ 'name' => [] ] ] ] ;
 
         $edge = [ AQL::EDGE => 'knows' , AQL::MODEL => 'users.model' ] ;
         $users->facets =
@@ -96,6 +97,27 @@ final class RestrictedListConditionTest extends TestCase
             'knowsIs'  => [ Facet::TYPE => Facet::EDGE_COMPLEX   , ...$edge , AQL::FIELDS => [ 'name' , 'company' ] ] ,
             'knowsMax' => [ Facet::TYPE => Facet::EDGE_AGGREGATE , ...$edge , AQL::FIELDS => [ 'name' , 'company' ] , Facet::AGG => 'max' ] ,
         ] ;
+        $users->fields[ 'knows' ] = [ Field::FILTER => Filter::EDGE ] ;
+        $users->sortable =
+        [
+            'homes'    => 'homes' ,
+            'cities'   => 'homes[*].city' ,
+            'company'  => 'company' ,
+            'label'    => [ Field::PATH => 'homes[0].label' , Field::FILTER => Filter::TRANSLATE , Field::ELSE => 'homes' ] ,
+            'name'     => [ Field::PATH => 'name'           , Field::FILTER => Filter::TRANSLATE , Field::ELSE => 'company' ] ,
+            'labels'   => [ Field::PATH => 'company'        , Field::FILTER => Filter::TRANSLATE ] ,
+            'geo'      => 'homes[0].geo' ,
+            'rooms'    => 'offers[*].rooms[0]' ,
+        ] ;
+        $users->groupable =
+        [
+            'homes'    => 'homes' ,
+            'company'  => 'company' ,
+            'known'    => [ AQL::EDGE => 'knows' , Field::PATH => 'homes' ] ,
+            'knownAll' => [ AQL::EDGE => 'knows' , Field::PATH => 'company' ] ,
+        ] ;
+        $users->aggregatable = [ 'homes' => 'homes' , 'company' => 'company' ] ;
+        $users->searchable   = [ 'homes[*].city' , 'company' ] ;
         return $users ;
     }
 
@@ -123,6 +145,15 @@ final class RestrictedListConditionTest extends TestCase
             'a point reads its coordinates'       => [ $filter( [ 'key' => 'point' , 'val' => [ 'latitude' => 1 , 'longitude' => 2 ] , 'max' => 3 ] ) , 'DISTANCE(doc.point.latitude,doc.point.longitude,@v,@v)' ] ,
             'a complex facet'                     => [ $facet( [ 'homes' => [ 'city' => 'x' , 'size' => 5 ] ] ) , "FILTER doc_homes.region == 'south' && doc_homes.city == @v && doc_homes.size == @v RETURN 1" ] ,
             'a complex facet on the inner list'   => [ $facet( [ 'offers' => [ 'rooms' => 'x' ] ] ) , 'FILTER (IS_ARRAY(doc_offers.rooms) ? NOOPT(doc_offers.rooms[* FILTER CURRENT.public == true]) : null) == @v RETURN 1' ] ,
+            'a sort'                              => [ [ Arango::SORT => '-homes'  ] , 'SORT ' . self::HOMES . ' DESC' ] ,
+            'a sort on one attribute'             => [ [ Arango::SORT => 'cities'  ] , 'SORT ' . self::HOMES . '[*].city ASC' ] ,
+            'a sort in one language'              => [ [ Arango::SORT => 'label' , Arango::LANG => 'fr' ] , 'SORT NOT_NULL(' . self::HOMES . '[0].label["fr"],' . self::HOMES . ') ASC' ] ,
+            'a sort whose other field holds it'   => [ [ Arango::SORT => 'name' , Arango::LANG => 'fr' ] , 'SORT doc.name["fr"] ASC' ] ,
+            'a distance'                          => [ [ Arango::NEAR => [ 'key' => 'geo' , 'latitude' => 1 , 'longitude' => 2 ] ] , 'SORT DISTANCE(' . self::HOMES . '[0].geo.latitude,' . self::HOMES . '[0].geo.longitude,@v,@v) ASC' ] ,
+            'a grouping'                          => [ [ Arango::GROUP => [ GroupBy::BY => 'homes' ] ] , 'COLLECT homes = ' . self::HOMES ] ,
+            'a grouping through an edge'          => [ [ Arango::GROUP => [ GroupBy::BY => 'known' ] ] , 'RETURN ' . str_replace( 'doc.homes' , 'VERTEX.homes' , self::HOMES ) . ')' ] ,
+            'an aggregate'                        => [ [ Arango::GROUP => [ GroupBy::AGG => [ 'high' => 'max:homes' ] ] ] , 'high = MAX(' . self::HOMES . ')' ] ,
+            'a search'                            => [ [ Arango::SEARCH => 'x' ] , 'FILTER (LIKE(' . self::HOMES . '[*].city,@v,true))' ] ,
             'a computed facet reads what it says' => [ $facet( [ 'computed' => 'x' ] ) , '(doc.company) =~ @v' ] ,
             'a related field that holds the list' => [ $facet( [ 'knows' => 'x' ] ) , 'FILTER doc_knows.name == @v RETURN' ] ,
         ] ;
@@ -135,6 +166,50 @@ final class RestrictedListConditionTest extends TestCase
         $users->list( $init ) ;
 
         $this->assertStringContainsString( $expected , (string) preg_replace( [ '/@(?!@)\w+/' , '/(?<![.\w])(?!doc\b)\w+(?=\.homes\b)/' ] , [ '@v' , 'VERTEX' ] , $users->lastQuery ) ) ;
+    }
+
+    /**
+     * @return array<string,array{0:array,1:string}>
+     */
+    public static function dropped() :array
+    {
+        return
+        [
+            'a sort on the object that holds the list' => [ [ Arango::SORT => 'company' ] , ' ASC' ] ,
+            'the same, in one language'                => [ [ Arango::SORT => 'labels' , Arango::LANG => 'fr' ] , ' ASC' ] ,
+            'a sort on the place of an inner element'  => [ [ Arango::SORT => 'rooms' ] , ' ASC' ] ,
+            'a grouping on the object'                 => [ [ Arango::GROUP => [ GroupBy::BY => 'company'  , GroupBy::COUNT => 'total' ] ] , 'company' ] ,
+            'a grouping on a related object'           => [ [ Arango::GROUP => [ GroupBy::BY => 'knownAll' , GroupBy::COUNT => 'total' ] ] , 'company' ] ,
+            'an aggregate of the object'               => [ [ Arango::GROUP => [ GroupBy::AGG => [ 'high' => 'max:company' ] , GroupBy::COUNT => 'total' ] ] , 'company' ] ,
+        ] ;
+    }
+
+    /**
+     * An order or a group read on such a value is left out, as the one of a locked field is.
+     */
+    #[DataProvider( 'dropped' )]
+    public function testAnOrderOrAGroupOnSuchAValueIsLeftOut( array $init , string $absent ) :void
+    {
+        $users = $this->model() ;
+        $users->list( $init ) ;
+
+        $this->assertStringNotContainsString( $absent , $users->lastQuery ) ;
+    }
+
+    /**
+     * A distance needs both coordinates, and a search at least one field it can read.
+     */
+    public function testADistanceAndASearchThatCannotReadAnswerNothing() :void
+    {
+        $users = $this->model() ;
+
+        $users->sortable = [ 'geo' => 'offers[*].rooms[0]' ] ;
+        $users->list( [ Arango::NEAR => [ 'key' => 'geo' , 'latitude' => 1 , 'longitude' => 2 ] ] ) ;
+        $this->assertStringNotContainsString( 'DISTANCE' , $users->lastQuery ) ;
+
+        $users->searchable = [ 'company' ] ;
+        $users->list( [ Arango::SEARCH => 'x' ] ) ;
+        $this->assertStringContainsString( 'FILTER false' , $users->lastQuery ) ;
     }
 
     /**

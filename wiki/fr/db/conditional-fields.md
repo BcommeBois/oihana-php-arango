@@ -656,14 +656,15 @@ Contrairement à `Field::REQUIRES` (ouvert en l'absence d'authorizer), `Field::W
   donnée. Un bind manquant n'est **jamais** réinterprété en « pas de filtre » (ce serait
   *fail-open*).
 
-### Ce que lisent les filtres, les facettes et les bornes
+### Ce que lit une requête
 
 **La situation.** Alice a une adresse à Lyon, dans le sud, et une à Lille, dans le nord. Bob habite
 Lyon. L'appelant n'a droit qu'au sud : la réponse montre deux fois Lyon, jamais Lille.
 
 Les [filtres](filter.md), les [facettes](facets.md), leurs
-[comptages](facets.md#compteurs-de-facettes-facetcounts) et les [bornes](bounds.md) suivent la même
-règle, sans rien déclarer de plus. Un élément masqué n'y répond jamais :
+[comptages](facets.md#compteurs-de-facettes-facetcounts), les [bornes](bounds.md), le [tri](sort.md),
+le [regroupement](grouping.md) et la [recherche simple](search/README.md) suivent la même règle, sans
+rien déclarer de plus. Un élément masqué n'y répond jamais :
 
 | Demande | Résultat |
 |---|---|
@@ -674,6 +675,8 @@ règle, sans rien déclarer de plus. Un élément masqué n'y répond jamais :
 | `?facets={"city":"Lille"}`, sur `addresses[*].city` | personne |
 | `?facetCounts=city`, sur `addresses[*].city` | Lyon : 2. Lille n'apparaît pas |
 | `?bounds=size`, sur `addresses[*].size` | les surfaces de Lyon seulement |
+| `?search=Lille`, sur `addresses[*].city` | personne |
+| `?sort=city`, sur `addresses[*].city` | Alice et Bob sont à égalité : Lille ne les départage pas |
 
 Dans un filtre, la liste est remplacée par ses éléments visibles :
 
@@ -690,23 +693,25 @@ visibles.
 
 - **Donnez la variable à tous ces appels.** `count()`, `facetCounts()` et `bounds()` lisent
   `AQL::BINDS`, comme `list()`. Sans `allowedRegions`, la requête échoue : elle n'ouvre jamais la
-  liste.
+  liste. Un tri par défaut sur la liste la demande aussi, même quand le skin ne montre pas la liste.
 - **Une règle déclarée pour un skin vaut pour tous**, même quand la requête en demande un autre.
 - **Si deux champs lisent la même liste**, un élément compte dès que l'un des deux le montre.
 - **Une valeur qui contient la liste ne peut pas être restreinte.** Comparer l'objet `company` qui
   contient `places` lirait les éléments masqués : un filtre ou une facette répond alors `false`, un
-  comptage ou une borne est écarté. Tester la présence de l'objet reste permis.
+  comptage, une borne, un tri, un regroupement ou un champ de recherche est écarté. Tester la présence
+  de l'objet reste permis.
 - **À travers une relation, c'est la règle du modèle lié qui s'applique.** Un filtre sur
   `friend.addresses[*].city` demande donc aussi la variable de ce modèle. Une facette de relation la
   suit quand elle nomme le modèle (`AQL::MODEL`).
 - **Un filtre écrit dans votre code suit la règle, comme celui d'un client.** Une condition AQL
   brute (`AQL::CONDITIONS`) ne la suit pas.
-- **Un filtre personnalisé et une facette calculée (`Facet::EXPRESSION`) ne sont pas concernés** :
-  ils lisent ce que votre fonction écrit. C'est à elle de poser la condition.
+- **Un filtre personnalisé, une facette calculée (`Facet::EXPRESSION`) et un agrégat calculé
+  (`AggregateExpression`) ne sont pas concernés** : ils lisent ce que votre code écrit. C'est à lui de
+  poser la condition.
 
-⚠ Une recherche, un tri ou un regroupement sur la même liste lisent **tous** ses éléments, y compris
-ceux que la réponse ne montre pas. Si ces éléments ne doivent pas être connus, ne déclarez la liste ni
-dans `AQL::SEARCHABLE`, ni dans `AQL::SORTABLE`, ni dans `AQL::GROUPABLE`.
+⚠ **Une recherche par View ne suit pas la règle.** L'index d'une View contient tous les éléments :
+chercher « Lille » y trouve Alice. Si les éléments masqués ne doivent pas être connus, ne déclarez pas
+la liste dans les champs de `AQL::VIEW`.
 
 Le câblage applicatif (résoudre la liste, injecter les binds) se fait **hors** de la librairie,
 dans le projet consommateur.
