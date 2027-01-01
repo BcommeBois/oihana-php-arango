@@ -246,11 +246,11 @@ Une par une :
 
 | Méthode | Rôle | Retour |
 |---|---|---|
-| [`arrayInsert`](#arrayinsert) | ajoute une ou plusieurs valeurs | `?object` (doc modifié) |
-| [`arrayRemove`](#arrayremove) | retire une ou plusieurs valeurs | `?object` |
-| [`arrayMove`](#arraymove) | déplace une valeur à une position | `?object` |
-| [`arrayReorder`](#arrayreorder) | applique **tout un ordre** depuis une liste de clés | `?object` |
-| [`arrayUpdate`](#arrayupdate) | fusionne un patch dans un élément, **sur place** | `?object` |
+| [`arrayInsert`](#arrayinsert) | ajoute une ou plusieurs valeurs | le document modifié, [leur liste ou `null`](#trouver-le-document-par-un-autre-attribut-arangokey) |
+| [`arrayRemove`](#arrayremove) | retire une ou plusieurs valeurs | le même |
+| [`arrayMove`](#arraymove) | déplace une valeur à une position | le même |
+| [`arrayReorder`](#arrayreorder) | applique **tout un ordre** depuis une liste de clés | le même |
+| [`arrayUpdate`](#arrayupdate) | fusionne un patch dans un élément, **sur place** | le même |
 | [`arrayContains`](#arraycontains) | teste la présence d'une valeur | `bool` |
 | [`arrayPurgeRef`](#arraypurgeref) | retire une valeur dans **tous** les documents qui la contiennent | `object[]` ou `int` |
 
@@ -259,7 +259,7 @@ Une par une :
 | Clé | Défaut | Description |
 |---|---|---|
 | `Arango::OWNER` | — | La valeur qui identifie le document à modifier. |
-| `Arango::KEY` | `_key` | L'attribut de localisation du document (ex. `Prop::ID`, `'name'`). |
+| `Arango::KEY` | `_key` | L'attribut de localisation du document (ex. `Prop::ID`, `'name'`). Voir [trouver le document par un autre attribut](#trouver-le-document-par-un-autre-attribut-arangokey). |
 | `Arango::PREFIX` | `doc` | L'alias AQL du document. |
 | `Arango::FIELD` | — | Le champ-tableau visé. |
 | `Arango::VALUE` | — | L'élément (ou les éléments) concerné(s) — ou **sa clé**, si le champ déclare un `ITEM_KEY`. |
@@ -271,6 +271,54 @@ Une par une :
 | `Arango::DEBUG` | `false` | Journalise la requête AQL compilée. |
 
 > **Convention `OWNER`/`VALUE`** : ici `OWNER` localise le document et `VALUE` est l'élément du tableau. (Ailleurs dans la lib, `VALUE` localise le document ; `OWNER` lève l'ambiguïté pour les opérations sur tableaux.)
+
+### Trouver le document par un autre attribut (`Arango::KEY`)
+
+Les playlists de cet exemple portent un style, et deux d'entre elles ont le même :
+
+| `_key` | `style` | `tracks` |
+|---|---|---|
+| `matin` | `jazz` | `[ 'track-A' ]` |
+| `soir` | `jazz` | `[ 'track-B' ]` |
+| `sport` | *(aucun)* | `[ 'track-C' ]` |
+
+**La situation.** Vous ajoutez un morceau à toutes les playlists de jazz. `Arango::KEY` nomme l'attribut à comparer, et `Arango::OWNER` donne la valeur cherchée :
+
+```php
+$written = $playlists->arrayInsert([
+    Arango::KEY   => 'style',
+    Arango::OWNER => 'jazz',
+    Arango::FIELD => 'tracks',
+    Arango::VALUE => 'track-D',
+]);
+// une liste : les playlists « matin » et « soir », avec leur nouveau morceau
+```
+
+Ce que rendent `arrayInsert()`, `arrayRemove()`, `arrayMove()`, `arrayReorder()` et `arrayUpdate()` dépend du nombre de documents qui portent la valeur :
+
+| Documents trouvés | Ce que rend la méthode |
+|---|---|
+| aucun | `null` |
+| un seul | le document |
+| plusieurs | la liste des documents |
+
+`_key` est unique : avec l'attribut par défaut, vous recevez toujours un document ou `null`.
+
+Un document trouvé fait partie de la liste même si son tableau ne contient pas l'élément à déplacer ou à modifier : il est alors rendu tel quel.
+
+**La situation.** La valeur cherchée vient d'une variable, et cette variable est vide :
+
+```php
+$playlists->arrayInsert([
+    Arango::KEY   => 'style',
+    Arango::OWNER => $style, // null
+    Arango::FIELD => 'tracks',
+    Arango::VALUE => 'track-D',
+]);
+// InvalidArgumentException : rien n'est écrit
+```
+
+Sans ce refus, le morceau irait dans « sport », et dans toutes les playlists qui n'ont pas de style : pour ArangoDB, un attribut absent vaut `null`. `arrayContains()` refuse le même appel. Avec `_key`, `_id` et `_rev`, que tous les documents possèdent, une valeur absente ne trouve aucun document.
 
 ### Écrire sous condition (`Arango::CONDITIONS`)
 
@@ -534,7 +582,7 @@ Le retour est **au choix** :
 
 ## Signaux
 
-Les méthodes d'écriture sur un document (`arrayInsert`/`arrayRemove`/`arrayMove`/`arrayReorder`/`arrayUpdate`) émettent les signaux `beforeUpdate` / `afterUpdate` du trait [`HasUpdateSignals`](../lifecycle-signals-cascade.md#les-six-signaux-du-cycle-de-vie), exactement comme les autres méthodes d'écriture du modèle. `arrayContains` est une lecture : aucun signal. `arrayPurgeRef` n'en émet pas non plus — c'est une opération à l'échelle de la collection, qui ne rentre pas dans le contrat « un document mis à jour ».
+Les méthodes d'écriture sur un document (`arrayInsert`/`arrayRemove`/`arrayMove`/`arrayReorder`/`arrayUpdate`) émettent les signaux `beforeUpdate` / `afterUpdate` du trait [`HasUpdateSignals`](../lifecycle-signals-cascade.md#les-six-signaux-du-cycle-de-vie), exactement comme les autres méthodes d'écriture du modèle. `afterUpdate` porte ce que rend la méthode : le document, `null`, ou la liste des documents quand [plusieurs portent la valeur cherchée](#trouver-le-document-par-un-autre-attribut-arangokey). `arrayContains` est une lecture : aucun signal. `arrayPurgeRef` n'en émet pas non plus — c'est une opération à l'échelle de la collection, qui ne rentre pas dans le contrat « un document mis à jour ».
 
 ## Propager une modification aux documents parents
 

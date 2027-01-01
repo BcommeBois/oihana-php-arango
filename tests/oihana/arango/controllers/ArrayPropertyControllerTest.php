@@ -854,6 +854,77 @@ class ArrayPropertyControllerTest extends ControllerTestCase
     }
 
     /**
+     * A route whose owner is found by a value several documents share writes them all : the hook runs for each of them, and the
+     * response keeps showing one list, the one of the first document.
+     *
+     * @param string $operation The operation of the controller.
+     * @param string $method    The write of the model.
+     * @param string $verb      The HTTP method.
+     * @param array  $args      The route placeholders.
+     * @param array  $body      The request body.
+     *
+     * @return void
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     */
+    #[DataProvider( 'writes' )]
+    public function testAWriteThatMatchedSeveralDocumentsShowsTheFirstOne( string $operation , string $method , string $verb , array $args , array $body ) :void
+    {
+        $p1 = (object) [ '_key' => 'p1' , 'chapters' => [ [ 'id' => 'c1' , 'title' => 'First'  ] ] ] ;
+        $p2 = (object) [ '_key' => 'p2' , 'chapters' => [ [ 'id' => 'c1' , 'title' => 'Second' ] ] ] ;
+
+        $model = $this->recordingModel( null ) ;
+        $model->documentsResult = [ $p1 , $p2 ] ;
+
+        $controller = $this->makeRecordingArrayPropertyController( $model , [ self::PROPERTY => 'chapters' ] ) ;
+        $response   = $controller->{ $operation }( $this->makeRequest( [] , $verb )->withParsedBody( $body ) , $this->makeResponse() , $args , [ Arango::KEY => 'name' ] ) ;
+
+        $this->assertSame( 200 , $response->getStatusCode() ) ;
+        $this->assertStringContainsString   ( 'First'  , (string) $response->getBody() ) ;
+        $this->assertStringNotContainsString( 'Second' , (string) $response->getBody() ) ;
+        $this->assertContains( $method , $model->methods() ) ;
+        $this->assertSame( [ $p1 , $p2 ] , $controller->written ) ;
+    }
+
+    /**
+     * Among several documents, one without the element was not written : it is neither shown nor handed to the hook. When none
+     * carries it, the answer is 404.
+     *
+     * @return void
+     * @throws ContainerExceptionInterface
+     * @throws DependencyException
+     * @throws NotFoundException
+     * @throws NotFoundExceptionInterface
+     * @throws ReflectionException
+     */
+    public function testAnItemKeyIsLookedForInEveryDocument() :void
+    {
+        $p1 = (object) [ '_key' => 'p1' , 'chapters' => [ [ 'id' => 'c9' , 'title' => 'First'  ] ] ] ;
+        $p2 = (object) [ '_key' => 'p2' , 'chapters' => [ [ 'id' => 'c1' , 'title' => 'Second' ] ] ] ;
+
+        foreach ( [ 'c1' => [ 200 , [ $p2 ] ] , 'c5' => [ 404 , [] ] ] as $itemKey => [ $status , $written ] )
+        {
+            $model = $this->recordingModel( null ) ;
+            $model->documentsResult = [ $p1 , $p2 ] ;
+
+            $controller = $this->makeRecordingArrayPropertyController( $model , [ self::PROPERTY => 'chapters' ] ) ;
+            $response   = $controller->updateItem
+            (
+                $this->makeRequest( [] , 'PUT' )->withParsedBody( [ 'rating' => 4 ] ) ,
+                $this->makeResponse() ,
+                [ Arango::ID => 'Mix' , Arango::VALUE => $itemKey ] ,
+                [ Arango::KEY => 'name' ]
+            ) ;
+
+            $this->assertSame( $status  , $response->getStatusCode() ) ;
+            $this->assertSame( $written , $controller->written ) ;
+        }
+    }
+
+    /**
      * A move by value, whose value is there, but whose owner matched nothing at the moment of the write.
      *
      * @return void

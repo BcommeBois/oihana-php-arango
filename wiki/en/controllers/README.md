@@ -692,6 +692,7 @@ class InvoiceLinesController extends ArrayPropertyController
 
 - `$write` holds the whole write: `OWNER`, `FIELD`, `VALUE`, and `SIDE`, `POSITION` or `PATCH` depending on the operation. The value is already computed.
 - These conditions apply to **the write only**. Neither `afterArrayWrite()` nor the reading of the owner document receives them: the write may have changed what they test.
+- When the route finds the owner document by an attribute several documents share, all of them are written: `afterArrayWrite()` runs for each one, and the response shows the first.
 - When nothing was written, `afterArrayWrite()` does not run, and the answer comes from `respondNothingWritten()`. It is a `404` by default: the library cannot tell whether the document was deleted or does not meet the conditions. Your controller can give the real reason.
 - `hasItem()` writes nothing: neither method concerns it.
 

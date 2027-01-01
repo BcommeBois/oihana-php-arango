@@ -598,7 +598,7 @@ trait ArrayPropertyControllerTrait
      * this trait therefore ends here, and nowhere else.
      *
      * A write that matched no document answers {@see self::respondNothingWritten()} instead,
-     * and the hook does not run.
+     * and the hook does not run. One that matched several, by a value they share, runs the hook for each of them and shows the first one.
      *
      * Two shapes, decided once by the route rather than per request :
      *
@@ -614,18 +614,25 @@ trait ArrayPropertyControllerTrait
      * @param ?Response $response
      * @param array $args Route placeholders (`id`).
      * @param array $init The enriched init of the operation.
-     * @param ?object $document The document the write returned (`RETURN NEW`), or null when it matched none.
+     * @param null|array|object $document The document the write returned (`RETURN NEW`), null when it matched none, or their list.
      *
      * @return mixed
      */
-    private function respondAfterWrite( ?Request $request , ?Response $response , array $args , array $init , ?object $document ) : mixed
+    private function respondAfterWrite( ?Request $request , ?Response $response , array $args , array $init , null|array|object $document ) : mixed
     {
-        if ( $document === null )
+        $documents = is_array( $document ) ? $document : array_filter( [ $document ] ) ;
+
+        if ( $documents === [] )
         {
             return $this->respondNothingWritten( $request , $response , $args , $init ) ;
         }
 
-        $this->afterArrayWrite( $request , $args , $init , $document ) ;
+        foreach ( $documents as $written )
+        {
+            $this->afterArrayWrite( $request , $args , $init , $written ) ;
+        }
+
+        $document = $documents[ 0 ] ;
 
         $data = match( true )
         {
@@ -655,23 +662,33 @@ trait ArrayPropertyControllerTrait
      * @param ?Response $response
      * @param array $args Route placeholders (`id`).
      * @param array $init The enriched init of the operation.
-     * @param ?object $document The document returned by the write (`RETURN NEW`), or null when it matched none.
+     * @param null|array|object $document The document the write returned (`RETURN NEW`), null when it matched none, or their list.
      * @param ?string $itemKey The resolved item key, or null when the property is targeted by value.
      * @param mixed $value The requested item key.
      *
      * @return mixed
      */
-    private function respondWithItem( ?Request $request , ?Response $response , array $args , array $init , ?object $document , ?string $itemKey , mixed $value ) : mixed
+    private function respondWithItem( ?Request $request , ?Response $response , array $args , array $init , null|array|object $document , ?string $itemKey , mixed $value ) : mixed
     {
-        if ( $document !== null && $itemKey !== null && !$this->containsItemKey( $document->{ $this->property } ?? null , $itemKey , $value ) )
+        if ( $document !== null && $itemKey !== null )
         {
-            return $this->fail
+            // Among several documents, those without the element were not written.
+            $document = array_values( array_filter
             (
-                request  : $request ,
-                response : $response ,
-                code     : HttpStatusCode::NOT_FOUND ,
-                details  : sprintf( 'No element of the property "%s" carries the requested item key.' , $this->property ?? 'undefined' ) ,
-            ) ;
+                is_array( $document ) ? $document : [ $document ] ,
+                fn( object $written ) :bool => $this->containsItemKey( $written->{ $this->property } ?? null , $itemKey , $value )
+            )) ;
+
+            if ( $document === [] )
+            {
+                return $this->fail
+                (
+                    request  : $request ,
+                    response : $response ,
+                    code     : HttpStatusCode::NOT_FOUND ,
+                    details  : sprintf( 'No element of the property "%s" carries the requested item key.' , $this->property ?? 'undefined' ) ,
+                ) ;
+            }
         }
 
         return $this->respondAfterWrite( $request , $response , $args , $init , $document ) ;

@@ -79,7 +79,7 @@ Les exemples partent des mêmes données, inventées. La collection `users` cont
 | `update()` ou `replace()`, avec une clé inconnue | `afterUpdate` ou `afterReplace` | `null` |
 | `update()` ou `replace()`, avec `KEY => 'city'` , `VALUE => 'Lyon'` | `afterUpdate` ou `afterReplace` | la liste d'Alice et de Bob ; le document s'il n'y en a qu'un ; `null` s'il n'y en a aucun |
 | `upsert()` ou `repsert()` | `afterUpsert` | le document écrit ; avec `Clause::WITH_STATUS`, un objet qui contient `doc` et `type` |
-| `arrayInsert()`, `arrayRemove()`, `arrayMove()`, `arrayReorder()`, `arrayUpdate()` (voir [Champs-tableaux](db/arrays.md#signaux)) | `afterUpdate` | le document modifié, ou `null` s'il n'existe pas |
+| `arrayInsert()`, `arrayRemove()`, `arrayMove()`, `arrayReorder()`, `arrayUpdate()` (voir [Champs-tableaux](db/arrays.md#signaux)) | `afterUpdate` | le document modifié ; `null` s'il n'existe pas ; la liste des documents quand plusieurs portent la valeur cherchée |
 | `delete()` avec `VALUE => 'alice'` | `afterDelete` | le document supprimé |
 | `delete()` avec `VALUE => 'inconnu'`, ou sans valeur | `afterDelete` | `null` |
 | `delete()` avec `VALUE => [ 'alice' , 'bob' ]` | `afterDelete` | la liste des documents supprimés, même s'il n'y en a qu'un ; une liste vide s'il n'y en a aucun |

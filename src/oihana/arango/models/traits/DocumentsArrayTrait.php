@@ -2,6 +2,7 @@
 
 namespace oihana\arango\models\traits;
 
+use InvalidArgumentException;
 use Closure;
 use ReflectionException;
 use Throwable;
@@ -66,6 +67,7 @@ use function oihana\arango\db\operators\notEqual;
 use function oihana\arango\db\operators\notIn;
 use function oihana\arango\db\operators\rangeOperator;
 use function oihana\arango\db\operators\ternary;
+use function oihana\arango\models\helpers\assertMatchValue;
 
 use function oihana\core\accessors\ensureKeyValue;
 use function oihana\core\strings\betweenParentheses;
@@ -104,6 +106,9 @@ use function oihana\core\strings\key;
  * of the element rather than the element itself, so an object can be targeted without
  * resending it in full. Fields without an item key keep their by-value behaviour, and
  * are the only ones {@see arrayUpdate()} refuses: an in-place edit needs a key.
+ *
+ * An `Arango::KEY` other than `_key`, `_id` and `_rev` needs its owner : without it, the call is refused
+ * ({@see assertMatchValue()}). When several documents hold that value, they are all written, returned and announced.
  *
  * The five writes of a single document — {@see arrayInsert()}, {@see arrayMove()}, {@see arrayRemove()},
  * {@see arrayReorder()} and {@see arrayUpdate()} — accept `Arango::CONDITIONS` and `Arango::BINDS`, like `update()` and
@@ -207,6 +212,7 @@ trait DocumentsArrayTrait
      * @throws BindException
      * @throws ContainerExceptionInterface
      * @throws DependencyException
+     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::OWNER`.
      * @throws NotFoundException
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
@@ -214,6 +220,8 @@ trait DocumentsArrayTrait
      */
     public function arrayContains( array $init = [] ) : bool
     {
+        assertMatchValue( $init , __FUNCTION__ , Arango::OWNER ) ;
+
         $field   = $init[ Arango::FIELD  ] ?? null ;
         $prefix  = $init[ Arango::PREFIX ] ?? AQL::DOC ;
         $itemKey = $this->arrayItemKey( $field , $init ) ;
@@ -298,19 +306,23 @@ trait DocumentsArrayTrait
      *     debug?      : bool
      * } $init
      *
-     * @return object|null The updated document, or null if it does not exist, or does not meet the `conditions`.
+     * @return null|array|object The updated document, null if it does not exist or does not meet the `conditions`, or the list of them when several
+     *                           documents hold the value of the owner.
      *
      * @throws ArangoException
      * @throws BindException
      * @throws ContainerExceptionInterface
      * @throws DependencyException
+     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::OWNER`.
      * @throws NotFoundException
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
      * @throws Throwable
      */
-    public function arrayInsert( array $init = [] ) : ?object
+    public function arrayInsert( array $init = [] ) : null|array|object
     {
+        assertMatchValue( $init , __FUNCTION__ , Arango::OWNER ) ;
+
         $field  = $init[ Arango::FIELD  ] ?? null ;
         $prefix = $init[ Arango::PREFIX ] ?? AQL::DOC ;
         $side   = $init[ Arango::SIDE   ] ?? Side::RIGHT ;
@@ -382,12 +394,14 @@ trait DocumentsArrayTrait
      *     debug?      : bool
      * } $init
      *
-     * @return object|null The updated document, or null if it does not exist, or does not meet the `conditions`.
+     * @return null|array|object The updated document, null if it does not exist or does not meet the `conditions`, or the list of them when several
+     *                           documents hold the value of the owner.
      *
      * @throws ArangoException
      * @throws BindException
      * @throws ContainerExceptionInterface
      * @throws DependencyException
+     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::OWNER`.
      * @throws NotFoundException
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
@@ -395,8 +409,10 @@ trait DocumentsArrayTrait
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    public function arrayMove( array $init = [] ) : ?object
+    public function arrayMove( array $init = [] ) : null|array|object
     {
+        assertMatchValue( $init , __FUNCTION__ , Arango::OWNER ) ;
+
         $field = $init[ Arango::FIELD ] ?? null ;
 
         if ( $this->arrayMode( $field , $init ) === ArrayMode::SORTED_SET )
@@ -530,20 +546,24 @@ trait DocumentsArrayTrait
      *     debug?      : bool
      * } $init
      *
-     * @return object|null The updated document, or null if it does not exist, or does not meet the `conditions`.
+     * @return null|array|object The updated document, null if it does not exist or does not meet the `conditions`, or the list of them when several
+     *                           documents hold the value of the owner.
      *
      * @throws ArangoException
      * @throws BindException
      * @throws ContainerExceptionInterface
      * @throws DependencyException
+     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::OWNER`.
      * @throws NotFoundException
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
      * @throws Throwable
      * @throws ValidationException
      */
-    public function arrayRemove( array $init = [] ) : ?object
+    public function arrayRemove( array $init = [] ) : null|array|object
     {
+        assertMatchValue( $init , __FUNCTION__ , Arango::OWNER ) ;
+
         $field   = $init[ Arango::FIELD  ] ?? null ;
         $prefix  = $init[ Arango::PREFIX ] ?? AQL::DOC ;
         $raw     = $init[ Arango::VALUE  ] ?? null ;
@@ -614,12 +634,14 @@ trait DocumentsArrayTrait
      *     debug?      : bool
      * } $init
      *
-     * @return object|null The updated document, or null if it does not exist, or does not meet the `conditions`.
+     * @return null|array|object The updated document, null if it does not exist or does not meet the `conditions`, or the list of them when several
+     *                           documents hold the value of the owner.
      *
      * @throws ArangoException
      * @throws BindException
      * @throws ContainerExceptionInterface
      * @throws DependencyException
+     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::OWNER`.
      * @throws NotFoundException
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
@@ -627,8 +649,10 @@ trait DocumentsArrayTrait
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    public function arrayReorder( array $init = [] ) : ?object
+    public function arrayReorder( array $init = [] ) : null|array|object
     {
+        assertMatchValue( $init , __FUNCTION__ , Arango::OWNER ) ;
+
         $field   = $init[ Arango::FIELD ] ?? null ;
         $itemKey = $this->arrayItemKey( $field , $init ) ;
 
@@ -735,12 +759,14 @@ trait DocumentsArrayTrait
      *     debug?      : bool
      * } $init
      *
-     * @return object|null The updated document, or null if it does not exist, or does not meet the `conditions`.
+     * @return null|array|object The updated document, null if it does not exist or does not meet the `conditions`, or the list of them when several
+     *                           documents hold the value of the owner.
      *
      * @throws ArangoException
      * @throws BindException
      * @throws ContainerExceptionInterface
      * @throws DependencyException
+     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::OWNER`.
      * @throws NotFoundException
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
@@ -748,8 +774,10 @@ trait DocumentsArrayTrait
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    public function arrayUpdate( array $init = [] ) : ?object
+    public function arrayUpdate( array $init = [] ) : null|array|object
     {
+        assertMatchValue( $init , __FUNCTION__ , Arango::OWNER ) ;
+
         $field   = $init[ Arango::FIELD ] ?? null ;
         $itemKey = $this->arrayItemKey( $field , $init ) ;
 
@@ -1117,7 +1145,7 @@ trait DocumentsArrayTrait
      * @param string|null $found The predicate telling that the targeted element exists. When it is false, nothing is
      *                           written : neither the array, nor its counter, nor `modified`. Null writes always.
      *
-     * @return object|null
+     * @return null|array|object
      *
      * @throws ArangoException
      * @throws BindException
@@ -1128,7 +1156,7 @@ trait DocumentsArrayTrait
      * @throws ReflectionException
      * @throws Throwable
      */
-    private function runArrayUpdate( ?string $field , array $lets , string $filter , array &$binds , array $init , ?string $found = null ) : ?object
+    private function runArrayUpdate( ?string $field , array $lets , string $filter , array &$binds , array $init , ?string $found = null ) : null|array|object
     {
         $conditions = $this->resolveAqlConditions( $init ) ;
 
@@ -1157,7 +1185,10 @@ trait DocumentsArrayTrait
             $this->debugQuery( __METHOD__ , $query , $binds ) ;
         }
 
-        $document = $this->getObject( $query , $binds ) ;
+        $documents = $this->getDocuments( $query , $binds ) ;
+
+        // One value can match several documents when the key is shared : every one of them is returned and announced.
+        $document = count( $documents ) < 2 ? ( $documents[ 0 ] ?? null ) : $documents ;
 
         $this->afterUpdate?->emit( new AfterUpdate( data : $document , target : $this , context : $init ) ) ;
 

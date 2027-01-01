@@ -664,6 +664,19 @@ it alone to the `afterUpdate` signal. When it writes several documents, it now r
 - the three methods are declared `null|array|object`. A subclass that overrides one of them as `?object` and returns the result of the parent
   has to widen its own return type.
 
+#### 67. The writes of an embedded array refuse an attribute without its value, and return a list when it is shared
+
+Only the calls of `arrayInsert()`, `arrayRemove()`, `arrayMove()`, `arrayReorder()` and `arrayUpdate()` that give `Arango::KEY` with an attribute
+other than `_key`, `_id` and `_rev` are concerned. Three things to check :
+
+- when `Arango::OWNER` is missing or `null`, they throw an `InvalidArgumentException` instead of writing every document that does not have the
+  attribute. `arrayContains()` throws it too. Check the value before the call when it may be `null` ;
+- when several documents hold the value, the method returns their list instead of the first one, and the `afterUpdate` signal carries it. Code
+  that reads `$playlist->_key` after such a call, or `$notice->data->_key` in a listener, has to go through the list. In an
+  `ArrayPropertyController`, `afterArrayWrite()` runs once for each document written ;
+- the five methods are declared `null|array|object`. A subclass that overrides one of them as `?object` and returns the result of the parent
+  has to widen its own return type.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

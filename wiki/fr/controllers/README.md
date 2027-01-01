@@ -694,6 +694,7 @@ class InvoiceLinesController extends ArrayPropertyController
 
 - `$write` contient toute l'écriture : `OWNER`, `FIELD`, `VALUE`, et selon l'opération `SIDE`, `POSITION` ou `PATCH`. La valeur est déjà calculée.
 - Ces conditions ne valent **que pour l'écriture**. Ni `afterArrayWrite()`, ni la relecture du document propriétaire ne les reçoivent : l'écriture a pu changer ce qu'elles testent.
+- Quand la route trouve le document propriétaire par un attribut que plusieurs documents partagent, tous sont écrits : `afterArrayWrite()` tourne pour chacun, et la réponse montre le premier.
 - Quand rien n'a été écrit, `afterArrayWrite()` ne tourne pas, et la réponse vient de `respondNothingWritten()`. C'est un `404` par défaut : la bibliothèque ne sait pas si le document a été supprimé ou s'il ne remplit pas les conditions. À votre contrôleur de donner la vraie raison.
 - `hasItem()` n'écrit rien : ces deux méthodes ne le concernent pas.
 

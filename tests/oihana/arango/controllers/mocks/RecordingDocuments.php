@@ -39,7 +39,7 @@ class RecordingDocuments extends MockDocuments
     /**
      * @inheritDoc
      */
-    public function arrayInsert( array $init = [] ) :?object
+    public function arrayInsert( array $init = [] ) :null|array|object
     {
         $this->calls[] = [ 'arrayInsert' , $init ] ;
         return parent::arrayInsert( $init ) ;
@@ -48,7 +48,7 @@ class RecordingDocuments extends MockDocuments
     /**
      * @inheritDoc
      */
-    public function arrayMove( array $init = [] ) :?object
+    public function arrayMove( array $init = [] ) :null|array|object
     {
         $this->calls[] = [ 'arrayMove' , $init ] ;
         return parent::arrayMove( $init ) ;
@@ -57,7 +57,7 @@ class RecordingDocuments extends MockDocuments
     /**
      * @inheritDoc
      */
-    public function arrayRemove( array $init = [] ) :?object
+    public function arrayRemove( array $init = [] ) :null|array|object
     {
         $this->calls[] = [ 'arrayRemove' , $init ] ;
         return parent::arrayRemove( $init ) ;
@@ -66,7 +66,7 @@ class RecordingDocuments extends MockDocuments
     /**
      * @inheritDoc
      */
-    public function arrayReorder( array $init = [] ) :?object
+    public function arrayReorder( array $init = [] ) :null|array|object
     {
         $this->calls[] = [ 'arrayReorder' , $init ] ;
         return parent::arrayReorder( $init ) ;
@@ -75,7 +75,7 @@ class RecordingDocuments extends MockDocuments
     /**
      * @inheritDoc
      */
-    public function arrayUpdate( array $init = [] ) :?object
+    public function arrayUpdate( array $init = [] ) :null|array|object
     {
         $this->calls[] = [ 'arrayUpdate' , $init ] ;
         return parent::arrayUpdate( $init ) ;

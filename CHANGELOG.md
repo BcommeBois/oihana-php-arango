@@ -179,6 +179,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **`arrayInsert()`, `arrayRemove()`, `arrayMove()`, `arrayReorder()` and `arrayUpdate()` refuse an attribute without its
+  value, and return every document they write.** With `Arango::KEY => 'style'` and no `Arango::OWNER`, they wrote every document that has no
+  `style` : the call now throws an `InvalidArgumentException`, before any query and any signal, and `arrayContains()` refuses it too. With a
+  value several documents share, they wrote all of them, but returned the first one and gave it alone to the `afterUpdate` signal : they
+  now return and announce their list, as `update()` does. By `_key`, nothing changes. `ArrayPropertyController` still answers one document, and
+  runs `afterArrayWrite()` for each document written. `assertMatchValue()` accepts the option that holds the value. ⚠️ See `UPGRADING.md`.
+  Documented in `wiki/{fr,en}/db/arrays.md`, `wiki/{fr,en}/lifecycle-signals-cascade.md` and `wiki/{fr,en}/controllers/README.md`.
 - **2027-01-01** — **`update()`, `replace()` and `updateDate()` return every document they write.** With one value shared by several documents,
   as `[ Arango::KEY => 'city' , Arango::VALUE => 'Lyon' ]`, they wrote all of them, but returned the first one and gave it alone to the
   `afterUpdate` or `afterReplace` signal : the relations of the others (`Arango::RELATIONS`) were not written, and the level of the users of

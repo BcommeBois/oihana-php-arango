@@ -6,6 +6,7 @@ use Closure;
 
 use DI\DependencyException;
 use DI\NotFoundException;
+use InvalidArgumentException;
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
@@ -16,6 +17,8 @@ use oihana\arango\models\traits\DocumentsArrayTrait;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
+use oihana\models\notices\AfterUpdate;
+use oihana\signals\Signal;
 
 use org\schema\helpers\SchemaResolver;
 
@@ -32,7 +35,7 @@ use Throwable;
 /**
  * Bare host exposing {@see DocumentsArrayTrait}. It mounts the trait (which pulls
  * ArangoTrait + BindTrait + HasUpdateSignals) and overrides only the three fetch
- * seams — getObject(), getResult(), getFirstResult() — to capture the executed
+ * seams — getDocuments(), getResult(), getFirstResult() — to capture the executed
  * query + binds and return canned results. `bind()` / `bindCollection()` run for
  * real, so the asserted AQL and bind variables are the genuine ones.
  */
@@ -42,7 +45,7 @@ class DocumentsArrayTraitStub
 
     public string  $lastQuery    = '' ;
     public array   $lastBinds    = [] ;
-    public ?object $objectResult = null ;
+    public array   $documents    = [] ;
     public mixed   $firstResult  = 0 ;
     public array   $resultRows   = [] ;
 
@@ -87,11 +90,11 @@ class DocumentsArrayTraitStub
         return $this->arrayPositionKey( $field , $init ) ;
     }
 
-    public function getObject( string $query , array $bindVars = [] , array $options = [] , bool $raw = false , null|SchemaResolver|Closure|string $schema = null , array $context = [] ) :?object
+    public function getDocuments( string $query , array $bindVars = [] , array $options = [] , bool $raw = false , null|SchemaResolver|Closure|string $schema = null , array $context = [] ) :array
     {
         $this->lastQuery = $query ;
         $this->lastBinds = $bindVars ;
-        return $this->objectResult ;
+        return $this->documents ;
     }
 
     public function getResult( string $query , array $bindVars = [] , array $options = [] , bool $raw = false , null|SchemaResolver|Closure|string $schema = null , array $context = [] ) :?array
@@ -2107,5 +2110,78 @@ final class DocumentsArrayTraitTest extends TestCase
             Arango::CONDITIONS => [ 'doc.status == @status' ] ,
             Arango::BINDS      => [ 'status' => 'draft' , '@collection' => 'Users' ] ,
         ]) ;
+    }
+
+    /**
+     * An attribute to compare without its value would write every document that does not have it : the call is refused, and
+     * nothing is announced nor sent to the server.
+     *
+     * @param string $method The array write.
+     * @param array  $init   Its own arguments.
+     *
+     * @return void
+     */
+    #[DataProvider( 'conditionalWrites' )]
+    public function testAnAttributeWithoutAnOwnerIsRefused( string $method , array $init ) :void
+    {
+        $stub   = $this->stub() ;
+        $before = 0 ;
+        $stub->beforeUpdate = new Signal() ;
+        $stub->beforeUpdate->connect( function() use ( &$before ) :void { $before++ ; } ) ;
+
+        try
+        {
+            $stub->{ $method }( [ ...$init , Arango::FIELD => 'chapters' , Arango::KEY => 'name' ] ) ;
+            $this->fail( 'The call must be refused.' ) ;
+        }
+        catch ( InvalidArgumentException $exception )
+        {
+            $this->assertStringContainsString( $method . '() failed, the attribute "name" is given without a value (Arango::OWNER)' , $exception->getMessage() ) ;
+        }
+
+        $this->assertSame( '' , $stub->lastQuery ) ;
+        $this->assertSame( 0 , $before ) ;
+    }
+
+    /**
+     * The reading refuses it too : it would answer for a document that does not have the attribute.
+     *
+     * @return void
+     *
+     * @throws Throwable
+     */
+    public function testContainsRefusesAnAttributeWithoutAnOwner() :void
+    {
+        $this->expectException( InvalidArgumentException::class ) ;
+        $this->expectExceptionMessage( 'arrayContains() failed, the attribute "name" is given without a value (Arango::OWNER)' ) ;
+
+        $this->stub()->arrayContains( [ Arango::FIELD => 'tracks' , Arango::VALUE => 'A' , Arango::KEY => 'name' ] ) ;
+    }
+
+    /**
+     * None, one or several documents : null, the document, or their list, and the signal announces what is returned.
+     *
+     * @param string $method The array write.
+     * @param array  $init   Its own arguments.
+     *
+     * @return void
+     */
+    #[DataProvider( 'conditionalWrites' )]
+    public function testEveryDocumentWrittenIsReturnedAndAnnounced( string $method , array $init ) :void
+    {
+        $p1 = (object) [ '_key' => 'p1' ] ;
+        $p2 = (object) [ '_key' => 'p2' ] ;
+
+        foreach ( [ [ [] , null ] , [ [ $p1 ] , $p1 ] , [ [ $p1 , $p2 ] , [ $p1 , $p2 ] ] ] as [ $documents , $expected ] )
+        {
+            $stub      = $this->stub() ;
+            $announced = false ;
+            $stub->documents   = $documents ;
+            $stub->afterUpdate = new Signal() ;
+            $stub->afterUpdate->connect( function( AfterUpdate $notice ) use ( &$announced ) :void { $announced = $notice->data ; } ) ;
+
+            $this->assertSame( $expected , $stub->{ $method }( [ ...$init , Arango::FIELD => 'chapters' , Arango::KEY => 'name' , Arango::OWNER => 'Mix' ] ) ) ;
+            $this->assertSame( $expected , $announced ) ;
+        }
     }
 }
