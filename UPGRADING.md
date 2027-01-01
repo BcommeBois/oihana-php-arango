@@ -596,6 +596,15 @@ Only the models that declare this type of facet are concerned. When a request as
 
 A subclass that calls or overrides `prepareFacetIn()` or `prepareFacetListField()` drops the last parameter, `$sortable`.
 
+#### 61. The facet counts and the bounds follow `Field::WHERE`
+
+Only the models that declare `Field::WHERE` on a list, and count or measure that list, are concerned :
+
+- the counts and the bounds no longer include the elements the response leaves out ;
+- when the condition reads a variable (`aqlBindRef( 'regions' )`), `facetCounts()` and `bounds()` need it in `AQL::BINDS`, as
+  `list()` does, whatever the skin. Without it, the query fails. `DocumentsController` gives the three calls the same variables ;
+- a `Facet::FIELD` facet or a bound on the list itself, or on the object that holds it, is no longer answered.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

@@ -2,6 +2,7 @@
 
 namespace oihana\arango\db\helpers;
 
+use Closure;
 use ReflectionException;
 
 use oihana\arango\db\enums\AQL;
@@ -9,6 +10,7 @@ use oihana\arango\db\enums\Operator;
 use oihana\enums\Char;
 use oihana\exceptions\ValidationException;
 
+use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlFor;
 use function oihana\core\strings\key;
 
@@ -43,6 +45,9 @@ use function oihana\core\strings\key;
  * instead of reaching AQL. A doubled marker (`a[*][*]`) yields an empty
  * intermediate container and is rejected on that ground.
  *
+ * A hop may keep a part of its elements only : `$visible` receives the path of the list, what is read in each element and
+ * the item reference, and writes the condition that follows the `FOR`.
+ *
  * The helper deliberately stops at the hops: the root `FOR`, the shared `FILTER`
  * and the aggregation tail belong to the caller, and diverge between consumers
  * ({@see \oihana\arango\models\traits\queries\BoundsQueryTrait} collects
@@ -52,9 +57,12 @@ use function oihana\core\strings\key;
  * @param string $property The `[*]`-bearing attribute path.
  * @param string $docRef   The document reference the first hop starts from.
  * @param string $itemRef  The base name of the item variables (default `item`).
+ * @param (Closure(string,string,string):?string)|null $visible Writes the condition of a hop from the path of the list
+ *                         (`offers.tiers`), the attribute read in its elements (`amount`) and the item reference. `null` or an
+ *                         empty string keeps every element.
  *
  * @return array{0:string[],1:string} A `[ fors , value ]` pair: the `FOR` hops in
- *         order, and the reference to project (the leaf, or the innermost item
+ *         order, each one followed by its `FILTER` when it has one, and the reference to project (the leaf, or the innermost item
  *         when the path ends on a marker).
  *
  * @throws ReflectionException
@@ -72,13 +80,16 @@ use function oihana\core\strings\key;
  *
  * expandArrayPath( 'tags[*]' , 'doc' ) ;
  * // [ [ 'FOR item IN (IS_ARRAY(doc.tags) ? doc.tags : [])' ] , 'item' ]
+ *
+ * expandArrayPath( 'offers[*].price' , 'doc' , visible: fn( $list , $leaf , $item ) => $item . '.public == true' ) ;
+ * // [ [ 'FOR item IN (IS_ARRAY(doc.offers) ? doc.offers : [])' , 'FILTER item.public == true' ] , 'item.price' ]
  * ```
  *
  * @package oihana\arango\db\helpers
  * @since   1.6.0
  * @author  Marc Alcaraz
  */
-function expandArrayPath( string $property , string $docRef , string $itemRef = 'item' ) : array
+function expandArrayPath( string $property , string $docRef , string $itemRef = 'item' , ?Closure $visible = null ) : array
 {
     // Split on the marker: 'a[*].b.c[*].d' → ['a', '.b.c', '.d']. Every
     // segment but the last opens a FOR hop (relative to the previous item
@@ -97,6 +108,18 @@ function expandArrayPath( string $property , string $docRef , string $itemRef = 
         $hop       = $itemRef . ( $i === 0 ? Char::EMPTY : ( $i + 1 ) ) ;
         $fors[]    = aqlFor( [ AQL::DOC_REF => $hop , AQL::IN => aqlSafeArray( key( $container , $reference ) ) ] ) ;
         $reference = $hop ;
+
+        $condition = $visible === null ? null : $visible
+        (
+            implode( Char::EMPTY , array_slice( $segments , 0 , $i + 1 ) ) ,
+            ltrim( implode( Char::EMPTY , array_slice( $segments , $i + 1 ) ) , Char::DOT ) ,
+            $hop ,
+        ) ;
+
+        if ( $condition !== null && $condition !== Char::EMPTY )
+        {
+            $fors[] = aqlFilter( $condition ) ;
+        }
     }
 
     $leaf  = ltrim( $segments[ $last ] , Char::DOT ) ;

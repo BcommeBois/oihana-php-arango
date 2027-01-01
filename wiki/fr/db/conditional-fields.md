@@ -656,10 +656,38 @@ Contrairement à `Field::REQUIRES` (ouvert en l'absence d'authorizer), `Field::W
   donnée. Un bind manquant n'est **jamais** réinterprété en « pas de filtre » (ce serait
   *fail-open*).
 
-`Field::WHERE` agit sur la réponse, et sur elle seule. Un filtre ou une facette déclarés sur la
-même liste comparent **tous** ses éléments, y compris ceux que la réponse ne montre pas. Si ces
-éléments ne doivent pas être connus, ne déclarez la liste ni dans `AQL::FILTERS`, ni dans
-`AQL::FACETS`.
+### Ce que lisent les comptages et les bornes
+
+**La situation.** Alice a une adresse à Lyon, dans le sud, et une à Lille, dans le nord. Bob habite
+Lyon. L'appelant n'a droit qu'au sud : la réponse montre deux fois Lyon, jamais Lille.
+
+Les [comptages de facettes](facets.md#compteurs-de-facettes-facetcounts) et les
+[bornes](bounds.md) suivent la même règle, sans rien déclarer de plus :
+
+| Demande | Résultat |
+|---|---|
+| `?facetCounts=city`, sur `addresses[*].city` | Lyon : 2. Lille n'apparaît pas |
+| `?bounds=size`, sur `addresses[*].size` | les surfaces de Lyon seulement |
+
+```aql
+FOR item IN (IS_ARRAY(doc.addresses) ? doc.addresses : [])
+FILTER item.region IN @allowedRegions
+COLLECT value = item.city WITH COUNT INTO count
+```
+
+- **Donnez la variable à ces appels aussi.** `facetCounts()` et `bounds()` lisent `AQL::BINDS`, comme
+  `list()`. Sans `allowedRegions`, la requête échoue : elle n'ouvre jamais la liste.
+- **Une règle déclarée pour un skin vaut pour tous**, même quand la requête en demande un autre.
+- **Si deux champs lisent la même liste**, un élément compte dès que l'un des deux le montre.
+- **Une valeur qui contient la liste entière est écartée** : une facette `Facet::FIELD` sur
+  `addresses`, ou sur l'objet qui la contient, montrerait les éléments masqués.
+- **Une facette calculée (`Facet::EXPRESSION`) n'est pas concernée** : elle lit ce que votre fonction
+  écrit. C'est à elle de poser la condition.
+
+⚠ Un filtre, une facette demandée par `?facets=`, une recherche ou un tri sur la même liste comparent
+encore **tous** ses éléments, y compris ceux que la réponse ne montre pas. Si ces éléments ne doivent
+pas être connus, ne déclarez la liste ni dans `AQL::FILTERS`, ni dans `AQL::FACETS`, ni dans
+`AQL::SEARCHABLE`, ni dans `AQL::SORTABLE`.
 
 Le câblage applicatif (résoudre la liste, injecter les binds) se fait **hors** de la librairie,
 dans le projet consommateur.

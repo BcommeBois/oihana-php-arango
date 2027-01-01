@@ -729,6 +729,7 @@ LET currency = (FOR doc IN @@products FILTER doc.category == @0
 - **Chaque `[*]` est une boucle `FOR`**, donc les tableaux d'objets imbriqués sont comptés par feuille ; le chemin entre deux marqueurs descend à l'intérieur de l'élément (`a[*].b.c[*].d`).
 - Le conteneur et le sous-champ sont gardés par [`assertAttributeName`](helpers.md#garde-anti-injection--isattributename--assertattributename) : un chemin dangereux fait échouer la facette, sans jamais atteindre l'AQL.
 - `offers[*]` sans sous-champ compte l'élément lui-même (comme une facette `IN` simple).
+- Si la projection ne montre qu'une partie de la liste (`Field::WHERE`), **seuls les éléments montrés sont comptés** — voir [Ce que lisent les comptages et les bornes](conditional-fields.md#ce-que-lisent-les-comptages-et-les-bornes).
 
 Les tableaux imbriqués se déplient d'un cran par marqueur — ex. `offers[*].prices[*].currency` :
 

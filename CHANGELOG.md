@@ -179,6 +179,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **The facet counts and the bounds read only the elements the response shows.** A list projected with `Field::WHERE`
+  leaves some elements out, but `facetCounts()` and `bounds()` read all of them : they gave the city of a hidden address, or the price
+  of a hidden offer. Each `[*]` hop now carries the condition of its list. A dimension or a bound whose value holds such a list
+  whole is left out, and so is one on a related document whose model is named. `visibleItems()`, `holdsRestrictedList()` and
+  `fieldSource()` are added, and `expandArrayPath()` accepts a condition for each hop. The filters, the facets of a request, the
+  search and the sort do not follow the condition. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/conditional-fields.md`.
 - **2027-01-01** — **A `Facet::LIST_FIELD_SORTED` facet orders the list, and no longer cancels the conditions that follow it.** It wrote
   its `SORT` in the middle of the `FILTER` : another facet, the filter, the search and the conditions of the call, written after
   it, became a part of the sort and restricted nothing. `list()`, `stream()`, `count()`, `last()`, `facetCounts()` and `bounds()` read too many

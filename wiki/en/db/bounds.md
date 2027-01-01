@@ -163,6 +163,7 @@ RETURN MERGE( __bounds, { price: price } )
 
 - The aggregates are **conjunctive**: computed over the **already-filtered** set (same `?filter` / `?facets` / `?search` as the list). With an active [View search](search/overview.md), the sub-query iterates the View with the **same `SEARCH`** as the list, so the bounds reflect exactly the displayed set.
 - **Each `[*]` is a `FOR` loop**; nested arrays unwind one hop per marker (`offers[*].tiers[*].amount`).
+- When the projection shows only a part of the list (`Field::WHERE`), **only the elements it shows are measured** — see [What the counts and the bounds read](conditional-fields.md#what-the-counts-and-the-bounds-read).
 - The container and the sub-field are guarded by [`assertAttributeName`](helpers.md#injection-guard--isattributename--assertattributename): a dangerous path fails the bound, never reaching the AQL.
 
 > This is the optimum reachable through `COLLECT`: bounding six flat fields costs **one** pass, not six. To turn the list itself into an aggregation, see [Grouping `?groupBy=`](grouping.md).

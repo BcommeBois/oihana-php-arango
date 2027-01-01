@@ -45,12 +45,13 @@ use function oihana\arango\db\operations\aqlLimit;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operations\aqlSort;
 use function oihana\arango\db\helpers\aqlDocument;
-use function oihana\arango\db\helpers\aqlSafeArray;
 use function oihana\arango\models\helpers\facets\resolveFacetJoin;
 use function oihana\arango\models\helpers\isAttributeAuthorized;
 use function oihana\arango\models\helpers\isAuthorized;
+use function oihana\arango\models\helpers\permissions\holdsRestrictedList;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
+use function oihana\arango\models\helpers\permissions\visibleItems;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
 
@@ -233,13 +234,24 @@ trait FacetCountsQueryTrait
 
             // A linked facet counts the values of the related document : its locks count
             // too, when the facet names its model (AQL::MODEL).
-            if ( in_array( $facet[ Facet::TYPE ] ?? null , [ Facet::EDGE , Facet::JOIN ] , true )
-              && !isReadAuthorized( $facet[ Facet::VALUE ] ?? Schema::_KEY , facetTargetProjections( $facet , $this->container ) , $init ) )
+            $type   = $facet[ Facet::TYPE ] ?? Facet::FIELD ;
+            $linked = in_array( $type , [ Facet::EDGE , Facet::JOIN ] , true ) ;
+            $value  = $facet[ Facet::VALUE ] ?? Schema::_KEY ;
+            $target = $linked ? facetTargetProjections( $facet , $this->container ) : modelProjections( $this ) ;
+
+            if ( $linked && !isReadAuthorized( $value , $target , $init ) )
             {
                 continue ;
             }
 
-            $subquery = $this->buildFacetCountSubquery( $facet , $dimension , $for , $filter , $docRef , $bindVars , $limitOverride ) ;
+            // A value that holds a list the response restricts (Field::WHERE) would give the elements it leaves out. An
+            // unwound list is counted on its visible elements. A computed facet reads what its function writes.
+            if ( !isset( $facet[ Facet::EXPRESSION ] ) && holdsRestrictedList( $linked ? $value : $this->countedPath( $facet , $dimension ) , $target ) )
+            {
+                continue ;
+            }
+
+            $subquery = $this->buildFacetCountSubquery( $facet , $dimension , $for , $filter , $docRef , $bindVars , $init , $limitOverride ) ;
             if ( $subquery === null )
             {
                 continue ; // unsupported facet type (v1)
@@ -268,6 +280,7 @@ trait FacetCountsQueryTrait
      * @param string|null $filter The shared `FILTER` clause.
      * @param string $docRef The document reference.
      * @param array $bindVars The bind variables, populated by reference by a computed facet.
+     * @param array $init The request-level init, which carries the authorizer.
      * @param int|false|null $limitOverride The request-level bucket limit
      *                         (`Arango::FACET_COUNTS_LIMIT`): an integer overriding
      *                         the declaration, `false` for explicitly unlimited, or
@@ -281,10 +294,10 @@ trait FacetCountsQueryTrait
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    private function buildFacetCountSubquery( array $facet , string $key , string $for , ?string $filter , string $docRef , array &$bindVars , int|false|null $limitOverride = null ) :?string
+    private function buildFacetCountSubquery( array $facet , string $key , string $for , ?string $filter , string $docRef , array &$bindVars , array $init , int|false|null $limitOverride = null ) :?string
     {
         $type     = $facet[ Facet::TYPE     ] ?? Facet::FIELD ;
-        $property = $facet[ Facet::PROPERTY ] ?? $key ;
+        $property = $this->countedPath( $facet , $key ) ;
 
         // `SORT count DESC, value ASC`. The second criterion is not decoration:
         // ordering by the count alone leaves buckets of equal count in whatever
@@ -353,6 +366,8 @@ trait FacetCountsQueryTrait
             ]) ;
         }
 
+        // A list of values is unwound the same way : its path ends with the marker, see countedPath().
+        //
         // An object-array sub-field is declared with the `[*]` expansion marker
         // (e.g. `offers[*].priceCurrency`). Unlike `?filter=` / `?search`, which
         // flatten the path, a facet count must *unwind* the array with a FOR and
@@ -366,7 +381,13 @@ trait FacetCountsQueryTrait
         {
             // One FOR hop per `[*]`, then the projected leaf — shared with the
             // bounds sub-query, which unwinds the same way before its own tail.
-            [ $fors , $value ] = expandArrayPath( $property , $docRef , self::FACET_COUNT_ITEM ) ;
+            [ $fors , $value ] = expandArrayPath
+            (
+                $property ,
+                $docRef ,
+                self::FACET_COUNT_ITEM ,
+                fn( string $list , string $leaf , string $item ) :?string => visibleItems( $list , $leaf , modelProjections( $this ) , $item , $init ) ,
+            ) ;
 
             return compile
             ([
@@ -388,18 +409,25 @@ trait FacetCountsQueryTrait
                 ...$this->facetCountCollect( key( $property , $docRef ) , $sort , null , $limit ) ,
             ]) ,
 
-            Facet::IN , Facet::LIST , Facet::LIST_FIELD , Facet::LIST_FIELD_SORTED => compile
-            ([
-                $for ,
-                $filter ,
-                // A document where the list is missing, null or not an array counts nothing :
-                // a bare FOR over it is an AQL error (1563) that fails the whole query.
-                aqlFor( [ AQL::DOC_REF => self::FACET_COUNT_ITEM , AQL::IN => aqlSafeArray( key( $property , $docRef ) ) ] ) ,
-                ...$this->facetCountCollect( self::FACET_COUNT_ITEM , $sort , $distinctKey , $limit ) ,
-            ]) ,
-
             default => null ,
         } ;
+    }
+
+    /**
+     * The path a dimension counts. The facets of the `Facet::IN` family count each element of their list : their path then ends with
+     * the `[*]` marker, unless it already has one.
+     *
+     * @param array  $facet The facet definition (`Facet::TYPE`, `Facet::PROPERTY`).
+     * @param string $key   The facet key (default property).
+     *
+     * @return string
+     */
+    private function countedPath( array $facet , string $key ) :string
+    {
+        $path = (string) ( $facet[ Facet::PROPERTY ] ?? $key ) ;
+        $list = in_array( $facet[ Facet::TYPE ] ?? null , [ Facet::IN , Facet::LIST , Facet::LIST_FIELD , Facet::LIST_FIELD_SORTED ] , true ) ;
+
+        return $list && !str_contains( $path , Operator::ARRAY_EXPANSION ) ? $path . Operator::ARRAY_EXPANSION : $path ;
     }
 
     /**

@@ -180,4 +180,32 @@ final class ExpandArrayPathTest extends TestCase
 
         expandArrayPath( 'offers[*].price OR 1==1' , AQL::DOC ) ;
     }
+
+    /**
+     * Each hop is told the path of its list, what is read below it and the name of its element.
+     */
+    public function testAHopKeepsAPartOfItsElements() :void
+    {
+        $calls   = [] ;
+        $visible = static function( string $list , string $leaf , string $item ) use ( &$calls ) :?string
+        {
+            $calls[] = [ $list , $leaf , $item ] ;
+            return match( $list ) { 'a' => $item . '.public == true' , 'a.b.c' => '' , default => null } ;
+        } ;
+
+        $this->assertSame
+        (
+            [
+                [
+                    'FOR item IN (IS_ARRAY(doc.a) ? doc.a : [])' ,
+                    'FILTER item.public == true' ,
+                    'FOR item2 IN (IS_ARRAY(item.b.c) ? item.b.c : [])' ,
+                    'FOR item3 IN (IS_ARRAY(item2.d) ? item2.d : [])' ,
+                ] ,
+                'item3' ,
+            ] ,
+            expandArrayPath( 'a[*].b.c[*].d[*]' , 'doc' , visible : $visible ) ,
+        ) ;
+        $this->assertSame( [ [ 'a' , 'b.c.d' , 'item' ] , [ 'a.b.c' , 'd' , 'item2' ] , [ 'a.b.c.d' , '' , 'item3' ] ] , $calls ) ;
+    }
 }

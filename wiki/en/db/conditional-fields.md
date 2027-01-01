@@ -642,9 +642,38 @@ Unlike `Field::REQUIRES` (open when no authorizer is present), `Field::WHERE` **
 - a bind **missing** from the final map → the AQL query **fails** (ArangoDB error) → no data.
   A missing bind is **never** reinterpreted as "no filter" (that would be fail-open).
 
-`Field::WHERE` acts on the response, and on it alone. A filter or a facet declared on the same list
-compares **all** its elements, including the ones the response does not show. When those elements
-must not be known, declare the list neither in `AQL::FILTERS` nor in `AQL::FACETS`.
+### What the counts and the bounds read
+
+**The situation.** Alice has an address in Lyon, in the south, and one in Lille, in the north. Bob lives
+in Lyon. The caller is only allowed the south: the response shows Lyon twice, never Lille.
+
+The [facet counts](facets.md#facet-counts-facetcounts) and the [bounds](bounds.md) follow the same
+rule, with nothing more to declare:
+
+| Request | Result |
+|---|---|
+| `?facetCounts=city`, on `addresses[*].city` | Lyon: 2. Lille does not appear |
+| `?bounds=size`, on `addresses[*].size` | the sizes of Lyon only |
+
+```aql
+FOR item IN (IS_ARRAY(doc.addresses) ? doc.addresses : [])
+FILTER item.region IN @allowedRegions
+COLLECT value = item.city WITH COUNT INTO count
+```
+
+- **Give the variable to these calls too.** `facetCounts()` and `bounds()` read `AQL::BINDS`, as
+  `list()` does. Without `allowedRegions`, the query fails: it never opens the list.
+- **A rule declared for one skin holds for all of them**, even when the request asks for another one.
+- **When two fields read the same list**, an element counts as soon as one of them shows it.
+- **A value that holds the whole list is left out**: a `Facet::FIELD` facet on `addresses`, or on the
+  object that holds it, would show the hidden elements.
+- **A computed facet (`Facet::EXPRESSION`) is not concerned**: it reads what your function writes. The
+  function has to set the condition itself.
+
+⚠ A filter, a facet asked for with `?facets=`, a search or a sort on the same list still compares
+**all** its elements, including the ones the response does not show. When those elements must not be
+known, declare the list in none of `AQL::FILTERS`, `AQL::FACETS`, `AQL::SEARCHABLE` and
+`AQL::SORTABLE`.
 
 The application wiring (resolving the list, injecting the binds) happens **outside** the library,
 in the consumer project.

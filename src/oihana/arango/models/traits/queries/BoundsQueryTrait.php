@@ -46,8 +46,10 @@ use function oihana\arango\models\helpers\edges\filterVertexExists;
 use function oihana\arango\models\helpers\facets\facetTargetProjections;
 use function oihana\arango\models\helpers\facets\resolveFacetDirection;
 use function oihana\arango\models\helpers\isAuthorized;
+use function oihana\arango\models\helpers\permissions\holdsRestrictedList;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
+use function oihana\arango\models\helpers\permissions\visibleItems;
 use function oihana\arango\models\helpers\resolveJoinAnchor;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
@@ -223,14 +225,26 @@ trait BoundsQueryTrait
 
             // A linked measure also follows the locks of the related document, when the
             // bound names its model (AQL::MODEL) : the collection alone leads to none.
-            if ( $sources !== null && !isReadAuthorized( $definition[ Bound::VALUE ] , facetTargetProjections( $definition , $this->container ) , $init ) )
+            if ( $sources !== null )
+            {
+                $projections = facetTargetProjections( $definition , $this->container ) ;
+
+                if ( !isReadAuthorized( $definition[ Bound::VALUE ] , $projections , $init ) || holdsRestrictedList( $definition[ Bound::VALUE ] , $projections ) )
+                {
+                    continue ;
+                }
+            }
+
+            // A value that holds a list the response restricts (Field::WHERE) would give the
+            // elements it leaves out. An unwound list is measured on its visible elements.
+            elseif ( holdsRestrictedList( $property , modelProjections( $this ) ) )
             {
                 continue ;
             }
 
             if ( $sources !== null || str_contains( $property , Operator::ARRAY_EXPANSION ) )
             {
-                $subquery     = $this->buildBoundsSubquery( $property , $definition , $for , $filter , $docRef , $sources ) ;
+                $subquery     = $this->buildBoundsSubquery( $property , $definition , $for , $filter , $docRef , $init , $sources ) ;
                 $lets[]       = aqlLet( $field , first( betweenParentheses( $subquery ) ) ) ;
                 $mergeParts[] = $field . Char::COLON . Char::SPACE . $field ;
                 continue ;
@@ -433,6 +447,7 @@ trait BoundsQueryTrait
      * @param string $for The pre-built root `FOR` segment.
      * @param string|null $filter The shared `FILTER` clause.
      * @param string $docRef The document reference.
+     * @param array $init The request-level init, which carries the authorizer.
      * @param array|null $sources The pre-resolved `[ fragments , measure ]` pair
      *                            of a **linked** bound, or null to unwind the
      *                            `[*]` path instead.
@@ -443,14 +458,20 @@ trait BoundsQueryTrait
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    private function buildBoundsSubquery( string $property , array $definition , string $for , ?string $filter , string $docRef , ?array $sources = null ) :string
+    private function buildBoundsSubquery( string $property , array $definition , string $for , ?string $filter , string $docRef , array $init , ?array $sources = null ) :string
     {
         // A linked bound arrives with its source already resolved (a traversal or
         // a join); otherwise one FOR hop per `[*]`, then the projected leaf —
         // shared with the facet count sub-query, which unwinds the same way
         // before its own tail. Either way the tail below is identical, which is
         // what keeps the exclusion options working on both.
-        [ $fors , $value ] = $sources ?? expandArrayPath( $property , $docRef , self::BOUND_ITEM ) ;
+        [ $fors , $value ] = $sources ?? expandArrayPath
+        (
+            $property ,
+            $docRef ,
+            self::BOUND_ITEM ,
+            fn( string $list , string $leaf , string $item ) :?string => visibleItems( $list , $leaf , modelProjections( $this ) , $item , $init ) ,
+        ) ;
 
         $aggregate =
         [
