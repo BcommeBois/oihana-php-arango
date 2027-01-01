@@ -434,7 +434,7 @@ What is not declared is closed, but the refusal does not always show:
 
 | What is missing | What happens |
 |---|---|
-| `AQL::DATABASE`, or an unknown identifier | The model is built. The first query fails: `Call to a member function prepare() on null`. |
+| `AQL::DATABASE`, or an unknown identifier | The model is built. The first query fails, and the message names the cause: [see below](#without-a-database-the-first-query-fails). |
 | `AQL::COLLECTION` | The model is built. The first query is refused by the server, error 400. |
 | `AQL::FIELDS` | The whole document is returned, **with all its attributes**. |
 | `AQL::SCHEMA` | Each document is a `stdClass`. |
@@ -446,6 +446,34 @@ What is not declared is closed, but the refusal does not always show:
 | the relation of a `Filter::EDGES` or `Filter::JOIN` field | The read fails: the server answers that the collection does not exist, error 404. |
 
 ⚠ **Without `AQL::FIELDS`, nothing is hidden.** An attribute added to the database later reaches the client at once. Always declare your fields when the model is served to the outside.
+
+### Without a database, the first query fails
+
+**The situation.** A letter is missing in the name of the database.
+
+```php
+$users = new Documents( $container ,
+[
+    AQL::COLLECTION => 'users' ,
+    AQL::DATABASE   => 'arngo' , // instead of 'arango'
+]) ;
+
+$users->list() ;
+// Error : The model of the collection "users" has no database : "arngo" is not in the container.
+```
+
+The end of the message says what is missing:
+
+| What is written | The end of the message |
+|---|---|
+| nothing, or an empty text | `AQL::DATABASE is not declared.` |
+| a name the container does not know | `"arngo" is not in the container.` |
+| the name of another service | `"logger" is not an ArangoDB object in the container.` |
+| another object | `AQL::DATABASE is neither an identifier nor an ArangoDB object.` |
+
+- **The error is a PHP `Error`, not an `Exception`.** The declaration is at fault, not the request of the client: the controllers do not catch it and do not show this message.
+- **With `AQL::INDEXES`, the error comes as soon as the model is built.** The model then tries to create the collection and its indexes. With `AQL::LAZY => false`, it creates nothing, and the error waits for the first query.
+- **A few methods answer without an error.** `collectionExists()`, `collectionCreate()` and `truncate()` return `false`, and `diagnose()` reports `no database available`.
 
 ## When a key is misspelt
 

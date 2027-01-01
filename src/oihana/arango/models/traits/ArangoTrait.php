@@ -3,6 +3,7 @@
 namespace oihana\arango\models\traits;
 
 use Closure;
+use Error;
 use Generator;
 use oihana\arango\db\enums\AQL;
 use ReflectionException;
@@ -62,6 +63,11 @@ trait ArangoTrait
      * @var string|null
      */
     public ?string $collection ;
+
+    /**
+     * Why there is no database, told by {@see getDatabase()}.
+     */
+    protected string $databaseFault = 'AQL::DATABASE is not declared.' ;
 
     /**
      * What the server measured of the last query this model ran — its statistics, its warnings
@@ -199,7 +205,7 @@ trait ArangoTrait
      */
     public function createIndex( string|Collection $collection, IndexDefinition|IndexOptions|array $indexOptions ) :?array
     {
-        return $this->arangodb->createIndex( $collection , $indexOptions ) ;
+        return $this->getDatabase()->createIndex( $collection , $indexOptions ) ;
     }
 
     /**
@@ -230,16 +236,27 @@ trait ArangoTrait
      */
     public function foundRows():int
     {
-        return $this->fullCount ?? $this->arangodb->getFoundRows() ;
+        return $this->fullCount ?? $this->getDatabase()->getFoundRows() ;
     }
 
     /**
      * Returns the ArangoDB database singleton reference.
+     *
+     * A model is built without a database, and fails on its first query. The failure is an {@see Error} : the
+     * declaration is at fault, not the request, and no controller answers its message to a client.
+     *
      * @return ArangoDB
+     *
+     * @throws Error When there is no database : the message names the collection, and what was declared.
      */
     public function getDatabase():ArangoDB
     {
-        return $this->arangodb ;
+        return $this->arangodb ?? throw new Error( sprintf
+        (
+            '%s has no database : %s' ,
+            isset( $this->collection ) ? sprintf( 'The model of the collection "%s"' , $this->collection ) : static::class ,
+            $this->databaseFault
+        )) ;
     }
 
     /**
@@ -253,7 +270,7 @@ trait ArangoTrait
      */
     public function getExtra():array
     {
-        return $this->extra ?? $this->arangodb->getExtra() ;
+        return $this->extra ?? $this->getDatabase()->getExtra() ;
     }
 
     /**
@@ -365,7 +382,7 @@ trait ArangoTrait
      */
     public function explain( AqlQuery|string $query , array $bindVars = [] , array $options = [] ) : ExplainResult
     {
-        return $this->arangodb->explain( $query , $bindVars , $options ) ;
+        return $this->getDatabase()->explain( $query , $bindVars , $options ) ;
     }
 
     /**
@@ -692,12 +709,23 @@ trait ArangoTrait
     {
         $database = $init[ AQL::DATABASE ] ?? null ;
 
-        if( is_string( $database ) && $database != Char::EMPTY && $container?->has( $database ) )
+        $name     = is_string( $database ) && $database !== Char::EMPTY ? $database : null ;
+        $known    = $name !== null && $container?->has( $name ) ;
+
+        if( $known )
         {
-            $database = $container->get( $database ) ;
+            $database = $container->get( $name ) ;
         }
 
         $this->arangodb = $database instanceof ArangoDB ? $database : $this->arangodb ;
+
+        $this->databaseFault = match( true )
+        {
+            $known                                          => sprintf( '"%s" is not an ArangoDB object in the container.' , $name ) ,
+            $name !== null                                  => sprintf( '"%s" is not in the container.' , $name ) ,
+            $database === null || $database === Char::EMPTY => 'AQL::DATABASE is not declared.' ,
+            default                                         => 'AQL::DATABASE is neither an identifier nor an ArangoDB object.' ,
+        } ;
 
         return $this ;
     }
@@ -787,7 +815,7 @@ trait ArangoTrait
     {
         $bindVars = $this->pruneOptionalBinds( $query , $bindVars , $optionalBinds ) ;
 
-        $this->arangodb->prepare
+        $this->getDatabase()->prepare
         ([
             CursorField::QUERY     => $query ,
             CursorField::BIND_VARS => $bindVars ,

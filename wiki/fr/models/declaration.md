@@ -434,7 +434,7 @@ Ce qui n'est pas déclaré est fermé, mais le refus ne se voit pas toujours :
 
 | Ce qui manque | Ce qui se passe |
 |---|---|
-| `AQL::DATABASE`, ou un identifiant inconnu | La construction réussit. La première requête échoue : `Call to a member function prepare() on null`. |
+| `AQL::DATABASE`, ou un identifiant inconnu | La construction réussit. La première requête échoue, et le message nomme la cause : [voir ci-dessous](#sans-base-la-première-requête-échoue). |
 | `AQL::COLLECTION` | La construction réussit. La première requête est refusée par le serveur, erreur 400. |
 | `AQL::FIELDS` | Le document entier est rendu, **avec tous ses attributs**. |
 | `AQL::SCHEMA` | Chaque document est un `stdClass`. |
@@ -446,6 +446,34 @@ Ce qui n'est pas déclaré est fermé, mais le refus ne se voit pas toujours :
 | la relation d'un champ `Filter::EDGES` ou `Filter::JOIN` | La lecture échoue : le serveur répond que la collection n'existe pas, erreur 404. |
 
 ⚠ **Sans `AQL::FIELDS`, rien n'est caché.** Un attribut ajouté plus tard à la base arrive aussitôt chez le client. Déclarez toujours vos champs quand le modèle est servi à l'extérieur.
+
+### Sans base, la première requête échoue
+
+**La situation.** Une lettre manque dans le nom de la base.
+
+```php
+$users = new Documents( $container ,
+[
+    AQL::COLLECTION => 'users' ,
+    AQL::DATABASE   => 'arngo' , // au lieu de 'arango'
+]) ;
+
+$users->list() ;
+// Error : The model of the collection "users" has no database : "arngo" is not in the container.
+```
+
+La fin du message dit ce qui manque :
+
+| Ce qui est écrit | La fin du message |
+|---|---|
+| rien, ou un texte vide | `AQL::DATABASE is not declared.` |
+| un nom que le conteneur ne connaît pas | `"arngo" is not in the container.` |
+| le nom d'un autre service | `"logger" is not an ArangoDB object in the container.` |
+| un autre objet | `AQL::DATABASE is neither an identifier nor an ArangoDB object.` |
+
+- **L'erreur est une `Error` de PHP, pas une `Exception`.** La déclaration est en cause, pas la demande du client : les contrôleurs ne l'attrapent pas et ne montrent pas ce message.
+- **Avec `AQL::INDEXES`, l'erreur arrive dès la construction.** Le modèle cherche alors à créer la collection et ses index. Avec `AQL::LAZY => false`, il ne crée rien, et l'erreur attend la première requête.
+- **Quelques méthodes répondent sans erreur.** `collectionExists()`, `collectionCreate()` et `truncate()` rendent `false`, et `diagnose()` signale `no database available`.
 
 ## Quand une clé est mal écrite
 

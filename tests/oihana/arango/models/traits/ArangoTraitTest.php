@@ -6,13 +6,19 @@ use Closure;
 
 use DI\Container;
 
+use Error;
+
 use Generator;
 
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
+
+use stdClass;
 
 use oihana\arango\clients\collection\indexes\InvertedIndex;
 use oihana\arango\clients\cursor\enums\CursorField;
@@ -25,6 +31,8 @@ use oihana\arango\db\options\indexes\PersistentIndexOptions;
 use oihana\arango\enums\Arango;
 use oihana\arango\enums\Field;
 use oihana\arango\enums\Filter;
+use oihana\arango\models\Documents;
+use oihana\arango\models\Edges;
 use oihana\arango\models\traits\ArangoTrait;
 
 use oihana\models\enums\Alter;
@@ -810,6 +818,76 @@ class ArangoTraitTest extends TestCase
         $host->initializeDatabase( [ Arango::DATABASE => 'missing' ] , new Container() ) ;
 
         $this->assertNull( $host->rawDatabase() ) ;
+    }
+
+    /**
+     * @return array<string,array{0:array,1:string}> What is declared, and the end of the message.
+     */
+    public static function withoutDatabase() :array
+    {
+        return
+        [
+            'not declared'          => [ []                                     , 'AQL::DATABASE is not declared.' ] ,
+            'an empty name'         => [ [ Arango::DATABASE => '' ]             , 'AQL::DATABASE is not declared.' ] ,
+            'an unknown name'       => [ [ Arango::DATABASE => 'arngo' ]        , '"arngo" is not in the container.' ] ,
+            'the name of a service' => [ [ Arango::DATABASE => 'logger' ]       , '"logger" is not an ArangoDB object in the container.' ] ,
+            'another object'        => [ [ Arango::DATABASE => new stdClass() ] , 'AQL::DATABASE is neither an identifier nor an ArangoDB object.' ] ,
+        ] ;
+    }
+
+    /**
+     * The model is built, and every call that needs the database says what is missing.
+     */
+    #[DataProvider( 'withoutDatabase' )]
+    public function testTheFirstQueryNamesTheMissingDatabase( array $init , string $cause ) :void
+    {
+        $container = new Container() ;
+        $container->set( LoggerInterface::class , new NullLogger() ) ;
+        $container->set( 'logger'               , new NullLogger() ) ;
+
+        $models =
+        [
+            new Documents( $container , [ AQL::COLLECTION => 'users' , AQL::LAZY => true , ...$init ] ) ,
+            new Edges    ( $container , [ AQL::COLLECTION => 'users' , AQL::LAZY => true , ...$init ] ) ,
+        ] ;
+
+        foreach ( $models as $model )
+        {
+            $calls =
+            [
+                'createIndex' => fn() => $model->createIndex( 'users' , [ 'type' => 'persistent' , 'fields' => [ 'name' ] ] ) ,
+                'explain'     => fn() => $model->explain( 'RETURN 1' ) ,
+                'foundRows'   => fn() => $model->foundRows() ,
+                'getDatabase' => fn() => $model->getDatabase() ,
+                'getExtra'    => fn() => $model->getExtra() ,
+                'insert'      => fn() => $model->insert( [ Arango::DOC => [ 'name' => 'Alice' ] ] ) ,
+                'list'        => fn() => $model->list() ,
+            ] ;
+
+            foreach ( $calls as $name => $call )
+            {
+                try
+                {
+                    $call() ;
+                    $this->fail( $name . ' needs a database.' ) ;
+                }
+                catch ( Error $error )
+                {
+                    $this->assertSame( 'The model of the collection "users" has no database : ' . $cause , $error->getMessage() , $name ) ;
+                }
+            }
+        }
+    }
+
+    /**
+     * A command uses the trait without a collection : the message names its class.
+     */
+    public function testWithoutACollectionTheMessageNamesTheClass() :void
+    {
+        $this->expectException( Error::class ) ;
+        $this->expectExceptionMessage( ArangoTraitHost::class . ' has no database : AQL::DATABASE is not declared.' ) ;
+
+        new ArangoTraitHost( null )->getDatabase() ;
     }
 
     /**

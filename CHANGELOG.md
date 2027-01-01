@@ -182,6 +182,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **A model without a database says so.** Its first query stopped on `Call to a member function prepare() on null`. The message now
+  names the collection and the cause : `AQL::DATABASE` is not declared, the container does not know the name, or what it holds is not an `ArangoDB`
+  object. Nothing else moves : the model is still built without a database, unless it has indexes to create, and the failure is still an
+  `Error`, which no controller shows to a client.
+  Documented in `wiki/{fr,en}/models/declaration.md`.
 - **2027-01-01** — **`injectFilter()` takes every form of `alt`.** It accepted a text alone : a list (`[ 'left' , 3 ]`) and a chain signed with
   `trustedAlt()`, the call the filter page showed, stopped on a `TypeError`, and `injectFilters()` did the same. Both now take a name, a list, an
   object for the two sides or a signed chain, as `injectFilterGroup()` already did. The parameters of a chain that is not signed are bound.
