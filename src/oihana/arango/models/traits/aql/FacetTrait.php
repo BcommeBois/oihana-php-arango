@@ -42,6 +42,7 @@ use function oihana\arango\models\helpers\isAuthorized;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\arango\models\helpers\permissions\visibleKey;
+use function oihana\core\date\formatDates;
 use function oihana\core\strings\predicates;
 
 /**
@@ -162,7 +163,7 @@ trait FacetTrait
     )
     :?string
     {
-        $facets = $init[ Arango::FACETS ] ?? null ;
+        $facets = formatDates( $init[ Arango::FACETS ] ?? null ) ;
         if( !is_array( $facets ) || $facets === [] )
         {
             return Char::EMPTY ;
@@ -292,7 +293,7 @@ trait FacetTrait
      */
     private function rankedFacets( array $init ) :array
     {
-        $facets = $init[ Arango::FACETS ] ?? null ;
+        $facets = formatDates( $init[ Arango::FACETS ] ?? null ) ;
         $ranked = [] ;
 
         foreach( is_array( $facets ) ? $facets : [] as $key => $value )

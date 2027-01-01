@@ -72,6 +72,7 @@ Chaque facette se donne par son nom :
 
 - **Préférez une liste à un texte avec des virgules.** Les deux sont acceptés, mais un texte est coupé à chaque virgule. Une ville qui en contient une, comme `'Saint-Denis, Réunion'`, ne se donne donc que dans une liste.
 - ⚠ **Donnez un tableau, pas un texte JSON.** Un texte est ignoré sans erreur : la liste entière est rendue.
+- **Une date se donne en texte ou avec un objet `DateTime`**, comme dans un filtre : voir [Une date en PHP](filter.md#une-date-en-php).
 - **Une facette non déclarée est refusée**, comme dans l'adresse : une `RequestValidationException`, de code `400`.
 
 Pour compter les documents de chaque valeur, voir [`facetCounts()`](../models/reading.md#facetcounts--compter-par-valeur). Votre code appelle le modèle sans passer par le contrôleur : voir [ce qui est alors à sa charge](search-and-filtering.md#appeler-le-modèle-depuis-votre-code).

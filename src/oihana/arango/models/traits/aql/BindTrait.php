@@ -11,6 +11,7 @@ use oihana\traits\QueryIDTrait;
 
 use function oihana\arango\db\binds\aqlBind;
 use function oihana\arango\db\binds\aqlBindCollection;
+use function oihana\core\date\formatDates;
 
 /**
  * Provides methods to bind values and collections to AQL query variables.
@@ -47,6 +48,8 @@ trait BindTrait
      * server and is invisible to any assertion made on the emitted AQL — which is
      * why the closure is built here, once, rather than at each reading point.
      *
+     * A `DateTime` object given as a parameter is bound as text ({@see formatDates()}).
+     *
      * @param array|null $binds Reference to the array of existing bind variables; a `null` is initialised in place.
      *
      * @return callable(mixed):string A callable registering a value and returning its `@name`.
@@ -57,7 +60,7 @@ trait BindTrait
 
         return function( mixed $value ) use ( &$binds ) :string
         {
-            return $this->bind( $value , $binds ) ;
+            return $this->bind( formatDates( $value ) , $binds ) ;
         } ;
     }
 

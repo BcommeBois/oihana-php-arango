@@ -9,6 +9,7 @@ use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
 use function oihana\arango\models\helpers\buildComparison;
+use function oihana\core\date\formatDates;
 
 /**
  * This trait defines the date filter helpers.
@@ -49,6 +50,8 @@ trait HasFilterNumber
      */
     protected function prepareFilterNumber( array $init = [] , ?array &$binds = null , string $doc = AQL::DOC ):?string
     {
+        $init = formatDates( $init ) ;
+
         if ( ( $init[ FilterParam::OP ] ?? null ) === FilterComparator::BETWEEN )
         {
             return $this->prepareFilterBetween( $init , $binds , $doc , fn( $value , &$binds ) => $this->bind( $value , $binds ) , false ) ;

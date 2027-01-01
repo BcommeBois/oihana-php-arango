@@ -2,6 +2,7 @@
 
 namespace tests\oihana\arango\models\traits\aql\filters;
 
+use DateTimeImmutable;
 use DI\Container;
 use DI\DependencyException;
 use DI\NotFoundException;
@@ -360,5 +361,56 @@ class HasFilterDateTest extends TestCase
 
             $this->assertStringNotContainsString( 'DATE_LOCALTOUTC' , $result ) ;
         }
+    }
+
+    // ========================================
+    // DATE OBJECTS
+    // ========================================
+
+    public function testADateObjectIsBoundAsText(): void
+    {
+        $this->model->prepareFilter( [ 'key' => 'created' , 'op' => 'ge' , 'val' => new DateTimeImmutable( '2026-06-01T02:00:00+02:00' ) ] , $this->binds ) ;
+
+        $this->assertSame( [ '2026-06-01T00:00:00.000Z' ] , array_values( $this->binds ) ) ;
+    }
+
+    public function testTheTimezoneOfTheFilterDoesNotMoveADateObject(): void
+    {
+        $date = new DateTimeImmutable( '2026-06-01T00:00:00Z' ) ;
+
+        foreach ( [ [ 'op' => 'ge' , 'val' => $date ] , [ 'op' => 'in' , 'val' => [ $date ] ] ] as $filter )
+        {
+            $binds  = [] ;
+            $result = $this->model->prepareFilter( [ 'key' => 'created' , 'tz' => 'Europe/Paris' , ...$filter ] , $binds ) ;
+
+            $this->assertStringNotContainsString( 'DATE_LOCALTOUTC' , $result ) ;
+            $this->assertCount( 1 , $binds ) ;
+        }
+    }
+
+    public function testTheTimezoneStillReadsTheTextBesideADateObject(): void
+    {
+        $result = $this->model->prepareFilter
+        (
+            [ 'key' => 'created' , 'op' => 'between' , 'min' => new DateTimeImmutable( '2026-06-01T00:00:00Z' ) , 'max' => '2026-07-01T00:00:00' , 'tz' => 'Europe/Paris' ] ,
+            $this->binds
+        ) ;
+
+        $this->assertSame( 1 , substr_count( $result , 'DATE_LOCALTOUTC' ) ) ;
+        $this->assertSame( [ '2026-06-01T00:00:00.000Z' , '2026-07-01T00:00:00' , 'Europe/Paris' ] , array_values( $this->binds ) ) ;
+    }
+
+    public function testAnUnknownTimezoneIsRefusedWithADateObject(): void
+    {
+        $this->expectException( RequestValidationException::class ) ;
+
+        $this->model->prepareFilter( [ 'key' => 'created' , 'val' => new DateTimeImmutable() , 'tz' => 'Europe/Pari' ] , $this->binds ) ;
+    }
+
+    public function testADateObjectGivenToAnAltIsBoundAsText(): void
+    {
+        $this->model->prepareFilter( [ 'key' => 'created' , 'val' => 0 , 'alt' => [ 'dateDiff' , new DateTimeImmutable( '2026-06-01T00:00:00Z' ) , 'day' ] ] , $this->binds ) ;
+
+        $this->assertContains( '2026-06-01T00:00:00.000Z' , $this->binds ) ;
     }
 }

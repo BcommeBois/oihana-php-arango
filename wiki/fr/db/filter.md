@@ -47,10 +47,41 @@ FILTER doc.city == @value
 
 - **Donnez un tableau, pas un texte JSON.** Un texte lève une `RequestValidationException`, de code `400`.
 - **Respectez le type de l'attribut.** `'val' => '12'` ne trouve pas Alice, dont les visites valent le nombre `12`. Convertissez d'abord une valeur lue dans un formulaire.
-- **Écrivez une date en texte**, comme `'2026-01-01'`. Un objet `DateTime` ne lève pas d'erreur, mais la comparaison est fausse.
+- **Une date se donne en texte ou avec un objet `DateTime`** : voir [Une date en PHP](#une-date-en-php).
 - **`get()` et `exist()` ne lisent pas `Arango::FILTER`.** Le tableau des [réglages communs](../models/reading.md#les-réglages-communs) dit quelle méthode lit quelle option.
 
 Votre code appelle le modèle sans passer par le contrôleur : voir [ce qui est alors à sa charge](search-and-filtering.md#appeler-le-modèle-depuis-votre-code).
+
+### Une date en PHP
+
+**La situation.** Les mêmes utilisateurs ont une date d'inscription, `created`, que la bibliothèque écrit en entier, et une date de naissance, `birthDate`, rangée en **jour seul**. Le modèle déclare les deux avec `FilterType::DATE`. On cherche les inscrits depuis le 1er juin.
+
+| Nom | `created` | `birthDate` |
+|---|---|---|
+| Alice | `2026-05-20T10:00:00.000Z` | `1990-03-12` |
+| Bob | `2026-06-01T00:00:00.000Z` | `1995-06-01` |
+| Zoé | `2026-07-10T10:00:00.000Z` | `2001-09-30` |
+
+Une date se donne en texte, ou avec un objet `DateTime` ou `DateTimeImmutable` :
+
+```php
+$since = new DateTimeImmutable( '2026-06-01' , new DateTimeZone( 'UTC' ) ) ;
+
+$users->list( [ Arango::FILTER => [ 'key' => 'created' , 'op' => 'ge' , 'val' => $since ] ] ) ; // Bob et Zoé
+```
+
+L'objet est converti en texte, sous la forme des dates que la bibliothèque enregistre : en UTC, avec les millisecondes.
+
+```aql
+FILTER doc.created >= @value // "2026-06-01T00:00:00.000Z"
+```
+
+L'objet est accepté partout où une valeur l'est : `val`, `min`, `max`, une liste, un `match`, un paramètre de `alt`. Une [facette](facets.md#en-php) l'accepte aussi.
+
+- ⚠ **Sur un jour seul, donnez le texte.** La base compare des textes, et `1995-06-01` passe avant `1995-06-01T00:00:00.000Z`. Pour les personnes nées depuis le 1er juin 1995, un objet ne trouve que Zoé, sans erreur. `$date->format( 'Y-m-d' )` trouve bien Bob et Zoé.
+- **Précisez le fuseau de l'objet.** `new DateTime( '2026-06-01' )` prend celui de PHP. À Paris, c'est minuit heure de Paris, donc `2026-05-31T22:00:00.000Z`.
+- **`tz` ne change pas un objet**, qui porte déjà son fuseau. Ce réglage ne sert qu'aux dates écrites en texte.
+- **Ailleurs, écrivez le texte** : une valeur de `Arango::BINDS` ou le `Arango::VALUE` de `get()` ne sont pas convertis.
 
 ## Syntaxe URL
 

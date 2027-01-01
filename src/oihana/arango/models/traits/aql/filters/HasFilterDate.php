@@ -2,6 +2,8 @@
 
 namespace oihana\arango\models\traits\aql\filters;
 
+use DateTimeInterface;
+
 use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
 use oihana\arango\exceptions\RequestValidationException;
@@ -23,6 +25,7 @@ use function oihana\arango\db\helpers\requestAlt;
 use function oihana\arango\db\helpers\resolveAltSides;
 use function oihana\arango\models\helpers\assertTimezone;
 use function oihana\arango\models\helpers\buildComparison;
+use function oihana\core\date\formatDates;
 
 /**
  * This trait defines the date filter helpers.
@@ -170,6 +173,9 @@ trait HasFilterDate
      * converted from the request timezone (`tz`) to UTC when one is supplied.
      * A timezone nobody knows is refused, whatever the value.
      *
+     * A `DateTime` object is written as text, in UTC ({@see formatDates()}). It carries its own timezone : `tz`, which
+     * says how to read a text, does not move it, nor a list made of such objects.
+     *
      * @param mixed      $value The bound value (null means "now").
      * @param array      $init  The filter init (reads `tz`).
      * @param array|null $binds The bind variables, populated by reference.
@@ -203,11 +209,18 @@ trait HasFilterDate
             return $result ;
         }
 
+        // A date object already says which moment it is : only a text is read in the timezone of the request.
+        $dated = is_array( $value )
+               ? $value !== [] && array_all( $value , static fn( mixed $item ) :bool => $item instanceof DateTimeInterface )
+               : $value instanceof DateTimeInterface ;
+
+        $bound = $this->bind( formatDates( $value ) , $binds ) ;
+
         // The literal timezone is already validated by assertTimezone() above;
         // dateLocalToUTC receives bind placeholders (@tz), so its own re-validation
         // is disabled ($throwable = false) — otherwise it would reject the @bind.
-        return $timezone !== null
-             ? dateLocalToUTC( $this->bind( $value , $binds ) , $this->bind( $timezone , $binds ) , false )
-             : $this->bind( $value , $binds ) ;
+        return $timezone !== null && !$dated
+             ? dateLocalToUTC( $bound , $this->bind( $timezone , $binds ) , false )
+             : $bound ;
     }
 }

@@ -33,6 +33,7 @@ use function oihana\arango\db\operators\ternary;
 use function oihana\arango\models\helpers\buildComparison;
 use function oihana\arango\models\helpers\distinctLookupValues;
 use function oihana\arango\models\helpers\listLookup;
+use function oihana\core\date\formatDates;
 use function oihana\core\strings\betweenBrackets;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\func;
@@ -155,6 +156,7 @@ trait HasFilterArray
     )
     :string
     {
+        $init     = formatDates( $init ) ;
         $operator = $init[ FilterParam::OP    ] ?? FilterComparator::EQ ;
         $value    = $init[ FilterParam::VAL   ] ?? null ;
         $match    = $init[ FilterParam::MATCH ] ?? null ;
@@ -501,6 +503,8 @@ trait HasFilterArray
     )
     :string
     {
+        $match = formatDates( $match ) ;
+
         // 🚨 A `match` on one sub-field asks the question of `attachments[*].label == @v`,
         // and is written as its lookup for the same reason : the index on the element
         // serves no other spelling.

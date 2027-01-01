@@ -79,6 +79,7 @@ Each facet is given by its name:
 
 - **Prefer a list to a string with commas.** Both are accepted, but a string is cut at every comma. A city that contains one, such as `'Saint-Denis, Réunion'`, can therefore only be given in a list.
 - ⚠ **Give an array, not a JSON string.** A string is ignored without an error: the whole list is returned.
+- **A date is given as a string or as a `DateTime` object**, as in a filter: see [A date in PHP](filter.md#a-date-in-php).
 - **An undeclared facet is refused**, as in the URL: a `RequestValidationException`, with the code `400`.
 
 To count the documents of each value, see [`facetCounts()`](../models/reading.md#facetcounts--count-by-value). Your code calls the model without going through the controller: see [what is then up to it](search-and-filtering.md#calling-the-model-from-your-code).

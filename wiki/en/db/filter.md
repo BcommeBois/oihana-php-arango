@@ -47,10 +47,41 @@ FILTER doc.city == @value
 
 - **Give an array, not a JSON string.** A string throws a `RequestValidationException`, with the code `400`.
 - **Respect the type of the attribute.** `'val' => '12'` does not find Alice, whose visits are the number `12`. Convert a value read from a form first.
-- **Write a date as a string**, such as `'2026-01-01'`. A `DateTime` object throws no error, but the comparison is wrong.
+- **A date is given as a string or as a `DateTime` object**: see [A date in PHP](#a-date-in-php).
 - **`get()` and `exist()` do not read `Arango::FILTER`.** The table of the [common settings](../models/reading.md#the-common-settings) says which method reads which option.
 
 Your code calls the model without going through the controller: see [what is then up to it](search-and-filtering.md#calling-the-model-from-your-code).
+
+### A date in PHP
+
+**The situation.** The same users have a registration date, `created`, which the library writes in full, and a birth date, `birthDate`, stored as the **day alone**. The model declares both with `FilterType::DATE`. We look for those registered since June 1st.
+
+| Name | `created` | `birthDate` |
+|---|---|---|
+| Alice | `2026-05-20T10:00:00.000Z` | `1990-03-12` |
+| Bob | `2026-06-01T00:00:00.000Z` | `1995-06-01` |
+| Zoé | `2026-07-10T10:00:00.000Z` | `2001-09-30` |
+
+A date is given as a string, or as a `DateTime` or `DateTimeImmutable` object:
+
+```php
+$since = new DateTimeImmutable( '2026-06-01' , new DateTimeZone( 'UTC' ) ) ;
+
+$users->list( [ Arango::FILTER => [ 'key' => 'created' , 'op' => 'ge' , 'val' => $since ] ] ) ; // Bob and Zoé
+```
+
+The object is converted to a string, in the form of the dates the library stores: in UTC, with the milliseconds.
+
+```aql
+FILTER doc.created >= @value // "2026-06-01T00:00:00.000Z"
+```
+
+The object is accepted wherever a value is: `val`, `min`, `max`, a list, a `match`, a parameter of `alt`. A [facet](facets.md#in-php) accepts it too.
+
+- ⚠ **On a day alone, give the string.** The database compares strings, and `1995-06-01` comes before `1995-06-01T00:00:00.000Z`. For the people born since June 1st 1995, an object only finds Zoé, without an error. `$date->format( 'Y-m-d' )` does find Bob and Zoé.
+- **State the timezone of the object.** `new DateTime( '2026-06-01' )` takes the one of PHP. In Paris, it is midnight in Paris, hence `2026-05-31T22:00:00.000Z`.
+- **`tz` does not change an object**, which already carries its timezone. This setting only serves the dates written as strings.
+- **Elsewhere, write the string**: a value of `Arango::BINDS` or the `Arango::VALUE` of `get()` is not converted.
 
 ## URL syntax
 

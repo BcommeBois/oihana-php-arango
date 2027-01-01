@@ -15,6 +15,7 @@ use function oihana\arango\db\functions\strings\charLength;
 use function oihana\arango\db\functions\strings\startsWith;
 use function oihana\arango\db\operators\logicalNot;
 use function oihana\arango\models\helpers\buildComparison;
+use function oihana\core\date\formatDates;
 use function oihana\core\strings\func;
 use function oihana\core\strings\predicate;
 
@@ -127,6 +128,8 @@ trait HasFilterString
      */
     protected function prepareFilterString( array $init = [] , ?array &$binds = null , string $doc = AQL::DOC ):?string
     {
+        $init = formatDates( $init ) ;
+
         return match ( $init[ FilterParam::OP ] ?? null )
         {
             FilterComparator::BETWEEN   => $this->prepareFilterBetween( $init , $binds , $doc , fn( $value , &$binds ) => $this->bind( $value , $binds ) , false ) ,
