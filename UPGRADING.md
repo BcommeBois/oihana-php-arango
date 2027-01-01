@@ -704,6 +704,18 @@ They now keep it. Four things to check :
   compared as a text with the others when a list is sorted ;
 - the documents already stored do not change. The next write that gives their `created` corrects it.
 
+#### 69. `oihana/php-core` is updated with the library
+
+The reads call `formatDates()`, a function that `oihana/php-core` gained on 2027-01-01. With an older copy of that package, `list()`, `count()` and
+`last()` stop on `Call to undefined function oihana\core\date\formatDates()`, even without a filter.
+
+`composer update` updates both. `composer update oihana/php-arango` alone does not : `dev-main` accepts the copy already installed. Name the two
+packages :
+
+```bash
+composer update oihana/php-arango oihana/php-core
+```
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

@@ -189,8 +189,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **2027-01-01** — **A `DateTime` object in a filter or a facet finds the right documents.** It was sent to the server as an object, and
   compared with a text by its type alone : `eq`, `gt`, `ge` and `between` found nothing, `ne`, `lt` and `le` returned everything. It is now
   written as the library stores its dates, in UTC with the milliseconds : `2026-06-01T00:00:00.000Z`. The `tz` of the filter does not
-  move it. On an attribute that stores the day alone, give `$date->format( 'Y-m-d' )`. Documented in
-  `wiki/{fr,en}/db/{filter,facets}.md`.
+  move it. On an attribute that stores the day alone, give `$date->format( 'Y-m-d' )`. This needs the `formatDates()` of
+  `oihana/php-core` : update both packages together, see `UPGRADING.md`. Documented in `wiki/{fr,en}/db/{filter,facets}.md`.
 - **2027-01-01** — **BREAKING — A group by a field the model does not declare is refused.** It was dropped without an error, and what
   was left read as a real group : with a count, `?groupBy=color` answered `[3]`, with a sum, one total for the whole set, and
   `?groupBy=category,color` the count by `category` alone. The answer is now a `400` that names the field, as for a filter or a facet.
