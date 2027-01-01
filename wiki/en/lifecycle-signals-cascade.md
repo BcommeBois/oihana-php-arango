@@ -101,7 +101,7 @@ When you `delete()` a **vertex** (a `Documents` used as a graph vertex), its `af
 $this->from->afterDelete->connect( [ $this , 'onDeleteVertex' ] ) ;
 ```
 
-When the vertex is deleted, `onDeleteVertex()` calls `deleteEdges()`, which removes **every edge touching that vertex** — on both the `_from` **and** the `_to` side. The result: no edge points to a deleted document any more.
+When the vertex is deleted, `onDeleteVertex()` calls [`deleteEdges()`](models/edges.md#deleteedges--delete-all-the-links-of-a-document), which removes **every edge touching that vertex** — on both the `_from` **and** the `_to` side. The result: no edge points to a deleted document any more.
 
 ```php
 use oihana\arango\db\enums\AQL ;

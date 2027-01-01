@@ -334,9 +334,13 @@ Only `insert()` keeps stamping unconditionally.
 `insert()`, `update()`, `replace()`, `upsert()` and `repsert()` remove the given keys from the document, at any depth:
 
 ```php
-$users->insert( [ Arango::DOC => [ 'name' => 'Ann' , 'token' => 'x' ] , Arango::REMOVE_KEYS => [ 'token' ] ] ) ;
-// { "name" : "Ann" }
+$users->insert( [ Arango::DOC => [ 'name' => 'Alice' , 'token' => 'x' ] , Arango::REMOVE_KEYS => [ 'token' ] ] ) ;
+// { "name" : "Alice" }
 ```
+
+### The options of the `INSERT` — `Arango::OPTIONS`
+
+`insert()` passes `Arango::OPTIONS` to the `INSERT` ([`InsertOptions`](options.md#options-per-operation)): `overwriteMode`, `ignoreErrors`, `waitForSync`… With `overwriteMode: "ignore"`, a document that already exists is kept, and the method returns `null`.
 
 ### An empty object becomes an empty list
 
@@ -395,29 +399,9 @@ $userHasRoles = new Edges( $container ,
 ]) ;
 ```
 
-### Finding, counting and deleting edges
+### Creating, reading, counting and deleting links
 
-`countEdges()`, `existEdge()` and `deleteEdge()` read the same options: with the same `$init`, what one finds is what the other deletes.
-
-```php
-$old = [ AQL::FILTER => [ 'doc.since < @date' ] , AQL::BINDS => [ 'date' => '2020-01-01' ] ] ;
-
-$userHasRoles->countEdges( 'ann' , null , $old ) ;                              // how many old roles Ann has
-$userHasRoles->deleteEdge( 'ann' , null , [ ...$old , AQL::FIRST => false ] ) ; // deletes them, and returns them all
-```
-
-| Option | Role |
-|---|---|
-| `AQL::FILTER` / `AQL::BINDS` | The conditions the edge must also meet, and their values. |
-| `AQL::OPERATOR` | `Logic::AND` (default): the edge joins both ends. `Logic::OR`: it touches either of them. The conditions hold in both cases. |
-| `AQL::DOC_REF` | The name of the edge in the query, `doc` by default. |
-
-- `deleteEdge()` without any end nor condition throws an `InvalidArgumentException`: it would empty the collection. `truncate()` does it, and says so.
-- The `afterDelete` signal carries the list of **every** deleted edge, even when `deleteEdge()` returns only the first one. The list is empty when nothing was deleted.
-- `insertEdge()` reads `AQL::FILTER` and `AQL::BINDS` to know which existing edge is a duplicate (`409`).
-- `insertEdge()` does not check that both documents exist.
-- Two simultaneous creations of the same edge both succeed: the search of the duplicate and the write are two queries. Only a unique index on `_from` and `_to` prevents it ([`AQL::INDEXES`](indexes.md)).
-- `insert()` and `insertEdge()` pass `Arango::OPTIONS` to the `INSERT` ([`InsertOptions`](options.md#options-per-operation)): `overwriteMode`, `ignoreErrors`, `waitForSync`… With `overwriteMode: "ignore"`, a document that already exists is kept, and the method returns `null`.
+[The links between documents](models/edges.md) explains each method of `Edges`, with its query and what it returns: `insertEdge()`, `existEdge()`, `countEdges()`, `deleteEdge()`, `deleteEdges()`, `getVertices()`, `countVertices()`, `hasOutboundVertex()` and `countBrokenEdges()`.
 
 ## Trait architecture
 

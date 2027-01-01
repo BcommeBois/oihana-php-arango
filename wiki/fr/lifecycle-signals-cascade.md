@@ -101,7 +101,7 @@ Quand on `delete()` un **sommet** (un `Documents` qui sert de vertex), son signa
 $this->from->afterDelete->connect( [ $this , 'onDeleteVertex' ] ) ;
 ```
 
-Quand le sommet est supprimé, `onDeleteVertex()` appelle `deleteEdges()`, qui retire **toutes les arêtes touchant ce sommet** — côté `_from` **et** côté `_to`. Résultat : aucune arête ne pointe plus vers un document supprimé.
+Quand le sommet est supprimé, `onDeleteVertex()` appelle [`deleteEdges()`](models/edges.md#deleteedges--supprimer-tous-les-liens-dun-document), qui retire **toutes les arêtes touchant ce sommet** — côté `_from` **et** côté `_to`. Résultat : aucune arête ne pointe plus vers un document supprimé.
 
 ```php
 use oihana\arango\db\enums\AQL ;

@@ -337,9 +337,13 @@ Seul `insert()` continue de tamponner sans condition.
 `insert()`, `update()`, `replace()`, `upsert()` et `repsert()` retirent du document les clés données, à toute profondeur :
 
 ```php
-$users->insert( [ Arango::DOC => [ 'name' => 'Ann' , 'token' => 'x' ] , Arango::REMOVE_KEYS => [ 'token' ] ] ) ;
-// { "name" : "Ann" }
+$users->insert( [ Arango::DOC => [ 'name' => 'Alice' , 'token' => 'x' ] , Arango::REMOVE_KEYS => [ 'token' ] ] ) ;
+// { "name" : "Alice" }
 ```
+
+### Les options de l'`INSERT` — `Arango::OPTIONS`
+
+`insert()` passe `Arango::OPTIONS` à l'`INSERT` ([`InsertOptions`](options.md#options-par-opération)) : `overwriteMode`, `ignoreErrors`, `waitForSync`… Avec `overwriteMode: "ignore"`, un document qui existe déjà est gardé, et la méthode rend `null`.
 
 ### Un objet vide devient une liste vide
 
@@ -399,29 +403,9 @@ $userHasRoles = new Edges( $container ,
 ]) ;
 ```
 
-### Chercher, compter et supprimer des arêtes
+### Créer, lire, compter et supprimer des liens
 
-`countEdges()`, `existEdge()` et `deleteEdge()` lisent les mêmes options : avec le même `$init`, ce que l'un trouve est ce que l'autre supprime.
-
-```php
-$old = [ AQL::FILTER => [ 'doc.since < @date' ] , AQL::BINDS => [ 'date' => '2020-01-01' ] ] ;
-
-$userHasRoles->countEdges( 'ann' , null , $old ) ;                              // combien Ann a de rôles anciens
-$userHasRoles->deleteEdge( 'ann' , null , [ ...$old , AQL::FIRST => false ] ) ; // les supprime, et les rend tous
-```
-
-| Option | Rôle |
-|---|---|
-| `AQL::FILTER` / `AQL::BINDS` | Les conditions que l'arête doit aussi remplir, et leurs valeurs. |
-| `AQL::OPERATOR` | `Logic::AND` (défaut) : l'arête relie les deux bouts. `Logic::OR` : elle touche l'un ou l'autre. Les conditions valent dans les deux cas. |
-| `AQL::DOC_REF` | Le nom de l'arête dans la requête, `doc` par défaut. |
-
-- `deleteEdge()` sans bout ni condition lève une `InvalidArgumentException` : elle viderait la collection. `truncate()` le fait, et le dit.
-- Le signal `afterDelete` porte la liste de **toutes** les arêtes supprimées, même quand `deleteEdge()` ne rend que la première. La liste est vide si rien n'a été supprimé.
-- `insertEdge()` lit `AQL::FILTER` et `AQL::BINDS` pour savoir quelle arête existante compte comme un doublon (`409`).
-- `insertEdge()` ne vérifie pas que les deux documents existent.
-- Deux créations simultanées de la même arête passent toutes les deux : la recherche du doublon et l'écriture sont deux requêtes. Seul un index unique sur `_from` et `_to` l'empêche ([`AQL::INDEXES`](indexes.md)).
-- `insert()` et `insertEdge()` passent `Arango::OPTIONS` à l'`INSERT` ([`InsertOptions`](options.md#options-par-opération)) : `overwriteMode`, `ignoreErrors`, `waitForSync`… Avec `overwriteMode: "ignore"`, un document qui existe déjà est gardé, et la méthode rend `null`.
+[Les liens entre documents](models/edges.md) explique chaque méthode de `Edges`, avec sa requête et ce qu'elle rend : `insertEdge()`, `existEdge()`, `countEdges()`, `deleteEdge()`, `deleteEdges()`, `getVertices()`, `countVertices()`, `hasOutboundVertex()` et `countBrokenEdges()`.
 
 ## Architecture des traits
 

@@ -1203,7 +1203,7 @@ An edge to a deleted document is left out of every answer ([details](../edges-jo
  5 of 1204 edge(s), in 12 collection(s). The answers leave them out ; nothing is removed.
 ```
 
-The option removes nothing and does not change the exit code. It reads every edge, so it only runs on demand. In PHP: `$edges->countBrokenEdges()` returns a `BrokenEdges`.
+The option removes nothing and does not change the exit code. It reads every edge, so it only runs on demand. In PHP: [`$edges->countBrokenEdges()`](../models/edges.md#countbrokenedges--count-the-broken-links) returns a `BrokenEdges`.
 
 ### Health-check exit code
 

@@ -981,7 +981,7 @@ La projection (`Filter::EDGE` / `EDGES`), le compteur (`Filter::EDGES_COUNT`), l
 
 Supprimer un document ne supprime pas les arêtes qui mènent à lui, sauf si le modèle les purge. ArangoDB continue de parcourir une telle arête et rend `null` à la place du sommet.
 
-**La situation.** Ann a deux groupes. Le second a été supprimé, mais l'arête qui y mène existe encore — et c'est la dernière créée.
+**La situation.** Alice a deux groupes. Le second a été supprimé, mais l'arête qui y mène existe encore — et c'est la dernière créée.
 
 | Ce qu'on demande | Avant | Maintenant |
 |---|---|---|

@@ -106,6 +106,7 @@ Pour le détail (instanciation du client `ArangoDB`, options de requête, projec
 ### Couche métier
 
 - [Modèles `Documents` et `Edges`](models.md) — architecture des traits, catalogue des clés `AQL::*`, méthodes CRUD, hooks de cycle de vie, cascade via *signals*.
+- [Les liens entre documents](models/edges.md) — créer, lire, compter et supprimer les liens d'un modèle `Edges` : la requête de chaque méthode, ce qu'elle rend, et ses pièges.
 - [Signaux & cascade](lifecycle-signals-cascade.md) — les 6 signaux du cycle de vie (`before*`/`after*`), la cascade de suppression (purge automatique des arêtes + purge dirigée des documents liés `Purge::INBOUND`/`OUTBOUND`/`BOTH`) et l'invalidation des caches dépendants sur écriture (`Arango::INVALIDATES`).
 - [La projection des champs](projection.md) — `Field::SKINS`, `AQL::SKIN_FIELDS`, `AQL::REQUIRES`, `Field::ALTERS`, authorizer câblé automatiquement par la base.
 - [Projection des edges et joins](edges-joins-projection.md) — `AQL::EDGES`, `AQL::JOINS`, traversées hiérarchiques, `Filter::WRAP`, `AQL::SKIN` (cycles).

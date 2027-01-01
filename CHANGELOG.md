@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2027-01-01** — **A page explains every method of `Edges`.** Create, find, count, delete the links between two documents, and
+  read the documents they lead to : for each method, the query it sends, what it returns, what the listeners receive, its options
+  and its pitfalls. Documented in `wiki/{fr,en}/models/edges.md`.
 - **2026-12-31** — **A request can tell how many words of a search are enough.** With `Search::ACROSS`, every word is required :
   « menuiserie durand toulouse » finds nothing when « Menuiserie Durand » is in « Rodez », and an application could not offer the
   closest documents. `Arango::SEARCH_WORDS => 2`, given to `list()` or `count()`, asks for two words at least. The controllers never

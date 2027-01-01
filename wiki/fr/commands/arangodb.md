@@ -1221,7 +1221,7 @@ Une arête vers un document supprimé est écartée de toutes les réponses ([d�
  5 of 1204 edge(s), in 12 collection(s). The answers leave them out ; nothing is removed.
 ```
 
-L'option ne supprime rien et ne change pas le code de sortie. Elle lit toutes les arêtes, donc elle ne tourne que sur demande. En PHP : `$edges->countBrokenEdges()` rend un `BrokenEdges`.
+L'option ne supprime rien et ne change pas le code de sortie. Elle lit toutes les arêtes, donc elle ne tourne que sur demande. En PHP : [`$edges->countBrokenEdges()`](../models/edges.md#countbrokenedges--compter-les-liens-cassés) rend un `BrokenEdges`.
 
 ### Code de sortie « bilan de santé »
 

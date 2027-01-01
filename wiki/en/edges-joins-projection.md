@@ -981,7 +981,7 @@ The projection (`Filter::EDGE` / `EDGES`), the count (`Filter::EDGES_COUNT`), th
 
 Deleting a document does not delete the edges that lead to it, unless the model purges them. ArangoDB keeps walking such an edge and yields `null` in place of the vertex.
 
-**The situation.** Ann has two groups. The second one was deleted, but the edge that leads to it still exists — and it is the last created.
+**The situation.** Alice has two groups. The second one was deleted, but the edge that leads to it still exists — and it is the last created.
 
 | What is asked | Before | Now |
 |---|---|---|
