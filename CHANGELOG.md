@@ -179,11 +179,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **A search through a View leaves out a list shown in part.** The index of a View holds every element of a list, and the
+  search found a document by an element `Field::WHERE` hides. A field of `AQL::VIEW` that reads such a list is no longer searched, and no
+  longer counts in the relevance ; the other fields are searched as before. A View left with no field finds nothing. The View of the
+  server does not change. `readsRestrictedList()` is added. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/conditional-fields.md`.
 - **2027-01-01** — **The sort, the grouping and the simple search read only the elements the response shows.** On a list projected with
   `Field::WHERE`, `?sort=`, `?near=`, a group, an aggregate and `?search=` read every element : the order gave a hidden address away, and
   its city found the document. Each list is now read without its hidden elements, through a grouped relation too. An order, a group or a
-  search field whose value holds such a list whole is left out. `buildEdgeGroupExpression()` accepts the expression to read. A search
-  through a View still reads every element. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/conditional-fields.md`.
+  search field whose value holds such a list whole is left out. `buildEdgeGroupExpression()` accepts the expression to read. ⚠️ See
+  `UPGRADING.md`. Documented in `wiki/{fr,en}/db/conditional-fields.md`.
 - **2027-01-01** — **The filters and the facets read only the elements the response shows.** On a list projected with `Field::WHERE`, a filter,
   a `match`, a quantifier, a number of elements or a facet compared every element : looking for the city of a hidden address found the
   document. Each list is now read without its hidden elements, behind an object, inside another list and through a relation too. An

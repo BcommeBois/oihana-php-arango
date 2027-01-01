@@ -535,6 +535,7 @@
             "src/oihana/arango/models/helpers/permissions/isSelfAuthorized.php",
             "src/oihana/arango/models/helpers/permissions/modelProjections.php",
             "src/oihana/arango/models/helpers/permissions/readAccess.php",
+            "src/oihana/arango/models/helpers/permissions/readsRestrictedList.php",
             "src/oihana/arango/models/helpers/permissions/subFieldMaps.php",
             "src/oihana/arango/models/helpers/permissions/visibleItems.php",
             "src/oihana/arango/models/helpers/permissions/visibleKey.php",

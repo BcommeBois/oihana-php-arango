@@ -24,6 +24,7 @@ use oihana\arango\db\enums\Logic;
 use oihana\arango\db\results\DiffReport;
 use oihana\arango\enums\Arango;
 use oihana\arango\enums\Field;
+use oihana\arango\enums\Filter;
 use oihana\arango\models\Documents;
 use oihana\arango\models\enums\Facet;
 use oihana\arango\models\enums\Search;
@@ -3109,5 +3110,23 @@ class ViewSearchTest extends TestCase
     public function testAnalyzerExistsDelegationIsNullSafeWithoutDatabase() :void
     {
         $this->assertFalse( $this->viewModel()->analyzerExists( 'text_fr' ) ) ;
+    }
+
+    /**
+     * The index of a View holds every element of a list : a list the response shows in part (`Field::WHERE`) is not searched there.
+     */
+    public function testAListShownInPartIsLeftOutOfTheViewSearch() :void
+    {
+        $fields = [ 'name' => true , 'homes' => [ Field::FILTER => Filter::MAP , Field::WHERE => [ 'public' , true ] , Field::FIELDS => [ 'city' => [] ] ] ] ;
+
+        $model = $this->viewModel( [ Search::FIELDS => [ 'name' => 1 , 'homes[*].city' => 1 ] ] , [ AQL::FIELDS => $fields ] ) ;
+        $query = (string) $model->prepareViewSearch( [ Arango::SEARCH => 'lyon' ] , $this->binds ) ;
+
+        $this->assertStringContainsString( 'doc.name' , $query ) ;
+        $this->assertStringNotContainsString( 'homes' , $query ) ;
+
+        $model = $this->viewModel( [ Search::FIELDS => [ 'homes.city' => 1 ] ] , [ AQL::FIELDS => $fields ] ) ;
+
+        $this->assertSame( 'false' , $model->prepareViewSearch( [ Arango::SEARCH => 'lyon' ] , $this->binds ) ) ;
     }
 }

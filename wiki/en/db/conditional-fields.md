@@ -693,9 +693,13 @@ condition first looks the value up in the whole list, then checks the visible el
   (`AggregateExpression`) are not concerned**: they read what your code writes. That code has to set the
   condition itself.
 
-⚠ **A View search does not follow the rule.** The index of a View holds all the elements: searching
-"Lille" finds Alice there. When the hidden elements must not be known, do not declare the list in the
-fields of `AQL::VIEW`.
+⚠ **A View search leaves the list out.** The index of a View holds all the elements and cannot set the
+hidden ones apart. The search therefore ignores the list: searching "Lille" finds nobody, but neither
+does searching "Lyon". The other fields of the View, such as the name, still answer. To search by city,
+use the filter on `addresses[*].city`.
+
+⚠ **A [federated search](search/federated.md) does not follow the rule.** It reads the fields you declare
+to it, with all their elements. Do not declare there a list a part of which must remain unknown.
 
 The application wiring (resolving the list, injecting the binds) happens **outside** the library,
 in the consumer project.

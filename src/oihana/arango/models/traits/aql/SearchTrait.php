@@ -43,6 +43,7 @@ use function oihana\arango\db\functions\strings\regexTest;
 use function oihana\arango\db\functions\strings\tokens;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\modelProjections;
+use function oihana\arango\models\helpers\permissions\readsRestrictedList;
 use function oihana\arango\models\helpers\permissions\visibleKey;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
@@ -585,11 +586,16 @@ trait SearchTrait
         // the projection, stays ungated (fail-open, same as filter). Denying every
         // field yields a SEARCH that matches nothing — it must NEVER fall back to
         // searching everything (that would bypass the gate).
+        //
+        // A field that reads a list shown in part (Field::WHERE) is left out too : the
+        // index of the View holds every element, and cannot tell the hidden ones apart.
         $projections = modelProjections( $this ) ;
         $fields      = array_filter
         (
             $fields ,
-            static fn( array $spec , $field ) => isAuthorized( $spec , $init ) && isReadAuthorized( (string) $field , $projections , $init ) ,
+            static fn( array $spec , $field ) => isAuthorized( $spec , $init )
+                                              && isReadAuthorized( (string) $field , $projections , $init )
+                                              && !readsRestrictedList( (string) $field , $projections , $init ) ,
             ARRAY_FILTER_USE_BOTH
         ) ;
 

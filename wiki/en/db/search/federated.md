@@ -137,6 +137,8 @@ A **structured `REQUIRES`** entry (per-type permissions) takes these sub-keys:
 
 The federated search matches each declared field **flatly** — `doc.<field> IN TOKENS(@term, "<analyzer>")` over `SEARCHABLE.FIELDS`, OR-combined, under a **single** analyzer. The richer per-field View-search DSL — `NGRAM_MATCH`, `FUZZY`, `BOOST`, `PHRASE`, per-field analyzers — is **not** available here. Reach for a single-collection model search when you need it; the federated bar trades that richness for one ranked list across collections.
 
+The search reads each declared field whole, **without consulting the projection of the models**: neither `Field::REQUIRES` nor `Field::WHERE`. A document may therefore be found by a value the response does not show. Declare in `SEARCHABLE` only the fields every caller may know.
+
 ## Running a search
 
 ```php

@@ -709,9 +709,13 @@ visibles.
   (`AggregateExpression`) ne sont pas concernés** : ils lisent ce que votre code écrit. C'est à lui de
   poser la condition.
 
-⚠ **Une recherche par View ne suit pas la règle.** L'index d'une View contient tous les éléments :
-chercher « Lille » y trouve Alice. Si les éléments masqués ne doivent pas être connus, ne déclarez pas
-la liste dans les champs de `AQL::VIEW`.
+⚠ **Une recherche par View ignore la liste.** L'index d'une View contient tous les éléments et ne sait
+pas écarter ceux qui sont masqués. La recherche laisse donc la liste de côté : chercher « Lille » ne
+trouve personne, mais chercher « Lyon » non plus. Les autres champs de la View, comme le nom, répondent
+toujours. Pour chercher par ville, utilisez le filtre sur `addresses[*].city`.
+
+⚠ **Une [recherche fédérée](search/federated.md) ne suit pas la règle.** Elle lit les champs que vous lui
+déclarez, avec tous leurs éléments. N'y déclarez pas une liste dont une partie doit rester inconnue.
 
 Le câblage applicatif (résoudre la liste, injecter les binds) se fait **hors** de la librairie,
 dans le projet consommateur.

@@ -491,7 +491,7 @@ Points clés :
 - **`count()` et `facetCounts()`** appliquent le même filtrage (ils réutilisent la même expression `SEARCH`).
 - Rétro-compatible : sans `REQUIRES` sur aucun champ, l'AQL est inchangé.
 
-⚠ **Une liste montrée en partie.** Une View cherche dans tous les éléments d'une liste, même ceux que la projection ne montre pas (`Field::WHERE`) — voir [Ce que lit une requête](../conditional-fields.md#ce-que-lit-une-requête).
+⚠ **Une liste montrée en partie.** Quand la projection ne montre que certains éléments d'une liste (`Field::WHERE`), la View ne cherche pas dans cette liste : son index ne sait pas écarter les éléments masqués. Si la View n'a aucun autre champ, la recherche ne trouve rien — voir [Ce que lit une requête](../conditional-fields.md#ce-que-lit-une-requête).
 
 ## Voir aussi
 

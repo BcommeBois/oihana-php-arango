@@ -630,8 +630,16 @@ Only the models that declare `Field::WHERE` on a list, and sort, group or search
   This includes the default sort and the tiebreaker of the model, even in a skin that does not show the list. Without it, the query fails ;
 - a sort, a group or an aggregate on the object that holds the list is left out. So is a search field, and a search left with no field
   finds nothing ;
-- a computed aggregate (`AggregateExpression`) still reads what its `compile()` writes ;
-- a search through a View (`AQL::VIEW`) still reads every element. Do not declare the list there when its hidden elements must not be known.
+- a computed aggregate (`AggregateExpression`) still reads what its `compile()` writes.
+
+#### 64. A search through a View leaves out the lists restricted by `Field::WHERE`
+
+Only the models that declare `Field::WHERE` on a list, and search that list through `AQL::VIEW`, are concerned. Their `?search=` no longer
+finds a document by any element of the list, **visible or hidden**, because the index of a View cannot tell them apart. When the View
+searches no other field, the search finds nothing.
+
+To find the documents by a visible element, use a filter on the list (`?filter=`). There is nothing to do on the server : the View keeps its
+definition, and `viewDiff()` reports no change.
 
 ## 1.9.0 → 1.10.0 - 2026-10-17
 

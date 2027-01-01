@@ -140,6 +140,8 @@ Une entrée **`REQUIRES` structurée** (permission par type) accepte ces sous-cl
 
 La recherche fédérée compare chaque champ déclaré **à plat** — `doc.<champ> IN TOKENS(@terme, "<analyzer>")` sur `SEARCHABLE.FIELDS`, combinés en OU, sous **un seul** analyzer. La richesse du DSL de recherche View mono-collection — `NGRAM_MATCH`, `FUZZY`, `BOOST`, `PHRASE`, analyzers par champ — n'est **pas** disponible ici. Passe par une recherche de modèle mono-collection quand tu en as besoin ; la barre fédérée échange cette richesse contre une liste unique classée à travers les collections.
 
+La recherche lit chaque champ déclaré en entier, **sans consulter la projection des modèles** : ni `Field::REQUIRES`, ni `Field::WHERE`. Un document peut donc être trouvé par une valeur que la réponse ne montre pas. Ne déclarez dans `SEARCHABLE` que des champs que tous les appelants peuvent connaître.
+
 ## Lancer une recherche
 
 ```php
