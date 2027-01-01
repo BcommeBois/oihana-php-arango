@@ -77,6 +77,20 @@ Arango::PAYLOAD =>
 
 **Merge rule**: for a `POST` request, the framework concatenates `ALL` and `POST` via `array_merge` — keys defined in `POST` **replace** those defined in `ALL`. Same for `PATCH` and `PUT`.
 
+### Only the body is read
+
+A write reads its fields from the **body** of the request only. A field given in the URL is ignored, without an error, like an undeclared one:
+
+```http
+PATCH /books/12?pages=900
+
+{ "title": "Atlas" }
+```
+
+The title changes, the number of pages does not. The rule holds for `POST`, `PATCH` and `PUT`, for the relations (`EDGE`) and for the fields of a nested payload, whatever `ControllerParam::PARAMS_STRATEGY` says.
+
+A custom type, that is a method of the controller, receives the whole request: it is up to it to read the body only.
+
 ### An undeclared verb is refused
 
 Only the declared fields are taken. What happens when the payload says nothing, or little:

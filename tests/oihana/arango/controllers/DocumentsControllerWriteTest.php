@@ -9,6 +9,7 @@ use oihana\arango\controllers\enums\AQLType;
 use oihana\arango\enums\Arango;
 use oihana\controllers\enums\ControllerParam;
 use oihana\enums\http\HttpMethod;
+use oihana\enums\http\HttpParamStrategy;
 use oihana\enums\http\HttpStatusCode;
 
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -583,6 +584,40 @@ class DocumentsControllerWriteTest extends ControllerTestCase
 
         $this->assertSame( 'k1' , $result ) ;
         $this->assertSame( [ Arango::ID => 'k1' , 'workspace' => 'route' ] , $model->initOf( 'delete' )[ Arango::ARGS ] ) ;
+    }
+
+    // ---- the body only --------------------------------------------------
+
+    /**
+     * What is written comes from the body, whatever strategy the controller reads its parameters with.
+     */
+    public function testAWriteReadsTheBodyWhateverTheStrategyOfTheController() :void
+    {
+        foreach ( [ null , HttpParamStrategy::BODY , HttpParamStrategy::BOTH , HttpParamStrategy::QUERY ] as $strategy )
+        {
+            $model = new RecordingDocuments( 'books' ) ;
+            $model->firstResult  = 1 ;
+            $model->objectResult = (object) [ '_key' => 'k1' ] ;
+
+            $controller = $this->makeDocumentsController( $model ,
+            [
+                ControllerParam::PARAMS_STRATEGY => $strategy ,
+                ControllerParam::PAYLOAD         =>
+                [
+                    Arango::COMPRESS => [ HttpMethod::PATCH ] ,
+                    HttpMethod::ALL  => [ 'pages' => AQLType::INT , 'title' => AQLType::STRING ] ,
+                ] ,
+            ] ) ;
+
+            $query = [ 'pages' => '900' , 'title' => 'Other' ] ;
+            $body  = [ 'title' => 'Atlas' ] ;
+
+            $controller->patch( $this->makeRequest( $query , HttpMethod::PATCH )->withParsedBody( $body ) , null , [ Arango::ID => 'k1' ] ) ;
+            $controller->post ( $this->makeRequest( $query , HttpMethod::POST  )->withParsedBody( $body ) , null , [] ) ;
+
+            $this->assertSame( [ 'title' => 'Atlas' ]                   , $model->initOf( 'update' )[ Arango::DOC ] ?? null , $strategy ?? 'default' ) ;
+            $this->assertSame( [ 'pages' => null , 'title' => 'Atlas' ] , $model->initOf( 'insert' )[ Arango::DOC ] ?? null , $strategy ?? 'default' ) ;
+        }
     }
 
     // ---- update (patch / put) -------------------------------------------

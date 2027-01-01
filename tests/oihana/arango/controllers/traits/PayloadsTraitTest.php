@@ -7,6 +7,7 @@ namespace tests\oihana\arango\controllers\traits;
 use DI\DependencyException;
 use DI\NotFoundException;
 use PHPUnit\Framework\Attributes\CoversTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -507,7 +508,7 @@ class PayloadsTraitTest extends TestCase
         $this->assertSame( [ 'shelf' => null           ] , $prepare( [ 'shelf'   => null       ] , HttpMethod::PATCH )[ 1 ] ) ;
         $this->assertSame( [ 'shelf' => ''             ] , $prepare( [ 'shelf'   => ''         ] , HttpMethod::PATCH )[ 1 ] ) ;
         $this->assertSame( [ 'owner' => 'people/ann'   ] , $prepare( [ 'ownedBy' => 'people/ann' ] , HttpMethod::PATCH )[ 1 ] ) ;
-        $this->assertSame( [ 'shelf' => 'shelves/s1'   ] , $prepare( [] , HttpMethod::PATCH , query: [ 'shelf' => 'shelves/s1' ] )[ 1 ] ) ;
+        $this->assertSame( []                            , $prepare( [] , HttpMethod::PATCH , query: [ 'shelf' => 'shelves/s1' ] )[ 1 ] ) ; // the body names nothing
         $this->assertSame( [ 'shelf' => 'shelves/s2'   ] , $prepare( [] , HttpMethod::PATCH , extra: [ 'shelf' => 'shelves/s2' ] )[ 1 ] ) ; // given by the code
 
         // The other verbs write the whole document : what is not named is removed, or takes its default.
@@ -515,6 +516,74 @@ class PayloadsTraitTest extends TestCase
         {
             $this->assertSame( [ 'shelf' => null , 'owner' => 'people/staff' ] , $prepare( [ 'title' => 'A' ] , $method )[ 1 ] , $method ) ;
         }
+    }
+
+    // -------------------- preparePayload : the body only --------------------
+
+    /**
+     * The fields of a payload, one per type that reads the request, with a value for the body and another for the query string.
+     *
+     * @return array<string,array{array<string,mixed>,mixed,mixed,mixed}> The definition, the two values, and the one written.
+     */
+    public static function typesThatReadTheRequest() :array
+    {
+        $range = [ FilterOption::MIN_RANGE => 0 , FilterOption::MAX_RANGE => 100 ] ;
+
+        return
+        [
+            'array'            => [ [ Arango::TYPE => AQLType::ARRAY ] , [ 'a' ] , [ 'b' ] , [ 'a' ] ] ,
+            'bool'             => [ [ Arango::TYPE => AQLType::BOOL ] , true , 'false' , true ] ,
+            'edge'             => [ [ Arango::TYPE => AQLType::EDGE ] , 'shelves/s1' , 'shelves/s2' , 'shelves/s1' ] ,
+            'float'            => [ [ Arango::TYPE => AQLType::FLOAT ] , 1.5 , '9.5' , 1.5 ] ,
+            'float with range' => [ [ Arango::TYPE => AQLType::FLOAT_WITH_RANGE , ...$range ] , 1.5 , '9.5' , 1.5 ] ,
+            'i18n'             => [ [ Arango::TYPE => AQLType::I18N ] , [ 'fr' => 'Livre' ] , [ 'fr' => 'Autre' ] , [ 'fr' => 'Livre' ] ] ,
+            'int'              => [ [ Arango::TYPE => AQLType::INT ] , 1 , '9' , 1 ] ,
+            'int with range'   => [ [ Arango::TYPE => AQLType::INT_WITH_RANGE , ...$range ] , 1 , '9' , 1 ] ,
+            'string'           => [ [ Arango::TYPE => AQLType::STRING ] , 'A' , 'B' , 'A' ] ,
+            'named otherwise'  => [ [ Arango::TYPE => AQLType::STRING , Arango::NAME => 'label' ] , 'A' , 'B' , 'A' ] ,
+        ] ;
+    }
+
+    /**
+     * @param array<string,mixed> $definition The definition of the field.
+     *
+     * @throws DependencyException
+     * @throws NotFoundException
+     */
+    #[DataProvider( 'typesThatReadTheRequest' )]
+    public function testAFieldIsReadFromTheBodyAndNeverFromTheQueryString( array $definition , mixed $body , mixed $query , mixed $written ) :void
+    {
+        $subject = new PayloadsTraitSub() ;
+        $name    = $definition[ Arango::NAME ] ?? 'field' ;
+        $init    = [ Arango::PAYLOAD => [ Arango::COMPRESS => [ HttpMethod::PATCH ] , HttpMethod::ALL => [ 'field' => $definition ] ] ] ;
+        $request = new ServerRequestFactory()->createServerRequest( HttpMethod::PATCH , '/' )->withQueryParams( [ $name => $query ] ) ;
+
+        foreach ( [ HttpMethod::PATCH , HttpMethod::POST , HttpMethod::PUT ] as $method )
+        {
+            $this->assertSame( [ 'field' => $written ] , $subject->preparePayload( $request->withParsedBody( [ $name => $body ] ) , $method , $init ) , $method ) ;
+        }
+
+        $this->assertSame( [] , $subject->preparePayload( $request->withParsedBody( [] ) , HttpMethod::PATCH , $init ) ) ;
+    }
+
+    /**
+     * @throws DependencyException
+     * @throws NotFoundException
+     */
+    public function testAFieldOfANestedPayloadIsReadFromTheBodyOnly() :void
+    {
+        $subject = new PayloadsTraitSub() ;
+        $init    = [ Arango::PAYLOAD => [ HttpMethod::ALL => [ 'address' =>
+        [
+            Arango::TYPE    => AQLType::PAYLOAD ,
+            Arango::PAYLOAD => [ 'city' => [ Arango::TYPE => AQLType::STRING ] ] ,
+        ] ] ] ] ;
+
+        $request = new ServerRequestFactory()->createServerRequest( HttpMethod::POST , '/' )
+                 ->withQueryParams( [ 'address' => [ 'city' => 'Nantes' ] , 'address.city' => 'Nantes' ] )
+                 ->withParsedBody ( [ 'address' => [ 'city' => 'Angers' ] ] ) ;
+
+        $this->assertSame( [ 'address' => [ 'city' => 'Angers' ] ] , $subject->preparePayload( $request , HttpMethod::POST , $init ) ) ;
     }
 
     // -------------------- preparePayload : KEEP_NULL --------------------
@@ -798,6 +867,19 @@ class PayloadsTraitTest extends TestCase
         $init = [ Arango::PAYLOAD => [ HttpMethod::ALL => [ 'desc' => [ Arango::TYPE => AQLType::I18N ] ] ] ] ;
 
         $this->assertNull( $subject->enforceI18nShape( $request , null , HttpMethod::POST , $init ) ) ;
+    }
+
+    /**
+     * @throws NotFoundException
+     */
+    public function testValidateI18nShapeIgnoresTheQueryString() :void
+    {
+        $subject = new PayloadsTraitSub() ;
+        $init    = [ Arango::PAYLOAD => [ HttpMethod::ALL => [ 'desc' => AQLType::I18N ] ] ] ;
+        $request = new ServerRequestFactory()->createServerRequest( HttpMethod::POST , '/' )->withQueryParams( [ 'desc' => 'flat' ] ) ;
+
+        $this->assertSame( [] , $subject->validateI18nShape( $request->withParsedBody( [ 'desc' => [ 'fr' => 'Bonjour' ] ] ) , HttpMethod::POST , $init ) ) ;
+        $this->assertArrayHasKey( 'desc' , $subject->validateI18nShape( $request->withQueryParams( [ 'desc' => [ 'fr' => 'Bonjour' ] ] )->withParsedBody( [ 'desc' => 'flat' ] ) , HttpMethod::POST , $init ) ) ;
     }
 
     // -------------------- helpers --------------------

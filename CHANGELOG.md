@@ -145,6 +145,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **A write reads the body of the request only.** A field declared in `Arango::PAYLOAD` was also read from the
+  query string, before the body, while the guide spoke of the body alone. The query string is now ignored by `POST`, `PATCH` and
+  `PUT`, whatever `ControllerParam::PARAMS_STRATEGY` says. The reads do not change. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/controllers/payloads.md`.
 - **2026-12-31** — **Every parameter of an `alt` that comes from a request is bound.** The lists and the objects are now bound like
   the texts, and the rule holds for every function but `percentile` and `pluck`, which check what they receive. A number, a boolean
   and `null` are written as before, and a chain declared in a model does not change. Documented in `wiki/{fr,en}/db/filter.md`.

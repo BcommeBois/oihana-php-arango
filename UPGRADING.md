@@ -552,6 +552,13 @@ existence probe only. The five writes now carry it too, in their own `FILTER`.
 - in code, `arrayInsert()`, `arrayMove()`, `arrayRemove()`, `arrayReorder()` and `arrayUpdate()` read `Arango::CONDITIONS` and
   `Arango::BINDS`, which they ignored. A call that already gives them must give conditions the document meets.
 
+#### 56. A write no longer reads the query string
+
+`POST`, `PATCH` and `PUT` took a field of `Arango::PAYLOAD` from the query string first, then from the body. They now read the
+body only. A client that gives a value to write in the URL (`PATCH /books/12?pages=900`) must send it in the body : left in the
+URL, it is ignored without an error. `ControllerParam::PARAMS_STRATEGY` no longer acts on a payload, and the reads do not change.
+See `wiki/en/controllers/payloads.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

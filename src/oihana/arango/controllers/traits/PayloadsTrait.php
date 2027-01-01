@@ -5,7 +5,6 @@ namespace oihana\arango\controllers\traits;
 use DI\DependencyException;
 use DI\NotFoundException;
 
-use oihana\controllers\traits\ParamsStrategyTrait;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
@@ -18,6 +17,7 @@ use oihana\enums\Char;
 use oihana\enums\FilterOption;
 use oihana\enums\Output;
 use oihana\enums\http\HttpMethod;
+use oihana\enums\http\HttpParamStrategy;
 use oihana\enums\http\HttpStatusCode;
 use oihana\exceptions\http\Error405;
 use oihana\logging\LoggerTrait;
@@ -43,7 +43,6 @@ trait PayloadsTrait
 {
     use LanguagesTrait      ,
         LoggerTrait         ,
-        ParamsStrategyTrait ,
         PathTrait           ;
 
     /**
@@ -181,6 +180,8 @@ trait PayloadsTrait
      * If a type is not specified but a value is provided in the definitions,
      * that value is directly assigned to the document.
      *
+     * A value is read from the body of the request : the query string never gives one.
+     *
      * @param Request $request     The request object that contains the input data.
      * @param ?array  $definitions An array of definitions that specify the types and names of expected parameters or their predefined values.
      *                             Each definition may include a type (e.g., BOOL, FLOAT, I18N, INT, etc.), a name, or a predefined value.
@@ -312,6 +313,8 @@ trait PayloadsTrait
      * - a verb the payload does not cover, neither by itself nor through `HttpMethod::ALL`, is refused (`405`) ;
      * - a verb declared with an empty list is open, and takes no field ;
      * - without any payload, the whole body is taken ({@see hasPayload()}).
+     *
+     * They are read from the body only : a query string that names one of them changes nothing.
      *
      * A `PATCH` only registers the relations the request names : the others keep their edge. `null` names one, and removes
      * its edge. `POST` and `PUT` write the whole document : a relation they do not name takes its default, or is removed.
@@ -642,7 +645,7 @@ trait PayloadsTrait
             }
 
             $name  = $options[ Arango::NAME ] ?? $key ;
-            $value = getParam( $request , $name , [] , $this->paramsStrategy ) ;
+            $value = getParam( $request , $name , [] , HttpParamStrategy::BODY ) ;
 
             if ( $value === null || is_array( $value ) || is_object( $value ) )
             {
@@ -720,7 +723,7 @@ trait PayloadsTrait
     )
     : ?string
     {
-        $value = getParamString( $request , $name , $args , $default , $this->paramsStrategy , $throwable ) ;
+        $value = getParamString( $request , $name , $args , $default , HttpParamStrategy::BODY , $throwable ) ;
         $relations[ $key ] = [ ...$options , Arango::VALUE => $value ] ;
         return $value ;
     }
@@ -759,16 +762,16 @@ trait PayloadsTrait
 
         return match( $type )
         {
-            AQLType::ARRAY            => getParamArray( $request , $name , $args , $default , $this->paramsStrategy , $throwable ) ,
-            AQLType::BOOL             => getParamBool( $request , $name , $args , $default , $this->paramsStrategy , $throwable ) ,
+            AQLType::ARRAY            => getParamArray( $request , $name , $args , $default , HttpParamStrategy::BODY , $throwable ) ,
+            AQLType::BOOL             => getParamBool( $request , $name , $args , $default , HttpParamStrategy::BODY , $throwable ) ,
             AQLType::EDGE             => $this->extractEdgePayloadValue( $request , $name , $key , $options , $args , $relations , $default , $throwable ) ,
-            AQLType::FLOAT            => getParamFloat( $request , $name , $args , $default , $this->paramsStrategy , $throwable ) ,
-            AQLType::FLOAT_WITH_RANGE => getParamFloatRange( $request , $name , $min , $max , $default , $args , $this->paramsStrategy ,$throwable ) ,
-            AQLType::I18N             => getParamI18n( $request , $name , $args , $this->languages , $sanitize , $this->paramsStrategy , $throwable ) ,
-            AQLType::INT              => getParamInt( $request , $name , $args , $default , $this->paramsStrategy , $throwable ) ,
-            AQLType::INT_WITH_RANGE   => getParamIntRange( $request , $name , $min , $max , $default , $args , $this->paramsStrategy , $throwable ) ,
+            AQLType::FLOAT            => getParamFloat( $request , $name , $args , $default , HttpParamStrategy::BODY , $throwable ) ,
+            AQLType::FLOAT_WITH_RANGE => getParamFloatRange( $request , $name , $min , $max , $default , $args , HttpParamStrategy::BODY , $throwable ) ,
+            AQLType::I18N             => getParamI18n( $request , $name , $args , $this->languages , $sanitize , HttpParamStrategy::BODY , $throwable ) ,
+            AQLType::INT              => getParamInt( $request , $name , $args , $default , HttpParamStrategy::BODY , $throwable ) ,
+            AQLType::INT_WITH_RANGE   => getParamIntRange( $request , $name , $min , $max , $default , $args , HttpParamStrategy::BODY , $throwable ) ,
             AQLType::PAYLOAD          => $this->extractSubPayloadValue( $request , $key , $options , $args , $relations , $throwable ) ,
-            AQLType::STRING           => getParamString( $request , $name , $args , $default , $this->paramsStrategy , $throwable ) ,
+            AQLType::STRING           => getParamString( $request , $name , $args , $default , HttpParamStrategy::BODY , $throwable ) ,
             default                   => $this->extractCustomPayloadValue( $request , $type , $name , $args , $options , $default )
         } ;
     }
@@ -931,7 +934,7 @@ trait PayloadsTrait
     /**
      * Forgets the relations a request does not name, and the attribute each of them left in the payload.
      *
-     * A relation is named by the request, or by the init the handler received : the two places its value is read from.
+     * A relation is named by the body of the request, or by the init the handler received : the two places its value is read from.
      *
      * @param Request $request   The current HTTP request.
      * @param array   $payload   The payload extracted from the request.
@@ -960,7 +963,7 @@ trait PayloadsTrait
 
             try
             {
-                getParam( $request , $name , [] , $this->paramsStrategy , true ) ;
+                getParam( $request , $name , [] , HttpParamStrategy::BODY , true ) ;
                 return false ;
             }
             catch ( NotFoundException )

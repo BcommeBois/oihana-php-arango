@@ -77,6 +77,20 @@ Arango::PAYLOAD =>
 
 **Règle de fusion** : pour une requête `POST`, le framework concatène `ALL` et `POST` via `array_merge` — les clés définies dans `POST` **remplacent** celles définies dans `ALL`. Idem pour `PATCH` et `PUT`.
 
+### Seul le corps est lu
+
+Une écriture ne lit ses champs que dans le **corps** de la requête. Un champ donné dans l'URL est ignoré, sans erreur, comme un champ non déclaré :
+
+```http
+PATCH /books/12?pages=900
+
+{ "title": "Atlas" }
+```
+
+Le titre change, le nombre de pages ne change pas. La règle vaut pour `POST`, `PATCH` et `PUT`, pour les relations (`EDGE`) et pour les champs d'un payload imbriqué, quelle que soit la valeur de `ControllerParam::PARAMS_STRATEGY`.
+
+Un type personnalisé, c'est-à-dire une méthode du contrôleur, reçoit la requête entière : c'est à lui de ne lire que le corps.
+
 ### Un verbe non déclaré est refusé
 
 Seuls les champs déclarés sont pris. Ce qui se passe quand le payload ne dit rien, ou presque :
