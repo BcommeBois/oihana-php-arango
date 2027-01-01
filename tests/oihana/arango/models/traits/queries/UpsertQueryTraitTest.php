@@ -13,7 +13,9 @@ use oihana\exceptions\UnsupportedOperationException;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
 use oihana\arango\db\enums\Clause;
+use oihana\arango\models\enums\ArrayMode;
 
+use tests\oihana\arango\models\traits\documents\mocks\MockDocuments;
 use tests\oihana\arango\models\traits\queries\mocks\UpsertQueryTraitMock;
 
 class UpsertQueryTraitTest extends TestCase
@@ -83,6 +85,34 @@ class UpsertQueryTraitTest extends TestCase
         unset($updateData['modified']);
 
         $this->assertEquals(['active' => false], $updateData);
+    }
+
+    /**
+     * The document created and the change carry the counter of their arrays ; the search describes a document to find, and keeps what it is given.
+     *
+     * @throws DateMalformedStringException
+     * @throws DateInvalidTimeZoneException
+     * @throws UnsupportedOperationException
+     * @throws BindException
+     * @throws ReflectionException
+     */
+    public function testBuildUpsertQueryCountsTheArraysButThoseOfTheSearch() :void
+    {
+        $model = new MockDocuments( 'posts' ) ;
+        $model->initializeArrays( [ AQL::ARRAYS => [ 'tags' => [ ArrayMode::SET , Arango::COUNTER => 'numberOfTags' ] ] ] ) ;
+
+        $binds = [] ;
+        $model->buildUpsertQuery( AQL::UPDATE ,
+        [
+            Arango::SEARCH => [ 'tags' => [ 'a' ] ] ,
+            Arango::INSERT => [ 'tags' => [ 'a' , 'b' ] ] ,
+            Arango::UPDATE => [ 'tags' => [ 'a' , 'b' , 'c' ] ] ,
+            Arango::TOUCH  => false ,
+        ] , $binds ) ;
+
+        $this->assertSame( [ 'tags' => [ 'a' ] ] , $binds[ 'search' ] ) ;
+        $this->assertSame( [ 'tags' => [ 'a' , 'b' ] , 'numberOfTags' => 2 ] , $binds[ 'insert' ] ) ;
+        $this->assertSame( [ 'tags' => [ 'a' , 'b' , 'c' ] , 'numberOfTags' => 3 ] , $binds[ 'update' ] ) ;
     }
 
     /**

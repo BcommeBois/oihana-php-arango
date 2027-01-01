@@ -6,7 +6,9 @@ use InvalidArgumentException;
 
 use PHPUnit\Framework\TestCase;
 
+use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
+use oihana\arango\models\enums\ArrayMode;
 use oihana\arango\models\interfaces\ArangoDocumentsModel;
 use oihana\models\interfaces\UpdateManyModel;
 
@@ -92,6 +94,20 @@ final class DocumentsUpdateManyTraitTest extends TestCase
         $model->updateMany( [ Arango::DOCUMENTS => [ 'oak' => (object) [ 'order' => 3 ] ] ] ) ;
 
         $this->assertSame( 3 , $model->lastBinds[ 'items' ][ 0 ][ 'order' ] ) ;
+    }
+
+    public function testUpdateManyCountsTheArraysGiven() :void
+    {
+        $model = new MockDocuments( 'shelves' ) ;
+        $model->initializeArrays( [ AQL::ARRAYS => [ 'books' => [ ArrayMode::LIST , Arango::COUNTER => 'numberOfBooks' ] ] ] ) ;
+
+        $model->updateMany( [ Arango::DOCUMENTS => [ 'oak' => [ 'books' => [ 'a' , 'b' ] ] , 'pine' => [ 'order' => 1 ] ] , Arango::TOUCH => false ] ) ;
+
+        $this->assertSame
+        (
+            [ [ 'books' => [ 'a' , 'b' ] , 'numberOfBooks' => 2 , '_key' => 'oak' ] , [ 'order' => 1 , '_key' => 'pine' ] ] ,
+            $model->lastBinds[ 'items' ]
+        ) ;
     }
 
     public function testUpdateManyPassesItsOptions() :void

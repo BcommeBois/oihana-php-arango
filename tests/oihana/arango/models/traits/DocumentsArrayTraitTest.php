@@ -67,6 +67,14 @@ class DocumentsArrayTraitStub
     }
 
     /**
+     * Exposes the protected method that counts the arrays of a document.
+     */
+    public function counted( array|object $doc ) : array|object
+    {
+        return $this->countArrays( $doc ) ;
+    }
+
+    /**
      * Exposes the protected item-key resolver, which nothing else calls yet.
      * @param string|null $field
      * @param array $init
@@ -1378,6 +1386,37 @@ final class DocumentsArrayTraitTest extends TestCase
             [ 'tracks' => [] , 'numberOfTracks' => 0 , 'tags' => [] , 'genres' => [] , 'chapters' => [] , 'numberOfChapters' => 0 , 'lines' => [] , 'numberOfLines' => 0 ] ,
             $this->stub()->arrayDefaults() ,
         ) ;
+    }
+
+    public function testCountArraysSetsTheCounterOfTheArraysGiven() :void
+    {
+        $stub = $this->stub() ;
+
+        $this->assertSame( [ 'tracks' => [ 'A' , 'B' ] , 'numberOfTracks' => 2 ] , $stub->counted( [ 'tracks' => [ 'A' , 'B' ] ] ) ) ;
+        $this->assertSame( [ 'tracks' => [ 'A' ] , 'numberOfTracks' => 1 ] , $stub->counted( [ 'tracks' => [ 'A' ] , 'numberOfTracks' => 99 ] ) , 'A number given by hand is replaced.' ) ;
+        $this->assertSame( [ 'tracks' => [] , 'numberOfTracks' => 0 , 'chapters' => [ [ 'id' => 1 ] ] , 'numberOfChapters' => 1 ] , $stub->counted( [ 'tracks' => [] , 'numberOfTracks' => 5 , 'chapters' => [ [ 'id' => 1 ] ] ] ) ) ;
+    }
+
+    public function testCountArraysCountsZeroWithoutAnArray() :void
+    {
+        $stub = $this->stub() ;
+
+        $this->assertSame( [ 'tracks' => null   , 'numberOfTracks' => 0 ] , $stub->counted( [ 'tracks' => null   ] ) ) ;
+        $this->assertSame( [ 'tracks' => 'abcd' , 'numberOfTracks' => 0 ] , $stub->counted( [ 'tracks' => 'abcd' ] ) , 'The letters of a text are not elements.' ) ;
+    }
+
+    public function testCountArraysLeavesWhatTheDocumentDoesNotGive() :void
+    {
+        $stub = $this->stub() ;
+
+        $this->assertSame( [ 'name' => 'x' ]         , $stub->counted( [ 'name' => 'x' ] ) ) ;
+        $this->assertSame( [ 'numberOfTracks' => 7 ] , $stub->counted( [ 'numberOfTracks' => 7 ] ) ) ;
+        $this->assertSame( [ 'tags' => [ 'a' ] ]     , $stub->counted( [ 'tags' => [ 'a' ] ] ) , 'No counter is declared.' ) ;
+    }
+
+    public function testCountArraysReadsAnObject() :void
+    {
+        $this->assertEquals( (object) [ 'tracks' => [ 'A' ] , 'numberOfTracks' => 1 ] , $this->stub()->counted( (object) [ 'tracks' => [ 'A' ] ] ) ) ;
     }
 
     public function testInitializeArraysNormalisesShorthandAndFullForms() :void

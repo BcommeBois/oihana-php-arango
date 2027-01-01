@@ -716,6 +716,21 @@ packages :
 composer update oihana/php-arango oihana/php-core
 ```
 
+#### 70. The counter of an embedded array is its length, whatever the write
+
+Only the models that declare `Arango::COUNTER` in `AQL::ARRAYS` are concerned. `insert()`, `update()`, `updateMany()`, `replace()`, `upsert()` and
+`repsert()` now set the counter when they give the array. Two things to check :
+
+- a counter given by hand along with the array is replaced by the length of the array. Code that kept another number there, such as a total that
+  lives elsewhere, needs an attribute of its own ;
+- the documents already stored do not change, and some of their counters may be wrong. The next write of the array corrects them, or this query :
+
+```aql
+FOR doc IN posts
+    FILTER IS_ARRAY( doc.tags ) AND doc.numberOfTags != LENGTH( doc.tags )
+    UPDATE doc WITH { numberOfTags : LENGTH( doc.tags ) } IN posts
+```
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

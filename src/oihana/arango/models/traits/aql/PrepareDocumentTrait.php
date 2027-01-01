@@ -46,6 +46,7 @@ trait PrepareDocumentTrait
      * This method processes a document (array, object, or AQL string) to transform it into a usable AQL string.
      * It also handles the automatic addition of `created` and `modified` fields, and binds the values to query variables.
      * An `INSERT` keeps the `created` the document gives : a copy was created where it comes from. `modified` is always the date of the write.
+     * The counter of an embedded array the document gives is its length ({@see \oihana\arango\models\traits\DocumentsArrayTrait::countArrays()}).
      *
      * @param mixed      $doc        The document to prepare (associative array, object, or AQL string).
      * @param string     $operation  The current operation (e.g., `Operation::UPDATE`, `Operation::INSERT`, `Operation::REPLACE`, `Operation::SEARCH`).
@@ -127,6 +128,11 @@ trait PrepareDocumentTrait
             if( $ensure instanceof Closure )
             {
                 $doc = $ensure( $doc ) ;
+            }
+
+            if ( $operation !== Operation::SEARCH && method_exists( $this , 'countArrays' ) )
+            {
+                $doc = $this->countArrays( $doc ) ; // last : the arrays are the ones written
             }
 
             $keepsCreated = $touch && $former !== null && $operation === Operation::REPLACE && !isset( $doc[ Schema::CREATED ] ) ;

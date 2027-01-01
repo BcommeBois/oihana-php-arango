@@ -124,6 +124,11 @@ trait DocumentsUpdateManyTrait
 
             $item = toAssociativeArray( $change ) ;
 
+            if ( method_exists( $this , 'countArrays' ) )
+            {
+                $item = $this->countArrays( $item ) ;
+            }
+
             if ( $touch )
             {
                 $item[ Schema::MODIFIED ] = $now ;

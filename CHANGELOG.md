@@ -182,6 +182,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **The counter of an embedded array is right when a whole document is written.** A document created with three tags got
+  `numberOfTags: 0` ; `update()`, `updateMany()` and an `upsert()` that updates kept the former number, and `replace()` lost it. Only the array
+  methods, such as `arrayInsert()`, counted. Every write that gives the array now sets its `Arango::COUNTER` to its length, and a number given by
+  hand is replaced. See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/arrays.md`.
 - **2027-01-01** — **`count()` with `Arango::OPTIMIZED` keeps to the conditions of the model.** It answered the size of the collection, with
   the documents that `AQL::CONDITIONS` leaves out : a model limited to two documents out of three counted three. On a model that
   declares conditions, the option has no effect and the count is the usual one. Without conditions, nothing changes. Documented in

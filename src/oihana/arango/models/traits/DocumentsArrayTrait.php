@@ -70,6 +70,9 @@ use function oihana\arango\db\operators\ternary;
 use function oihana\arango\models\helpers\assertMatchValue;
 
 use function oihana\core\accessors\ensureKeyValue;
+use function oihana\core\accessors\getKeyValue;
+use function oihana\core\accessors\hasKeyValue;
+use function oihana\core\accessors\setKeyValue;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
@@ -114,6 +117,9 @@ use function oihana\core\strings\key;
  * {@see arrayReorder()} and {@see arrayUpdate()} — accept `Arango::CONDITIONS` and `Arango::BINDS`, like `update()` and
  * `delete()` : the document is written only if it meets them at the very moment of the write, and the method returns
  * null otherwise.
+ *
+ * A counter also follows the writes of a whole document — `insert()`, `update()`, `replace()`, `upsert()`, `repsert()`
+ * and `updateMany()` : when one of them gives the array, the counter is its length ({@see countArrays()}).
  *
  * All write methods emit the {@see HasUpdateSignals} `beforeUpdate` / `afterUpdate`
  * signals, like the other write operations of the model.
@@ -1002,6 +1008,33 @@ trait DocumentsArrayTrait
         }
 
         return '{ ' . compile( $fields , ', ' ) . ' }' ;
+    }
+
+    /**
+     * Sets the counter of every declared array field the document gives to the number of its elements.
+     *
+     * It serves the writes of a whole document. A number given by hand is replaced : the counter says the length of the
+     * array, and nothing else. A field the document does not give leaves its counter alone ; one it gives at null, or
+     * with a value that is not an array, counts `0`.
+     *
+     * @param array|object $doc The document about to be written, or the change of an update.
+     *
+     * @return array|object The document, with its counters.
+     */
+    protected function countArrays( array|object $doc ) : array|object
+    {
+        foreach ( $this->arrays as $field => $config )
+        {
+            $counter = $config[ Arango::COUNTER ] ?? null ;
+
+            if ( $counter !== null && hasKeyValue( $doc , $field ) )
+            {
+                $value = getKeyValue( $doc , $field ) ;
+                $doc   = setKeyValue( $doc , $counter , is_array( $value ) ? count( $value ) : 0 ) ;
+            }
+        }
+
+        return $doc ;
     }
 
     /**

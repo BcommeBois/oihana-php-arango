@@ -52,11 +52,29 @@ An **undeclared** field defaults to `ArrayMode::LIST`, without a counter.
 
 ### The counter (`Arango::COUNTER`)
 
-If a field declares a `COUNTER`, the named attribute is **recomputed automatically** (`LENGTH(...)`) on every mutation. Handy to sort/filter on the list size without unwinding the array (e.g. `numberOfTracks`).
+If a field declares a `COUNTER`, the named attribute holds the number of elements of the array. This is handy to sort or filter on the list size without unwinding the array (e.g. `numberOfTracks`).
+
+**The situation.** Alice creates a playlist of three tracks, then replaces it with a list of two. She never gives the counter.
+
+```php
+$playlists->insert( [ Arango::DOC => [ '_key' => 'summer' , 'tracks' => [ 'a' , 'b' , 'c' ] ] ] ) ;
+// tracks : [ 'a' , 'b' , 'c' ] , numberOfTracks : 3
+
+$playlists->update( [ Arango::VALUE => 'summer' , Arango::DOC => [ 'tracks' => [ 'x' , 'y' ] ] ] ) ;
+// tracks : [ 'x' , 'y' ] , numberOfTracks : 2
+```
+
+The counter follows the [array methods](#the-methods), and every write that gives the whole array: `insert()`, `update()`, `updateMany()`, `replace()`, `upsert()` and `repsert()`.
+
+**What you give by hand is replaced.** With `'tracks' => [ 'x' , 'y' ] , 'numberOfTracks' => 99`, the document is stored with `2`.
+
+**Limit 1 — Without the array, the counter is not checked.** An `update()` that gives `numberOfTracks` without `tracks` stores the number given. Do not give that field yourself.
+
+**Limit 2 — A document written in AQL is not counted.** When `Arango::DOC` is an AQL text, the library does not read what it holds: write the counter there too, with `LENGTH()`.
 
 ### Default value on creation
 
-Declared array fields are **initialized to `[]` on document creation** (and their `counter` to `0`): `insert()` — and the INSERT branch of `upsert()` — seeds these defaults for any field declared in `AQL::ARRAYS` that the payload omits. A brand-new document is therefore always ready for `arrayInsert`/`arrayContains` with no missing-field special case. Explicitly provided values are never overwritten.
+Declared array fields are **initialized to `[]` on document creation** (and their `counter` to `0`): `insert()` — and the INSERT branch of `upsert()` — seeds these defaults for any field declared in `AQL::ARRAYS` that the payload omits. A brand-new document is therefore always ready for `arrayInsert`/`arrayContains` with no missing-field special case. An array you provide is never overwritten, and its counter takes its length.
 
 ## Ordering modes (`ArrayMode`)
 

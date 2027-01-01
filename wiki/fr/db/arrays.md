@@ -52,11 +52,29 @@ Un champ **non déclaré** est traité par défaut comme `ArrayMode::LIST`, sans
 
 ### Le compteur (`Arango::COUNTER`)
 
-Si un champ déclare un `COUNTER`, l'attribut nommé est **recalculé automatiquement** (`LENGTH(...)`) à chaque mutation. Pratique pour trier/filtrer sur la taille de la liste sans dérouler le tableau (par ex. `numberOfTracks`).
+Si un champ déclare un `COUNTER`, l'attribut nommé contient le nombre d'éléments du tableau. C'est pratique pour trier ou filtrer sur la taille de la liste sans dérouler le tableau (par ex. `numberOfTracks`).
+
+**La situation.** Alice crée une playlist de trois morceaux, puis la remplace par une liste de deux. Elle ne donne jamais le compteur.
+
+```php
+$playlists->insert( [ Arango::DOC => [ '_key' => 'ete' , 'tracks' => [ 'a' , 'b' , 'c' ] ] ] ) ;
+// tracks : [ 'a' , 'b' , 'c' ] , numberOfTracks : 3
+
+$playlists->update( [ Arango::VALUE => 'ete' , Arango::DOC => [ 'tracks' => [ 'x' , 'y' ] ] ] ) ;
+// tracks : [ 'x' , 'y' ] , numberOfTracks : 2
+```
+
+Le compteur suit les [méthodes de tableaux](#les-méthodes), et toutes les écritures qui donnent le tableau entier : `insert()`, `update()`, `updateMany()`, `replace()`, `upsert()` et `repsert()`.
+
+**Ce que vous donnez à la main est remplacé.** Avec `'tracks' => [ 'x' , 'y' ] , 'numberOfTracks' => 99`, le document est rangé avec `2`.
+
+**Limite 1 — Sans le tableau, le compteur n'est pas vérifié.** Un `update()` qui donne `numberOfTracks` sans `tracks` range le nombre donné. Ne donnez pas ce champ vous-même.
+
+**Limite 2 — Un document écrit en AQL n'est pas compté.** Quand `Arango::DOC` est un texte AQL, la bibliothèque ne lit pas ce qu'il contient : écrivez-y aussi le compteur, avec `LENGTH()`.
 
 ### Valeur par défaut à la création
 
-Les champs-tableaux déclarés sont **initialisés à `[]` à la création** du document (et leur `counter` à `0`) : `insert()` — et la branche INSERT d'`upsert()` — pose ces défauts pour tout champ déclaré dans `AQL::ARRAYS` que le payload ne fournit pas. Ainsi un document neuf est toujours prêt pour `arrayInsert`/`arrayContains` sans cas particulier « champ absent ». Les valeurs fournies explicitement ne sont jamais écrasées.
+Les champs-tableaux déclarés sont **initialisés à `[]` à la création** du document (et leur `counter` à `0`) : `insert()` — et la branche INSERT d'`upsert()` — pose ces défauts pour tout champ déclaré dans `AQL::ARRAYS` que le payload ne fournit pas. Ainsi un document neuf est toujours prêt pour `arrayInsert`/`arrayContains` sans cas particulier « champ absent ». Un tableau fourni n'est jamais écrasé, et son compteur prend sa longueur.
 
 ## Modes d'ordre (`ArrayMode`)
 
