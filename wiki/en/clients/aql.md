@@ -94,7 +94,7 @@ The third argument is an options array forwarded to the server cursor **as is**.
 | `fullCount` | `options` | `bool` | Returns the count **before** any `LIMIT` clause. Read it via `$cursor->getFullCount()`. |
 | `profile`, `stream`, `maxRuntime`, `failOnWarning`, `optimizer.rules`, … | `options` | | The advanced flags. |
 
-> ⚠️ **`Database::query()` moves nothing.** An option written at the root that belongs under `options` is ignored by the server without a word — measured: `fullCount` at the root leaves `getFullCount()` at `0`, the same flag under `options` reads the real total. The `ArangoDB` façade does the dispatch itself (`CursorField::ROOT_OPTIONS`), and a model takes its options through [`Arango::CURSOR_OPTIONS`](../models.md#cursor-options--arangocursor_options).
+> ⚠️ **`Database::query()` moves nothing.** An option written at the root that belongs under `options` is ignored by the server without a word — measured: `fullCount` at the root leaves `getFullCount()` at `0`, the same flag under `options` reads the real total. The `ArangoDB` façade does the dispatch itself (`CursorField::ROOT_OPTIONS`), and a model takes its options through [`Arango::CURSOR_OPTIONS`](../models/reading.md#cursor-options--arangocursor_options).
 
 ```php
 $cursor = $db->query(

@@ -1067,4 +1067,5 @@ yet stays able to yield them on demand. Other controllers are untouched.
 - [HTTP grouping `?groupBy=` / `?group=`](grouping.md) — turn the list into an aggregation.
 - [AQL helpers `db/helpers/`](helpers.md) — `isAttributeName` / `assertAttributeName`, AQL introspection.
 - [Bind variables `db/binds/`](binds.md) — safe placeholders.
+- [Reading documents](../models/reading.md#facetcounts--count-by-value) — call `facetCounts()` in PHP.
 - [`Documents` and `Edges` models](../models.md) — `Arango::FACETS` declaration.

@@ -43,7 +43,7 @@ Huit classes ciblent chacune une opération AQL, sur une base commune.
 
 | Classe | Opération hôte | Options principales (extrait) |
 |---|---|---|
-| `QueryOptions` | — | La classe de base des huit autres : elle ne porte aucune option. Celles du curseur (`count`, `fullCount`, `maxRuntime`, `profile`…) passent par [`Arango::CURSOR_OPTIONS`](models.md#les-options-de-curseur--arangocursor_options). |
+| `QueryOptions` | — | La classe de base des huit autres : elle ne porte aucune option. Celles du curseur (`count`, `fullCount`, `maxRuntime`, `profile`…) passent par [`Arango::CURSOR_OPTIONS`](models/reading.md#les-options-de-curseur--arangocursor_options). |
 | `ForOptions` | `aqlFor` (boucle) | `indexHint`, `forceIndexHint`, `disableIndex`, `useCache`, `lookahead` |
 | `CollectOptions` | `aqlCollect` (agrégation) | `method` (`sorted`, `hash`) |
 | `InsertOptions` | `aqlInsert` | `ignoreErrors`, `waitForSync`, `overwriteMode`, `keepNull`, `mergeObjects` |

@@ -285,4 +285,5 @@ GET /products?facetCounts=category&bounds=width,height&metaOnly=true
 - [HTTP facets `?facets=`](facets.md) — relational/multi-valued filtering and `?facetCounts=` counts.
 - [HTTP filters `?filter=`](filter.md) — apply the chosen interval (`{"all":[{"key":"width","op":"ge","val":100},{"key":"width","op":"le","val":500}]}`).
 - [HTTP grouping `?groupBy=`](grouping.md) — turn the list into an aggregation.
+- [Reading documents](../models/reading.md#bounds--the-smallest-and-the-largest-value) — call `bounds()` in PHP.
 - [`Documents` and `Edges` models](../models.md) — `AQL::BOUNDS` declaration.

@@ -106,6 +106,7 @@ Pour le détail (instanciation du client `ArangoDB`, options de requête, projec
 ### Couche métier
 
 - [Modèles `Documents` et `Edges`](models.md) — architecture des traits, catalogue des clés `AQL::*`, méthodes CRUD, hooks de cycle de vie, cascade via *signals*.
+- [Lire des documents](models/reading.md) — lire, compter et résumer des documents : la requête de chaque méthode, ce qu'elle rend, ses options et ses pièges.
 - [Écrire des documents](models/writing.md) — créer, modifier, remplacer et supprimer des documents : la requête de chaque méthode, ce qu'elle rend, et ses pièges.
 - [Les liens entre documents](models/edges.md) — créer, lire, compter et supprimer les liens d'un modèle `Edges` : la requête de chaque méthode, ce qu'elle rend, et ses pièges.
 - [Signaux & cascade](lifecycle-signals-cascade.md) — les 6 signaux du cycle de vie (`before*`/`after*`), la cascade de suppression (purge automatique des arêtes + purge dirigée des documents liés `Purge::INBOUND`/`OUTBOUND`/`BOTH`) et l'invalidation des caches dépendants sur écriture (`Arango::INVALIDATES`).

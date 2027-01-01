@@ -106,6 +106,7 @@ For details (instantiating the `ArangoDB` client, query options, projection, edg
 ### Business layer
 
 - [`Documents` and `Edges` models](models.md) — trait architecture, full `AQL::*` keys catalog, CRUD methods, lifecycle hooks, cascade via *signals*.
+- [Reading documents](models/reading.md) — read, count and sum up documents: the query of each method, what it returns, its options and its pitfalls.
 - [Writing documents](models/writing.md) — create, change, replace and delete documents: the query of each method, what it returns, and its pitfalls.
 - [The links between documents](models/edges.md) — create, read, count and delete the links of an `Edges` model: the query of each method, what it returns, and its pitfalls.
 - [Signals & cascade](lifecycle-signals-cascade.md) — the 6 lifecycle signals (`before*`/`after*`), the delete cascade (automatic edge purge + directional purge of linked documents `Purge::INBOUND`/`OUTBOUND`/`BOTH`) and the invalidation of dependent caches on write (`Arango::INVALIDATES`).

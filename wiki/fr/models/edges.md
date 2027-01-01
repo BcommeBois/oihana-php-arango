@@ -492,7 +492,8 @@ FOR edge IN @@collection
 
 ## Voir aussi
 
-- [Modèles `Documents` et `Edges`](../models.md) — déclarer un modèle et lire des documents.
+- [Modèles `Documents` et `Edges`](../models.md) — déclarer un modèle.
+- [Lire des documents](reading.md) — lire, compter et résumer des documents.
 - [Écrire des documents](writing.md) — créer, modifier et supprimer les documents que les liens relient.
 - [Signaux & cascade](../lifecycle-signals-cascade.md) — ce qui arrive aux liens quand un document est supprimé.
 - [Projection des edges et joins](../edges-joins-projection.md) — montrer les documents reliés dans une réponse.

@@ -168,7 +168,7 @@ $users->getProfile()->timings() ;            // ['parsing' => …, 'optimizing p
 >
 > La façade `ArangoDB`, elle, n'a qu'**un** emplacement pour « la dernière requête », partagé par tous les modèles : `$db->getStats()` parle de la dernière, quel que soit le modèle qui l'a lancée.
 
-Les autres options du curseur (taille des lots, durée de vie, plafond mémoire…) passent par [`Arango::CURSOR_OPTIONS`](../models.md#les-options-de-curseur--arangocursor_options).
+Les autres options du curseur (taille des lots, durée de vie, plafond mémoire…) passent par [`Arango::CURSOR_OPTIONS`](../models/reading.md#les-options-de-curseur--arangocursor_options).
 
 ### L'objet `ExecutionStats`
 

@@ -168,7 +168,7 @@ $users->getProfile()->timings() ;            // ['parsing' => …, 'optimizing p
 >
 > The `ArangoDB` façade has **one** slot for "the last query", shared by every model: `$db->getStats()` speaks of the last one, whichever model ran it.
 
-The other cursor options (batch size, time to live, memory ceiling…) go through [`Arango::CURSOR_OPTIONS`](../models.md#cursor-options--arangocursor_options).
+The other cursor options (batch size, time to live, memory ceiling…) go through [`Arango::CURSOR_OPTIONS`](../models/reading.md#cursor-options--arangocursor_options).
 
 ### The `ExecutionStats` object
 

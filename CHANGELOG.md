@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2027-01-01** — **A page explains every method that reads documents.** List, read one, count, check, measure : for each method,
+  the query it sends, what it returns, its options and its pitfalls. A table says which options each method reads, since an option
+  that is not read is ignored without an error : `get()` and `exist()` read `Arango::CONDITIONS`, not `Arango::FILTER`. The cursor
+  options (`Arango::CURSOR_OPTIONS`) move to this page. Documented in `wiki/{fr,en}/models/reading.md`.
 - **2027-01-01** — **A page explains every method that writes documents.** Create, change, replace, delete : for each method, the
   query it sends, what it returns, what the listeners receive, its options and its pitfalls. `update()` and `replace()` are to be
   used with a unique value : by a shared one, they write every document that holds it and return only one. `updateMany()` is made

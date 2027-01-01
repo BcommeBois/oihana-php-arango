@@ -734,7 +734,8 @@ PHP lit `{}` et `[]` comme le même tableau vide. Un champ qui vaut `{}` dans la
 
 ## Voir aussi
 
-- [Modèles `Documents` et `Edges`](../models.md) — déclarer un modèle et lire des documents.
+- [Modèles `Documents` et `Edges`](../models.md) — déclarer un modèle.
+- [Lire des documents](reading.md) — lire, compter et résumer des documents.
 - [Les liens entre documents](edges.md) — créer, lire et supprimer les liens d'un modèle `Edges`.
 - [Signaux & cascade](../lifecycle-signals-cascade.md) — brancher un écouteur, et ce qui arrive aux liens quand un document est supprimé.
 - [Champs-tableaux](../db/arrays.md) — écrire un seul élément d'une liste.

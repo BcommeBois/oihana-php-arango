@@ -734,7 +734,8 @@ PHP reads `{}` and `[]` as the same empty array. A field that holds `{}` in the 
 
 ## See also
 
-- [`Documents` and `Edges` models](../models.md) — declare a model and read documents.
+- [`Documents` and `Edges` models](../models.md) — declare a model.
+- [Reading documents](reading.md) — read, count and sum up documents.
 - [The links between documents](edges.md) — create, read and delete the links of an `Edges` model.
 - [Signals & cascade](../lifecycle-signals-cascade.md) — connect a listener, and what happens to the links when a document is deleted.
 - [Array fields](../db/arrays.md) — write a single item of a list.
