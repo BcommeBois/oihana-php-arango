@@ -179,6 +179,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **`update()`, `updateDate()`, `replace()` and `get()` refuse an attribute without its value.** With `Arango::KEY => 'email'` and
+  no `Arango::VALUE`, the query compared the attribute with `null` : it wrote every document that has no `email`, and `get()` returned one of
+  them. The call now throws an `InvalidArgumentException`, before any query and any signal. `_key`, `_id` and `_rev` exist in every document :
+  without a value they still match none, and the answer is still `null`. `assertMatchValue()` is added. ⚠️ See `UPGRADING.md`.
+  Documented in `wiki/{fr,en}/models/writing.md` and `wiki/{fr,en}/models/reading.md`.
 - **2027-01-01** — **A search through a View leaves out a list shown in part.** The index of a View holds every element of a list, and the
   search found a document by an element `Field::WHERE` hides. A field of `AQL::VIEW` that reads such a list is no longer searched, and no
   longer counts in the relevance ; the other fields are searched as before. A View left with no field finds nothing. The View of the

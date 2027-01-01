@@ -2,6 +2,7 @@
 
 namespace oihana\arango\models\traits\queries;
 
+use InvalidArgumentException;
 use ReflectionException;
 
 use Psr\Container\ContainerExceptionInterface;
@@ -23,6 +24,7 @@ use org\schema\constants\Schema;
 use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlFor;
 use function oihana\arango\db\operators\equal;
+use function oihana\arango\models\helpers\assertMatchValue;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
 
@@ -63,6 +65,7 @@ trait GetQueryTrait
      *
      * @throws BindException If there's an error binding parameters to the AQL query.
      * @throws ContainerExceptionInterface
+     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::VALUE`.
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException If a reflection error occurs (e.g., during internal AQL building).
      */
@@ -73,6 +76,8 @@ trait GetQueryTrait
     )
     : string
     {
+        assertMatchValue( $init , 'get' ) ;
+
         $conditions = $init[ Arango::CONDITIONS  ] ?? [] ;
         $debug      = $init[ Arango::DEBUG       ] ?? $this->debug ;
         $key        = $init[ Arango::KEY         ] ?? Schema::_KEY ;

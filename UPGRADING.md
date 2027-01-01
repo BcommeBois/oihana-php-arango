@@ -641,6 +641,18 @@ searches no other field, the search finds nothing.
 To find the documents by a visible element, use a filter on the list (`?filter=`). There is nothing to do on the server : the View keeps its
 definition, and `viewDiff()` reports no change.
 
+#### 65. `update()`, `updateDate()`, `replace()` and `get()` refuse an attribute without its value
+
+Only the calls that give `Arango::KEY` with an attribute other than `_key`, `_id` and `_rev` are concerned. When `Arango::VALUE` is missing or
+`null`, they throw an `InvalidArgumentException` instead of matching every document that does not have the attribute :
+
+```php
+$users->get( [ Arango::KEY => 'email' , Arango::VALUE => $email ] ) ; // throws when $email is null
+```
+
+Check the value before the call when it may be `null`. To find the documents that do not have an attribute, use `list()` with a filter or a
+condition ; to change them, pass the keys found to `updateMany()`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

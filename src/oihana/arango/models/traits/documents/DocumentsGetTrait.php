@@ -2,6 +2,7 @@
 
 namespace oihana\arango\models\traits\documents;
 
+use InvalidArgumentException;
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\models\traits\ArangoTrait;
 use oihana\arango\models\traits\queries\GetQueryTrait;
@@ -48,6 +49,7 @@ trait DocumentsGetTrait
      * @throws BindException If there's an error binding parameters to the AQL query.
      * @throws ContainerExceptionInterface
      * @throws NotFoundExceptionInterface
+     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::VALUE`.
      * @throws ReflectionException If a reflection error occurs (e.g., during internal AQL building).
      * @throws ValidationException If the cursor options are refused.
      */

@@ -2,6 +2,7 @@
 
 namespace oihana\arango\models\traits\documents;
 
+use InvalidArgumentException;
 use DateInvalidTimeZoneException;
 use DateMalformedStringException;
 use ReflectionException;
@@ -29,6 +30,7 @@ use oihana\models\notices\BeforeReplace;
 use oihana\models\traits\signals\HasReplaceSignals;
 
 use function oihana\arango\db\operations\aqlUpdate;
+use function oihana\arango\models\helpers\assertMatchValue;
 
 /**
  * Provides helpers to build and execute **REPLACE** AQL operations on ArangoDB documents.
@@ -171,6 +173,7 @@ trait DocumentsReplaceTrait
      * @throws DependencyException If a dependency cannot be resolved via DI.
      * @throws Error409
      * @throws NotFoundException If a dependency is missing in the container.
+     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::VALUE`.
      * @throws NotFoundExceptionInterface If the DI container cannot locate a dependency.
      * @throws ReflectionException If reflection fails when preparing the document.
      * @throws UnsupportedOperationException
@@ -178,6 +181,8 @@ trait DocumentsReplaceTrait
      */
     public function replace( array $init = [] ) : ?object
     {
+        assertMatchValue( $init , __FUNCTION__ ) ;
+
         $this->beforeReplace?->emit( new BeforeReplace
         (
             target  : $this ,

@@ -444,6 +444,7 @@
             "src/oihana/arango/models/helpers/alterExpression.php",
             "src/oihana/arango/models/helpers/assertCursorOption.php",
             "src/oihana/arango/models/helpers/assertDocuments.php",
+            "src/oihana/arango/models/helpers/assertMatchValue.php",
             "src/oihana/arango/models/helpers/assertTimezone.php",
             "src/oihana/arango/models/helpers/authorizeRelationFields.php",
             "src/oihana/arango/models/helpers/authorizeTargetFields.php",

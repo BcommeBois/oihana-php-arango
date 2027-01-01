@@ -243,7 +243,7 @@ $user = $users->get
 ### Les pièges
 
 - **`Arango::FILTER`, `Arango::SEARCH` et `Arango::FACETS` ne sont pas lues.** `get()` rend Alice même si le filtre demande une autre ville. Utilisez `Arango::CONDITIONS`.
-- **N'oubliez pas `Arango::VALUE` quand vous donnez `Arango::KEY`.** Une valeur absente vaut `null`, et un attribut absent aussi. `KEY => 'nickname'` sans valeur rend donc un utilisateur qui n'a pas de `nickname`.
+- **N'oubliez pas `Arango::VALUE` quand vous donnez `Arango::KEY`.** `KEY => 'nickname'` sans valeur, ou avec `null`, lève une `InvalidArgumentException` : l'appel viserait tous les utilisateurs qui n'ont pas de `nickname`. Pour les trouver, utilisez `list()` avec un filtre. Avec `_key`, `_id` ou `_rev`, que tous les documents possèdent, une valeur absente rend simplement `null`.
 - **Avec une valeur partagée, la base choisit.** Rien ne dit lequel des documents est rendu. Pour les avoir tous, utilisez `list()`.
 - **Une clé est un texte.** `Arango::VALUE => 12` ne trouve pas le document de clé `'12'`.
 

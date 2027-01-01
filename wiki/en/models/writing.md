@@ -231,7 +231,7 @@ A listener of `afterUpdate` must therefore check `data` before using it.
 ### The pitfalls of `update()` and `replace()`
 
 - **Use them with a unique value.** A shared value changes **all** the documents that hold it, and the method returns only one. With `Arango::KEY => 'city'` and `Arango::VALUE => 'Lyon'`, Alice and Bob are both changed, but you receive only Alice, and so do the listeners. To change several documents, use [`updateMany()`](#updatemany--change-several-documents-all-or-none).
-- **Do not forget `Arango::VALUE` when you give `Arango::KEY`.** An absent value is `null`, and so is an absent attribute. `Arango::KEY => 'nickname'` without a value therefore changes all the documents that have no `nickname`.
+- **Do not forget `Arango::VALUE` when you give `Arango::KEY`.** `Arango::KEY => 'nickname'` without a value, or with `null`, throws an `InvalidArgumentException`, before any write and any signal: the call would aim at all the documents that have no `nickname`. To change them, find them with `list()`, then use [`updateMany()`](#updatemany--change-several-documents-all-or-none). With `_key`, `_id` or `_rev`, which every document has, an absent value changes nothing and returns `null`.
 - **A key is a text.** `Arango::VALUE => 12` does not find the document whose key is `'12'`, and returns `null`.
 - **`null` means "not found or refused".** The method throws no error when the document does not exist or does not meet the conditions.
 
@@ -251,7 +251,7 @@ $users->updateDate( [ Arango::VALUE => 'alice' , Arango::TOUCH => false ] , 'las
 | `updateDate( [ Arango::VALUE => 'alice' ] , 'lastVisit' )` | `lastVisit` **and** `modified` |
 | `updateDate( [ Arango::VALUE => 'alice' , Arango::TOUCH => false ] , 'lastVisit' )` | `lastVisit` only |
 
-The query is the one of `update()`, and the method returns the same thing. **It tells no listener.**
+The query is the one of `update()`, with the same refusals, and the method returns the same thing. **It tells no listener.**
 
 ## `updateMany()` — change several documents, all or none
 

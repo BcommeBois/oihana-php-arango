@@ -231,7 +231,7 @@ Un écouteur de `afterUpdate` doit donc vérifier `data` avant de s'en servir.
 ### Les pièges de `update()` et de `replace()`
 
 - **Employez-les avec une valeur unique.** Une valeur partagée modifie **tous** les documents qui la portent, et la méthode n'en rend qu'un. Avec `Arango::KEY => 'city'` et `Arango::VALUE => 'Lyon'`, Alice et Bob sont modifiés tous les deux, mais vous ne recevez qu'Alice, et les écouteurs aussi. Pour modifier plusieurs documents, utilisez [`updateMany()`](#updatemany--modifier-plusieurs-documents-tous-ou-aucun).
-- **N'oubliez pas `Arango::VALUE` quand vous donnez `Arango::KEY`.** Une valeur absente vaut `null`, et un attribut absent aussi. `Arango::KEY => 'nickname'` sans valeur modifie donc tous les documents qui n'ont pas de `nickname`.
+- **N'oubliez pas `Arango::VALUE` quand vous donnez `Arango::KEY`.** `Arango::KEY => 'nickname'` sans valeur, ou avec `null`, lève une `InvalidArgumentException`, avant toute écriture et avant tout signal : l'appel viserait tous les documents qui n'ont pas de `nickname`. Pour les modifier, cherchez-les avec `list()`, puis utilisez [`updateMany()`](#updatemany--modifier-plusieurs-documents-tous-ou-aucun). Avec `_key`, `_id` ou `_rev`, que tous les documents possèdent, une valeur absente ne modifie rien et rend `null`.
 - **Une clé est un texte.** `Arango::VALUE => 12` ne trouve pas le document de clé `'12'`, et rend `null`.
 - **`null` veut dire « introuvable ou refusé ».** La méthode ne lève pas d'erreur quand le document n'existe pas ou ne remplit pas les conditions.
 
@@ -251,7 +251,7 @@ $users->updateDate( [ Arango::VALUE => 'alice' , Arango::TOUCH => false ] , 'las
 | `updateDate( [ Arango::VALUE => 'alice' ] , 'lastVisit' )` | `lastVisit` **et** `modified` |
 | `updateDate( [ Arango::VALUE => 'alice' , Arango::TOUCH => false ] , 'lastVisit' )` | `lastVisit` seulement |
 
-La requête est celle d'`update()`, et la méthode rend la même chose. **Elle ne prévient aucun écouteur.**
+La requête est celle d'`update()`, avec les mêmes refus, et la méthode rend la même chose. **Elle ne prévient aucun écouteur.**
 
 ## `updateMany()` — modifier plusieurs documents, tous ou aucun
 

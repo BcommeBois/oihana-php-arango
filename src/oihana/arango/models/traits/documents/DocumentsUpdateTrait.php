@@ -40,6 +40,7 @@ use function oihana\arango\db\operations\aqlFor;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operations\aqlUpdate;
 use function oihana\arango\db\operators\equal;
+use function oihana\arango\models\helpers\assertMatchValue;
 
 use function oihana\core\date\now;
 use function oihana\core\strings\compile;
@@ -212,6 +213,7 @@ trait DocumentsUpdateTrait
      * @throws DependencyException If a DI dependency cannot be resolved.
      * @throws Error409
      * @throws NotFoundException If a DI dependency is missing.
+     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::VALUE`.
      * @throws NotFoundExceptionInterface If the DI container cannot locate a dependency.
      * @throws ReflectionException If reflection fails when preparing the document.
      * @throws UnsupportedOperationException
@@ -219,6 +221,8 @@ trait DocumentsUpdateTrait
      */
     public function update( array $init = [] ) : ?object
     {
+        assertMatchValue( $init , __FUNCTION__ ) ;
+
         $this->beforeUpdate?->emit( new BeforeUpdate
         (
             target  : $this ,
@@ -254,6 +258,7 @@ trait DocumentsUpdateTrait
      * @throws DateMalformedStringException
      * @throws DependencyException
      * @throws NotFoundException
+     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::VALUE`.
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
      * @throws Throwable
@@ -265,6 +270,8 @@ trait DocumentsUpdateTrait
     )
     : ?object
     {
+        assertMatchValue( $init , __FUNCTION__ ) ;
+
         return $this->executeWriteOperation( [ ...$init , Arango::DOC => [ $property => now() ] ] ) ;
     }
 
