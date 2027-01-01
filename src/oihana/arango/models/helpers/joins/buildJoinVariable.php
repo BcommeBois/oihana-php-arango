@@ -63,7 +63,8 @@ use function oihana\arango\db\operations\aqlLet;
  * @param string                  $docRef    The AQL variable name of the main document reference (default 'doc').
  * @param ContainerInterface|null $container Optional DI container instance used to resolve models.
  * @param array                   $init      Optional associative array used for variable initialization in nested joins.
- * @param bool                    $isArray   If true, the join key is treated as an array of keys, generating an `IN` filter.
+ * @param bool|null               $isArray   If true, the join key is treated as an array of keys, generating an `IN` filter.
+ *                                           Null when no field says which : the stored value tells (see {@see buildJoinSubquery()}).
  * @param mixed                   $else      The `Field::ELSE` of a list join, or null : the list is then resolved
  *                                           element by element and keeps what it cannot resolve
  *                                           (see {@see buildJoinSubquery()}).
@@ -84,7 +85,7 @@ function buildJoinVariable
     string              $docRef      = AQL::DOC ,
     ?ContainerInterface $container   = null ,
     array               $init        = [] ,
-    bool                $isArray     = false ,
+    ?bool               $isArray     = false ,
     mixed               $else        = null ,
 )
 : string

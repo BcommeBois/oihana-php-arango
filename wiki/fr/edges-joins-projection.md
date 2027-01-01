@@ -572,6 +572,43 @@ Options utiles sur la définition de join : `Arango::KEY` (attribut de jointure,
 
 > **Quand la cible ne tient pas le document**, la clé d'un `Filter::JOIN` disparaît de la réponse. `Field::ELSE => true` sur le champ sert alors la référence stockée — le code nu — à sa place : voir [Garder la référence quand une jointure ne résout rien](db/conditional-fields.md#garder-la-référence-quand-une-jointure-ne-résout-rien--fieldelse-sur-un-filterjoin). Sur un `Filter::JOINS`, c'est un **élément** de la liste qui disparaît ; `Field::ELSE` y garde chaque élément à sa place : voir [Une liste qui garde ce qu'elle ne résout pas](db/conditional-fields.md#une-liste-qui-garde-ce-quelle-ne-résout-pas--fieldelse-sur-un-filterjoins).
 
+### Une relation qu'aucun champ ne déclare
+
+**La situation.** Une petite application garde des playlists, et vous n'avez pas encore écrit la liste des champs du modèle. Vous déclarez seulement la relation vers les morceaux.
+
+Voici les données :
+
+| Collection | Document |
+|---|---|
+| `tracks` | `{ "_key": "t1", "name": "Coda" }` |
+| `tracks` | `{ "_key": "t2", "name": "Alba" }` |
+| `playlists` | `{ "_key": "p1", "tracks": [ "t1" , "t2" ] }` |
+
+```php
+$playlists = new Documents( $container ,
+[
+    AQL::COLLECTION => 'playlists' ,
+    AQL::JOINS      => [ 'tracks' => [ AQL::MODEL => Models::TRACK , Arango::SORT => 'name' ] ] ,
+] ) ;
+
+$playlist = $playlists->get( [ Arango::VALUE => 'p1' ] ) ;
+```
+
+La playlist est rendue entière, et `tracks` contient les deux morceaux, « Alba » puis « Coda ».
+
+Aucun `Filter::JOIN` ni `Filter::JOINS` ne dit ici si `tracks` contient une clé ou plusieurs. C'est la valeur enregistrée qui le dit :
+
+| Valeur enregistrée | Ce que contient la relation |
+|---|---|
+| une liste de clés, `[ "t1" , "t2" ]` | les documents trouvés, dans l'ordre de `Arango::SORT`, sinon par `_key` décroissante |
+| une seule clé, `"t1"` | une liste d'un seul document |
+| une liste vide, `null`, ou pas d'attribut | une liste vide |
+| une clé dont le document n'existe pas | rien pour cette clé |
+
+- **Le résultat est toujours une liste**, même pour une seule clé. Pour recevoir un objet, déclarez le champ avec `Filter::JOIN`.
+- **Pour une liste d'objets**, `[ { "_key": "t1" } ]`, ajoutez `Arango::PROPERTY => '[*]._key'` à la définition, comme avec `Filter::JOINS`.
+- **Sans `AQL::FIELDS`, tous les attributs sont rendus.** Déclarez vos champs dès que le modèle est servi à l'extérieur.
+
 ### Restreindre les documents joints — `Arango::CONDITIONS`
 
 **Le problème, en clair.** Une jointure ramène des documents. Si ton application en masque une partie — désactivés, hors périmètre — la liste principale les cache, mais la **fiche du parent** continue de les nommer dans son champ joint. On ne peut pas les énumérer, mais on les lit par ricochet.

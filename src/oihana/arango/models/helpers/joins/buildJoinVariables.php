@@ -51,7 +51,8 @@ function buildJoinVariables
             continue ;
         }
 
-        $variables[] = buildJoinVariable( $name , $definition , $docRef , $container , $init ) ;
+        // No field says whether the relation is one document or a list : the stored value does.
+        $variables[] = buildJoinVariable( $name , $definition , $docRef , $container , $init , null ) ;
     }
     return count( $variables ) > 0 ? implode( Char::SPACE , $variables ) : Char::EMPTY ;
 }

@@ -37,6 +37,7 @@ use function oihana\arango\models\helpers\enterRelation;
 use function oihana\arango\models\helpers\getDocuments;
 use function oihana\arango\models\helpers\linkedFields;
 use function oihana\core\strings\betweenBraces;
+use function oihana\core\strings\betweenBrackets;
 use function oihana\core\strings\betweenParentheses;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
@@ -114,7 +115,9 @@ use function oihana\core\strings\randomKey;
  * @param string                 $docRef     The AQL variable name of the main document reference.
  * @param ContainerInterface|null $container Optional DI container used to resolve models.
  * @param array                  $init       Optional associative array used for variable initialization.
- * @param bool                   $isArray    If true, the join key is treated as an array of keys (`IN`).
+ * @param bool|null              $isArray    If true, the join key is treated as an array of keys (`IN`) ; if false, as
+ *                                            one key (`==`). Null when no field says which : the stored value tells,
+ *                                            a list gives its keys and any other value is one key.
  * @param array                  $extraConditions Ready-made AQL predicate strings prepended to the
  *                                                 branch filter, right after the key match (e.g. the
  *                                                 discriminator guard of a polymorphic join).
@@ -152,7 +155,7 @@ function buildJoinSubquery
     string              $docRef          = AQL::DOC ,
     ?ContainerInterface $container        = null ,
     array               $init            = [] ,
-    bool                $isArray         = false ,
+    ?bool               $isArray         = false ,
     array               $extraConditions = [] ,
     ?string             $keyPath         = null ,
     mixed               $else            = null ,
@@ -197,10 +200,13 @@ function buildJoinSubquery
     // "output name = key path" behaviour (doc.<name>).
     $anchor = key( $keyPath ?? $name , $docRef ) ;
 
+    // Null : no field says whether the value is a key or a list of keys, the filter below reads both.
+    $isList = $isArray !== false ;
+
     // A list join reads its keys through joinKeyPaths() : an expansion in the property
     // (`'[*]._key'`) splits the list from the key each element carries. A single join
     // appends the property as it always did.
-    [ $docKey , $listPath , $itemKey ] = $isArray
+    [ $docKey , $listPath , $itemKey ] = $isList
                                        ? joinKeyPaths( $anchor , $property )
                                        : [ $property === null ? $anchor : key( $property , $anchor ) , null , null ] ;
 
@@ -237,17 +243,18 @@ function buildJoinSubquery
             ...$conditions
         ]) ;
     }
-    else if( $isArray )
+    else if( $isList )
     {
         // FOR doc_join IN @@collection
         // FILTER doc_join._key IN ( IS_ARRAY( doc_ref.name ) ? doc_ref.name : [] )
+        // When no field says it is a list, a value that is not one is a key : … : [ doc_ref.name ] )
         // RETURN doc_join
         $filter = aqlFilter
         ([
             in
             (
                 key( $key , $docJoin ) ,
-                betweenParentheses( ternary( isArray( $docKey ) , $docKey , aqlArray() ) ) ,
+                betweenParentheses( ternary( isArray( $docKey ) , $docKey , $isArray === null ? betweenBrackets( $docKey ) : aqlArray() ) ) ,
             )
             ,
             ...$conditions
@@ -308,7 +315,7 @@ function buildJoinSubquery
         ]) ;
     }
 
-    $sort = $isArray ? sortJoinVariable( $definition , $docJoin ) : null ;
+    $sort = $isList ? sortJoinVariable( $definition , $docJoin ) : null ;
 
     return compile( [ $for , $subVariables , $filter , $sort , $return ] ) ;
 }

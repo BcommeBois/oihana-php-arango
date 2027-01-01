@@ -79,6 +79,41 @@ final class BuildJoinVariablesTest extends TestCase
         $variables = [] ;
         $result = buildJoinVariables( $variables , [ 'role' => [ AQL::MODEL => new MockDocuments( 'roles' ) ] ] , 'parent' ) ;
 
-        $this->assertStringContainsString( '== parent.role' , $result ) ;
+        $this->assertStringContainsString( '(IS_ARRAY(parent.role) ? parent.role : [parent.role])' , $result ) ;
+    }
+
+    /**
+     * No field says whether the relation is one document or a list : the stored value does.
+     */
+    public function testReadsAListOfKeysAsWellAsAKey() :void
+    {
+        $this->assertSame
+        (
+            'LET tracks = (FOR doc_join IN songs FILTER doc_join._key IN (IS_ARRAY(doc.tracks) ? doc.tracks : [doc.tracks]) SORT doc_join._key DESC RETURN doc_join)' ,
+            $this->build( [ 'tracks' => [] ] )
+        ) ;
+    }
+
+    public function testReadsTheKeyOfEachObjectOfAList() :void
+    {
+        $this->assertSame
+        (
+            'LET tracks = (FOR doc_join IN songs FILTER doc_join._key IN (IS_ARRAY(doc.tracks[*]._key) ? doc.tracks[*]._key : [doc.tracks[*]._key]) SORT doc_join._key DESC RETURN doc_join)' ,
+            $this->build( [ 'tracks' => [ Arango::PROPERTY => '[*]._key' ] ] )
+        ) ;
+    }
+
+    public function testSortsTheDocumentsAsTheDefinitionSays() :void
+    {
+        $this->assertStringContainsString( 'SORT doc_join.name ASC' , $this->build( [ 'tracks' => [ AQL::SORT => 'name' ] ] ) ) ;
+    }
+
+    private function build( array $definitions ) :string
+    {
+        $variables = [] ;
+        $model     = [ AQL::MODEL => new MockDocuments( 'songs' ) ] ;
+        $result    = buildJoinVariables( $variables , array_map( static fn( array $definition ) :array => [ ...$definition , ...$model ] , $definitions ) ) ;
+
+        return preg_replace( '/doc_join_\d+/' , 'doc_join' , $result ) ;
     }
 }

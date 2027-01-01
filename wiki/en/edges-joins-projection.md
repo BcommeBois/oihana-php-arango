@@ -572,6 +572,43 @@ Useful options on the join definition: `Arango::KEY` (join attribute, default `_
 
 > **When the target does not hold the document**, the key of a `Filter::JOIN` vanishes from the answer. `Field::ELSE => true` on the field serves the stored reference — the bare code — in its place: see [Keeping the reference when a join resolves nothing](db/conditional-fields.md#keeping-the-reference-when-a-join-resolves-nothing--fieldelse-on-a-filterjoin). On a `Filter::JOINS`, it is an **element** of the list that drops out; `Field::ELSE` keeps each element in its place: see [A list that keeps what it cannot resolve](db/conditional-fields.md#a-list-that-keeps-what-it-cannot-resolve--fieldelse-on-a-filterjoins).
 
+### A relation no field declares
+
+**The situation.** A small application keeps playlists, and you have not written the list of the fields of the model yet. You only declare the relation to the tracks.
+
+Here is the data:
+
+| Collection | Document |
+|---|---|
+| `tracks` | `{ "_key": "t1", "name": "Coda" }` |
+| `tracks` | `{ "_key": "t2", "name": "Alba" }` |
+| `playlists` | `{ "_key": "p1", "tracks": [ "t1" , "t2" ] }` |
+
+```php
+$playlists = new Documents( $container ,
+[
+    AQL::COLLECTION => 'playlists' ,
+    AQL::JOINS      => [ 'tracks' => [ AQL::MODEL => Models::TRACK , Arango::SORT => 'name' ] ] ,
+] ) ;
+
+$playlist = $playlists->get( [ Arango::VALUE => 'p1' ] ) ;
+```
+
+The whole playlist is returned, and `tracks` holds both tracks, "Alba" then "Coda".
+
+No `Filter::JOIN` nor `Filter::JOINS` says here whether `tracks` holds one key or several. The stored value does:
+
+| Stored value | What the relation holds |
+|---|---|
+| a list of keys, `[ "t1" , "t2" ]` | the documents found, in the order of `Arango::SORT`, otherwise by descending `_key` |
+| a single key, `"t1"` | a list of one document |
+| an empty list, `null`, or no attribute | an empty list |
+| a key whose document does not exist | nothing for that key |
+
+- **The result is always a list**, even for a single key. To receive an object, declare the field with `Filter::JOIN`.
+- **For a list of objects**, `[ { "_key": "t1" } ]`, add `Arango::PROPERTY => '[*]._key'` to the definition, as with `Filter::JOINS`.
+- **Without `AQL::FIELDS`, every attribute is returned.** Declare your fields as soon as the model is served outside.
+
 ### Restricting the joined documents — `Arango::CONDITIONS`
 
 **The problem, plainly.** A join brings back documents. If your application masks some of them — disabled, out of scope — the main list hides them, but the **parent's record** keeps naming them in its joined field. You cannot enumerate them, yet you read them by ricochet.
