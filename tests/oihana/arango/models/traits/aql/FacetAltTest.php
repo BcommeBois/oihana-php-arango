@@ -208,6 +208,21 @@ class FacetAltTest extends TestCase
         $this->assertSame( 'TO_ARRAY([LOWER(@tags_0),LOWER(@tags_1)]) ANY IN doc.tags[* RETURN LOWER(CURRENT)]' , $result ) ;
     }
 
+    /**
+     * A path that already expands a list is closed by parentheses : the bracket of the `alt` would bear on each of its elements.
+     */
+    public function testInAltTransformsTheFieldOfAListOfObjects(): void
+    {
+        foreach ( [ 'offers[*].seller' , 'offers[*].seller.name' , 'tags[*]' ] as $property )
+        {
+            $binds  = [] ;
+            $facet  = [ Facet::PROPERTY => $property , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ;
+            $result = $this->stub->callIn( 'seller' , 'DUPONT' , $binds , $facet , AQL::DOC ) ;
+
+            $this->assertSame( 'TO_ARRAY([LOWER(@seller_0)]) ANY IN (doc.' . $property . ')[* RETURN LOWER(CURRENT)]' , $result ) ;
+        }
+    }
+
     public function testInNoAltIsUnchanged(): void
     {
         $result = $this->stub->callIn( 'tags' , 'cuisine,jardin' , $this->binds , [] , AQL::DOC ) ;

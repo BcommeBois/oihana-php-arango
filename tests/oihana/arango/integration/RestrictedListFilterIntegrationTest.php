@@ -240,6 +240,8 @@ final class RestrictedListFilterIntegrationTest extends IntegrationTestCase
             'all in'         => [ 'city' => [ 'op' => 'all.in'  , 'val' => 'Lyon,Nice' ] ] ,
             'none in'        => [ 'city' => [ 'op' => 'none.in' , 'val' => 'Lille,Nice' ] ] ,
             'in lower'       => [ 'city' => [ 'op' => 'any.in' , 'alt' => 'lower' , 'val' => 'lille,nice' ] ] ,
+            'in lower seen'  => [ 'city' => [ 'op' => 'any.in' , 'alt' => 'lower' , 'val' => 'lyon' ] ] ,
+            'none in lower'  => [ 'city' => [ 'op' => 'none.in' , 'alt' => 'lower' , 'val' => 'lille' ] ] ,
             'field like'     => [ 'cities' => '%Lille%' ] ,
             'field like not' => [ 'cities' => '-%Lille%' ] ,
             'field count'    => [ 'homes' => 1 ] ,
@@ -276,6 +278,8 @@ final class RestrictedListFilterIntegrationTest extends IntegrationTestCase
     {
         $this->assertSame( [ 'alice' , 'bob' , 'carol' ] , $this->keys( 'people_indexed' , [ Arango::FILTER => [ 'key' => 'addresses[*].city' , 'val' => 'Lyon' ] ] ) ) ;
         $this->assertSame( []                            , $this->keys( 'people_indexed' , [ Arango::FILTER => [ 'key' => 'addresses[*].city' , 'val' => 'Lille' ] ] ) ) ;
+        $this->assertSame( [ 'alice' , 'bob' , 'carol' ] , $this->keys( 'people_indexed' , [ Arango::FACETS => [ 'city' => [ 'op' => 'any.in' , 'alt' => 'lower' , 'val' => 'lyon'  ] ] ] ) ) ;
+        $this->assertSame( []                            , $this->keys( 'people_indexed' , [ Arango::FACETS => [ 'city' => [ 'op' => 'any.in' , 'alt' => 'lower' , 'val' => 'lille' ] ] ] ) ) ;
         $this->assertSame( [ 'carol' ]                   , $this->keys( 'people_indexed' , [ Arango::FILTER => [ 'key' => 'addresses[*].rooms[*].size' , 'val' => 7 ] ] ) ) ;
     }
 

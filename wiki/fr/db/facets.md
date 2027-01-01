@@ -615,6 +615,18 @@ La clé structurelle de jointure (`doc_x.<KEY> == doc.<PROPERTY>` d'un `JOIN_COM
 // TO_ARRAY([LOWER(@0),LOWER(@1)]) ANY IN doc.tags[* RETURN LOWER(CURRENT)]
 ```
 
+La propriété peut aussi être un champ lu dans une **liste d'objets**.
+
+**La situation.** Un produit a deux offres, l'une vendue par « DUPONT », l'autre par « Martin ». La facette `seller` lit le vendeur de chaque offre, et l'utilisateur cherche « dupont » en minuscules :
+
+```php
+'seller' => [ Facet::TYPE => Facet::IN , Facet::PROPERTY => 'offers[*].seller' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ,
+```
+```
+?facets={"seller":"dupont"}   // le produit est trouvé
+// TO_ARRAY([LOWER(@0)]) ANY IN (doc.offers[*].seller)[* RETURN LOWER(CURRENT)]
+```
+
 Couvert : **`FIELD`, `EDGE`, `JOIN`, `IN`** (+ alias `LIST*`) — champ + valeur, définition **ou** URL — et **`EDGE_COMPLEX` / `JOIN_COMPLEX` / `ARRAY_COMPLEX`** (global via la définition). Aucun risque d'injection : les noms de fonctions sont sur liste blanche (une fonction inconnue est refusée), seules les valeurs sont liées.
 
 ## Négation

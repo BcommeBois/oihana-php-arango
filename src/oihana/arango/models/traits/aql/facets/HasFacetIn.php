@@ -145,7 +145,9 @@ trait HasFacetIn
         // (LOWER(doc.tags) would be null; doc.tags[* RETURN LOWER(CURRENT)] is right).
         if( $keyChain !== null )
         {
-            $docProp = arrayMap( $docProp , alterExpression( Clause::CURRENT , $keyChain , $bound ) ) ;
+            // A bracket written after `doc.offers[*].seller` bears on each seller, not on their list : the parentheses close it.
+            $list    = str_contains( $docProp , Char::LEFT_BRACKET ) ? betweenParentheses( $docProp ) : $docProp ;
+            $docProp = arrayMap( $list , alterExpression( Clause::CURRENT , $keyChain , $bound ) ) ;
         }
 
         $items = $this->bindFacetIn( $key , $values , $valChain , $binds ) ;

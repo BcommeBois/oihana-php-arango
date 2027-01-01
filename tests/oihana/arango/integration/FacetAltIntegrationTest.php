@@ -9,6 +9,7 @@ use oihana\arango\models\enums\filters\FilterComparator ;
 
 use tests\oihana\arango\models\traits\aql\FacetTraitStub ;
 
+use PHPUnit\Framework\Attributes\DataProvider ;
 use PHPUnit\Framework\Attributes\Group ;
 
 /**
@@ -94,6 +95,14 @@ class FacetAltIntegrationTest extends IntegrationTestCase
         $arts->insert( [ '_key' => 'ar1' , 'tags' => [ 'Tech' , 'NEWS' ] ] ) ;
         $arts->insert( [ '_key' => 'ar2' , 'tags' => [ 'tech' ] ] ) ;
         $arts->insert( [ '_key' => 'ar3' , 'tags' => [ 'sport' ] ] ) ;
+
+        // --- IN : the field of a list of objects, mixed case --------------------
+        $products = $db->collection( 'products' ) ;
+        $products->create() ;
+        $products->insert( [ '_key' => 'p1' , 'tags' => [ 'Tech' ]  , 'offers' => [ [ 'seller' => 'DUPONT' ] , [ 'seller' => 'Martin' ] ] ] ) ;
+        $products->insert( [ '_key' => 'p2' , 'tags' => [ 'sport' ] , 'offers' => [ [ 'seller' => 'martin' ] ] ] ) ;
+        $products->insert( [ '_key' => 'p3' , 'tags' => []          , 'offers' => [] ] ) ;
+        $products->insert( [ '_key' => 'p4' ] ) ;
 
         // --- ARRAY_COMPLEX : embedded array with mixed-case sub-field ----------
         $things = $db->collection( 'things' ) ;
@@ -229,5 +238,34 @@ class FacetAltIntegrationTest extends IntegrationTestCase
         $value  = [ 'op' => 'all.in' , 'val' => [ 'TECH' , 'news' ] , 'alt' => [ 'key' => 'lower' , 'val' => true ] ] ;
         $filter = $this->stub()->callIn( 'tags' , $value , $binds , [] , AQL::DOC ) ;
         $this->assertSame( [ 'ar1' ] , $this->keys( 'arts' , $filter , $binds ) ) ;
+    }
+
+    /**
+     * @return array<string, array{string, string, string, list<string>}>
+     */
+    public static function fieldsOfAList() :array
+    {
+        return
+        [
+            'one value'            => [ 'offers[*].seller' , 'any.in'  , 'dupont'        , [ 'p1' ]               ] ,
+            'one of two values'    => [ 'offers[*].seller' , 'any.in'  , 'Dupont,MARTIN' , [ 'p1' , 'p2' ]        ] ,
+            'both values'          => [ 'offers[*].seller' , 'all.in'  , 'Dupont,MARTIN' , [ 'p1' ]               ] ,
+            'an excluded value'    => [ 'offers[*].seller' , 'none.in' , 'Dupont'        , [ 'p2' , 'p3' , 'p4' ] ] ,
+            'an unknown value'     => [ 'offers[*].seller' , 'any.in'  , 'durand'        , []                     ] ,
+            'a simple list, ended' => [ 'tags[*]'          , 'any.in'  , 'TECH'          , [ 'p1' ]               ] ,
+        ] ;
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider( 'fieldsOfAList' )]
+    public function testInAltTransformsTheFieldOfAListOfObjects( string $property , string $op , string $value , array $expected ) :void
+    {
+        $binds  = [] ;
+        $value  = [ 'op' => $op , 'val' => $value , 'alt' => [ 'key' => 'lower' , 'val' => true ] ] ;
+        $filter = $this->stub()->callIn( 'seller' , $value , $binds , [ Facet::PROPERTY => $property ] , AQL::DOC ) ;
+
+        $this->assertSame( $expected , $this->keys( 'products' , $filter , $binds ) ) ;
     }
 }

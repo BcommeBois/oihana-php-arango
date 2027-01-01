@@ -664,6 +664,18 @@ The structural join key (`doc_x.<KEY> == doc.<PROPERTY>` of a `JOIN_COMPLEX`) is
 // TO_ARRAY([LOWER(@0),LOWER(@1)]) ANY IN doc.tags[* RETURN LOWER(CURRENT)]
 ```
 
+The property may also be a field read in a **list of objects**.
+
+**The situation.** A product has two offers, one sold by "DUPONT", the other by "Martin". The `seller` facet reads the seller of each offer, and the user looks for "dupont" in lower case:
+
+```php
+'seller' => [ Facet::TYPE => Facet::IN , Facet::PROPERTY => 'offers[*].seller' , Facet::ALT => [ 'key' => 'lower' , 'val' => true ] ] ,
+```
+```
+?facets={"seller":"dupont"}   // the product is found
+// TO_ARRAY([LOWER(@0)]) ANY IN (doc.offers[*].seller)[* RETURN LOWER(CURRENT)]
+```
+
 Covered: **`FIELD`, `EDGE`, `JOIN`, `IN`** (+ `LIST*` aliases) — field + value, from the definition **or** the URL — and **`EDGE_COMPLEX` / `JOIN_COMPLEX` / `ARRAY_COMPLEX`** (global, from the definition). No injection risk: function names are whitelisted (an unknown function is refused), only values are bound.
 
 ## Negation

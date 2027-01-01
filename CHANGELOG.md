@@ -179,6 +179,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **A `Facet::IN` facet with an `alt` reads the field of a list of objects.** On `offers[*].seller`, `alt: lower` was applied
+  inside each name instead of the list of the names, and left nothing to compare : `any.in` and `all.in` never returned a document, and
+  `none.in` also returned the documents to exclude. `tags[*]` was read the same way. A simple list, `tags`, is unchanged. Documented in
+  `wiki/{fr,en}/db/facets.md`.
 - **2027-01-01** — **The `Facet::EDGE` and `Facet::JOIN` facets find documents with `in` and `nin`.** Like a `Facet::FIELD` facet, they
   compared each value as if it were a list, which is never true. `in` now keeps the documents linked to one of the values, `nin`
   those linked to none of them, as a leading `-` does : a document without any link is kept, and one linked to an excluded value is left
