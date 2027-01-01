@@ -119,14 +119,14 @@ Détail des trois notations, du contrôle d'autorisation et du tri par distance 
 | `exist( $init )` | `bool` | Existence d'une ou de plusieurs valeurs de `_key`, ou de l'attribut `Arango::KEY`. Toutes doivent être trouvées ; une seule suffit avec `Arango::MATCH => ArrayComparator::ANY`. |
 | `existIn( $values , $match , $init )` | `bool` | Existence de plusieurs `_key` : toutes par défaut, une seule avec `ArrayComparator::ANY`. |
 | `existByKey( $key , $init )` | `bool` | Existence du document de ce `_key`. |
-| `insert( $init )` | `?object` | Insertion d'un nouveau document. |
-| `update( $init )` | `?object` | Mise à jour partielle. |
-| `updateMany( $init )` | `array` | Mise à jour de plusieurs documents, tout ou rien. |
-| `replace( $init )` | `?object` | Remplacement complet. |
-| `upsert( $init )` | `?object` | Insert ou update selon présence. |
-| `repsert( $init )` | `?object` | Insert ou replace selon présence. |
-| `delete( $init )` | `null\|array\|object` | Suppression d'un ou de plusieurs documents (cascade *edges* si déclarés). Ce qui est rendu dépend de ce qui est supprimé : voir [Connecter un écouteur](lifecycle-signals-cascade.md#connecter-un-écouteur). |
-| `truncate()` | `bool` | Vide la collection. Rend `false` si elle n'a pas été vidée. |
+| [`insert( $init )`](models/writing.md#insert--créer-un-document) | `?object` | Insertion d'un nouveau document. |
+| [`update( $init )`](models/writing.md#update--modifier-un-document) | `?object` | Mise à jour partielle. |
+| [`updateMany( $init )`](models/writing.md#updatemany--modifier-plusieurs-documents-tous-ou-aucun) | `array` | Mise à jour de plusieurs documents, tout ou rien. |
+| [`replace( $init )`](models/writing.md#replace--remplacer-un-document) | `?object` | Remplacement complet. |
+| [`upsert( $init )`](models/writing.md#upsert--créer-ou-modifier) | `?object` | Insert ou update selon présence. |
+| [`repsert( $init )`](models/writing.md#repsert--créer-ou-remplacer) | `?object` | Insert ou replace selon présence. |
+| [`delete( $init )`](models/writing.md#delete--supprimer-des-documents) | `null\|array\|object` | Suppression d'un ou de plusieurs documents (cascade *edges* si déclarés). Ce qui est rendu dépend de ce qui est supprimé. |
+| [`truncate()`](models/writing.md#truncate--vider-la-collection) | `bool` | Vide la collection. Rend `false` si elle n'a pas été vidée. |
 | `stream( $init )` | `Generator` | Itération paresseuse (utile pour gros volumes). |
 | `foundRows()` | `int` | *Full count* après une `list` paginée : le total de la dernière lecture **de ce modèle**. Les requêtes que lancent ses transformations (`Alter::MAP`, `Alter::GET`…) par d'autres modèles ne le changent pas. |
 
@@ -276,111 +276,11 @@ au premier tour de boucle, comme toute autre erreur de la lecture.
 passe le plus souvent. `memoryLimit` est un garde-fou pour les lectures qui trient, groupent ou
 rassemblent.
 
-### Les dates automatiques — et comment une écriture garde les siennes
+### Créer, modifier et supprimer des documents
 
-Chaque écriture tamponne `modified` avec le moment de l'écriture, et une insertion tamponne aussi
-`created`. **`Arango::TOUCH => false`** sur `upsert()` / `repsert()` désactive les deux tampons, sur
-les deux branches de l'opération : le document soumis est rangé exactement tel quel.
+[Écrire des documents](models/writing.md) explique chaque méthode d'écriture, avec sa requête, ce qu'elle rend, ce que reçoivent les écouteurs et ses pièges : `insert()`, `update()`, `updateDate()`, `updateMany()`, `replace()`, `upsert()`, `repsert()`, `delete()` et `truncate()`. La page explique aussi leurs réglages communs : les dates `created` et `modified`, les valeurs vides, et les expressions AQL.
 
-**Remplacer un document garde sa date de création.** `replace()`, `repsert()` et une route `PUT` écrivent de
-nouvelles valeurs dans le même document : il garde son `created`, sauf si l'écriture en donne un, ou porte ses
-propres dates avec `Arango::TOUCH => false`.
-
-Ces dates sont posées de la même façon quand le document est une **expression AQL** plutôt qu'un tableau :
-
-```php
-$model->update( [ Arango::VALUE => 'b1' , Arango::DOC => '{ pages : doc.pages + 1 }' ] ) ;
-// UPDATE doc WITH MERGE({ pages : doc.pages + 1 },{modified:DATE_ISO8601(DATE_NOW())}) …
-```
-
-L'expression est écrite telle quelle dans la requête : n'y mettez jamais une valeur reçue d'un client.
-
-C'est ce qu'exigent une réplication ou un import — une fiche copiée d'un autre système n'est pas
-*modifiée* par sa copie, et ses dates appartiennent à la source. Sans le drapeau, chaque passe d'une
-réplication marque tout son périmètre comme changé à la même seconde, et noie les fiches qui ont
-réellement bougé.
-
-```php
-$mirror = [ ...$record , 'created' => '2024-05-12' , 'modified' => '2025-11-03' ] ;
-
-$model->repsert
-([
-    Arango::FILTER  => [ '$CURRENT.identifier == @identifier' ] ,
-    Arango::BINDS   => [ 'identifier' => $record[ 'identifier' ] ] ,
-    Arango::INSERT  => $mirror ,
-    Arango::REPLACE => $mirror ,
-    Arango::TOUCH   => false ,
-]) ;
-```
-
-Dans `Arango::FILTER`, `$CURRENT` désigne le document cherché. Écrivez la condition entre apostrophes : entre
-guillemets, PHP prendrait `$CURRENT` pour une de ses variables.
-
-`Arango::TOUCH` gouverne aussi le rafraîchissement de `modified` par les verbes de tableau et par `update()` /
-`replace()` (défaut `true`). Une relation de type `EDGE` ne la lit pas : l'écriture du document, qui
-porte la relation, le date déjà. Un champ déplacé par une tâche de maintenance — un fichier rangé ailleurs, un index recalculé — ne
-change pas le document pour ceux qui le lisent : il garde son `modified`.
-
-```php
-$model->update
-([
-    Arango::VALUE => $key ,
-    Arango::DOC   => [ 'shelf' => 'archive' ] ,
-    Arango::TOUCH => false ,
-]) ;
-```
-
-Seul `insert()` continue de tamponner sans condition.
-
-### Ne pas écrire certaines clés — `Arango::REMOVE_KEYS`
-
-`insert()`, `update()`, `replace()`, `upsert()` et `repsert()` retirent du document les clés données, à toute profondeur :
-
-```php
-$users->insert( [ Arango::DOC => [ 'name' => 'Alice' , 'token' => 'x' ] , Arango::REMOVE_KEYS => [ 'token' ] ] ) ;
-// { "name" : "Alice" }
-```
-
-### Les options de l'`INSERT` — `Arango::OPTIONS`
-
-`insert()` passe `Arango::OPTIONS` à l'`INSERT` ([`InsertOptions`](options.md#options-par-opération)) : `overwriteMode`, `ignoreErrors`, `waitForSync`… Avec `overwriteMode: "ignore"`, un document qui existe déjà est gardé, et la méthode rend `null`.
-
-### Un objet vide devient une liste vide
-
-PHP lit `{}` et `[]` comme le même tableau vide. Un champ qui vaut `{}` dans la base est donc servi `[]`, et le réécrire après l'avoir lu le range en `[]`. Une écriture qui donne un tableau vide ou `new stdClass` range aussi `[]`. Seule une expression AQL garde l'objet : `Arango::DOC => '{ settings : {} }'`.
-
-### Mettre à jour plusieurs documents, tout ou rien — `updateMany()`
-
-`updateMany()` change plusieurs documents en **une seule requête AQL** : chaque changement est fusionné dans
-le document rangé, comme le fait `update()`. Une requête AQL est une transaction sur un serveur seul : si
-une clé ne désigne aucun document, le serveur arrête la requête, l'appel lève une `ArangoException`, et
-**aucun** document n'est écrit — pas même ceux qui précédaient la clé fautive. C'est ce qu'il faut à un
-changement réparti sur plusieurs fiches, qui ne doit jamais rester à moitié écrit : l'ordre d'une liste,
-une renumérotation.
-
-```php
-$shelves->updateMany
-([
-    Arango::DOCUMENTS =>
-    [
-        'oak'  => [ 'order' => 1 ] ,
-        'pine' => [ 'order' => 2 ] ,
-    ] ,
-]) ;
-// FOR item IN @items UPDATE item IN @@collection RETURN NEW
-```
-
-- `Arango::DOCUMENTS` donne le changement de chaque document, par sa clé ; la clé donnée l'emporte sur un
-  `_key` glissé dans le changement. Une liste vide ne lance aucune requête et rend `[]`.
-- `Arango::TOUCH` tamponne `modified` (défaut `true`), le même instant pour tous ; `Arango::OPTIONS`
-  passe les options de l'`UPDATE`.
-- Il n'émet **aucun** signal `beforeUpdate` / `afterUpdate` — ils portent un seul document — et ne met donc
-  à jour aucune relation (arête) : il écrit les champs des documents, rien d'autre. Les services de
-  `Arango::INVALIDATES` ne sont pas prévenus non plus : appelez leur `invalidate()` après l'écriture.
-- En cluster, une requête répartie sur plusieurs *shards* n'est pas atomique : la promesse ne tient que
-  pour une collection sur un seul *shard*.
-
-Le contrat est `UpdateManyModel` (`oihana/php-models`), qu'étend `ArangoDocumentsModel`.
+Le contrat d'`updateMany()` est `UpdateManyModel` (`oihana/php-models`), qu'étend `ArangoDocumentsModel`.
 
 ## La classe `Edges`
 

@@ -250,7 +250,7 @@ The wiring is **automatic**: `Documents` composes `InvalidatesOnWriteTrait` and 
 
 The **six** `after*` write signals are wired to the same closure: `afterDelete`, `afterInsert`, `afterReplace`, `afterTruncate`, `afterUpdate` and `afterUpsert`. All these writes count as "the collection moved": a derived set has no reason to survive one more than another.
 
-> ⚠️ **Three writes do not empty the cache, it is up to you.** `updateMany()` and `arrayPurgeRef()` emit no signal, and neither does an AQL query you run yourself. Call `invalidate()` on the service after the write.
+> ⚠️ **Four writes do not empty the cache, it is up to you.** `updateMany()`, `updateDate()` and `arrayPurgeRef()` emit no signal, and neither does an AQL query you run yourself. Call `invalidate()` on the service after the write.
 
 > ⚠️ **In a transaction, empty the cache a second time, after the commit.** The signal leaves as soon as the write is done, before the others can see it: a read made in between puts the previous data back in the cache.
 
@@ -399,6 +399,7 @@ The wiring is **tolerant**: a dubious declaration is skipped, never fatal. An in
 ## See also
 
 - [`Documents` and `Edges` models](models.md) — trait architecture, `AQL::*` keys, *Lifecycle and hooks* section.
+- [Writing documents](models/writing.md) — what the listeners receive from each method.
 - [Edges and joins projection](edges-joins-projection.md) — `AQL::EDGES`, `AQL::JOINS`, read traversals.
 - [Embedded array fields](db/arrays.md) — atomic mutations and their `*Update` signals.
 - [Glossary](getting-started/glossary.md#cascade) — *Cascade* and *Signal* entries.

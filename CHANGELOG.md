@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2027-01-01** — **A page explains every method that writes documents.** Create, change, replace, delete : for each method, the
+  query it sends, what it returns, what the listeners receive, its options and its pitfalls. `update()` and `replace()` are to be
+  used with a unique value : by a shared one, they write every document that holds it and return only one. `updateMany()` is made
+  for several documents. Documented in `wiki/{fr,en}/models/writing.md`.
 - **2027-01-01** — **A page explains every method of `Edges`.** Create, find, count, delete the links between two documents, and
   read the documents they lead to : for each method, the query it sends, what it returns, what the listeners receive, its options
   and its pitfalls. Documented in `wiki/{fr,en}/models/edges.md`.

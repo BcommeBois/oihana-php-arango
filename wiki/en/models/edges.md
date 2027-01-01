@@ -492,7 +492,8 @@ FOR edge IN @@collection
 
 ## See also
 
-- [`Documents` and `Edges` models](../models.md) — declare a model, read and write documents.
+- [`Documents` and `Edges` models](../models.md) — declare a model and read documents.
+- [Writing documents](writing.md) — create, change and delete the documents that the links join.
 - [Signals & cascade](../lifecycle-signals-cascade.md) — what happens to the links when a document is deleted.
 - [Edge and join projection](../edges-joins-projection.md) — show the linked documents in a response.
 - [Collections and documents](../clients/documents.md) — write links with the HTTP client, without a model.

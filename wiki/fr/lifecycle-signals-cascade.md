@@ -250,7 +250,7 @@ Le câblage est **automatique** : `Documents` compose `InvalidatesOnWriteTrait` 
 
 Les **six** signaux `after*` d'écriture sont branchés sur la même closure : `afterDelete`, `afterInsert`, `afterReplace`, `afterTruncate`, `afterUpdate` et `afterUpsert`. Toutes ces écritures comptent comme « la collection a bougé » : un ensemble dérivé n'a aucune raison de survivre à l'une plus qu'à l'autre.
 
-> ⚠️ **Trois écritures ne vident pas le cache, c'est à vous de le faire.** `updateMany()` et `arrayPurgeRef()` n'émettent aucun signal, et une requête AQL lancée à la main non plus. Appelez alors `invalidate()` sur le service après l'écriture.
+> ⚠️ **Quatre écritures ne vident pas le cache, c'est à vous de le faire.** `updateMany()`, `updateDate()` et `arrayPurgeRef()` n'émettent aucun signal, et une requête AQL lancée à la main non plus. Appelez alors `invalidate()` sur le service après l'écriture.
 
 > ⚠️ **Dans une transaction, videz le cache une seconde fois, après la validation.** Le signal part dès l'écriture, avant que les autres la voient : une lecture faite entre-temps remet en cache les anciennes données.
 
@@ -399,6 +399,7 @@ Le câblage est **tolérant** : une déclaration douteuse est sautée, jamais fa
 ## Voir aussi
 
 - [Modèles `Documents` et `Edges`](models.md) — architecture des traits, clés `AQL::*`, section *Cycle de vie et hooks*.
+- [Écrire des documents](models/writing.md) — ce que les écouteurs reçoivent de chaque méthode.
 - [Projection des edges et joins](edges-joins-projection.md) — `AQL::EDGES`, `AQL::JOINS`, traversées de lecture.
 - [Champs-tableaux embarqués](db/arrays.md) — mutations atomiques et leurs signaux `*Update`.
 - [Glossaire](getting-started/glossary.md#cascade) — entrées *Cascade* et *Signal*.
