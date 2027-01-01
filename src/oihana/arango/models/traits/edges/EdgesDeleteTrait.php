@@ -71,6 +71,8 @@ trait EdgesDeleteTrait
      * It reads the options of {@see EdgesExistTrait::existEdge()} : with the same `$init`, what the probe finds is what
      * is deleted.
      *
+     * The `afterDelete` signal carries the list of every removed edge, like {@see deleteEdges()}, whatever `AQL::FIRST` returns.
+     *
      * @param string|null $from The `_key` or full `_id` of the source vertex.
      *                          If only a key is given, it will be resolved using `$this->from` context.
      * @param string|null $to   The `_key` or full `_id` of the target vertex.
@@ -131,16 +133,14 @@ trait EdgesDeleteTrait
 
         $documents = $this->getDocuments( $query , $binds ) ;
 
-        $result = $first ? ( $documents[0] ?? null ) : $documents ;
-
         $this->afterDelete?->emit( new AfterDelete
         (
-            data    : $result ,
-            target  : $this   ,
+            data    : $documents ,
+            target  : $this      ,
             context : $init
         )) ;
 
-        return $result ;
+        return $first ? ( $documents[0] ?? null ) : $documents ;
     }
 
     /**

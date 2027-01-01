@@ -145,6 +145,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **The listeners are told of every edge `deleteEdge()` removes.** With one end only, as `deleteEdgeFrom()` and
+  `deleteEdgeTo()` do, it removes several edges, and the `afterDelete` signal carried the first one. `CasbinPolicySync` then left
+  the rules of the others in place until the next synchronization. The signal now carries the list of the removed edges, as the
+  one of `deleteEdges()` does. What the method returns does not change. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/models.md`.
 - **2027-01-01** — **A write reads the body of the request only.** A field declared in `Arango::PAYLOAD` was also read from the
   query string, before the body, while the guide spoke of the body alone. The query string is now ignored by `POST`, `PATCH` and
   `PUT`, whatever `ControllerParam::PARAMS_STRATEGY` says. The reads do not change. ⚠️ See `UPGRADING.md`. Documented in

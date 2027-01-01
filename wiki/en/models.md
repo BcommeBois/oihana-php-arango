@@ -410,6 +410,7 @@ $userHasRoles->deleteEdge( 'ann' , null , [ ...$old , AQL::FIRST => false ] ) ; 
 | `AQL::DOC_REF` | The name of the edge in the query, `doc` by default. |
 
 - `deleteEdge()` without any end nor condition throws an `InvalidArgumentException`: it would empty the collection. `truncate()` does it, and says so.
+- The `afterDelete` signal carries the list of **every** deleted edge, even when `deleteEdge()` returns only the first one. The list is empty when nothing was deleted.
 - `insertEdge()` reads `AQL::FILTER` and `AQL::BINDS` to know which existing edge is a duplicate (`409`).
 - `insertEdge()` does not check that both documents exist.
 - Two simultaneous creations of the same edge both succeed: the search of the duplicate and the write are two queries. Only a unique index on `_from` and `_to` prevents it ([`AQL::INDEXES`](indexes.md)).

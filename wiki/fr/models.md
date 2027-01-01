@@ -414,6 +414,7 @@ $userHasRoles->deleteEdge( 'ann' , null , [ ...$old , AQL::FIRST => false ] ) ; 
 | `AQL::DOC_REF` | Le nom de l'arête dans la requête, `doc` par défaut. |
 
 - `deleteEdge()` sans bout ni condition lève une `InvalidArgumentException` : elle viderait la collection. `truncate()` le fait, et le dit.
+- Le signal `afterDelete` porte la liste de **toutes** les arêtes supprimées, même quand `deleteEdge()` ne rend que la première. La liste est vide si rien n'a été supprimé.
 - `insertEdge()` lit `AQL::FILTER` et `AQL::BINDS` pour savoir quelle arête existante compte comme un doublon (`409`).
 - `insertEdge()` ne vérifie pas que les deux documents existent.
 - Deux créations simultanées de la même arête passent toutes les deux : la recherche du doublon et l'écriture sont deux requêtes. Seul un index unique sur `_from` et `_to` l'empêche ([`AQL::INDEXES`](indexes.md)).

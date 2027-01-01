@@ -559,6 +559,12 @@ body only. A client that gives a value to write in the URL (`PATCH /books/12?pag
 URL, it is ignored without an error. `ControllerParam::PARAMS_STRATEGY` no longer acts on a payload, and the reads do not change.
 See `wiki/en/controllers/payloads.md`.
 
+#### 57. The `afterDelete` signal of `deleteEdge()` carries a list
+
+It carried the first removed edge, or `null`. It now carries the list of every removed edge, empty when there is none, like
+the signal of `deleteEdges()`. A listener connected to the `afterDelete` of an `Edges` model that reads `$notice->data->_from`
+has to go through the list. `CasbinPolicySync` and `UserMaxLevelResolver` already do. What the method returns does not change.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

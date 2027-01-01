@@ -49,7 +49,30 @@ final class EdgesDeleteTraitTest extends TestCase
         $this->assertSame( $edges , $beforePayload->target ) ;
         $this->assertSame( $edges , $afterPayload->target  ) ;
 
-        $this->assertSame( $result , $afterPayload->data , 'afterDelete payload must carry the OLD documents from the REMOVE' ) ;
+        $this->assertSame( [ $result ] , $afterPayload->data , 'afterDelete payload must carry the OLD documents from the REMOVE' ) ;
+    }
+
+    /**
+     * `AQL::FIRST` chooses what the caller gets, not what the listeners are told : an edge they are not told of stays in what they keep.
+     */
+    #[TestWith([ 'deleteEdge'     , [ null , 'permissions/p1' ] ])]
+    #[TestWith([ 'deleteEdgeFrom' , [ 'roles/r1'              ] ])]
+    #[TestWith([ 'deleteEdgeTo'   , [ 'permissions/p1'        ] ])]
+    public function testTheListenersAreToldOfEveryRemovedEdge( string $method , array $ends ) :void
+    {
+        $removed =
+        [
+            [ '_key' => 'edge1' , '_from' => 'roles/r1' , '_to' => 'permissions/p1' ] ,
+            [ '_key' => 'edge2' , '_from' => 'roles/r2' , '_to' => 'permissions/p1' ] ,
+        ] ;
+
+        $edges  = $this->createEdges( returnDocuments: $removed ) ;
+        $events = $this->captureSignals( $edges ) ;
+
+        $this->assertSame( $removed[ 0 ] , $edges->$method( ...$ends ) , 'the first one' ) ;
+        $this->assertSame( $removed      , $edges->$method( ...[ ...$ends , 'init' => [ AQL::FIRST => false ] ] ) , 'all of them' ) ;
+
+        $this->assertSame( [ $removed , $removed ] , array_map( fn( AfterDelete $notice ) => $notice->data , $events[ 'after' ] ) ) ;
     }
 
     public function testDeleteEdgesEmitsBeforeAndAfterDeleteSignals() :void
@@ -78,6 +101,7 @@ final class EdgesDeleteTraitTest extends TestCase
         $this->assertNull( $result ) ;
         $this->assertCount( 1 , $events[ 'before' ] ) ;
         $this->assertCount( 1 , $events[ 'after'  ] , 'afterDelete must still be emitted when REMOVE matched no edge' ) ;
+        $this->assertSame( [] , $events[ 'after' ][ 0 ]->data ) ;
     }
 
     public function testDeleteEdgeFromDelegatesAndEmitsSignals() :void
