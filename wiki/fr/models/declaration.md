@@ -438,8 +438,8 @@ Ce qui n'est pas déclaré est fermé, mais le refus ne se voit pas toujours :
 | `AQL::COLLECTION` | La construction réussit. La première requête est refusée par le serveur, erreur 400. |
 | `AQL::FIELDS` | Le document entier est rendu, **avec tous ses attributs**. |
 | `AQL::SCHEMA` | Chaque document est un `stdClass`. |
-| `AQL::FILTERS`, `AQL::FACETS` | La demande du client est refusée, erreur 400. |
-| `AQL::SORTABLE`, `AQL::GROUPABLE` | La demande est ignorée : la liste ordinaire est rendue. |
+| `AQL::FILTERS`, `AQL::FACETS`, `AQL::GROUPABLE` | La demande du client est refusée, erreur 400. |
+| `AQL::SORTABLE` | La demande est ignorée : la liste ordinaire est rendue. |
 | `AQL::SEARCHABLE` | La recherche est ignorée : **tous** les documents sont rendus. |
 | `AQL::BOUNDS` | `bounds()` rend un tableau vide, sans interroger la base. |
 | `AQL::AGGREGATABLE` | Le groupe est rendu sans la somme demandée. |
@@ -470,7 +470,7 @@ Ses [notes](../commands/arangodb.md#les-notes) signalent aussi un traitement qui
 | `AQL::FIELDS => [ 'name' ]` | Requête fausse, refusée par le serveur : il faut « nom => traitement ». |
 | `AQL::FILTERS => [ 'city' ]` | `city` n'est pas reconnu, le filtre est refusé, erreur 400 : il faut « nom => type ». |
 | `AQL::FACETS => [ 'city' ]` | La facette n'est pas reconnue, erreur 400 : il faut « nom => définition ». |
-| `AQL::GROUPABLE => [ 'city' ]` | Le regroupement est ignoré, **sans erreur** : il faut `[ 'city' => 'city' ]`. |
+| `AQL::GROUPABLE => [ 'city' ]` | `city` n'est pas reconnu, le regroupement est refusé, erreur 400 : il faut `[ 'city' => 'city' ]`. |
 | `AQL::FILTERS => 'city'`, une chaîne au lieu d'un tableau | Erreur PHP dès la construction. De même pour `AQL::SORTABLE` et `AQL::CONDITIONS`. |
 | `AQL::SCHEMA` avec une classe qui n'existe pas | Chaque document est un `stdClass`. `doctor` le signale, et échoue. |
 

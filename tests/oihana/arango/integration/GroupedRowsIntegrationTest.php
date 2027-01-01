@@ -174,15 +174,74 @@ class GroupedRowsIntegrationTest extends IntegrationTestCase
     }
 
     /**
-     * And the boundary: a group spec whose every dimension is dropped emits no
-     * `COLLECT`, so the query still returns documents and they are still hydrated.
+     * And the boundary: a group spec whose every dimension is closed by the permission emits
+     * no `COLLECT`, so the query still returns documents and they are still hydrated.
      */
     public function testAGroupSpecEmittingNoCollectStillHydrates() :void
     {
-        $rows = $this->model()->list( [ Arango::GROUP => [ Group::BY => 'unknown' ] ] ) ;
+        $model         = $this->model( [ Arango::GROUPABLE => [ 'amount' => 'amount' ] ] ) ;
+        $model->fields = [ '_key' => [] , 'amount' => [ Field::REQUIRES => 'amount:read' ] ] ;
+
+        $rows = $model->list( [ Arango::GROUP => [ Group::BY => 'amount' ] , Arango::AUTHORIZER => static fn() :bool => false ] ) ;
 
         $this->assertCount( 3 , $rows ) ;
         $this->assertInstanceOf( Thing::class , $rows[ 0 ] ) ;
+    }
+
+    /**
+     * A locked dimension leaves the table without an error : the other one still groups.
+     */
+    public function testALockedDimensionLeavesTheOtherOne() :void
+    {
+        $model         = $this->model( [ Arango::GROUPABLE => [ 'year' => 'year' , 'amount' => 'amount' ] ] ) ;
+        $model->fields = [ 'year' => [] , 'amount' => [ Field::REQUIRES => 'amount:read' ] ] ;
+
+        $rows = $model->list
+        ([
+            Arango::GROUP      => [ Group::BY => 'year,amount' , Group::COUNT => true , Group::SORT => 'year' ] ,
+            Arango::AUTHORIZER => static fn() :bool => false ,
+        ]) ;
+
+        $this->assertSame( [ [ 'year' => 2023 , 'count' => 2 ] , [ 'year' => 2024 , 'count' => 1 ] ] , array_map( static fn( object $row ) :array => (array) $row , $rows ) ) ;
+    }
+
+    /**
+     * An undeclared dimension used to leave one line for the whole set : `[ 3 ]` with a count, one total with a sum.
+     *
+     * @param array<string,mixed> $group
+     */
+    #[DataProvider( 'undeclared' )]
+    public function testAnUndeclaredDimensionIsRefused( array $group ) :void
+    {
+        $this->expectException( RequestValidationException::class ) ;
+        $this->expectExceptionMessage( 'The group key "place" is not groupable.' ) ;
+
+        $this->model()->list( [ Arango::GROUP => $group ] ) ;
+    }
+
+    /**
+     * @param array<string,mixed> $group
+     */
+    #[DataProvider( 'undeclared' )]
+    public function testAnUndeclaredDimensionIsRefusedByAStream( array $group ) :void
+    {
+        $this->expectException( RequestValidationException::class ) ;
+
+        iterator_to_array( $this->model()->stream( [ Arango::GROUP => $group ] ) ) ;
+    }
+
+    /**
+     * @return array<string,array{0:array<string,mixed>}>
+     */
+    public static function undeclared() :array
+    {
+        return
+        [
+            'alone'                 => [ [ Group::BY => 'place' ] ] ,
+            'with a count'          => [ [ Group::BY => 'place' , Group::COUNT => true ] ] ,
+            'with a sum'            => [ [ Group::BY => 'place' , Group::AGG => [ 'total' => 'sum:amount' ] ] ] ,
+            'beside a declared one' => [ [ Group::BY => 'year,place' , Group::COUNT => true ] ] ,
+        ] ;
     }
 
     /**

@@ -43,9 +43,9 @@ class AggregatablePolicy
     use ConstantsTrait ;
 
     /**
-     * The aggregate is **dropped** from the response, like an undeclared grouping
-     * dimension. The rest of the group survives untouched — dimensions, count, and
-     * the group sort (which never references a variable the `COLLECT` did not emit).
+     * The aggregate is **dropped** from the response. The rest of the group survives
+     * untouched — dimensions, count, and the group sort (which never references a
+     * variable the `COLLECT` did not emit).
      *
      * The default. Suited to a public API, where a missing column is seen at once.
      */

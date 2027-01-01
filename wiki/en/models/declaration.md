@@ -438,8 +438,8 @@ What is not declared is closed, but the refusal does not always show:
 | `AQL::COLLECTION` | The model is built. The first query is refused by the server, error 400. |
 | `AQL::FIELDS` | The whole document is returned, **with all its attributes**. |
 | `AQL::SCHEMA` | Each document is a `stdClass`. |
-| `AQL::FILTERS`, `AQL::FACETS` | The request of the client is refused, error 400. |
-| `AQL::SORTABLE`, `AQL::GROUPABLE` | The request is ignored: the ordinary list is returned. |
+| `AQL::FILTERS`, `AQL::FACETS`, `AQL::GROUPABLE` | The request of the client is refused, error 400. |
+| `AQL::SORTABLE` | The request is ignored: the ordinary list is returned. |
 | `AQL::SEARCHABLE` | The search is ignored: **all** the documents are returned. |
 | `AQL::BOUNDS` | `bounds()` returns an empty array, without querying the database. |
 | `AQL::AGGREGATABLE` | The group is returned without the sum asked for. |
@@ -470,7 +470,7 @@ Its [notes](../commands/arangodb.md#the-notes) also report a treatment that does
 | `AQL::FIELDS => [ 'name' ]` | Wrong query, refused by the server: it takes “name => treatment”. |
 | `AQL::FILTERS => [ 'city' ]` | `city` is not recognised, the filter is refused, error 400: it takes “name => type”. |
 | `AQL::FACETS => [ 'city' ]` | The facet is not recognised, error 400: it takes “name => definition”. |
-| `AQL::GROUPABLE => [ 'city' ]` | The grouping is ignored, **without an error**: it takes `[ 'city' => 'city' ]`. |
+| `AQL::GROUPABLE => [ 'city' ]` | `city` is not recognised, the grouping is refused, error 400: it takes `[ 'city' => 'city' ]`. |
 | `AQL::FILTERS => 'city'`, a string instead of an array | PHP error as soon as the model is built. The same goes for `AQL::SORTABLE` and `AQL::CONDITIONS`. |
 | `AQL::SCHEMA` with a class that does not exist | Each document is a `stdClass`. `doctor` reports it, and fails. |
 

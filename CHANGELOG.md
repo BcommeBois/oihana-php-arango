@@ -182,6 +182,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **BREAKING — A group by a field the model does not declare is refused.** It was dropped without an error, and what
+  was left read as a real group : with a count, `?groupBy=color` answered `[3]`, with a sum, one total for the whole set, and
+  `?groupBy=category,color` the count by `category` alone. The answer is now a `400` that names the field, as for a filter or a facet.
+  A declared field closed by a permission is still dropped without an error. See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/db/grouping.md`.
 - **2027-01-01** — **A relation to several documents works when no field declares it.** On a model with `AQL::JOINS` and no `AQL::FIELDS`,
   or when `Arango::IN` names a relation no field declares, the key of a document was compared with the whole list : a list of keys found
   nothing, and a list of objects (`Arango::PROPERTY => '[*]._key'`) made the whole read fail. The stored value now tells : a list gives its

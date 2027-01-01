@@ -79,11 +79,8 @@ class GroupTraitTest extends TestCase
         // A count alone still groups (COLLECT WITH COUNT INTO).
         $this->assertTrue( $stub->isGroupedQuery( [ Arango::GROUP => [ Group::COUNT => true ] ] ) ) ;
 
-        // An aggregate alone groups too, even with every dimension dropped.
-        $this->assertTrue( $stub->isGroupedQuery
-        (
-            [ Arango::GROUP => [ Group::BY => 'unknown' , Group::AGG => [ 'total' => 'sum:amount' ] ] ]
-        ) ) ;
+        // An aggregate alone groups too.
+        $this->assertTrue( $stub->isGroupedQuery( [ Arango::GROUP => [ Group::AGG => [ 'total' => 'sum:amount' ] ] ] ) ) ;
 
         // The raw COLLECT spec is the other door into the same clause.
         $this->assertTrue( $stub->isGroupedQuery( [ Arango::COLLECT => [ AQL::ASSIGN => [ 'y' => 'doc.year' ] ] ] ) ) ;
@@ -91,7 +88,7 @@ class GroupTraitTest extends TestCase
 
     /**
      * \u26a0 The test is the **emitted** COLLECT, never the requested group. A spec whose
-     * every dimension is dropped and which carries no aggregate produces no clause
+     * every dimension is closed by the permission and which carries no aggregate produces no clause
      * at all: the query still returns documents, and they must still be hydrated.
      *
      * @throws UnsupportedOperationException
@@ -99,8 +96,9 @@ class GroupTraitTest extends TestCase
      */
     public function testIsGroupedQueryIsFalseWhenEveryDimensionIsDropped() :void
     {
-        $stub = $this->stub( [ 'cat' => 'category' ] ) ;
-        $init = [ Arango::GROUP => [ Group::BY => 'unknown' ] ] ;
+        $stub         = $this->stub( [ 'salary' => 'salary' ] ) ;
+        $stub->fields = [ 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
+        $init         = [ Arango::GROUP => [ Group::BY => 'salary' ] , Arango::AUTHORIZER => static fn() :bool => false ] ;
 
         $this->assertSame( '' , aqlCollect( $stub->prepareCollect( $init ) ) ) ;
         $this->assertFalse( $stub->isGroupedQuery( $init ) ) ;
@@ -296,12 +294,57 @@ class GroupTraitTest extends TestCase
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    public function testUnwhitelistedGroupKeyIsDroppedFailClosed() :void
+    public function testAnInjectionInAnUndeclaredGroupKeyIsRefused() :void
     {
-        // Fail-closed: with no $groupable, an injection-looking client key is
-        // dropped (never reaches doc.<key>), so nothing is grouped.
-        $spec = $this->stub()->prepareCollect( [ Arango::GROUP => [ Group::BY => 'category) RETURN doc //' ] ] ) ;
-        $this->assertSame( [] , $spec ) ;
+        // Fail-closed: with no $groupable, an injection-looking client key never reaches doc.<key>.
+        $this->expectException( RequestValidationException::class ) ;
+        $this->stub()->prepareCollect( [ Arango::GROUP => [ Group::BY => 'category) RETURN doc //' ] ] ) ;
+    }
+
+    /**
+     * An undeclared key used to leave the count or the sum alone : one line for the whole set, which reads as a group.
+     *
+     * @param array<string,string>|null $groupable
+     * @param array<string,mixed>       $group
+     */
+    #[DataProvider( 'undeclaredGroupKeys' )]
+    public function testAnUndeclaredGroupKeyIsRefused( ?array $groupable , array $group , string $key ) :void
+    {
+        $this->expectException( RequestValidationException::class ) ;
+        $this->expectExceptionCode( 400 ) ;
+        $this->expectExceptionMessage( sprintf( 'The group key "%s" is not groupable.' , $key ) ) ;
+
+        $this->stub( $groupable , [ 'price' => 'price' ] )->prepareCollect( [ Arango::GROUP => $group ] ) ;
+    }
+
+    /**
+     * @return array<string,array{0:array<string,string>|null,1:array<string,mixed>,2:string}>
+     */
+    public static function undeclaredGroupKeys() :array
+    {
+        $groupable = [ 'category' => 'category' ] ;
+        return
+        [
+            'alone'                     => [ $groupable , [ Group::BY => 'color' ]                                                   , 'color'        ] ,
+            'with a count'              => [ $groupable , [ Group::BY => 'color' , Group::COUNT => true ]                            , 'color'        ] ,
+            'with a sum'                => [ $groupable , [ Group::BY => 'color' , Group::AGG => [ 'total' => 'sum:price' ] ]        , 'color'        ] ,
+            'beside a declared one'     => [ $groupable , [ Group::BY => 'category,color' , Group::COUNT => true ]                   , 'color'        ] ,
+            'in a list'                 => [ $groupable , [ Group::BY => [ 'color' , 'category' ] ]                                  , 'color'        ] ,
+            'under another name'        => [ $groupable , [ Group::BY => [ 'kind' => 'category' ] ]                                  , 'kind'         ] ,
+            'a path'                    => [ $groupable , [ Group::BY => 'address.city' ]                                            , 'address_city' ] ,
+            'a model declaring nothing' => [ null       , [ Group::BY => 'category' , Group::COUNT => true ]                         , 'category'     ] ,
+            'a model declaring no key'  => [ []         , [ Group::BY => 'category' ]                                                , 'category'     ] ,
+        ] ;
+    }
+
+    public function testAnUndeclaredGroupKeyIsRefusedBesideALockedOne() :void
+    {
+        $stub         = $this->stub( [ 'salary' => 'salary' ] ) ;
+        $stub->fields = [ 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
+
+        $this->expectException( RequestValidationException::class ) ;
+        $this->expectExceptionMessage( 'The group key "color" is not groupable.' ) ;
+        $stub->prepareCollect( [ Arango::GROUP => [ Group::BY => 'salary,color' ] , Arango::AUTHORIZER => static fn() :bool => false ] ) ;
     }
 
     public function testInjectionInGroupByFieldThrows() :void
@@ -381,15 +424,15 @@ class GroupTraitTest extends TestCase
      * @throws UnsupportedOperationException
      * @throws ValidationException
      */
-    public function testGroupableWhitelistMapsAndRestricts() :void
+    public function testGroupableWhitelistMapsTheKeyToItsField() :void
     {
         $stub = $this->stub() ;
         $stub->groupable = [ 'cat' => 'category' ] ; // url key -> real field
 
-        // 'cat' is whitelisted and renamed to doc.category ; 'secret' is dropped.
+        // 'cat' is whitelisted and renamed to doc.category.
         $spec = $stub->prepareCollect(
         [
-            Arango::GROUP => [ Group::BY => 'cat,secret' , Group::COUNT => true ] ,
+            Arango::GROUP => [ Group::BY => 'cat' , Group::COUNT => true ] ,
         ]) ;
         $this->assertSame( 'COLLECT cat = doc.category WITH COUNT INTO count' , aqlCollect( $spec ) ) ;
     }
@@ -932,14 +975,12 @@ class GroupTraitTest extends TestCase
         $stub->prepareCollect( [ Arango::GROUP => [ Group::BY => 'author' ] ] , AQL::DOC , $binds ) ;
     }
 
-    public function testADimensionOutsideTheWhitelistIsStillDroppedSilently() :void
+    public function testARelationOutsideTheWhitelistIsAFaultOfTheRequest() :void
     {
-        // Unchanged frontier: a faulty DECLARATION is loud, an unknown CLIENT key
-        // is dropped without a word.
+        // A faulty DECLARATION answers 500, an unknown CLIENT key answers 400.
         $binds = [] ;
-        $spec  = $this->relationStub()->prepareCollect( [ Arango::GROUP => [ Group::BY => 'editor' ] ] , AQL::DOC , $binds ) ;
-
-        $this->assertSame( [] , $spec ) ;
+        $this->expectException( RequestValidationException::class ) ;
+        $this->relationStub()->prepareCollect( [ Arango::GROUP => [ Group::BY => 'editor' ] ] , AQL::DOC , $binds ) ;
     }
 
     /**

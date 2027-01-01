@@ -122,6 +122,8 @@ final class RefusalStatusTest extends TestCase
 
             'count name' => [ fn() => new RefusalGroupStub()->prepareCollect( [ Arango::GROUP => [ Group::COUNT => 'a b' ] ] ) ] ,
 
+            'undeclared group key' => [ fn() => new RefusalGroupStub()->prepareCollect( [ Arango::GROUP => [ Group::BY => 'color' ] ] ) ] ,
+
             'aggregate name' => [ fn() => new RefusalGroupStub()->prepareCollect( [ Arango::GROUP => [ Group::AGG => [ 'a b' => 'sum:amount' ] ] ] ) ] ,
 
             'field of an open aggregate' => [ function ()

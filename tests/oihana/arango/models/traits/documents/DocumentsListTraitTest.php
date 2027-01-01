@@ -5,6 +5,7 @@ namespace tests\oihana\arango\models\traits\documents;
 use oihana\arango\clients\cursor\enums\CursorField;
 use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
+use oihana\arango\enums\Field;
 use oihana\arango\models\enums\Group;
 
 use PHPUnit\Framework\TestCase;
@@ -119,7 +120,7 @@ final class DocumentsListTraitTest extends TestCase
     public function testAGroupedListShedsTheNoiseOfItsSumsAndAveragesOnly() :void
     {
         $model = new MockDocuments( 'users' ) ;
-        $model->groupable = [ 'year' => 'year' ] ;
+        $model->groupable = [ 'year' => 'year' , 'ratio' => 'ratio' ] ;
         $model->documentsResult =
         [
             (object) [ 'year' => 2025 , 'total' => 1380913.4299999992 , 'mean' => 45292.249999999985 , 'biggest' => 202799.4000000001 , 'n' => 3 , 'ratio' => 1.23456789012345 ] ,
@@ -178,15 +179,16 @@ final class DocumentsListTraitTest extends TestCase
     }
 
     /**
-     * The dimension is not whitelisted and there is no aggregate: no COLLECT is
+     * The permission closes the dimension and there is no aggregate: no COLLECT is
      * emitted, the query still returns documents, and they are still hydrated.
      */
     public function testListHydratesWhenTheGroupSpecEmitsNoCollect() :void
     {
         $model = new MockDocuments( 'users' ) ;
-        $model->groupable = [ 'year' => 'year' ] ;
+        $model->groupable = [ 'salary' => 'salary' ] ;
+        $model->fields    = [ 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
 
-        $model->list( [ Arango::GROUP => [ Group::BY => 'unknown' ] ] ) ;
+        $model->list( [ Arango::GROUP => [ Group::BY => 'salary' ] , Arango::AUTHORIZER => static fn() :bool => false ] ) ;
 
         $this->assertFalse( $model->lastRaw ) ;
     }

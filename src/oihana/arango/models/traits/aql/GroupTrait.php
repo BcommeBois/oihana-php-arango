@@ -57,11 +57,11 @@ use function oihana\core\strings\key;
  * ### One gate per half, both closed until declared
  * `by` goes through {@see GroupTrait::$groupable} and `agg` through
  * {@see GroupTrait::$aggregatable}: without a declared whitelist, nothing is
- * groupable and nothing is aggregatable. {@see GroupTrait::$aggregatablePolicy}
- * says whether an undeclared aggregate is dropped, refused outright, or let
- * through. Both halves are permission-gated the same way,
- * on the resolved path, so a field hidden from reading is neither a dimension nor
- * an aggregate.
+ * groupable and nothing is aggregatable. An undeclared dimension is refused ;
+ * {@see GroupTrait::$aggregatablePolicy} says whether an undeclared aggregate is
+ * dropped, refused outright, or let through. Both halves are permission-gated the
+ * same way, on the resolved path, so a field hidden from reading is neither a
+ * dimension nor an aggregate : it is dropped, without an error.
  *
  * @see GroupTrait::prepareCollect() The entry point.
  */
@@ -128,9 +128,10 @@ trait GroupTrait
      * resolves to its real field path (decoupling the public group key from the
      * internal attribute, like {@see SortTrait::$sortable}). The gate is
      * **fail-closed**: `null` (no whitelist) means **nothing is groupable** — a
-     * client key never reaches `doc.<key>`. A whitelisted dimension is further
-     * permission-gated (`Field::REQUIRES` inherited from the projection), so a
-     * field hidden from reading cannot be grouped on (no group-by oracle).
+     * client key never reaches `doc.<key>`. An undeclared key is refused, as an
+     * undeclared filter or facet is. A whitelisted dimension is further
+     * permission-gated (`Field::REQUIRES` inherited from the projection): a field
+     * hidden from reading is dropped, without an error that would name it.
      *
      * @var array<string,string>|null
      */
@@ -160,9 +161,9 @@ trait GroupTrait
      * raw.
      *
      * 🚨 **The test is the emitted `COLLECT`, not the requested one.** A group spec
-     * whose every dimension is dropped — undeclared, or closed by the permission
-     * gate — and which carries no aggregate emits no `COLLECT` at all: the query
-     * still returns documents, and they must still be hydrated. The emptiness test
+     * whose every dimension is closed by the permission gate, and which carries no
+     * aggregate nor count, emits no `COLLECT` at all: the query still returns
+     * documents, and they must still be hydrated. The emptiness test
      * below mirrors, key for key, the one of {@see \oihana\arango\db\operations\aqlCollect()}.
      *
      * The spec is resolved a second time rather than carried over from
@@ -572,8 +573,8 @@ trait GroupTrait
      * inline in the `COLLECT` by {@see buildEdgeGroupExpression()}.
      *
      * Three declarations cannot be honoured, and each is refused rather than
-     * dropped: a dropped dimension reads as a client typo, while these are faults
-     * in the model that only its author can fix.
+     * dropped, with a `500`: an undeclared key is a fault of the request, while these
+     * are faults in the model that only its author can fix.
      *
      * - the named relation is **not declared** in `AQL::EDGES`, so there is no
      *   traversal to compile;
@@ -675,13 +676,6 @@ trait GroupTrait
             return [] ;
         }
 
-        // Fail-closed whitelist: without a declared `$groupable`, nothing is
-        // groupable — a client key never reaches doc.<key> (aligned on $sortable).
-        if ( !is_array( $this->groupable ) )
-        {
-            return [] ;
-        }
-
         // `?group={"alt":…}` is a request slot: each chain is presumed to come from the
         // wire, so its parameters are bound rather than written into the query.
         $alt    = $group[ Group::ALT ] ?? [] ;
@@ -690,10 +684,12 @@ trait GroupTrait
         $init[ Arango::BINDER ] = $this->binder( $binds ) ;
         foreach ( $fields as $var => $field )
         {
-            // The variable (URL key) must be whitelisted and resolves to its field path.
-            if ( !array_key_exists( $var , $this->groupable ) )
+            // The variable (URL key) must be whitelisted and resolves to its field path. Without a
+            // declared `$groupable`, nothing is groupable : a client key never reaches doc.<key>.
+            // Dropped, it would leave one line for the whole set, which reads as a real group.
+            if ( !array_key_exists( $var , $this->groupable ?? [] ) )
             {
-                continue ;
+                throw new RequestValidationException( sprintf( 'The group key "%s" is not groupable.' , $var ) ) ;
             }
             $field = $this->groupable[ $var ] ;
 

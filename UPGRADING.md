@@ -56,6 +56,20 @@ $model->existByKey( 'email' , [ Arango::VALUE => 'john@example.com' ] ) ;       
 $model->exist( [ Arango::KEY => 'email' , Arango::VALUE => 'john@example.com' ] ) ;  // now
 ```
 
+#### 5. A group by an undeclared field is refused
+
+`?groupBy=`, `?group={"by":…}`, and `Group::BY` in code, dropped a field that `AQL::GROUPABLE` does not declare. They now
+answer `400`, and the message names the field. Declare the fields one may group by, or remove the others from the requests :
+
+```php
+AQL::GROUPABLE => [ 'category' => 'category' , 'year' => 'created' ] , // name in the request => field
+```
+
+- one undeclared field refuses the whole request, even beside a declared one ;
+- a plain list, `[ 'category' ]`, declares nothing : write `[ 'category' => 'category' ]` ;
+- a declared field closed by `Field::REQUIRES` is still dropped without an error ;
+- a count or an aggregate without `by` does not change.
+
 ### ⚠️ Behaviour changes
 
 #### 1. A filter through a relation may answer differently

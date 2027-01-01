@@ -146,6 +146,8 @@ final class DocumentsControllerReadInitTest extends ControllerTestCase
         foreach ( $cases as [ $query , $expected ] )
         {
             $model      = new MockDocuments( 'shelf' ) ;
+            $model->groupable = [ 'kind' => 'kind' ] ;
+
             $controller = $this->makeDocumentsController( $model , self::LANGUAGES ) ;
             $response   = $controller->list( $this->makeRequest( $query ) , $this->makeResponse() ) ;
             $payload    = json_decode( (string) $response->getBody() , true ) ;

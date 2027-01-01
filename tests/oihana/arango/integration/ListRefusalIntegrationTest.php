@@ -81,6 +81,7 @@ final class ListRefusalIntegrationTest extends IntegrationTestCase
             AQL::FIELDS      => [ '_key' => [] , 'title' => [ Field::FILTER => Filter::TRANSLATE ] ] ,
             AQL::SEARCHABLE  => [ 'name' ] ,
             AQL::SORTABLE    => [ '_key' => '_key' , 'city' => [ 'address' , 'city' ] , 'title' => 'title' ] ,
+            AQL::GROUPABLE   => [ 'active' => 'active' ] ,
             AQL::BOUNDS      => [ 'width' => [ Bound::MAX => 500 ] ] ,
             AQL::FILTERS     =>
             [
@@ -184,6 +185,8 @@ final class ListRefusalIntegrationTest extends IntegrationTestCase
             'another operator'            => [ $filter( [ 'key' => 'geo' , 'op' => 'eq' , 'val' => self::PARIS , 'max' => 5000 ] ) , 'distance' ] ,
             'the timezone of the server'  => [ $filter( [ 'key' => 'created' , 'val' => 'UTC' , 'alt' => 'dateTimezone' ] ) , 'dateTimezone' ] ,
             'an unknown percentile'       => [ $filter( [ 'key' => 'marks' , 'val' => 2 , 'alt' => [ [ 'percentile' , 50 , 'median' ] ] ] ) , 'percentile' ] ,
+            'an undeclared group key'     => [ [ 'groupBy' => 'city' ] , 'The group key \\"city\\" is not groupable.' ] ,
+            'a group key beside another'  => [ [ 'group' => '{"by":"active,city","count":true}' ] , 'city' ] ,
             'bounds with brackets'        => [ [ 'bounds' => [ 'width' ] ] , 'bounds' ] ,
             'groupBy with brackets'       => [ [ 'groupBy' => [ 'active' ] ] , 'groupBy' ] ,
             'facetCounts with brackets'   => [ [ 'facetCounts' => [ 'active' ] ] , 'facetCounts' ] ,

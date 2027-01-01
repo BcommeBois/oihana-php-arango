@@ -147,11 +147,11 @@ Une somme de `10` rendue `true`. Une valeur fausse ne se voit pas, là où une c
 
 ### La bascule suit le `COLLECT` émis, pas le `?group=` demandé
 
-Une demande dont **toutes** les dimensions sautent — non déclarées dans `Arango::GROUPABLE`, ou fermées par la garde de permission — et qui ne porte aucun agrégat n'émet aucun `COLLECT` : la requête rend toujours des documents, et ils sont toujours hydratés.
+Une demande dont **toutes** les dimensions sont fermées par la garde de permission, et qui ne porte ni agrégat ni compteur, n'émet aucun `COLLECT` : la requête rend toujours des documents, et ils sont toujours hydratés.
 
 ```php
-// 'unknown' n'est pas déclaré groupable et il n'y a pas d'agrégat :
-$model->list([ Arango::GROUP => [ Group::BY => 'unknown' ] ]) ;
+// 'salary' est verrouillé pour ce client, et il n'y a ni agrégat ni compteur :
+$model->list([ Arango::GROUP => [ Group::BY => 'salary' ] , Arango::AUTHORIZER => $authorizer ]) ;
 // aucun COLLECT → des documents, hydratés comme d'habitude
 ```
 
@@ -237,10 +237,32 @@ $articles = new Documents( $container ,
     Arango::GROUPABLE  => [ 'cat' => 'category' , 'year' => 'created' ] ,
 ]) ;
 // ?groupBy=cat       → COLLECT cat = doc.category ...
-// ?groupBy=secret    → ignoré (non whitelisté)
+// ?groupBy=secret    → refusé, erreur 400
 ```
 
-Quand `groupable` est `null` (défaut), le regroupement est **fail-closed** : rien n'est groupable (voir *Permission* ci-dessous).
+Quand `groupable` est `null` (défaut), le regroupement est **fail-closed** : rien n'est groupable, et toute demande de regroupement par un champ est refusée (voir *Permission* ci-dessous).
+
+#### Un champ non déclaré est refusé
+
+**La situation.** Une boutique a trois produits. Le modèle déclare `category` comme champ de regroupement, et pas `color`.
+
+| Produit | `category` | `color` | `price` |
+|---|---|---|---|
+| 1 | shoe | red | 10 |
+| 2 | shoe | blue | 20 |
+| 3 | hat | blue | 30 |
+
+```
+?groupBy=category           → [ {"category":"hat","count":1}, {"category":"shoe","count":2} ]
+?groupBy=color              → erreur 400 : The group key "color" is not groupable.
+?groupBy=category,color     → la même erreur
+```
+
+- **Un seul champ non déclaré suffit** à refuser toute la demande. Rendre le compte par `category` seul laisserait croire que la couleur a été prise en compte.
+- **Une faute de frappe se voit tout de suite** : `?groupBy=categorie` répond la même erreur.
+- **Le nom cité est celui qu'il faut déclarer.** Pour `address.city`, c'est `address_city`.
+- **En PHP**, `list()` et `stream()` lèvent une `RequestValidationException`, de code `400`.
+- **Un champ déclaré mais verrouillé** par une permission n'est pas refusé : il est écarté sans erreur, et les autres champs du regroupement restent. Voir [Permission](#permission-requires).
 
 ### Restreindre les champs agrégeables
 
@@ -278,7 +300,7 @@ Les trois notations de [`AQL::SORTABLE`](sort.md) sont acceptées et mélangeabl
 | `Arango::AGGREGATABLE_POLICY` | Un agrégat non déclaré | Pour qui |
 |---|---|---|
 | `AggregatablePolicy::OPEN` | **passe** sur son chemin brut (un alias déclaré résout quand même) | un modèle qui n'a **rien à cacher** : le parent d'un champ verrouillé et un champ non projeté passent aussi |
-| `AggregatablePolicy::DROP` *(défaut)* | **écarté**, comme une dimension non déclarée | une API publique, où une colonne absente se voit tout de suite |
+| `AggregatablePolicy::DROP` *(défaut)* | **écarté**, sans erreur | une API publique, où une colonne absente se voit tout de suite |
 | `AggregatablePolicy::STRICT` | `ValidationException` **nommant le jeton refusé** | une API interne, où l'on préfère un refus franc |
 
 Un agrégat écarté n'emporte rien avec lui : la dimension, le compteur et le tri des groupes restent intacts (le tri ne nomme jamais une variable que le `COLLECT` n'a pas émise).
@@ -461,12 +483,12 @@ refusée plutôt que devinée.
 | La relation n'est pas déclarée dans `AQL::EDGES` | **refus** (`500`) — aucune traversée à compiler |
 | Elle est plurielle, ou n'est pas une relation | **refus** (`500`) — voir ci-dessus |
 | Pas de `Field::PATH` sur la dimension | **refus** (`500`) — rien n'étiquette le groupe |
-| `?group=` nomme une clé inconnue | **jetée**, en silence — contrat inchangé |
+| `?group=` nomme une clé non déclarée | **refus** (`400`) — la demande est fausse, pas le modèle |
 | La permission refuse la dimension | **jetée**, en silence — pas d'oracle de groupement |
 
 ## Permission (`REQUIRES`)
 
-`?groupBy=` est **fail-closed** : sans `AQL::GROUPABLE` déclaré, **rien n'est groupable** (comme le tri). Et une dimension whitelistée sur un champ **caché à la lecture** (`Field::REQUIRES`) reste un **oracle** : `COLLECT` révèle ses valeurs distinctes et leurs comptes ; un agrégat (`MAX/MIN/AVG/SUM`) fuit une **borne**.
+`?groupBy=` est **fail-closed** : sans `AQL::GROUPABLE` déclaré, **rien n'est groupable**, et la demande est refusée. Et une dimension whitelistée sur un champ **caché à la lecture** (`Field::REQUIRES`) reste un **oracle** : `COLLECT` révèle ses valeurs distinctes et leurs comptes ; un agrégat (`MAX/MIN/AVG/SUM`) fuit une **borne**.
 
 La permission est **héritée** de l'attribut lu, quel que soit le nom sous lequel `$fields` le sert ([le champ lu, sous tous ses noms](../projection.md#ce-quun-verrou-ferme--le-champ-lu-sous-tous-ses-noms)) ; refusée, la **dimension ou l'agrégat est écarté** (retire une sortie, n'assouplit rien).
 

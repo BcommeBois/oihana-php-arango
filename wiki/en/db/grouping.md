@@ -147,11 +147,11 @@ A sum of `10` answered as `true`. A wrong value does not show, where a missing k
 
 ### The switch follows the emitted `COLLECT`, not the requested `?group=`
 
-A request whose **every** dimension is dropped — undeclared in `Arango::GROUPABLE`, or closed by the permission gate — and which carries no aggregate emits no `COLLECT` at all: the query still returns documents, and they are still hydrated.
+A request whose **every** dimension is closed by the permission gate, and which carries neither aggregate nor count, emits no `COLLECT` at all: the query still returns documents, and they are still hydrated.
 
 ```php
-// 'unknown' is not declared groupable and there is no aggregate:
-$model->list([ Arango::GROUP => [ Group::BY => 'unknown' ] ]) ;
+// 'salary' is locked for this client, and there is neither aggregate nor count:
+$model->list([ Arango::GROUP => [ Group::BY => 'salary' ] , Arango::AUTHORIZER => $authorizer ]) ;
 // no COLLECT → documents, hydrated as usual
 ```
 
@@ -237,10 +237,32 @@ $articles = new Documents( $container ,
     Arango::GROUPABLE  => [ 'cat' => 'category' , 'year' => 'created' ] ,
 ]) ;
 // ?groupBy=cat       → COLLECT cat = doc.category ...
-// ?groupBy=secret    → ignored (not whitelisted)
+// ?groupBy=secret    → refused, error 400
 ```
 
-When `groupable` is `null` (default), grouping is **fail-closed**: nothing is groupable (see *Permission* below).
+When `groupable` is `null` (default), grouping is **fail-closed**: nothing is groupable, and every request to group by a field is refused (see *Permission* below).
+
+#### An undeclared field is refused
+
+**The situation.** A shop has three products. The model declares `category` as a grouping field, and not `color`.
+
+| Product | `category` | `color` | `price` |
+|---|---|---|---|
+| 1 | shoe | red | 10 |
+| 2 | shoe | blue | 20 |
+| 3 | hat | blue | 30 |
+
+```
+?groupBy=category           → [ {"category":"hat","count":1}, {"category":"shoe","count":2} ]
+?groupBy=color              → error 400: The group key "color" is not groupable.
+?groupBy=category,color     → the same error
+```
+
+- **A single undeclared field is enough** to refuse the whole request. Returning the count by `category` alone would suggest that the colour was taken into account.
+- **A typo shows at once**: `?groupBy=categorie` answers the same error.
+- **The name quoted is the one to declare.** For `address.city`, it is `address_city`.
+- **In PHP**, `list()` and `stream()` throw a `RequestValidationException`, with the code `400`.
+- **A declared field that is locked** by a permission is not refused: it is dropped without an error, and the other fields of the group stay. See [Permission](#permission-requires).
 
 ### Restricting aggregatable fields
 
@@ -278,7 +300,7 @@ The three [`AQL::SORTABLE`](sort.md) notations are accepted and may be mixed: th
 | `Arango::AGGREGATABLE_POLICY` | An undeclared aggregate | For whom |
 |---|---|---|
 | `AggregatablePolicy::OPEN` | **passes** on its raw path (a declared alias still resolves) | a model with **nothing to hide**: the parent of a locked field and an unprojected field pass too |
-| `AggregatablePolicy::DROP` *(default)* | **dropped**, like an undeclared dimension | a public API, where a missing column is seen at once |
+| `AggregatablePolicy::DROP` *(default)* | **dropped**, without an error | a public API, where a missing column is seen at once |
 | `AggregatablePolicy::STRICT` | `ValidationException` **naming the refused token** | an internal API, where a plain refusal beats a plausible zero |
 
 A dropped aggregate takes nothing with it: the dimension, the count and the group sort stay intact (the sort never names a variable the `COLLECT` did not emit).
@@ -458,12 +480,12 @@ than guessed at.
 | The relation is not declared in `AQL::EDGES` | **refused** (`500`) — no traversal to compile |
 | It is plural, or not a relation at all | **refused** (`500`) — see above |
 | No `Field::PATH` on the dimension | **refused** (`500`) — nothing labels the group |
-| `?group=` names an unknown key | **dropped**, silently — unchanged contract |
+| `?group=` names an undeclared key | **refused** (`400`) — the request is wrong, not the model |
 | The permission refuses the dimension | **dropped**, silently — no grouping oracle |
 
 ## Permission (`REQUIRES`)
 
-`?groupBy=` is **fail-closed**: without a declared `AQL::GROUPABLE`, **nothing is groupable** (like sorting). And a whitelisted dimension on a field **hidden from reading** (`Field::REQUIRES`) is still an **oracle**: `COLLECT` reveals its distinct values and their counts; an aggregate (`MAX/MIN/AVG/SUM`) leaks a **bound**.
+`?groupBy=` is **fail-closed**: without a declared `AQL::GROUPABLE`, **nothing is groupable**, and the request is refused. And a whitelisted dimension on a field **hidden from reading** (`Field::REQUIRES`) is still an **oracle**: `COLLECT` reveals its distinct values and their counts; an aggregate (`MAX/MIN/AVG/SUM`) leaks a **bound**.
 
 The permission is **inherited** from the attribute read, whatever name `$fields` serves it under ([the field read, under all its names](../projection.md#what-a-lock-closes--the-field-read-under-all-its-names)); when refused, the **dimension or aggregate is dropped** (removes an output, loosens nothing).
 
