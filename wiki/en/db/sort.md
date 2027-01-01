@@ -144,7 +144,7 @@ AQL::SORT_TIEBREAK => Prop::ID ,
 There is **one per model**, never one per sortable key: it is not a property of a criterion, it is what completes the list. And it applies to **every** sort the model serves, including the synthetic `distance` and `score` keys, where ties are the rule rather than the exception — two addresses equally far from a point, two documents holding a term equally often.
 
 ```
-?near=…&sort=distance → SORT DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) ASC, doc.id ASC
+?near=…          → SORT DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) ASC, doc.id ASC
 ```
 
 ### The only exception: the order is already total
@@ -494,10 +494,8 @@ Two sort keys name not a field but a **computation**, and are resolved **upstrea
 
 `?near=` ranks the list from nearest to farthest from a geographic point. It removes no document: to keep only those within a radius, add a [`geo` filter](filter.md#distance-operator-geolocation).
 
-> ⚠ **The controller does not read `?near=` by itself.** It is an option of the model, `Arango::NEAR`. To offer it in a URL, see [Opening `?near=` to your clients](#opening-near-to-your-clients).
-
 ```
-?near={"key":"geo","latitude":48.8566,"longitude":2.3522}&sort=distance
+?near={"key":"geo","latitude":48.8566,"longitude":2.3522}
 # → SORT DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) ASC
 ```
 
@@ -505,11 +503,11 @@ Two sort keys name not a field but a **computation**, and are resolved **upstrea
 
 | Request | Sort |
 |---|---|
-| `?near=…&sort=distance` | nearest first |
-| `?near=…` alone | nearest first, **if** the model declares no `AQL::SORT_DEFAULT`; otherwise, its default sort |
+| `?near=…` alone | nearest first, even if the model or the controller has a default sort |
 | `?near=…&sort=-distance` | farthest first |
 | `?near=…&sort=distance,name` | distance then name (you pick the priority) |
 | `?near=…&sort=name` | name only — distance **not** appended (explicit `?sort` decides) |
+| `?near=…` and a View search, without `?sort=` | the relevance first; add `sort=distance` to rank by distance |
 | `?sort=distance` without `?near=` | dropped (no anchor) — and since no criterion survives, the model's default sort applies |
 
 ### Distance sorting in PHP
@@ -520,41 +518,20 @@ Two sort keys name not a field but a **computation**, and are resolved **upstrea
 $users->list
 ([
     Arango::NEAR => [ 'key' => 'geo' , 'latitude' => 47.2184 , 'longitude' => -1.5536 ] ,
-    Arango::SORT => 'distance' ,
 ]) ; // Zoé first, then Alice and Bob
 ```
 
-- **Give `Arango::SORT` too.** Without it, a model that declares `AQL::SORT_DEFAULT` keeps its default sort, and the point is ignored.
 - **Give an array, not a JSON string.** A string is ignored without an error.
+- **For another order, add `Arango::SORT`**: it is read as in the URL.
 
-### Opening `?near=` to your clients
+### What is refused, and what is ignored
 
-The controller reads `?sort=`, but not `?near=`. Your controller can read it and give it to the model, in `beforeModelCall()`:
-
-```php
-use oihana\arango\controllers\DocumentsController ;
-use oihana\arango\enums\Arango ;
-use Psr\Http\Message\ServerRequestInterface as Request ;
-
-use function oihana\controllers\helpers\getQueryParamString ;
-
-class UsersController extends DocumentsController
-{
-    protected function beforeModelCall( ?Request $request , array &$init ) :void
-    {
-        parent::beforeModelCall( $request , $init ) ;
-
-        $near = json_decode( getQueryParamString( $request , Arango::NEAR ) ?? '' , true ) ;
-
-        if ( is_array( $near ) )
-        {
-            $init[ Arango::NEAR ] = $near ;
-        }
-    }
-}
-```
-
-The client then sends `?near={…}&sort=distance`. Here, an unreadable `?near=` is ignored: the list keeps its default sort.
+| The request | The answer |
+|---|---|
+| a `?near=` that is not a JSON object: `?near={"key"`, `?near="geo"`, `?near=[48.85,2.35]` | `400`, with the reason |
+| a point without a `key`, or missing a coordinate | the point is ignored: the list keeps its default sort |
+| a `key` absent from `AQL::SORTABLE`, or refused by a permission | the same |
+| `?near=` empty, `null` or `{}` | nothing is asked for: the list keeps its default sort |
 
 ### The geo key is a sort dimension — so it is whitelisted
 
@@ -578,7 +555,6 @@ Typical combination — the 10 **nearest** museums within 5 km:
 
 ```
 ?near={"key":"geo","latitude":48.8566,"longitude":2.3522}
-&sort=distance
 &filter=[{"key":"type","val":"museum"},{"key":"geo","op":"distance","val":{"latitude":48.8566,"longitude":2.3522},"max":5000}]
 &limit=10
 ```

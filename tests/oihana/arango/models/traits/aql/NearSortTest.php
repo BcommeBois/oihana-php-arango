@@ -81,6 +81,76 @@ class NearSortTest extends TestCase
         $this->assertContains( 2.3522 , $this->binds ) ;
     }
 
+    /**
+     * A caller who gives a position asks for the nearest first : the default sort of the model answers
+     * only when nothing is asked for. The point was ignored, without a word.
+     */
+    public function testNearAloneOutranksTheDefaultSort(): void
+    {
+        $this->model->sortDefault = '-name' ;
+
+        foreach ( [ null , '' , [] ] as $sort )
+        {
+            $this->binds = [] ;
+            $result = $this->model->prepareSort( [ Arango::NEAR => $this->near() , Arango::SORT => $sort ] , binds: $this->binds ) ;
+
+            $this->assertMatchesRegularExpression( '/^DISTANCE\([^()]+\) ASC$/' , $result , json_encode( $sort ) ) ;
+            $this->assertCount( 2 , $this->binds ) ;
+        }
+    }
+
+    /**
+     * A sort that resolves to nothing is worth no sort : the point then has its turn.
+     */
+    public function testNearAnswersForASortThatResolvedToNothing(): void
+    {
+        $this->model->sortDefault = '-name' ;
+
+        $result = $this->model->prepareSort( [ Arango::NEAR => $this->near() , Arango::SORT => 'price' ] , binds: $this->binds ) ;
+
+        $this->assertStringStartsWith( 'DISTANCE(' , $result ) ;
+    }
+
+    /**
+     * A point that cannot be used leaves the default sort in place, and binds nothing.
+     */
+    public function testAPointThatCannotBeUsedLeavesTheDefaultSort(): void
+    {
+        $this->model->sortDefault = '-name' ;
+
+        $points =
+        [
+            'undeclared key' => [ ...$this->near() , FilterParam::KEY => 'location' ] ,
+            'no key'         => [ 'latitude' => 48.85 , 'longitude' => 2.35 ] ,
+            'no coordinate'  => [ FilterParam::KEY => 'geo' ] ,
+            'one coordinate' => [ FilterParam::KEY => 'geo' , 'latitude' => 48.85 ] ,
+        ] ;
+
+        foreach ( $points as $case => $near )
+        {
+            foreach ( [ null , '' , 'distance' ] as $sort )
+            {
+                $this->assertSame( 'doc.name DESC' , $this->model->prepareSort( [ Arango::NEAR => $near , Arango::SORT => $sort ] , binds: $this->binds ) , $case ) ;
+                $this->assertSame( [] , $this->binds , $case ) ;
+            }
+        }
+    }
+
+    /**
+     * The default sort of a call is read before the one of the model, and passes the same whitelist.
+     */
+    public function testTheDefaultSortOfTheCallComesBeforeTheOneOfTheModel(): void
+    {
+        $this->model->sortDefault = 'name' ;
+
+        $sort = fn( array $init ) :?string => $this->model->prepareSort( $init , binds: $this->binds ) ;
+
+        $this->assertSame( 'doc.name DESC' , $sort( [ AQL::SORT_DEFAULT => '-name' ] ) ) ;
+        $this->assertSame( 'doc.name DESC' , $sort( [ AQL::SORT_DEFAULT => '-name' , Arango::SORT => 'price' ] ) ) ;
+        $this->assertSame( 'doc.name ASC'  , $sort( [ AQL::SORT_DEFAULT => 'price' ] ) ) ;
+        $this->assertSame( 'doc.name ASC'  , $sort( [ AQL::SORT_DEFAULT => null ] ) ) ;
+    }
+
     public function testNearWithExplicitDistance(): void
     {
         $init = [ Arango::SORT => 'distance' , Arango::NEAR => $this->near() ] ;

@@ -59,6 +59,7 @@ Each URL parameter has its key:
 | `?facets={"city":"Lyon,Nantes"}` | `Arango::FACETS => [ 'city' => [ 'Lyon' , 'Nantes' ] ]` | [Facets](facets.md#in-php) |
 | `?search=bo` | `Arango::SEARCH => 'bo'` | [Search](search/README.md) |
 | `?sort=-visits` | `Arango::SORT => '-visits'` | [Sorting](sort.md#in-php) |
+| `?near={"key":"geo","latitude":47.2184,"longitude":-1.5536}` | `Arango::NEAR => [ 'key' => 'geo' , 'latitude' => 47.2184 , 'longitude' => -1.5536 ]` | [Distance sorting](sort.md#distance-sorting-in-php) |
 | `?limit=10&offset=20` | `Arango::LIMIT => 10 , Arango::OFFSET => 20` | [Reading documents](../models/reading.md#the-options) |
 | `?bounds=visits` | `bounds( [ Arango::BOUNDS => [ 'visits' ] ] )` | [Bounds](bounds.md#in-php) |
 | `?facetCounts=city` | `facetCounts( [ Arango::FACET_COUNTS => [ 'city' ] ] )` | [Reading documents](../models/reading.md#facetcounts--count-by-value) |

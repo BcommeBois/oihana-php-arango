@@ -50,7 +50,7 @@ final class DocumentsControllerReadInitTest extends ControllerTestCase
         'count' => [] ,
         'get'   => [ Arango::CACHEABLE , Arango::KEY , Arango::SKIN , Arango::VALUE ] ,
         'last'  => [ Arango::SKIN ] ,
-        'list'  => [ Arango::GROUP , Arango::LIMIT , Arango::OFFSET , Arango::SKIN , Arango::SORT ] ,
+        'list'  => [ Arango::GROUP , Arango::LIMIT , Arango::NEAR , Arango::OFFSET , Arango::SKIN , Arango::SORT ] ,
     ] ;
 
     /**
@@ -151,6 +151,66 @@ final class DocumentsControllerReadInitTest extends ControllerTestCase
 
             $this->assertSame( $expected , str_contains( $payload[ 'url' ] ?? '' , 'lang=fr' ) , json_encode( $payload ) ) ;
         }
+    }
+
+    /**
+     * @return array<string,array{0:array<string,string>,1:array<string,mixed>,2:string}>
+     */
+    public static function distanceSorts() :array
+    {
+        $near    = [ Arango::NEAR => '{"key":"geo","latitude":48.85,"longitude":2.35}' ] ;
+        $unknown = [ Arango::NEAR => '{"key":"home","latitude":48.85,"longitude":2.35}' ] ;
+        $default = [ 'sortDefault' => '-year' ] ;
+        $nearest = 'SORT DISTANCE(doc.geo.latitude,doc.geo.longitude,@lat,@lng)' ;
+
+        return
+        [
+            'a point alone'                                 => [ $near                                , []       , $nearest . ' ASC'  ] ,
+            'a point, before the default of the controller' => [ $near                                , $default , $nearest . ' ASC'  ] ,
+            'a point and an empty sort'                     => [ [ ...$near , Arango::SORT => '' ]          , $default , $nearest . ' ASC'  ] ,
+            'a point, the farthest first'                   => [ [ ...$near , Arango::SORT => '-distance' ] , $default , $nearest . ' DESC' ] ,
+            'the sort of the client comes first'            => [ [ ...$near , Arango::SORT => 'name' ]      , $default , 'SORT doc.name ASC'  ] ,
+            'a key that is not sortable, controller default' => [ $unknown                            , $default , 'SORT doc.year DESC' ] ,
+            'a key that is not sortable, model default'     => [ $unknown                             , []       , 'SORT doc.name ASC'  ] ,
+            'a default of the controller that orders nothing' => [ $unknown              , [ 'sortDefault' => 'price' ] , 'SORT doc.name ASC'  ] ,
+            'no point, controller default'                  => [ []                                   , $default , 'SORT doc.year DESC' ] ,
+        ] ;
+    }
+
+    /**
+     * The point of `?near=` reached no model : the list came back in its usual order, and nothing said so.
+     */
+    #[DataProvider( 'distanceSorts' )]
+    public function testThePointOfTheRequestOrdersTheList( array $query , array $definition , string $expected ) :void
+    {
+        $model              = new MockDocuments( 'shelf' ) ;
+        $model->sortable    = [ 'geo' => 'geo' , 'name' => 'name' , 'year' => 'year' ] ;
+        $model->sortDefault = 'name' ;
+
+        $this->makeDocumentsController( $model , $definition )->list( $this->makeRequest( $query ) ) ;
+
+        $names = [] ;
+        foreach ( [ '@lat' => 48.85 , '@lng' => 2.35 ] as $alias => $value )
+        {
+            $name = array_search( $value , $model->lastBinds , true ) ;
+            if ( $name !== false )
+            {
+                $names[ '@' . $name ] = $alias ;
+            }
+        }
+
+        $this->assertStringContainsString( $expected , strtr( $model->lastQuery , $names ) ) ;
+        $this->assertCount( str_contains( $expected , 'DISTANCE' ) ? 2 : 0 , $names , 'a coordinate is bound only when it is read' ) ;
+    }
+
+    public function testAPointThatCannotBeReadAnswers400() :void
+    {
+        $model    = new MockDocuments( 'shelf' ) ;
+        $response = $this->makeDocumentsController( $model )->list( $this->makeRequest( [ Arango::NEAR => '{"key"' ] ) , $this->makeResponse() ) ;
+
+        $this->assertSame( 400 , $response->getStatusCode() ) ;
+        $this->assertStringContainsString( 'The near parameter is not valid JSON.' , (string) $response->getBody() ) ;
+        $this->assertSame( '' , $model->lastQuery ) ;
     }
 
     /**

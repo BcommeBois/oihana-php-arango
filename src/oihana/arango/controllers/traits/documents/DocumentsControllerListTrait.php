@@ -15,6 +15,8 @@ use oihana\arango\controllers\traits\PrepareFacetCountsTrait;
 use oihana\arango\controllers\traits\PrepareFacetsOnlyTrait;
 use oihana\arango\controllers\traits\PrepareGroupTrait;
 use oihana\arango\controllers\traits\PrepareMetaOnlyTrait;
+use oihana\arango\controllers\traits\PrepareNearTrait;
+use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\Documents;
 use oihana\arango\controllers\enums\ModelOperation;
@@ -28,6 +30,7 @@ use oihana\enums\Output;
 use oihana\models\traits\ModelTrait;
 
 use function oihana\arango\helpers\exceptionPath;
+use function oihana\controllers\helpers\getQueryParamString;
 
 trait DocumentsControllerListTrait
 {
@@ -41,6 +44,7 @@ trait DocumentsControllerListTrait
         PrepareFacetsOnlyTrait ,
         PrepareGroupTrait ,
         PrepareMetaOnlyTrait ,
+        PrepareNearTrait ,
         PrepareReadInitTrait ,
         StatusTrait;
 
@@ -48,6 +52,7 @@ trait DocumentsControllerListTrait
      * List a set of elements with the model.
      *
      * Ex: ../element?search=film
+     * Ex: ../element?near={"key":"geo","latitude":48.85,"longitude":2.35}
      * Ex: ../element?facets={"location":12}
      * Ex: ../element?facets={"type":"-event,visual/exhibition","eventStatus":"-scheduled"}
      *
@@ -84,7 +89,16 @@ trait DocumentsControllerListTrait
                 Arango::OFFSET => $this->prepareOffset( $request , $init , $params ) ,
                 Arango::SKIN   => $this->prepareSkin  ( $request , $init , $params , HttpMethod::list ) ,
                 Arango::SORT   => $this->prepareSort  ( $request , $init , $params ) ,
+                Arango::NEAR   => $this->prepareNear  ( $request , $init , $params ) ,
             ] ;
+
+            // Without a `?sort=`, the sort above is a default of the server : a point comes before it.
+            // It stays the order of the list when the model cannot use the point.
+            if( $modelInit[ Arango::NEAR ] !== null && getQueryParamString( $request , Arango::SORT ) === null )
+            {
+                $modelInit[ AQL::SORT_DEFAULT ] = $modelInit[ Arango::SORT ] ;
+                $modelInit[ Arango::SORT      ] = null ;
+            }
 
             // metaOnly = "the sidebar, not the documents". `?facetsOnly=` stays a
             // deprecated truthy alias.

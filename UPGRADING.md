@@ -573,6 +573,17 @@ it. Code that reads `$deleted->_key` or `$notice->data->_key` after such a call 
 or by any unique attribute, does not change. The edges left by the previous deletions are not removed :
 `command:arangodb doctor --edges` counts them.
 
+#### 59. `?near=` orders the lists by distance
+
+`DocumentsController` ignored `?near=`. It now reads it. Check the clients that send it already :
+
+- without a `?sort=`, their list is now ordered from the nearest to the farthest, before the default sort of the model and of the
+  controller. This needs the key of the point in `AQL::SORTABLE` ; otherwise, the order does not change ;
+- a `?near=` that is not a JSON object answers `400`.
+
+In code, `Arango::NEAR` without `Arango::SORT` also comes before `AQL::SORT_DEFAULT`. A controller that read `?near=` itself, in
+`beforeModelCall()`, can drop that code.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

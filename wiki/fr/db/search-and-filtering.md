@@ -59,6 +59,7 @@ Chaque paramètre d'adresse a sa clé :
 | `?facets={"city":"Lyon,Nantes"}` | `Arango::FACETS => [ 'city' => [ 'Lyon' , 'Nantes' ] ]` | [Facettes](facets.md#en-php) |
 | `?search=bo` | `Arango::SEARCH => 'bo'` | [Recherche](search/README.md) |
 | `?sort=-visits` | `Arango::SORT => '-visits'` | [Tri](sort.md#en-php) |
+| `?near={"key":"geo","latitude":47.2184,"longitude":-1.5536}` | `Arango::NEAR => [ 'key' => 'geo' , 'latitude' => 47.2184 , 'longitude' => -1.5536 ]` | [Tri par distance](sort.md#le-tri-par-distance-en-php) |
 | `?limit=10&offset=20` | `Arango::LIMIT => 10 , Arango::OFFSET => 20` | [Lire des documents](../models/reading.md#les-options) |
 | `?bounds=visits` | `bounds( [ Arango::BOUNDS => [ 'visits' ] ] )` | [Bornes](bounds.md#en-php) |
 | `?facetCounts=city` | `facetCounts( [ Arango::FACET_COUNTS => [ 'city' ] ] )` | [Lire des documents](../models/reading.md#facetcounts--compter-par-valeur) |

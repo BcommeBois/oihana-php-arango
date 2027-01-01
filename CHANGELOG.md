@@ -11,9 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **2027-01-01** — **The pages about filters, facets, bounds and sorting show the call in PHP.** Each one opens with the same request
   written as a URL, then as a PHP call, with its result. `search-and-filtering.md` lists what the controller does before it calls the
-  model, and that your own code must then do itself : the active documents, the limit, the skin, the permissions. Two facts about
-  `?near=` are now stated : `DocumentsController` does not read it, and a model that declares `AQL::SORT_DEFAULT` keeps its default sort
-  unless `distance` is asked for. What several pages repeated is explained once. Documented in
+  model, and that your own code must then do itself : the active documents, the limit, the skin, the permissions. What several
+  pages repeated is explained once. Documented in
   `wiki/{fr,en}/db/{filter,facets,bounds,sort,search-and-filtering}.md`.
 - **2027-01-01** — **A page explains how to declare a model.** It builds a model step by step, then lists every key by use, with
   those the catalogue left out : `AQL::LAZY`, `AQL::HYDRATION`, `AQL::VIEW`, `AQL::GROUPABLE`, `AQL::FROM`… It says what happens when a key
@@ -172,6 +171,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **`?near=` orders a list by distance.** `DocumentsController` did not read the parameter : the list came back in its usual
+  order, without an error. It now gives the point to the model, and a `?near=` that is not a JSON object answers `400`. A point
+  given without a `?sort=` comes before the default sort of the model and of the controller, which used to win ; the sort a client
+  asks for still decides. A point the model cannot use leaves the default sort in place. `prepareSort()` also reads
+  `AQL::SORT_DEFAULT`, the default sort of one call. ⚠️ See `UPGRADING.md`. Documented in `wiki/{fr,en}/db/sort.md`.
 - **2027-01-01** — **Permissions and policies deleted by another attribute than their `_key` leave no Casbin rule.**
   `CasbinPolicySync` read the values of the deletion as keys : deleted by their `_id`, as `AQL::PURGE` does, or by a value they
   share, they left their rules in place. With conditions, one that was not deleted lost its rules. The documents are now read

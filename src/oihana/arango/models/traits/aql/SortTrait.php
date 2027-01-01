@@ -150,7 +150,7 @@ use function oihana\core\strings\key;
  * ({@see Schema::DISTANCE}). It is **sort-only** — it orders, it does not filter
  * (pair it with a `geo` `?filter=` to bound a radius). `?sort=` stays the single
  * ordering authority:
- * - `?near=…` alone (no `?sort=`) defaults to `SORT <distance> ASC`.
+ * - `?near=…` alone (no `?sort=`) gives `SORT <distance> ASC`, before the default sort of the model.
  * - `?near=…&sort=-distance` orders farthest first.
  * - `?near=…&sort=distance,name` orders by distance then name (you pick the priority).
  * - `?near=…&sort=name` keeps `name` only — distance is **not** auto-appended.
@@ -159,8 +159,8 @@ use function oihana\core\strings\key;
  * The `key` names the geo field, so it is a **sort dimension** and passes the same
  * fail-closed gate as any sort key: it must be declared in `AQL::SORTABLE` (which
  * resolves the field path and, via `Field::REQUIRES`, gates it — a geo field hidden
- * from the projection stays untriable). A missing, unwhitelisted or refused key
- * simply drops the distance sort.
+ * from the projection stays untriable). A missing, unwhitelisted or refused key, or
+ * an incomplete point, simply drops the distance sort : the default one then applies.
  *
  * The reference point is bound (`@lat` / `@lng`) and the predicate uses
  * `DISTANCE(doc.<field>.latitude, doc.<field>.longitude, @lat, @lng)`, so it is
@@ -259,7 +259,11 @@ trait SortTrait
      * order — while the score and the distance branches already read it as « no sort
      * given ». All three now agree.
      *
-     * @param array $init Per-call parameters. Reads `Arango::SORT` (grammar) and `Arango::NEAR` (geo anchor).
+     * 🔑 **A point given without a sort outranks the default sort**, as an active search does : a caller who
+     * gives a position asks for the nearest first. A point that cannot be used leaves the default in place.
+     *
+     * @param array $init Per-call parameters. Reads `Arango::SORT` (grammar), `Arango::NEAR` (geo anchor) and
+     *                    `AQL::SORT_DEFAULT`, the default sort of this call, read before the one of the model.
      * @param array|null $sortable URL-key → field-path whitelist. Defaults to `$this->sortable`.
      * @param string $docRef The document variable the fields hang off (default `doc`).
      * @param array|null $binds Bind variables, populated by reference. Required to enable `distance`/`?near=` sorting, and by a key that declares `Field::ORDER`.
@@ -312,7 +316,8 @@ trait SortTrait
     )
     :?string
     {
-        $sort       = $init[ Arango::SORT ] ?? $this->sortDefault ;
+        $default    = $init[ AQL::SORT_DEFAULT ] ?? $this->sortDefault ;
+        $sort       = $init[ Arango::SORT ] ?? $default ;
         $sortable ??= $this->sortable ;
         $orders     = is_array( $sort ) ? $sort : [] ;
 
@@ -326,20 +331,24 @@ trait SortTrait
 
         $explicit = $init[ Arango::SORT ] ?? null ;
 
+        $nearExpression = null ;
+        $nearResolved   = false ;
+
         // An active search alone (no ?sort=) defaults to a most-relevant-first
         // score sort (descending) — relevance outranks the model's sortDefault.
         if( $scoreActive && ( $explicit === null || $explicit === Char::EMPTY ) )
         {
             $sort = Char::HYPHEN . Search::SCORE ;
         }
-        // ?near= alone (no ?sort=) defaults to a nearest-first distance sort.
-        elseif( $nearActive && ( $sort === null || $sort === Char::EMPTY ) )
+        // ?near= alone (no ?sort=) defaults to a nearest-first distance sort, which
+        // outranks the default one too. The point is resolved first : one that cannot be
+        // used (undeclared or refused key, missing coordinate) leaves the default in place.
+        elseif( $nearActive && ( $explicit === null || $explicit === Char::EMPTY ) )
         {
-            $sort = Schema::DISTANCE ;
+            $nearResolved   = true ;
+            $nearExpression = $this->prepareNear( $init[ Arango::NEAR ] , $binds , $docRef , $init ) ;
+            $sort           = $nearExpression !== null ? Schema::DISTANCE : $default ;
         }
-
-        $nearExpression = null ;
-        $nearResolved   = false ;
 
         // The keys the order already carries, which the tiebreaker reads to know
         // whether it has anything left to close.
@@ -423,11 +432,17 @@ trait SortTrait
         // treat it that way for the score and the distance ; this closes the gap for the
         // model's own default.
         //
-        // One re-entry at most : the second pass carries no explicit sort, so this very
-        // condition is false there.
+        // One re-entry at most for each : the second pass carries no explicit sort, so this
+        // very condition is false there. The default of the call steps back the same way,
+        // in favour of the one of the model.
         if( $orders === [] && $explicit !== null )
         {
             return $this->prepareSort( [ ...$init , Arango::SORT => null ] , $sortable , $docRef , $binds ) ;
+        }
+
+        if( $orders === [] && isset( $init[ AQL::SORT_DEFAULT ] ) )
+        {
+            return $this->prepareSort( [ ...$init , AQL::SORT_DEFAULT => null ] , $sortable , $docRef , $binds ) ;
         }
 
         // 🚨 The tiebreaker comes last, and it comes after the re-entry above : a sort

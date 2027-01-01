@@ -1623,6 +1623,22 @@ class ViewSearchTest extends TestCase
         $this->assertStringNotContainsString( 'BM25' , $query ) ;
     }
 
+    /**
+     * A search and a point, without a sort : the relevance comes first. `?sort=distance` asks for the distance.
+     */
+    public function testListQueryScoreOutranksThePointOfNear() :void
+    {
+        $model = $this->viewModel( init: [ AQL::SORTABLE => [ 'geo' ] , AQL::SORT_DEFAULT => 'geo' ] ) ;
+        $init  = [ Arango::SEARCH => 'bois' , Arango::NEAR => [ 'key' => 'geo' , 'latitude' => 48.85 , 'longitude' => 2.35 ] ] ;
+
+        $this->assertStringContainsString( 'SORT BM25(doc) DESC' , $model->buildListQuery( $init , $this->binds ) ) ;
+
+        $query = $model->buildListQuery( [ ...$init , Arango::SORT => 'distance' ] , $this->binds ) ;
+
+        $this->assertStringContainsString( 'SORT DISTANCE(' , $query ) ;
+        $this->assertStringNotContainsString( 'BM25' , $query ) ;
+    }
+
     public function testListQueryComposesScoreAndFieldSort() :void
     {
         $model = $this->viewModel( init: [ AQL::SORTABLE => [ 'name' => 'name' ] ] ) ;
