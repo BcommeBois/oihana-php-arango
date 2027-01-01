@@ -6,7 +6,7 @@ Le framework expose un système de filtrage déclaratif sur les routes `GET` ado
 
 Cette page documente :
 
-1. La **syntaxe URL** du paramètre `?filter=`.
+1. L'[appel en PHP](#en-php), puis la **syntaxe URL** du paramètre `?filter=`.
 2. Les **opérateurs** et **types de filtres** disponibles.
 3. Les **transformations `alt`** appliquées à la valeur avant comparaison (catalogue complet par type).
 4. Les **conditions complexes** (tableau, AND/OR, imbrication).
@@ -16,6 +16,41 @@ Cette page documente :
 Pour le filtrage **serveur-only** (jamais exposé à l'URL — champs sensibles, conditions internes), voir [Filtrage interne `AQL::CONDITIONS` + `AQL::BINDS`](filter-internal.md).
 
 > Chaque parcours d'arêtes écarte aussi les documents supprimés (`FILTER <sommet> != null`) ; les exemples de cette page l'omettent. Voir [Une arête vers un document supprimé](../edges-joins-projection.md#une-arête-vers-un-document-supprimé).
+
+## En PHP
+
+Un filtre ne vient pas toujours d'une adresse : votre code peut le donner lui-même au modèle.
+
+**La situation.** La collection `users` contient Alice (Lyon, 12 visites), Bob (Lyon, 3 visites) et Zoé (Nantes, aucune visite). Le modèle `$users` déclare `city` et `visits` dans `AQL::FILTERS`. On cherche les utilisateurs de Lyon.
+
+Dans l'adresse :
+
+```
+?filter={"key":"city","val":"Lyon"}
+```
+
+Dans votre code :
+
+```php
+use oihana\arango\enums\Arango ;
+
+$users->list( [ Arango::FILTER => [ 'key' => 'city' , 'val' => 'Lyon' ] ] ) ; // Alice et Bob
+```
+
+Les deux produisent le même filtre :
+
+```aql
+FILTER doc.city == @value
+```
+
+**Le tableau PHP est le JSON de l'adresse, une fois décodé.** Tous les exemples JSON de cette page s'écrivent donc de la même façon en PHP, avec les mêmes règles et les mêmes refus. Pour en combiner plusieurs, voir [Plusieurs conditions en PHP](#plusieurs-conditions-en-php).
+
+- **Donnez un tableau, pas un texte JSON.** Un texte lève une `RequestValidationException`, de code `400`.
+- **Respectez le type de l'attribut.** `'val' => '12'` ne trouve pas Alice, dont les visites valent le nombre `12`. Convertissez d'abord une valeur lue dans un formulaire.
+- **Écrivez une date en texte**, comme `'2026-01-01'`. Un objet `DateTime` ne lève pas d'erreur, mais la comparaison est fausse.
+- **`get()` et `exist()` ne lisent pas `Arango::FILTER`.** Le tableau des [réglages communs](../models/reading.md#les-réglages-communs) dit quelle méthode lit quelle option.
+
+Votre code appelle le modèle sans passer par le contrôleur : voir [ce qui est alors à sa charge](search-and-filtering.md#appeler-le-modèle-depuis-votre-code).
 
 ## Syntaxe URL
 
@@ -217,7 +252,7 @@ Réservé au type [`FilterType::GEO`](#types-de-filtres). Il filtre les document
 // FILTER (DISTANCE(doc.address.geo.latitude, doc.address.geo.longitude, @lat, @lng) >= 0 && DISTANCE(…) <= @max)
 ```
 
-> **Filtrer ≠ trier.** `distance` **borne** (rayon) mais n'**ordonne** pas. Pour classer du plus proche au plus loin, utilise le paramètre dédié [`?near=`](sort.md#tri-par-distance-near) — combinable avec ce filtre.
+> **Filtrer ≠ trier.** `distance` garde les documents d'un rayon, sans les ordonner. Pour les classer du plus proche au plus loin, voir [Tri par distance](sort.md#tri-par-distance-near).
 
 ## Types de filtres
 
@@ -639,6 +674,53 @@ Les groupes s'imbriquent récursivement :
 ]
 // FILTER doc.active == @active && (doc.role == @role_1 || doc.role == @role_2)
 ```
+
+### Plusieurs conditions en PHP
+
+Un groupe s'écrit comme en JSON : une liste, dont le premier élément peut être l'opérateur.
+
+**La situation.** On cherche les utilisateurs de Nantes, et ceux qui sont venus au moins dix fois.
+
+```php
+use oihana\arango\enums\Arango ;
+use oihana\arango\models\enums\filters\FilterLogic ;
+
+$users->list
+([
+    Arango::FILTER =>
+    [
+        FilterLogic::OR ,
+        [ 'key' => 'city'   , 'val' => 'Nantes' ] ,
+        [ 'key' => 'visits' , 'op' => 'ge' , 'val' => 10 ] ,
+    ] ,
+]) ; // Alice et Zoé
+```
+
+**La situation.** Un formulaire propose deux critères, et l'utilisateur peut laisser l'un ou l'autre vide. On ajoute une condition pour chaque critère rempli :
+
+```php
+$filter = [] ;
+
+if ( $city !== null )
+{
+    $filter[] = [ 'key' => 'city' , 'val' => $city ] ;
+}
+
+if ( $minimum !== null )
+{
+    $filter[] = [ 'key' => 'visits' , 'op' => 'ge' , 'val' => $minimum ] ;
+}
+
+$users->list( [ Arango::FILTER => $filter ] ) ;
+```
+
+| `$city` | `$minimum` | Ce que j'obtiens |
+|---|---|---|
+| `'Lyon'` | `10` | Alice : les deux conditions sont exigées |
+| `'Lyon'` | `null` | Alice et Bob |
+| `null` | `null` | les trois : une liste vide n'est pas un filtre |
+
+**Le piège.** Une liste qui commence par `FilterLogic::OR` et ne contient aucune condition est refusée (`400`). Ajoutez l'opérateur seulement quand il y a des conditions à relier.
 
 ## Déclaration côté DI (`AQL::FILTERS`)
 

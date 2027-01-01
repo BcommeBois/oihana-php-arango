@@ -14,7 +14,7 @@ against the target collection.
 This page documents:
 
 1. [Facets vs filters vs search](#facets-vs-filters-vs-search) — which one to use.
-2. The [URL syntax](#url-syntax) `?facets=`.
+2. The [call in PHP](#in-php), then the [URL syntax](#url-syntax) `?facets=`.
 3. The [model-side declaration](#model-side-declaration) (`Arango::FACETS` + `Facet::TYPE`).
 4. The [facet type catalogue](#facet-type-catalogue), with concrete examples and generated AQL.
 5. The [`op` operators](#op-operators), [negation](#negation) and [default behaviours](#default-behaviours).
@@ -25,11 +25,63 @@ This page documents:
 
 ## Facets vs filters vs search
 
-Facets are one of a model's three filtering levers, alongside [`?filter=`](filter.md) and [`?search=`](search/README.md). The **full comparison table** (target, syntax, declaration, strengths, shared foundation, "when to use which") lives in the bridge page [**Search & filtering**](search-and-filtering.md).
+The choice between the three, their differences and their shared foundation are explained in a single page: [Search & filtering](search-and-filtering.md#when-to-use-which).
 
-In short: `?facets=` shines for **compact multi-select** and for the **relation existentials/aggregates** (edge/join) that filters can't express; it **reuses the same `op` vocabulary and the same `alt` engine** as filters. All three combine in one request (each produces a slice of the `FILTER`, joined with `&&`).
+## In PHP
 
-> The `alt` engine being the same, so are its refusals: a `Facet::ALT` naming an unknown function is **refused**, not ignored. See [A name the catalog does not carry is refused](filter.md#a-name-the-catalog-does-not-carry-is-refused).
+**The situation.** The `users` collection holds three users:
+
+| Name | `city` | `tags` |
+|---|---|---|
+| Alice | Lyon | `[ "sport" , "cooking" ]` |
+| Bob | Lyon | `[ "sport" ]` |
+| Zoé | Nantes | `[ "garden" ]` |
+
+The `$users` model declares one facet for the city, and one for the tags:
+
+```php
+AQL::FACETS =>
+[
+    'city' => [ Facet::TYPE => Facet::FIELD , Facet::OP => FilterComparator::EQ ] ,
+    'tags' => [ Facet::TYPE => Facet::IN ] ,
+] ,
+```
+
+The user ticks "cooking" and "garden". In the URL:
+
+```
+?facets={"tags":"cooking,garden"}
+```
+
+In your code:
+
+```php
+use oihana\arango\enums\Arango ;
+
+$users->list( [ Arango::FACETS => [ 'tags' => [ 'cooking' , 'garden' ] ] ] ) ; // Alice and Zoé
+```
+
+Both produce the same filter:
+
+```aql
+FILTER (@tags_0 IN doc.tags || @tags_1 IN doc.tags)
+```
+
+Each facet is given by its name:
+
+| `Arango::FACETS =>` | What I get |
+|---|---|
+| `[ 'city' => 'Lyon' ]` | Alice and Bob |
+| `[ 'city' => [ 'Lyon' , 'Nantes' ] ]` | all three: Lyon **or** Nantes |
+| `[ 'city' => '-Lyon' ]` | Zoé: everyone but Lyon |
+| `[ 'city' => 'Lyon' , 'tags' => 'cooking' ]` | Alice: both facets are required |
+| `[ 'tags' => [ 'op' => 'all.in' , 'val' => [ 'sport' , 'cooking' ] ] ]` | Alice: **both** tags are there |
+
+- **Prefer a list to a string with commas.** Both are accepted, but a string is cut at every comma. A city that contains one, such as `'Saint-Denis, Réunion'`, can therefore only be given in a list.
+- ⚠ **Give an array, not a JSON string.** A string is ignored without an error: the whole list is returned.
+- **An undeclared facet is refused**, as in the URL: a `RequestValidationException`, with the code `400`.
+
+To count the documents of each value, see [`facetCounts()`](../models/reading.md#facetcounts--count-by-value). Your code calls the model without going through the controller: see [what is then up to it](search-and-filtering.md#calling-the-model-from-your-code).
 
 ## URL syntax
 
@@ -475,7 +527,7 @@ without any bound the facet does not filter:
 
 ## `alt` transformations
 
-> ⚠ When a request's `{op,val,alt}` object **overrides** the `alt` declared on the facet, the overriding chain's parameters are **bound** — see [A parameter supplied by a request is a value](filter.md#-a-parameter-supplied-by-a-request-is-a-value). The declared `alt` keeps the interpolation.
+The engine is the one of the filters, and so are its rules: [a parameter supplied by a request is a value](filter.md#-a-parameter-supplied-by-a-request-is-a-value), and [an unknown name is refused](filter.md#a-name-the-catalog-does-not-carry-is-refused).
 
 Like [filters](filter.md#alt-transformations), a facet can wrap the comparison with AQL functions (`lower`, `trim`, `abs`, `dateDay`…). `alt` acts on the **compared field** (left) and/or the **value** (right):
 

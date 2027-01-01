@@ -1,12 +1,53 @@
 # Sorting (`?sort=` and `?near=`)
 
-A list query does more than **restrict** (see [Search & filtering](search-and-filtering.md)): it **orders**. This page covers the two URL-facing sort levers — `?sort=` (field ordering) and `?near=` (geographic distance ordering) — and above all the **guardrail** that decides *what* a client is allowed to sort on.
+A list query does more than **restrict** (see [Search & filtering](search-and-filtering.md)): it **orders**. This page explains sorting by field (`?sort=`), sorting by [distance](#distance-sorting-near) to a geographic point (`?near=`), and above all the **guardrail** that decides *what* a client is allowed to sort on.
 
 ## The principle: fail-closed
 
 **The analogy.** Like projection (`fields`) and filters, sorting has a doorkeeper. The model holds the **guest list** — the fields declared sortable in `AQL::SORTABLE`. A sort key that is not on the list does not get in: it is **silently dropped**. And a model that holds **no** list lets you sort on **nothing** — never "everything by default".
 
 > This is the point to remember: a missing `AQL::SORTABLE` (`null`) means **nothing is sortable**, not "everything is sortable". The client never picks a field name the model has not explicitly opened.
+
+## In PHP
+
+**The situation.** The `users` collection holds Alice (12 visits), Bob (3 visits) and Zoé (no visit). The `$users` model declares `name` and `visits` in `AQL::SORTABLE`, and sorts by name when nothing is asked. We want the least frequent visitors first.
+
+In the URL:
+
+```
+?sort=visits
+```
+
+In your code:
+
+```php
+use oihana\arango\enums\Arango ;
+
+$users->list( [ Arango::SORT => 'visits' ] ) ; // Zoé, Bob, Alice
+```
+
+Both produce the same sort:
+
+```aql
+SORT doc.visits ASC
+```
+
+**The string is the one of the URL.** The whole grammar of this page is therefore usable in PHP, with the same rule: an undeclared key is ignored, without an error.
+
+### An array writes the order itself
+
+`Arango::SORT` also accepts an array. Its elements are then copied as they are into the `SORT` clause:
+
+```php
+$users->list( [ Arango::SORT => 'visits' ] ) ;              // checked: declaration and permission
+$users->list( [ Arango::SORT => [ 'doc.visits DESC' ] ] ) ; // written as is: nothing is checked
+```
+
+- ⚠ **Never put a value received from a client in it.** No URL can produce this array: it is reserved for your code.
+- **Write AQL in it, not keys.** `[ '-visits' ]` throws a `404` error: the database takes `visits` for the name of a collection.
+- **The [tiebreaker](#total-order--aqlsort_tiebreak) of the model is added all the same**, without knowing what the array already names. `[ 'doc.id DESC' ]` with an `id` tiebreaker gives `doc.id DESC, doc.id ASC`: it is redundant, but changes no result.
+
+Your code calls the model without going through the controller: see [what is then up to it](search-and-filtering.md#calling-the-model-from-your-code).
 
 ## The `?sort=` grammar
 
@@ -103,7 +144,7 @@ AQL::SORT_TIEBREAK => Prop::ID ,
 There is **one per model**, never one per sortable key: it is not a property of a criterion, it is what completes the list. And it applies to **every** sort the model serves, including the synthetic `distance` and `score` keys, where ties are the rule rather than the exception — two addresses equally far from a point, two documents holding a term equally often.
 
 ```
-?near=…          → SORT DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) ASC, doc.id ASC
+?near=…&sort=distance → SORT DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) ASC, doc.id ASC
 ```
 
 ### The only exception: the order is already total
@@ -451,10 +492,12 @@ Two sort keys name not a field but a **computation**, and are resolved **upstrea
 
 ## Distance sorting (`?near=`)
 
-Unlike the three filtering levers, which **restrict**, `?near=` **orders**: it ranks the list from nearest to farthest from a geographic point. It does not filter — pair it with a [`geo` filter](filter.md#distance-operator-geolocation) to bound a radius.
+`?near=` ranks the list from nearest to farthest from a geographic point. It removes no document: to keep only those within a radius, add a [`geo` filter](filter.md#distance-operator-geolocation).
+
+> ⚠ **The controller does not read `?near=` by itself.** It is an option of the model, `Arango::NEAR`. To offer it in a URL, see [Opening `?near=` to your clients](#opening-near-to-your-clients).
 
 ```
-?near={"key":"geo","latitude":48.8566,"longitude":2.3522}
+?near={"key":"geo","latitude":48.8566,"longitude":2.3522}&sort=distance
 # → SORT DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) ASC
 ```
 
@@ -462,11 +505,56 @@ Unlike the three filtering levers, which **restrict**, `?near=` **orders**: it r
 
 | Request | Sort |
 |---|---|
-| `?near=…` alone | `distance` ASC (default, nearest first) |
+| `?near=…&sort=distance` | nearest first |
+| `?near=…` alone | nearest first, **if** the model declares no `AQL::SORT_DEFAULT`; otherwise, its default sort |
 | `?near=…&sort=-distance` | farthest first |
 | `?near=…&sort=distance,name` | distance then name (you pick the priority) |
 | `?near=…&sort=name` | name only — distance **not** appended (explicit `?sort` decides) |
 | `?sort=distance` without `?near=` | dropped (no anchor) — and since no criterion survives, the model's default sort applies |
+
+### Distance sorting in PHP
+
+**The situation.** Alice and Bob are in Lyon, Zoé in Nantes. We want to know who is the nearest to the centre of Nantes. The model declares `geo` in `AQL::SORTABLE`.
+
+```php
+$users->list
+([
+    Arango::NEAR => [ 'key' => 'geo' , 'latitude' => 47.2184 , 'longitude' => -1.5536 ] ,
+    Arango::SORT => 'distance' ,
+]) ; // Zoé first, then Alice and Bob
+```
+
+- **Give `Arango::SORT` too.** Without it, a model that declares `AQL::SORT_DEFAULT` keeps its default sort, and the point is ignored.
+- **Give an array, not a JSON string.** A string is ignored without an error.
+
+### Opening `?near=` to your clients
+
+The controller reads `?sort=`, but not `?near=`. Your controller can read it and give it to the model, in `beforeModelCall()`:
+
+```php
+use oihana\arango\controllers\DocumentsController ;
+use oihana\arango\enums\Arango ;
+use Psr\Http\Message\ServerRequestInterface as Request ;
+
+use function oihana\controllers\helpers\getQueryParamString ;
+
+class UsersController extends DocumentsController
+{
+    protected function beforeModelCall( ?Request $request , array &$init ) :void
+    {
+        parent::beforeModelCall( $request , $init ) ;
+
+        $near = json_decode( getQueryParamString( $request , Arango::NEAR ) ?? '' , true ) ;
+
+        if ( is_array( $near ) )
+        {
+            $init[ Arango::NEAR ] = $near ;
+        }
+    }
+}
+```
+
+The client then sends `?near={…}&sort=distance`. Here, an unreadable `?near=` is ignored: the list keeps its default sort.
 
 ### The geo key is a sort dimension — so it is whitelisted
 
@@ -490,28 +578,16 @@ Typical combination — the 10 **nearest** museums within 5 km:
 
 ```
 ?near={"key":"geo","latitude":48.8566,"longitude":2.3522}
+&sort=distance
 &filter=[{"key":"type","val":"museum"},{"key":"geo","op":"distance","val":{"latitude":48.8566,"longitude":2.3522},"max":5000}]
 &limit=10
 ```
 
 `DISTANCE` operates on two scalars → **index-accelerated** sort with a two-field [`GeoIndex`](../clients/indexes.md). Coordinates are bound only when a `distance` criterion is actually emitted (never an unused bind). See the [geospatial functions](../aql/aql-functions-geo.md).
 
-## Limits & migration
+## Limits
 
-- **No `SORTABLE` = nothing sorts.** A model that relied on the old "open mode" (sorting without declaring `SORTABLE`) must now declare its keys. Otherwise `?sort=` and `SORT_DEFAULT` produce nothing.
-- **`SORT_DEFAULT` must name whitelisted keys.** The default sort goes through the same doorkeeper as the client.
-- **The `?near=` geo key must be in `SORTABLE`.** A model exposing `?near=` declares its geo field (`'geo'`, or a `Field::REQUIRES` definition to gate it). Without it, distance sorting stops.
-- **An invalid client key is dropped, never an exception.** A sort key (or a geo key) outside the whitelist, or refused by permission, is simply dropped — no injection possible, no crash. A faulty **declaration** is the other side of that frontier: a relational entry that cannot be honoured throws, because only the model's author can fix it.
 - ⚠ **The tiebreaker does not close a grouped list.** After a `COLLECT` (`?group=`), `doc` is out of scope: the criterion closing the order would have to be a **dimension** of the grouping, not a field of the document. `?group=year&sort=-sum_revenue` therefore stays without a total order, and paginating deep into it keeps the flaw described above.
-- ⚠ **A `SORT` passed as an array still receives the tiebreaker**, but with no way of knowing what the array already names: `[ 'doc.id DESC' ]` with an `id` tiebreaker produces `doc.id DESC, doc.id ASC`. It is valid and changes no result, only redundant — when using the array form, write the whole order in it.
-- ⚠ **`Arango::SORT` also accepts an array, and that form skips both doorkeepers.** A string is what a client sends (`?sort=name`) and it goes through the `SORTABLE` whitelist and the permission gate. An **array** is copied verbatim into the `SORT` clause:
-
-  ```php
-  $model->list( [ Arango::SORT => 'salary' ] ) ;              // whitelist + permission
-  $model->list( [ Arango::SORT => [ 'doc.salary DESC' ] ] ) ; // neither
-  ```
-
-  No URL can produce an array — query parameters are always strings — so this is a **server-side facility**, not an exposed hole. But it is the one path where a sort criterion reaches the query ungated: never build that array from request data, or both guards fall at once. For a relation, use the declaration above instead.
 
 ## See also
 

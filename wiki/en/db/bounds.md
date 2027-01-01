@@ -9,7 +9,7 @@ The client names the fields to bound in the `?bounds=` URL parameter, the framew
 This page documents:
 
 1. [Bounds vs facet counts](#bounds-vs-facet-counts) — which to use.
-2. The [URL syntax](#url-syntax) `?bounds=`.
+2. The [call in PHP](#in-php), then the [URL syntax](#url-syntax) `?bounds=`.
 3. The [model declaration](#model-declaration) (`AQL::BOUNDS`).
 4. The [generated AQL](#generated-aql) (flat fields merged, nested measures).
 5. The [`REQUIRES` permission](#permission-requires) (bound oracle).
@@ -26,6 +26,41 @@ Both are computed beside the list, over the **same filtered set**, and **never r
 | UI use | a list of checkboxes | a min/max range control |
 
 Asking for a distribution over a continuous price would return thousands of `{value, count}` rows — unusable. The bound answers the real question: "between which values should my slider span?". The two **combine** in a single call (discrete facets + numeric bounds, one round-trip).
+
+## In PHP
+
+In a URL, the bounds come beside the list. In PHP, they have their own method, `bounds()`.
+
+**The situation.** The `users` collection holds Alice (12 visits), Bob (3 visits) and Zoé (no visit). We show a "number of visits" slider, then keep the interval the user picked. The `$users` model declares `visits` in `AQL::BOUNDS` and in `AQL::FILTERS`.
+
+In the URL:
+
+```
+?bounds=visits
+```
+
+In your code:
+
+```php
+use oihana\arango\enums\Arango ;
+
+$bounds = $users->bounds( [ Arango::BOUNDS => [ 'visits' ] ] ) ;
+
+$bounds[ 'visits' ] ; // [ 'min' => 0 , 'max' => 12 , 'count' => 3 ]
+```
+
+The user sets the slider between 1 and 5. The interval is given with a [`between` filter](filter.md#the-between-operator-range):
+
+```php
+$users->list
+([
+    Arango::FILTER => [ 'key' => 'visits' , 'op' => 'between' , 'min' => 1 , 'max' => 5 ] ,
+]) ; // Bob
+```
+
+**The pitfall.** `bounds()` reads the same criteria as `list()`. With this filter, it would return `3` and `3`: the slider would close on the user's own choice. Measure without the filter of the slider, and keep the others.
+
+The query and the other cases are in [Reading documents](../models/reading.md#bounds--the-smallest-and-the-largest-value). Your code calls the model without going through the controller: see [what is then up to it](search-and-filtering.md#calling-the-model-from-your-code).
 
 ## URL syntax
 
@@ -283,7 +318,6 @@ GET /products?facetCounts=category&bounds=width,height&metaOnly=true
 ## See also
 
 - [HTTP facets `?facets=`](facets.md) — relational/multi-valued filtering and `?facetCounts=` counts.
-- [HTTP filters `?filter=`](filter.md) — apply the chosen interval (`{"all":[{"key":"width","op":"ge","val":100},{"key":"width","op":"le","val":500}]}`).
+- [HTTP filters `?filter=`](filter.md) — apply the chosen interval (`{"key":"width","op":"between","min":100,"max":500}`).
 - [HTTP grouping `?groupBy=`](grouping.md) — turn the list into an aggregation.
-- [Reading documents](../models/reading.md#bounds--the-smallest-and-the-largest-value) — call `bounds()` in PHP.
 - [Declaring a model](../models/declaration.md) — all the keys of a model, by use.

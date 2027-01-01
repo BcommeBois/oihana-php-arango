@@ -32,6 +32,59 @@ On peut donc envoyer les trois dans la même requête — ils se cumulent (logiq
 
 > **Au-delà du filtrage.** Une requête de liste comprend aussi le **tri** ([`?sort=` / `?near=`](sort.md)), la **pagination** (`?limit`/`?offset`) et la **projection** de sortie (skins, `Field::*`). Ils ne *filtrent* pas et ne sont pas couverts ici — voir [Tri](sort.md) et [La projection des champs](../projection.md).
 
+## Appeler le modèle depuis votre code
+
+Une adresse passe par le contrôleur, qui prépare la demande avant d'appeler le modèle. Votre code, lui, peut appeler le modèle directement.
+
+**La situation.** La collection `users` contient Alice (Lyon, 12 visites), Bob (Lyon, 3 visites) et Zoé (Nantes, aucune visite). Dans une tâche, sans aucune adresse, on cherche les habitants de Lyon venus au moins trois fois et dont le nom contient « bo ».
+
+```php
+use oihana\arango\enums\Arango ;
+
+$users->list
+([
+    Arango::SEARCH => 'bo' ,
+    Arango::FILTER => [ 'key' => 'visits' , 'op' => 'ge' , 'val' => 3 ] ,
+    Arango::FACETS => [ 'city' => 'Lyon' ] ,
+    Arango::SORT   => '-visits' ,
+    Arango::LIMIT  => 10 ,
+]) ; // Bob
+```
+
+Chaque paramètre d'adresse a sa clé :
+
+| Dans l'adresse | En PHP | Détails |
+|---|---|---|
+| `?filter={"key":"city","val":"Lyon"}` | `Arango::FILTER => [ 'key' => 'city' , 'val' => 'Lyon' ]` | [Filtres](filter.md#en-php) |
+| `?facets={"city":"Lyon,Nantes"}` | `Arango::FACETS => [ 'city' => [ 'Lyon' , 'Nantes' ] ]` | [Facettes](facets.md#en-php) |
+| `?search=bo` | `Arango::SEARCH => 'bo'` | [Recherche](search/README.md) |
+| `?sort=-visits` | `Arango::SORT => '-visits'` | [Tri](sort.md#en-php) |
+| `?limit=10&offset=20` | `Arango::LIMIT => 10 , Arango::OFFSET => 20` | [Lire des documents](../models/reading.md#les-options) |
+| `?bounds=visits` | `bounds( [ Arango::BOUNDS => [ 'visits' ] ] )` | [Bornes](bounds.md#en-php) |
+| `?facetCounts=city` | `facetCounts( [ Arango::FACET_COUNTS => [ 'city' ] ] )` | [Lire des documents](../models/reading.md#facetcounts--compter-par-valeur) |
+
+### Ce que le contrôleur ne fait plus pour vous
+
+| Le contrôleur… | Votre code… |
+|---|---|
+| décode le JSON de l'adresse, et répond `400` s'il est illisible | donne des tableaux PHP |
+| ne demande que les documents actifs, sauf avec `?active=0` | passe `Arango::ACTIVE => true` si le modèle est `Arango::ACTIVABLE` ; sinon, les documents inactifs sont rendus aussi |
+| applique sa limite par défaut, et un maximum | passe `Arango::LIMIT` ; sinon, toute la collection est lue |
+| choisit le skin et la langue | passe `Arango::SKIN` et `Arango::LANG` |
+| donne au modèle de quoi vérifier les permissions de l'utilisateur | passe `Arango::AUTHORIZER` si le résultat est destiné à un utilisateur |
+| répond `400` quand le modèle refuse la demande | reçoit une `RequestValidationException`, de code `400` |
+
+⚠ **Sans `Arango::AUTHORIZER`, aucune permission n'est vérifiée.** Un attribut réservé par `Field::REQUIRES` est rendu, et peut servir de filtre, de tri ou de borne. C'est voulu pour une tâche interne. Avant de montrer le résultat à quelqu'un, donnez une fonction qui dit ce qu'il a le droit de lire :
+
+```php
+$users->list
+([
+    Arango::AUTHORIZER => fn( string $permission ) :bool => in_array( $permission , $permissions , true ) ,
+]) ;
+```
+
+`$permissions` est ici la liste des permissions de cet utilisateur. Voir [Comportement quand l'authorizer est absent](../projection.md#comportement-quand-lauthorizer-est-absent).
+
 ## Tableau comparatif
 
 | Critère | `?search=` | `?filter=` | `?facets=` |
@@ -87,13 +140,9 @@ Au-delà des différences de surface, les trois reposent sur **les mêmes brique
 # → LENGTH(FOR v IN INBOUND doc orgs_places FILTER v.name==@v LIMIT 1 RETURN 1) > 0
 ```
 
-> `?filter=` **sait aussi traverser les relations** via un chemin (`location.name`, `employee[*].salary`) — voir [Filtrer à travers les relations](filter.md#filtrer-à-travers-les-relations-edges--joins--documents-imbriqués). Réserve `?facets=` aux **facettes d'UI** (cases à cocher multi-valeurs sur une relation) et aux **agrégats** ; emploie `?filter=` pour une condition booléenne fine sur le document lié.
+## Classer par distance
 
-## Tri par distance (`?near=`)
-
-À part des trois leviers ci-dessus, qui **restreignent**, `?near=` **ordonne** : il classe la liste du plus proche au plus loin d'un point géographique. Il ne filtre pas — combine-le avec un [filtre `geo`](filter.md#opérateur-distance-géolocalisation) pour borner un rayon.
-
-Le tri par distance est traité avec le reste du tri sur sa page dédiée : **[Tri → Tri par distance (`?near=`)](sort.md#tri-par-distance-near)** (point d'ancrage, clé `distance`, whitelist de la clé géo, combinaisons `?near=`/`?sort=`, `GeoIndex`).
+Aucun des trois ne met la liste dans l'ordre. Pour classer les documents du plus proche au plus loin d'un point, voir [Tri par distance](sort.md#tri-par-distance-near).
 
 ## Voir aussi
 

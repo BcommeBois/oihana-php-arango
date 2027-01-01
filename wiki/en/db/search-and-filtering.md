@@ -32,6 +32,59 @@ So you can send all three in the same request — they stack (logical AND betwee
 
 > **Beyond filtering.** A list query also has **sorting** ([`?sort=` / `?near=`](sort.md)), **pagination** (`?limit`/`?offset`) and output **projection** (skins, `Field::*`). These do not *filter* and are out of scope here — see [Sorting](sort.md) and [Field projection](../projection.md).
 
+## Calling the model from your code
+
+A URL goes through the controller, which prepares the request before calling the model. Your code can call the model directly.
+
+**The situation.** The `users` collection holds Alice (Lyon, 12 visits), Bob (Lyon, 3 visits) and Zoé (Nantes, no visit). In a task, without any URL, we want the people of Lyon who came at least three times and whose name contains "bo".
+
+```php
+use oihana\arango\enums\Arango ;
+
+$users->list
+([
+    Arango::SEARCH => 'bo' ,
+    Arango::FILTER => [ 'key' => 'visits' , 'op' => 'ge' , 'val' => 3 ] ,
+    Arango::FACETS => [ 'city' => 'Lyon' ] ,
+    Arango::SORT   => '-visits' ,
+    Arango::LIMIT  => 10 ,
+]) ; // Bob
+```
+
+Each URL parameter has its key:
+
+| In the URL | In PHP | Details |
+|---|---|---|
+| `?filter={"key":"city","val":"Lyon"}` | `Arango::FILTER => [ 'key' => 'city' , 'val' => 'Lyon' ]` | [Filters](filter.md#in-php) |
+| `?facets={"city":"Lyon,Nantes"}` | `Arango::FACETS => [ 'city' => [ 'Lyon' , 'Nantes' ] ]` | [Facets](facets.md#in-php) |
+| `?search=bo` | `Arango::SEARCH => 'bo'` | [Search](search/README.md) |
+| `?sort=-visits` | `Arango::SORT => '-visits'` | [Sorting](sort.md#in-php) |
+| `?limit=10&offset=20` | `Arango::LIMIT => 10 , Arango::OFFSET => 20` | [Reading documents](../models/reading.md#the-options) |
+| `?bounds=visits` | `bounds( [ Arango::BOUNDS => [ 'visits' ] ] )` | [Bounds](bounds.md#in-php) |
+| `?facetCounts=city` | `facetCounts( [ Arango::FACET_COUNTS => [ 'city' ] ] )` | [Reading documents](../models/reading.md#facetcounts--count-by-value) |
+
+### What the controller no longer does for you
+
+| The controller… | Your code… |
+|---|---|
+| decodes the JSON of the URL, and answers `400` when it cannot be read | gives PHP arrays |
+| asks for the active documents only, except with `?active=0` | passes `Arango::ACTIVE => true` if the model is `Arango::ACTIVABLE`; otherwise, the inactive documents are returned too |
+| applies its default limit, and a maximum | passes `Arango::LIMIT`; otherwise, the whole collection is read |
+| picks the skin and the language | passes `Arango::SKIN` and `Arango::LANG` |
+| gives the model what it needs to check the permissions of the user | passes `Arango::AUTHORIZER` if the result is meant for a user |
+| answers `400` when the model refuses the request | receives a `RequestValidationException`, with the code `400` |
+
+⚠ **Without `Arango::AUTHORIZER`, no permission is checked.** An attribute reserved by `Field::REQUIRES` is returned, and can be used as a filter, a sort or a bound. This is intended for an internal task. Before showing the result to someone, give a function that says what they may read:
+
+```php
+$users->list
+([
+    Arango::AUTHORIZER => fn( string $permission ) :bool => in_array( $permission , $permissions , true ) ,
+]) ;
+```
+
+`$permissions` is here the list of the permissions of this user. See [Behaviour when no authorizer is present](../projection.md#behaviour-when-no-authorizer-is-present).
+
 ## Comparison table
 
 | Criterion | `?search=` | `?filter=` | `?facets=` |
@@ -87,13 +140,9 @@ Beyond the surface differences, all three rest on **the same building blocks** �
 # → LENGTH(FOR v IN INBOUND doc orgs_places FILTER v.name==@v LIMIT 1 RETURN 1) > 0
 ```
 
-> `?filter=` **can also traverse relations** via a path (`location.name`, `employee[*].salary`) — see [Filtering through relations](filter.md#filtering-through-relations-edges--joins--nested-documents). Reserve `?facets=` for **UI facets** (multi-value checkboxes on a relation) and **aggregates**; use `?filter=` for a fine boolean condition on the linked document.
+## Ranking by distance
 
-## Distance sorting (`?near=`)
-
-Unlike the three levers above, which **restrict**, `?near=` **orders**: it ranks the list from nearest to farthest from a geographic point. It does not filter — pair it with a [`geo` filter](filter.md#distance-operator-geolocation) to bound a radius.
-
-Distance sorting is covered with the rest of sorting on its dedicated page: **[Sorting → Distance sorting (`?near=`)](sort.md#distance-sorting-near)** (anchor point, `distance` key, geo-key whitelisting, `?near=`/`?sort=` combinations, `GeoIndex`).
+None of the three puts the list in order. To rank the documents from nearest to farthest from a point, see [Distance sorting](sort.md#distance-sorting-near).
 
 ## See also
 

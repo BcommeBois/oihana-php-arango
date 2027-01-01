@@ -1,12 +1,53 @@
 # Tri (`?sort=` et `?near=`)
 
-Une requête de liste ne fait pas que **restreindre** (voir [Recherche & filtrage](search-and-filtering.md)) : elle **ordonne**. Cette page couvre les deux leviers de tri exposés à l'URL — `?sort=` (tri par champ) et `?near=` (tri par distance géographique) — et surtout le **garde-fou** qui décide *sur quoi* un client a le droit de trier.
+Une requête de liste ne fait pas que **restreindre** (voir [Recherche & filtrage](search-and-filtering.md)) : elle **ordonne**. Cette page explique le tri par champ (`?sort=`), le tri par [distance](#tri-par-distance-near) à un point géographique (`?near=`), et surtout le **garde-fou** qui décide *sur quoi* un client a le droit de trier.
 
 ## Le principe : fail-closed
 
 **L'analogie.** Comme pour la projection (`fields`) et les filtres, le tri a un videur à l'entrée. Le modèle tient la **liste des invités** — les champs déclarés triables dans `AQL::SORTABLE`. Une clé de tri qui n'est pas sur la liste n'entre pas : elle est **silencieusement ignorée**. Et un modèle qui ne tient **aucune** liste ne laisse trier sur **rien** — jamais « tout par défaut ».
 
 > C'est le point à retenir : `AQL::SORTABLE` absent (`null`) signifie **rien n'est triable**, pas « tout est triable ». Le client ne choisit jamais un nom de champ que le modèle n'a pas explicitement ouvert.
+
+## En PHP
+
+**La situation.** La collection `users` contient Alice (12 visites), Bob (3 visites) et Zoé (aucune visite). Le modèle `$users` déclare `name` et `visits` dans `AQL::SORTABLE`, et trie par nom quand on ne demande rien. On veut d'abord les visiteurs les moins assidus.
+
+Dans l'adresse :
+
+```
+?sort=visits
+```
+
+Dans votre code :
+
+```php
+use oihana\arango\enums\Arango ;
+
+$users->list( [ Arango::SORT => 'visits' ] ) ; // Zoé, Bob, Alice
+```
+
+Les deux produisent le même tri :
+
+```aql
+SORT doc.visits ASC
+```
+
+**Le texte est celui de l'adresse.** Toute la grammaire de cette page s'emploie donc en PHP, avec la même règle : une clé non déclarée est ignorée, sans erreur.
+
+### Un tableau écrit l'ordre lui-même
+
+`Arango::SORT` accepte aussi un tableau. Ses éléments sont alors recopiés tels quels dans la clause `SORT` :
+
+```php
+$users->list( [ Arango::SORT => 'visits' ] ) ;              // vérifié : déclaration et permission
+$users->list( [ Arango::SORT => [ 'doc.visits DESC' ] ] ) ; // écrit tel quel : rien n'est vérifié
+```
+
+- ⚠ **N'y mettez jamais une valeur reçue d'un client.** Aucune adresse ne peut produire ce tableau : il est réservé à votre code.
+- **Écrivez-y de l'AQL, pas des clés.** `[ '-visits' ]` lève une erreur `404` : la base prend `visits` pour le nom d'une collection.
+- **Le [départage](#lordre-total--aqlsort_tiebreak) du modèle est ajouté quand même**, sans savoir ce que le tableau nomme déjà. `[ 'doc.id DESC' ]` avec un départage `id` donne `doc.id DESC, doc.id ASC` : c'est redondant, mais sans effet sur le résultat.
+
+Votre code appelle le modèle sans passer par le contrôleur : voir [ce qui est alors à sa charge](search-and-filtering.md#appeler-le-modèle-depuis-votre-code).
 
 ## La grammaire `?sort=`
 
@@ -103,7 +144,7 @@ AQL::SORT_TIEBREAK => Prop::ID ,
 Il y en a **un seul par modèle**, jamais un par clé triable : ce n'est pas une propriété d'un critère, c'est ce qui achève la liste. Et il s'applique à **tous** les tris que le modèle sert, y compris les clés synthétiques `distance` et `score`, où les égalités sont la règle plutôt que l'exception — deux adresses à égale distance d'un point, deux documents qui contiennent un terme autant de fois.
 
 ```
-?near=…          → SORT DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) ASC, doc.id ASC
+?near=…&sort=distance → SORT DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) ASC, doc.id ASC
 ```
 
 ### La seule exception : l'ordre est déjà total
@@ -456,10 +497,12 @@ Deux clés de tri ne désignent pas un champ mais un **calcul**, et sont résolu
 
 ## Tri par distance (`?near=`)
 
-À part des trois leviers de filtrage, qui **restreignent**, `?near=` **ordonne** : il classe la liste du plus proche au plus loin d'un point géographique. Il ne filtre pas — combine-le avec un [filtre `geo`](filter.md#opérateur-distance-géolocalisation) pour borner un rayon.
+`?near=` classe la liste du plus proche au plus loin d'un point géographique. Il ne retire aucun document : pour ne garder que ceux d'un rayon, ajoutez un [filtre `geo`](filter.md#opérateur-distance-géolocalisation).
+
+> ⚠ **Le contrôleur ne lit pas `?near=` de lui-même.** C'est une option du modèle, `Arango::NEAR`. Pour l'offrir dans une adresse, voir [Ouvrir `?near=` à vos clients](#ouvrir-near-à-vos-clients).
 
 ```
-?near={"key":"geo","latitude":48.8566,"longitude":2.3522}
+?near={"key":"geo","latitude":48.8566,"longitude":2.3522}&sort=distance
 # → SORT DISTANCE(doc.geo.latitude, doc.geo.longitude, @lat, @lng) ASC
 ```
 
@@ -467,11 +510,56 @@ Deux clés de tri ne désignent pas un champ mais un **calcul**, et sont résolu
 
 | Requête | Tri |
 |---|---|
-| `?near=…` seul | `distance` ASC (défaut, plus proche d'abord) |
+| `?near=…&sort=distance` | plus proche d'abord |
+| `?near=…` seul | plus proche d'abord, **si** le modèle ne déclare pas de `AQL::SORT_DEFAULT` ; sinon, son tri par défaut |
 | `?near=…&sort=-distance` | plus loin d'abord |
-| `?near=…&sort=distance,name` | distance puis nom (tu choisis la priorité) |
+| `?near=…&sort=distance,name` | distance puis nom (vous choisissez la priorité) |
 | `?near=…&sort=name` | nom seul — distance **non** ajoutée (le `?sort` explicite décide) |
 | `?sort=distance` sans `?near=` | ignoré (pas d'ancrage) — et comme aucun critère ne survit, le tri par défaut du modèle s'applique |
+
+### Le tri par distance en PHP
+
+**La situation.** Alice et Bob sont à Lyon, Zoé à Nantes. On cherche qui est le plus près du centre de Nantes. Le modèle déclare `geo` dans `AQL::SORTABLE`.
+
+```php
+$users->list
+([
+    Arango::NEAR => [ 'key' => 'geo' , 'latitude' => 47.2184 , 'longitude' => -1.5536 ] ,
+    Arango::SORT => 'distance' ,
+]) ; // Zoé d'abord, puis Alice et Bob
+```
+
+- **Donnez aussi `Arango::SORT`.** Sans lui, un modèle qui déclare `AQL::SORT_DEFAULT` garde son tri par défaut, et le point est ignoré.
+- **Donnez un tableau, pas un texte JSON.** Un texte est ignoré sans erreur.
+
+### Ouvrir `?near=` à vos clients
+
+Le contrôleur lit `?sort=`, mais pas `?near=`. Votre contrôleur peut le lire et le donner au modèle, dans `beforeModelCall()` :
+
+```php
+use oihana\arango\controllers\DocumentsController ;
+use oihana\arango\enums\Arango ;
+use Psr\Http\Message\ServerRequestInterface as Request ;
+
+use function oihana\controllers\helpers\getQueryParamString ;
+
+class UsersController extends DocumentsController
+{
+    protected function beforeModelCall( ?Request $request , array &$init ) :void
+    {
+        parent::beforeModelCall( $request , $init ) ;
+
+        $near = json_decode( getQueryParamString( $request , Arango::NEAR ) ?? '' , true ) ;
+
+        if ( is_array( $near ) )
+        {
+            $init[ Arango::NEAR ] = $near ;
+        }
+    }
+}
+```
+
+Le client envoie alors `?near={…}&sort=distance`. Ici, un `?near=` illisible est ignoré : la liste garde son tri par défaut.
 
 ### La clé géo est une dimension de tri — donc whitelistée
 
@@ -495,28 +583,16 @@ Combinaison typique — les 10 lieux **les plus proches**, musées, dans 5 km :
 
 ```
 ?near={"key":"geo","latitude":48.8566,"longitude":2.3522}
+&sort=distance
 &filter=[{"key":"type","val":"museum"},{"key":"geo","op":"distance","val":{"latitude":48.8566,"longitude":2.3522},"max":5000}]
 &limit=10
 ```
 
 `DISTANCE` opère sur deux scalaires → tri **index-accéléré** par un [`GeoIndex`](../clients/indexes.md) à deux champs. Les coordonnées ne sont bindées que si un critère `distance` est réellement émis (jamais de bind inutilisé). Voir les [fonctions géospatiales](../aql/aql-functions-geo.md).
 
-## Limites & migration
+## Limites
 
-- **`SORTABLE` absent = rien ne trie.** Un modèle qui comptait sur l'ancien « mode ouvert » (trier sans déclarer `SORTABLE`) doit désormais déclarer ses clés. Sinon `?sort=` et `SORT_DEFAULT` ne produisent plus rien.
-- **`SORT_DEFAULT` doit nommer des clés whitelistées.** Le tri par défaut passe par le même videur que le client.
-- **La clé géo de `?near=` doit être dans `SORTABLE`.** Un modèle exposant `?near=` déclare son champ géo (`'geo'`, ou une définition `Field::REQUIRES` pour le protéger). Sans ça, le tri par distance s'arrête.
-- **Une clé client invalide est ignorée, jamais une exception.** Une clé de tri (ou une clé géo) hors *whitelist*, ou refusée par la permission, est simplement droppée — pas d'injection possible, pas de plantage. Une **déclaration** fautive est l'autre côté de cette frontière : une entrée relationnelle qui ne peut pas être honorée lève, parce que seul l'auteur du modèle peut la corriger.
 - ⚠ **Le départage ne ferme pas une liste groupée.** Après un `COLLECT` (`?group=`), `doc` n'existe plus : le critère qui ferme l'ordre devrait être une **dimension** du groupement, pas un champ du document. `?group=year&sort=-sum_revenue` reste donc sans ordre total, et paginer profond dedans garde le défaut décrit plus haut.
-- ⚠ **Un `SORT` passé sous forme de tableau reçoit quand même le départage**, mais sans pouvoir savoir ce que le tableau nomme déjà : `[ 'doc.id DESC' ]` avec un départage `id` produit `doc.id DESC, doc.id ASC`. C'est valide et sans effet sur le résultat, seulement redondant — si la forme tableau est utilisée, y écrire l'ordre complet.
-- ⚠ **`Arango::SORT` accepte aussi un tableau, et cette forme saute les deux portiers.** Une chaîne est ce qu'un client envoie (`?sort=name`), et elle passe par la *whitelist* `SORTABLE` et par la garde de permission. Un **tableau** est recopié tel quel dans la clause `SORT` :
-
-  ```php
-  $model->list( [ Arango::SORT => 'salary' ] ) ;              // whitelist + permission
-  $model->list( [ Arango::SORT => [ 'doc.salary DESC' ] ] ) ; // ni l'une ni l'autre
-  ```
-
-  Aucune URL ne peut produire un tableau — les paramètres de requête sont toujours des chaînes — donc c'est une **facilité côté serveur**, pas une faille exposée. Mais c'est le seul chemin où un critère de tri atteint la requête sans garde : ne jamais construire ce tableau à partir de données de requête, sinon les deux gardes tombent d'un coup. Pour une relation, utiliser plutôt la déclaration ci-dessus.
 
 ## Voir aussi
 

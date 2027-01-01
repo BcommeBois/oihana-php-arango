@@ -9,7 +9,7 @@ Le client nomme les champs à borner dans le paramètre URL `?bounds=`, le frame
 Cette page documente :
 
 1. [Bornes vs compteurs de facettes](#bornes-vs-compteurs-de-facettes) — laquelle utiliser.
-2. La [syntaxe URL](#syntaxe-url) `?bounds=`.
+2. L'[appel en PHP](#en-php), puis la [syntaxe URL](#syntaxe-url) `?bounds=`.
 3. La [déclaration côté modèle](#déclaration-côté-modèle) (`AQL::BOUNDS`).
 4. L'[AQL généré](#aql-généré) (champs plats fusionnés, mesures imbriquées).
 5. La [permission `REQUIRES`](#permission-requires) (anti-oracle).
@@ -26,6 +26,41 @@ Les deux se calculent à côté de la liste, sur le **même ensemble filtré**, 
 | Usage UI | une liste de cases à cocher | un curseur d'intervalle min/max |
 
 Demander une répartition sur un prix continu donnerait des milliers de lignes `{valeur, compte}` — inexploitable. La borne répond à la vraie question : « entre quelles valeurs mon curseur doit-il s'étendre ? ». Les deux se **combinent** dans le même appel (facettes discrètes + bornes numériques, un seul aller-retour).
+
+## En PHP
+
+Dans une adresse, les bornes arrivent à côté de la liste. En PHP, elles ont leur propre méthode, `bounds()`.
+
+**La situation.** La collection `users` contient Alice (12 visites), Bob (3 visites) et Zoé (aucune visite). On affiche un curseur « nombre de visites », puis on garde l'intervalle que l'utilisateur a choisi. Le modèle `$users` déclare `visits` dans `AQL::BOUNDS` et dans `AQL::FILTERS`.
+
+Dans l'adresse :
+
+```
+?bounds=visits
+```
+
+Dans votre code :
+
+```php
+use oihana\arango\enums\Arango ;
+
+$bounds = $users->bounds( [ Arango::BOUNDS => [ 'visits' ] ] ) ;
+
+$bounds[ 'visits' ] ; // [ 'min' => 0 , 'max' => 12 , 'count' => 3 ]
+```
+
+L'utilisateur place le curseur entre 1 et 5. L'intervalle se donne avec un [filtre `between`](filter.md#opérateur-between-plage) :
+
+```php
+$users->list
+([
+    Arango::FILTER => [ 'key' => 'visits' , 'op' => 'between' , 'min' => 1 , 'max' => 5 ] ,
+]) ; // Bob
+```
+
+**Le piège.** `bounds()` lit les mêmes critères que `list()`. Avec ce filtre, elle rendrait `3` et `3` : le curseur se refermerait sur le choix de l'utilisateur. Mesurez sans le filtre du curseur, et gardez les autres.
+
+La requête et les autres cas sont dans [Lire des documents](../models/reading.md#bounds--la-plus-petite-et-la-plus-grande-valeur). Votre code appelle le modèle sans passer par le contrôleur : voir [ce qui est alors à sa charge](search-and-filtering.md#appeler-le-modèle-depuis-votre-code).
 
 ## Syntaxe URL
 
@@ -286,7 +321,6 @@ GET /products?facetCounts=category&bounds=width,height&metaOnly=true
 ## Voir aussi
 
 - [Facettes HTTP `?facets=`](facets.md) — filtrage relationnel/multi-valeurs et compteurs `?facetCounts=`.
-- [Filtres HTTP `?filter=`](filter.md) — appliquer l'intervalle choisi (`{"all":[{"key":"width","op":"ge","val":100},{"key":"width","op":"le","val":500}]}`).
+- [Filtres HTTP `?filter=`](filter.md) — appliquer l'intervalle choisi (`{"key":"width","op":"between","min":100,"max":500}`).
 - [Regroupement HTTP `?groupBy=`](grouping.md) — transformer la liste en agrégation.
-- [Lire des documents](../models/reading.md#bounds--la-plus-petite-et-la-plus-grande-valeur) — appeler `bounds()` en PHP.
 - [Déclarer un modèle](../models/declaration.md) — toutes les clés d'un modèle, rangées par usage.

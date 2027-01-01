@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2027-01-01** — **The pages about filters, facets, bounds and sorting show the call in PHP.** Each one opens with the same request
+  written as a URL, then as a PHP call, with its result. `search-and-filtering.md` lists what the controller does before it calls the
+  model, and that your own code must then do itself : the active documents, the limit, the skin, the permissions. Two facts about
+  `?near=` are now stated : `DocumentsController` does not read it, and a model that declares `AQL::SORT_DEFAULT` keeps its default sort
+  unless `distance` is asked for. What several pages repeated is explained once. Documented in
+  `wiki/{fr,en}/db/{filter,facets,bounds,sort,search-and-filtering}.md`.
 - **2027-01-01** — **A page explains how to declare a model.** It builds a model step by step, then lists every key by use, with
   those the catalogue left out : `AQL::LAZY`, `AQL::HYDRATION`, `AQL::VIEW`, `AQL::GROUPABLE`, `AQL::FROM`… It says what happens when a key
   is missing or misspelt : a sort or a search nothing declares is ignored without an error, and a model without `AQL::FIELDS`

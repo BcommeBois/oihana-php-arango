@@ -7,7 +7,7 @@ Le client envoie son intention en JSON dans le paramètre URL `?facets=`, le fra
 Cette page documente :
 
 1. [Facettes vs filtres vs recherche](#facettes-vs-filtres-vs-recherche) — laquelle utiliser.
-2. La [syntaxe URL](#syntaxe-url) `?facets=`.
+2. L'[appel en PHP](#en-php), puis la [syntaxe URL](#syntaxe-url) `?facets=`.
 3. La [déclaration côté modèle](#déclaration-côté-modèle) (`Arango::FACETS` + `Facet::TYPE`).
 4. Le [catalogue des types de facettes](#catalogue-des-types-de-facettes), avec exemples concrets et AQL généré.
 5. Les [opérateurs `op`](#opérateurs-op), la [négation](#négation) et les [comportements par défaut](#comportements-par-défaut).
@@ -18,11 +18,63 @@ Cette page documente :
 
 ## Facettes vs filtres vs recherche
 
-Les facettes sont l'un des trois leviers de filtrage d'un modèle, aux côtés de [`?filter=`](filter.md) et [`?search=`](search/README.md). Le **tableau comparatif complet** (cible, syntaxe, déclaration, forces, socle commun, « quand utiliser quoi ») vit dans la page-pont [**Recherche & filtrage**](search-and-filtering.md).
+Le choix entre les trois, leurs différences et leur socle commun sont expliqués dans une seule page : [Recherche & filtrage](search-and-filtering.md#quand-utiliser-quoi).
 
-En bref : `?facets=` brille pour la **multi-sélection compacte** et les **existentiels/agrégats sur relations** (edge/join) que les filtres n'expriment pas ; il **réutilise le même vocabulaire `op` et le même moteur `alt`** que les filtres. Les trois se combinent dans la même requête (chacun produit une portion du `FILTER`, jointes par `&&`).
+## En PHP
 
-> Le moteur `alt` étant le même, ses refus le sont aussi : un `Facet::ALT` nommant une fonction inconnue est **refusé**, pas ignoré. Voir [Un nom que le catalogue ne porte pas est refusé](filter.md#un-nom-que-le-catalogue-ne-porte-pas-est-refusé).
+**La situation.** La collection `users` contient trois utilisateurs :
+
+| Nom | `city` | `tags` |
+|---|---|---|
+| Alice | Lyon | `[ "sport" , "cuisine" ]` |
+| Bob | Lyon | `[ "sport" ]` |
+| Zoé | Nantes | `[ "jardin" ]` |
+
+Le modèle `$users` déclare une facette pour la ville, et une pour les mots-clés :
+
+```php
+AQL::FACETS =>
+[
+    'city' => [ Facet::TYPE => Facet::FIELD , Facet::OP => FilterComparator::EQ ] ,
+    'tags' => [ Facet::TYPE => Facet::IN ] ,
+] ,
+```
+
+L'utilisateur coche « cuisine » et « jardin ». Dans l'adresse :
+
+```
+?facets={"tags":"cuisine,jardin"}
+```
+
+Dans votre code :
+
+```php
+use oihana\arango\enums\Arango ;
+
+$users->list( [ Arango::FACETS => [ 'tags' => [ 'cuisine' , 'jardin' ] ] ] ) ; // Alice et Zoé
+```
+
+Les deux produisent le même filtre :
+
+```aql
+FILTER (@tags_0 IN doc.tags || @tags_1 IN doc.tags)
+```
+
+Chaque facette se donne par son nom :
+
+| `Arango::FACETS =>` | Ce que j'obtiens |
+|---|---|
+| `[ 'city' => 'Lyon' ]` | Alice et Bob |
+| `[ 'city' => [ 'Lyon' , 'Nantes' ] ]` | les trois : Lyon **ou** Nantes |
+| `[ 'city' => '-Lyon' ]` | Zoé : tous sauf Lyon |
+| `[ 'city' => 'Lyon' , 'tags' => 'cuisine' ]` | Alice : les deux facettes sont exigées |
+| `[ 'tags' => [ 'op' => 'all.in' , 'val' => [ 'sport' , 'cuisine' ] ] ]` | Alice : elle porte les **deux** mots-clés |
+
+- **Préférez une liste à un texte avec des virgules.** Les deux sont acceptés, mais un texte est coupé à chaque virgule. Une ville qui en contient une, comme `'Saint-Denis, Réunion'`, ne se donne donc que dans une liste.
+- ⚠ **Donnez un tableau, pas un texte JSON.** Un texte est ignoré sans erreur : la liste entière est rendue.
+- **Une facette non déclarée est refusée**, comme dans l'adresse : une `RequestValidationException`, de code `400`.
+
+Pour compter les documents de chaque valeur, voir [`facetCounts()`](../models/reading.md#facetcounts--compter-par-valeur). Votre code appelle le modèle sans passer par le contrôleur : voir [ce qui est alors à sa charge](search-and-filtering.md#appeler-le-modèle-depuis-votre-code).
 
 ## Syntaxe URL
 
@@ -425,7 +477,7 @@ La facette `FIELD` accepte aussi l'opérateur **`between`** (plage inclusive), a
 
 ## Transformations `alt`
 
-> ⚠ Quand l'objet `{op,val,alt}` d'une requête **remplace** l'`alt` déclaré sur la facette, les paramètres de la chaîne de remplacement sont **liés** — voir [Un paramètre venu d'une requête est une valeur](filter.md#-un-paramètre-venu-dune-requête-est-une-valeur). L'`alt` déclaré, lui, garde l'interpolation.
+Le moteur est celui des filtres, et ses règles aussi : [un paramètre venu d'une requête est une valeur](filter.md#-un-paramètre-venu-dune-requête-est-une-valeur), et [un nom inconnu est refusé](filter.md#un-nom-que-le-catalogue-ne-porte-pas-est-refusé).
 
 Comme les [filtres](filter.md#transformations-alt), une facette peut envelopper la comparaison par des fonctions AQL (`lower`, `trim`, `abs`, `dateDay`…). `alt` agit sur le **champ comparé** (gauche) et/ou la **valeur** (droite) :
 
