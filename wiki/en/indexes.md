@@ -312,6 +312,6 @@ Useful for *doctor* commands or admin reports. The list always includes implicit
 
 - [Quickstart `ArangoDB`](db/quickstart.md#manage-indexes) — `createIndex` / `dropIndex` / `getIndex` / `getIndexes` methods.
 - [AQL options reference — Index options](options.md#index-options--optionsindexes) — property details per class.
-- [`Documents` and `Edges` models](models.md) — `AQL::INDEXES` key for *lazy* declaration.
+- [Declaring a model](models/declaration.md#the-collection) — the `AQL::INDEXES` key, and the other keys of the collection.
 - [Client-side indexes](clients/indexes.md) — the typed `readonly` index classes (`PersistentIndex`, `GeoIndex`, `TtlIndex`, `MDIIndex`, `VectorIndex`, `InvertedIndex`, `FulltextIndex`) used directly against `/_api/index`.
 - [Official ArangoDB documentation — Working with indexes](https://docs.arangodb.com/stable/index-and-search/indexing/working-with-indexes/).

@@ -1068,4 +1068,4 @@ yet stays able to yield them on demand. Other controllers are untouched.
 - [AQL helpers `db/helpers/`](helpers.md) — `isAttributeName` / `assertAttributeName`, AQL introspection.
 - [Bind variables `db/binds/`](binds.md) — safe placeholders.
 - [Reading documents](../models/reading.md#facetcounts--count-by-value) — call `facetCounts()` in PHP.
-- [`Documents` and `Edges` models](../models.md) — `Arango::FACETS` declaration.
+- [Declaring a model](../models/declaration.md) — all the keys of a model, by use.

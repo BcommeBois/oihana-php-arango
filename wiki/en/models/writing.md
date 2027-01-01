@@ -189,6 +189,8 @@ So an object is completed, but a list is replaced as a whole. To add a single it
 
 `update()` also reads `Arango::OMIT_WHEN`, `Arango::REMOVE_KEYS` and `Arango::ENSURE`, explained in [The common settings](#the-common-settings).
 
+To write a link along with the document, `insert()`, `update()` and `replace()` read `Arango::RELATIONS`: see [Writing the links of a document along with it](declaration.md#writing-the-links-of-a-document-along-with-it--arangorelations).
+
 **The situation.** Two people change the same record. The city of Alice must change only if she is still in Lyon.
 
 ```php
@@ -734,7 +736,7 @@ PHP reads `{}` and `[]` as the same empty array. A field that holds `{}` in the 
 
 ## See also
 
-- [`Documents` and `Edges` models](../models.md) — declare a model.
+- [Declaring a model](declaration.md) — a model step by step, all the keys, and what happens when one of them is missing.
 - [Reading documents](reading.md) — read, count and sum up documents.
 - [The links between documents](edges.md) — create, read and delete the links of an `Edges` model.
 - [Signals & cascade](../lifecycle-signals-cascade.md) — connect a listener, refuse a write, and what happens to the links when a document is deleted.

@@ -15,80 +15,25 @@ Both classes consume the `traits/` sub-folder traits massively, each covering on
 
 ## The `Documents` class
 
-### Instantiation
+### Declaring a model
+
+A model is built with the container and an array of `AQL::*` keys, which say which fields to return, filter, sort or search:
 
 ```php
-use oihana\arango\models\Documents ;
 use oihana\arango\db\enums\AQL ;
 use oihana\arango\enums\Filter ;
+use oihana\arango\models\Documents ;
 
 $users = new Documents( $container ,
 [
-    AQL::COLLECTION   => 'users'                  ,
-    AQL::DATABASE     => Databases::ARANGO        ,
-    AQL::SCHEMA       => User::class              ,
-    AQL::FIELDS       =>
-    [
-        Prop::_KEY    => Filter::DEFAULT  ,
-        Prop::EMAIL   => Filter::DEFAULT  ,
-        Prop::CREATED => Filter::DATETIME ,
-        Prop::ACTIVE  => Filter::BOOL     ,
-    ] ,
-    AQL::FILTERS      =>
-    [
-        Prop::CREATED => FilterType::DATE   ,
-        Prop::EMAIL   => FilterType::STRING ,
-        Prop::ACTIVE  => FilterType::BOOL   ,
-    ] ,
-    AQL::SEARCHABLE   => [ Prop::EMAIL                          ] ,
-    AQL::SORTABLE     => [ Prop::ID => Prop::_KEY , Prop::EMAIL ] ,
-    AQL::SORT_DEFAULT => Prop::CREATED                            ,
+    AQL::COLLECTION => 'users' ,
+    AQL::DATABASE   => 'arango' ,
+    AQL::FIELDS     => [ '_key' => Filter::DEFAULT , 'email' => Filter::DEFAULT , 'created' => Filter::DATETIME ] ,
+    AQL::SORTABLE   => [ 'email' , 'created' ] ,
 ]) ;
 ```
 
-The container is used to resolve dependencies declared by service identifier: `DATABASE` resolves to an [`ArangoDB`](db/quickstart.md) instance, `SCHEMA` designates a mapping class, etc.
-
-### Full `AQL::*` key catalog
-
-| Key | Type | Role |
-|---|---|---|
-| `AQL::COLLECTION` | `string` | Target ArangoDB collection name. |
-| `AQL::DATABASE` | `string` | DI identifier of the [`ArangoDB`](db/quickstart.md) service. |
-| `AQL::SCHEMA` | `class-string\|Closure\|SchemaResolver` | Schema class for hydration (`Thing` or hydratable), or what picks it from the document (see [below](#one-class-per-type-of-document--schemaresolver)). |
-| `AQL::FIELDS` | `array` | Exposed fields and their [`Filter::*`](enums.md#types) (see [Field](getting-started/glossary.md#field)). |
-| `AQL::SKIN_FIELDS` | `array` | Per-skin alternative projections (`skin => fields` table, see [projection.md](projection.md#at-the-model-level--one-projection-per-skin-for-the-root)). |
-| `AQL::FILTERS` | `array` | Fields filterable from URL and their `FilterType::*` (see [filter.md](db/filter.md)). |
-| `AQL::SEARCHABLE` | `array` | Fields `?search=` operates on. |
-| `AQL::SORTABLE` | `array` | Sort whitelist for `?sort=` (see [Sorting](db/sort.md)). |
-| `AQL::SORT_DEFAULT` | `string` | Default sort in grammar format ([`sortKeys`](helpers.md)). |
-| `AQL::SORT_TIEBREAK` | `string` | Criterion closing the order, appended last to every sort (see [Sorting](db/sort.md)). |
-| `AQL::EDGES` | `array` | *Edge* definitions (see [edges-joins-projection.md](edges-joins-projection.md)). |
-| `AQL::JOINS` | `array` | *Join* definitions (same page). |
-| `AQL::RESOLVE` | `array` | Internal *edges* not exposed (used for cascade). |
-| `AQL::REQUIRES` | `string\|array` | Permission required to expose an *edge*/*join*. |
-| `AQL::FACETS` | `array` | Facet definitions (`?facet=`). |
-| `AQL::ARRAYS` | `array` | Embedded array fields and their mode/counter (see [arrays.md](db/arrays.md)). |
-| `AQL::ALTERS` | `array` | Post-query transformations on returned documents. |
-| `AQL::INDEXES` | `array` | Indexes to create on first instantiation (lazy). |
-| `AQL::INDEX_HINT` | `string\|array` | Index (or list of indexes, in order of preference) handed to the optimizer for the list, the count, the facet counts and the bounds (see [indexes.md](indexes.md#imposing-an-index-on-the-lists-of-a-model--aqlindex_hint)). |
-| `AQL::FORCE_INDEX_HINT` | `bool` | Makes the index of `AQL::INDEX_HINT` mandatory — on the **list** alone. |
-| `AQL::CONDITIONS` | `array` | Server-side injected AQL conditions (see [filter-internal.md](db/filter-internal.md)). |
-| `AQL::BINDS` | `array` | Default values of the *bind variables*: every read receives them, the call has the last word. |
-
-### One class per type of document — `SchemaResolver`
-
-A collection may hold documents of several types. A `SchemaResolver` (`oihana/php-schema`) reads the type in the document and gives its class:
-
-```php
-AQL::SCHEMA => new SchemaResolver
-(
-    key     : Prop::ADDITIONAL_TYPE ,
-    map     : [ Book::getSchemaType() => Book::class , Movie::getSchemaType() => Movie::class ] ,
-    default : CreativeWork::class
-) ,
-```
-
-⚠ **A property the class does not declare disappears from the response**, and the class is picked from the document **as read**: a read that does not project the key of the type (`Arango::QUERY_FIELDS`) gets the default class. That one must therefore declare every property those reads expect. [`doctor`](commands/arangodb.md#the-notes) reports the fields of the model its classes do not declare, and fails when a class does not exist.
+[Declaring a model](models/declaration.md) builds a model step by step, then gives [all the keys, by use](models/declaration.md#all-the-keys-by-use). The page also explains how to [store the model in the container](models/declaration.md#storing-the-model-in-the-container), to give [a class to each type of document](models/declaration.md#one-class-per-type-of-document--schemaresolver), and to [write the links of a document along with it](models/declaration.md#writing-the-links-of-a-document-along-with-it--arangorelations). It finally says what happens [when a key is missing](models/declaration.md#when-a-key-is-missing) or [misspelt](models/declaration.md#when-a-key-is-misspelt).
 
 ### A vertex is read with its own model
 
@@ -179,6 +124,8 @@ $userHasRoles = new Edges( $container ,
 ```
 
 ### Creating, reading, counting and deleting links
+
+The `AQL::FROM`, `AQL::TO` and `AQL::PURGE` keys are explained in [Declaring a model](models/declaration.md#the-keys-of-an-edges-model).
 
 [The links between documents](models/edges.md) explains each method of `Edges`, with its query and what it returns: `insertEdge()`, `existEdge()`, `countEdges()`, `deleteEdge()`, `deleteEdges()`, `getVertices()`, `countVertices()`, `hasOutboundVertex()` and `countBrokenEdges()`.
 
@@ -289,40 +236,6 @@ $query = new UserStatsBatch()->build( [ 'doc.active == true' ] , $binds ) ;
 
 No `Documents`, no container, no connection to ArangoDB: the trait writes the query and fills `$binds`, running them is up to you.
 
-## DI integration
-
-A typical convention: one file per model under `api/definitions/@arango/`. Each file returns an array of DI definitions.
-
-```php
-// api/definitions/@arango/models/users.php
-use DI\Container ;
-use oihana\arango\models\Documents ;
-
-return
-[
-    Models::USERS => fn( Container $c ) => new Documents( $c ,
-    [
-        AQL::COLLECTION   => 'users'                  ,
-        AQL::DATABASE     => Databases::ARANGO        ,
-        AQL::SCHEMA       => User::class              ,
-        AQL::FIELDS       => [ /* ... */ ]            ,
-        AQL::FILTERS      => [ /* ... */ ]            ,
-        AQL::SEARCHABLE   => [ /* ... */ ]            ,
-        AQL::EDGES        => [ /* ... */ ]            ,
-        AQL::SORT_DEFAULT => descKey( Prop::CREATED ) ,
-    ]) ,
-] ;
-```
-
-On the consumer side (controller, command, other model), the model resolves by its identifier:
-
-```php
-$users = $container->get( Models::USERS ) ;
-$list  = $users->list( [ Arango::LIMIT => 50 ] ) ;
-```
-
-The recommended pattern is to keep *definitions* **flat** (one file = one model = one DI service) — composition happens by reference in `AQL::EDGES` and `AQL::JOINS`, never by inheritance between definition files.
-
 ## Lifecycle and hooks
 
 CRUD operations go through lifecycle hooks consumable by subclassing or controller *traits*:
@@ -339,6 +252,7 @@ CRUD operations go through lifecycle hooks consumable by subclassing or controll
 
 ## See also
 
+- [Declaring a model](models/declaration.md) — a model step by step, and all the keys by use.
 - [Field projection](projection.md) — `Field::SKINS` (also honored on nested sub-fields), `AQL::SKIN_FIELDS`, `AQL::REQUIRES`, `Field::ALTERS`.
 - [Edge and join projection](edges-joins-projection.md) — `AQL::EDGES`, `AQL::JOINS`, `Field::SCOPE`, `Filter::WRAP`, hierarchical traversals.
 - [Search & filtering](db/search-and-filtering.md) — overview of the 3 levers (`?search` / `?filter` / `?facets`).

@@ -492,7 +492,7 @@ FOR edge IN @@collection
 
 ## Voir aussi
 
-- [Modèles `Documents` et `Edges`](../models.md) — déclarer un modèle.
+- [Déclarer un modèle](declaration.md) — un modèle pas à pas, toutes les clés, et ce qui se passe quand l'une d'elles manque.
 - [Lire des documents](reading.md) — lire, compter et résumer des documents.
 - [Écrire des documents](writing.md) — créer, modifier et supprimer les documents que les liens relient.
 - [Signaux & cascade](../lifecycle-signals-cascade.md) — ce qui arrive aux liens quand un document est supprimé.

@@ -189,6 +189,8 @@ Un objet est donc complété, mais une liste est remplacée en entier. Pour ajou
 
 `update()` lit aussi `Arango::OMIT_WHEN`, `Arango::REMOVE_KEYS` et `Arango::ENSURE`, expliquées dans [Les réglages communs](#les-réglages-communs).
 
+Pour écrire un lien en même temps que le document, `insert()`, `update()` et `replace()` lisent `Arango::RELATIONS` : voir [Écrire les liens d'un document en même temps que lui](declaration.md#écrire-les-liens-dun-document-en-même-temps-que-lui--arangorelations).
+
 **La situation.** Deux personnes modifient la même fiche. On ne veut changer la ville d'Alice que si elle est encore à Lyon.
 
 ```php
@@ -734,7 +736,7 @@ PHP lit `{}` et `[]` comme le même tableau vide. Un champ qui vaut `{}` dans la
 
 ## Voir aussi
 
-- [Modèles `Documents` et `Edges`](../models.md) — déclarer un modèle.
+- [Déclarer un modèle](declaration.md) — un modèle pas à pas, toutes les clés, et ce qui se passe quand l'une d'elles manque.
 - [Lire des documents](reading.md) — lire, compter et résumer des documents.
 - [Les liens entre documents](edges.md) — créer, lire et supprimer les liens d'un modèle `Edges`.
 - [Signaux & cascade](../lifecycle-signals-cascade.md) — brancher un écouteur, refuser une écriture, et ce qui arrive aux liens quand un document est supprimé.

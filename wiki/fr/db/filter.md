@@ -1537,6 +1537,6 @@ toujours toutes les deux.
 ## Voir aussi
 
 - [Filtrage interne `AQL::CONDITIONS` + `AQL::BINDS`](filter-internal.md) — conditions serveur-only, `FilterType::VIRTUAL`.
-- [Modèles `Documents` et `Edges`](../models.md) — déclaration `AQL::FILTERS` dans la définition du modèle.
+- [Déclarer un modèle](../models/declaration.md) — toutes les clés d'un modèle, rangées par usage.
 - [Fonctions AQL](../aql/aql-functions-strings.md) — équivalents PHP des transformations exposées ici.
 - [Glossaire — Alteration](../getting-started/glossary.md#alteration-alt) — définition de `alt`.

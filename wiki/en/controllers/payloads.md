@@ -289,6 +289,8 @@ The `modified` date of the document follows the write, even when only the relati
 
 ⚠ **The other end is not checked**: ArangoDB accepts an edge to a document that does not exist. When it matters, declare a [validation rule](rules.md) on the field.
 
+On the model side, the controller gives these relations to `insert()`, `update()` or `replace()` under the `Arango::RELATIONS` key: see [Writing the links of a document along with it](../models/declaration.md#writing-the-links-of-a-document-along-with-it--arangorelations).
+
 Related types: `JOIN` (simple reference without an edge collection), `JOINS` (multiple references).
 
 ## Recursion — nested `PAYLOAD` type

@@ -492,7 +492,7 @@ FOR edge IN @@collection
 
 ## See also
 
-- [`Documents` and `Edges` models](../models.md) — declare a model.
+- [Declaring a model](declaration.md) — a model step by step, all the keys, and what happens when one of them is missing.
 - [Reading documents](reading.md) — read, count and sum up documents.
 - [Writing documents](writing.md) — create, change and delete the documents that the links join.
 - [Signals & cascade](../lifecycle-signals-cascade.md) — what happens to the links when a document is deleted.

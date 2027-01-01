@@ -15,80 +15,25 @@ Les deux classes consomment massivement les traits du sous-dossier `traits/`, qu
 
 ## La classe `Documents`
 
-### Instanciation
+### Déclarer un modèle
+
+Un modèle se construit avec le conteneur et un tableau de clés `AQL::*`, qui disent quels champs rendre, filtrer, trier ou chercher :
 
 ```php
-use oihana\arango\models\Documents ;
 use oihana\arango\db\enums\AQL ;
 use oihana\arango\enums\Filter ;
+use oihana\arango\models\Documents ;
 
 $users = new Documents( $container ,
 [
-    AQL::COLLECTION   => 'users'                  ,
-    AQL::DATABASE     => Databases::ARANGO        ,
-    AQL::SCHEMA       => User::class              ,
-    AQL::FIELDS       =>
-    [
-        Prop::_KEY    => Filter::DEFAULT  ,
-        Prop::EMAIL   => Filter::DEFAULT  ,
-        Prop::CREATED => Filter::DATETIME ,
-        Prop::ACTIVE  => Filter::BOOL     ,
-    ] ,
-    AQL::FILTERS      =>
-    [
-        Prop::CREATED => FilterType::DATE   ,
-        Prop::EMAIL   => FilterType::STRING ,
-        Prop::ACTIVE  => FilterType::BOOL   ,
-    ] ,
-    AQL::SEARCHABLE   => [ Prop::EMAIL                          ] ,
-    AQL::SORTABLE     => [ Prop::ID => Prop::_KEY , Prop::EMAIL ] ,
-    AQL::SORT_DEFAULT => Prop::CREATED                            ,
+    AQL::COLLECTION => 'users' ,
+    AQL::DATABASE   => 'arango' ,
+    AQL::FIELDS     => [ '_key' => Filter::DEFAULT , 'email' => Filter::DEFAULT , 'created' => Filter::DATETIME ] ,
+    AQL::SORTABLE   => [ 'email' , 'created' ] ,
 ]) ;
 ```
 
-Le conteneur est utilisé pour résoudre les dépendances déclarées par identifiant de service : la `DATABASE` est résolue en une instance [`ArangoDB`](db/quickstart.md), le `SCHEMA` désigne une classe de mapping, etc.
-
-### Catalogue complet des clés `AQL::*`
-
-| Clé                 | Type            | Rôle                                                                                                   |
-|---------------------|-----------------|--------------------------------------------------------------------------------------------------------|
-| `AQL::COLLECTION`   | `string`        | Nom de la collection ArangoDB cible.                                                                   |
-| `AQL::DATABASE`     | `string`        | Identifiant DI du service [`ArangoDB`](db/quickstart.md).                                              |
-| `AQL::SCHEMA`       | `class-string\|Closure\|SchemaResolver` | Classe schéma pour l'hydratation (`Thing` ou hydratable), ou ce qui la choisit d'après le document (cf. [plus bas](#une-classe-par-type-de-document--schemaresolver)). |
-| `AQL::FIELDS`       | `array`         | Champs exposés et leur [`Filter::*`](enums.md#types) (cf. [Field](getting-started/glossary.md#field)). |
-| `AQL::SKIN_FIELDS`  | `array`         | Projections alternatives par *skin* (table `skin => champs`, cf. [projection.md](projection.md#au-niveau-du-modèle--une-projection-par-skin-pour-la-racine)). |
-| `AQL::FILTERS`      | `array`         | Champs filtrables depuis l'URL et leur `FilterType::*` (cf. [filter.md](db/filter.md)).                |
-| `AQL::SEARCHABLE`   | `array`         | Champs sur lesquels `?search=` opère.                                                                  |
-| `AQL::SORTABLE`     | `array`         | *Whitelist* de tri pour `?sort=` (voir [Tri](db/sort.md)).                                             |
-| `AQL::SORT_DEFAULT` | `string`        | Tri par défaut au format grammaire ([`sortKeys`](helpers.md)).                                         |
-| `AQL::SORT_TIEBREAK` | `string`       | Critère qui ferme l'ordre, ajouté en dernier à tout tri (voir [Tri](db/sort.md)).                      |
-| `AQL::EDGES`        | `array`         | Définitions d'*edges* (cf. [edges-joins-projection.md](edges-joins-projection.md)).                    |
-| `AQL::JOINS`        | `array`         | Définitions de *joins* (même page).                                                                    |
-| `AQL::RESOLVE`      | `array`         | *Edges* internes non exposés (utilisés pour la cascade).                                               |
-| `AQL::REQUIRES`     | `string\|array` | Permission requise pour exposer un *edge*/*join*.                                                      |
-| `AQL::FACETS`       | `array`         | Définitions de facettes (`?facet=`).                                                                   |
-| `AQL::ARRAYS`       | `array`         | Champs-tableaux embarqués et leur mode/compteur (cf. [arrays.md](db/arrays.md)).                       |
-| `AQL::ALTERS`       | `array`         | Transformations post-requête sur les documents renvoyés.                                               |
-| `AQL::INDEXES`      | `array`         | Index à créer à la première instanciation (lazy).                                                      |
-| `AQL::INDEX_HINT`   | `string\|array` | Index (ou liste d'index, par ordre de préférence) remis à l'optimiseur pour la liste, le compte, les facettes et les bornes (cf. [indexes.md](indexes.md#imposer-un-index-aux-listes-dun-modèle--aqlindex_hint)). |
-| `AQL::FORCE_INDEX_HINT` | `bool`      | Rend l'index de `AQL::INDEX_HINT` obligatoire — sur la **liste** seulement.                            |
-| `AQL::CONDITIONS`   | `array`         | Conditions AQL injectées côté serveur (cf. [filter-internal.md](db/filter-internal.md)).               |
-| `AQL::BINDS`        | `array`         | Valeurs par défaut des *bind variables* : toutes les lectures les reçoivent, l'appel a le dernier mot. |
-
-### Une classe par type de document — `SchemaResolver`
-
-Une collection peut contenir des documents de plusieurs types. Un `SchemaResolver` (`oihana/php-schema`) lit le type dans le document et donne sa classe :
-
-```php
-AQL::SCHEMA => new SchemaResolver
-(
-    key     : Prop::ADDITIONAL_TYPE ,
-    map     : [ Book::getSchemaType() => Book::class , Movie::getSchemaType() => Movie::class ] ,
-    default : CreativeWork::class
-) ,
-```
-
-⚠ **Une propriété que la classe ne déclare pas disparaît de la réponse**, et la classe est choisie sur le document **lu** : une lecture qui ne projette pas la clé du type (`Arango::QUERY_FIELDS`) reçoit la classe par défaut. Celle-ci doit donc déclarer toutes les propriétés que ces lectures attendent. [`doctor`](commands/arangodb.md#les-notes) signale les champs du modèle que ses classes ne déclarent pas, et échoue quand une classe n'existe pas.
+[Déclarer un modèle](models/declaration.md) construit un modèle pas à pas, puis donne [toutes les clés, rangées par usage](models/declaration.md#toutes-les-clés-par-usage). La page explique aussi comment [ranger le modèle dans le conteneur](models/declaration.md#ranger-le-modèle-dans-le-conteneur), donner [une classe à chaque type de document](models/declaration.md#une-classe-par-type-de-document--schemaresolver), et [écrire les liens d'un document en même temps que lui](models/declaration.md#écrire-les-liens-dun-document-en-même-temps-que-lui--arangorelations). Elle dit enfin ce qui se passe [quand une clé manque](models/declaration.md#quand-une-clé-manque) ou [est mal écrite](models/declaration.md#quand-une-clé-est-mal-écrite).
 
 ### Un sommet se lit avec son propre modèle
 
@@ -179,6 +124,8 @@ $userHasRoles = new Edges( $container ,
 ```
 
 ### Créer, lire, compter et supprimer des liens
+
+Les clés `AQL::FROM`, `AQL::TO` et `AQL::PURGE` sont expliquées dans [Déclarer un modèle](models/declaration.md#les-clés-dun-modèle-edges).
 
 [Les liens entre documents](models/edges.md) explique chaque méthode de `Edges`, avec sa requête et ce qu'elle rend : `insertEdge()`, `existEdge()`, `countEdges()`, `deleteEdge()`, `deleteEdges()`, `getVertices()`, `countVertices()`, `hasOutboundVertex()` et `countBrokenEdges()`.
 
@@ -289,40 +236,6 @@ $query = new UserStatsBatch()->build( [ 'doc.active == true' ] , $binds ) ;
 
 Ni `Documents`, ni conteneur, ni connexion à ArangoDB : le trait écrit la requête et remplit `$binds`, à vous de les exécuter.
 
-## Intégration DI
-
-Convention typique : un fichier par modèle sous `api/definitions/@arango/`. Chaque fichier retourne un tableau de définitions DI.
-
-```php
-// api/definitions/@arango/models/users.php
-use DI\Container ;
-use oihana\arango\models\Documents ;
-
-return
-[
-    Models::USERS => fn( Container $c ) => new Documents( $c ,
-    [
-        AQL::COLLECTION   => 'users'                  ,
-        AQL::DATABASE     => Databases::ARANGO        ,
-        AQL::SCHEMA       => User::class              ,
-        AQL::FIELDS       => [ /* ... */ ]            ,
-        AQL::FILTERS      => [ /* ... */ ]            ,
-        AQL::SEARCHABLE   => [ /* ... */ ]            ,
-        AQL::EDGES        => [ /* ... */ ]            ,
-        AQL::SORT_DEFAULT => descKey( Prop::CREATED ) ,
-    ]) ,
-] ;
-```
-
-Du côté consommateur (contrôleur, commande, autre modèle), le modèle se résout par son identifiant :
-
-```php
-$users = $container->get( Models::USERS ) ;
-$list  = $users->list( [ Arango::LIMIT => 50 ] ) ;
-```
-
-Le pattern recommandé est de garder les *definitions* **plates** (un fichier = un modèle = un service DI) — la composition se fait par référence dans `AQL::EDGES` et `AQL::JOINS`, jamais par héritage entre fichiers de définition.
-
 ## Cycle de vie et hooks
 
 Les opérations CRUD passent par des hooks de cycle de vie consommables par sous-classement ou *traits* de contrôleur :
@@ -339,6 +252,7 @@ Les hooks `beforeModelCall`/`afterModelCall` viennent du trait `ModelCallTrait` 
 
 ## Voir aussi
 
+- [Déclarer un modèle](models/declaration.md) — un modèle pas à pas, et toutes les clés par usage.
 - [La projection des champs](projection.md) — `Field::SKINS` (honoré aussi sur les sous-champs imbriqués), `AQL::SKIN_FIELDS`, `AQL::REQUIRES`, `Field::ALTERS`.
 - [Projection des edges et joins](edges-joins-projection.md) — `AQL::EDGES`, `AQL::JOINS`, `Field::SCOPE`, `Filter::WRAP`, traversées hiérarchiques.
 - [Recherche & filtrage](db/search-and-filtering.md) — vue d'ensemble des 3 leviers (`?search` / `?filter` / `?facets`).

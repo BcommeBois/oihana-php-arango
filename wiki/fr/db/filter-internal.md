@@ -248,7 +248,7 @@ Toujours réassigner `$init[ AQL::BINDS ] = $binds` après une série d'appels �
 ## Voir aussi
 
 - [Filtres HTTP `?filter=`](filter.md) — système exposé à l'URL, complémentaire à cette page.
-- [Modèles `Documents` et `Edges`](../models.md) — déclaration `AQL::FILTERS`.
+- [Déclarer un modèle](../models/declaration.md) — toutes les clés d'un modèle, rangées par usage.
 - [Bind variables `db/binds/`](binds.md) — `aqlBind()` et la convention d'injection sûre.
 - [Helpers AQL `db/helpers/`](helpers.md) — `key()`, `equal()` et compagnie pour composer les conditions.
 - [Helpers `oihana\arango\helpers`](../helpers.md) — le catalogue parent de `oihana\arango\helpers` (`isProperty()` / `isAdditionalType()` vivent dans son sous-dossier `conditions/`).

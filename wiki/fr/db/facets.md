@@ -1017,4 +1017,4 @@ mais reste capable de les rendre à la demande. Les autres contrôleurs ne bouge
 - [Helpers AQL `db/helpers/`](helpers.md) — `isAttributeName` / `assertAttributeName`, introspection AQL.
 - [Bind variables `db/binds/`](binds.md) — placeholders sûrs.
 - [Lire des documents](../models/reading.md#facetcounts--compter-par-valeur) — appeler `facetCounts()` en PHP.
-- [Modèles `Documents` et `Edges`](../models.md) — déclaration `Arango::FACETS`.
+- [Déclarer un modèle](../models/declaration.md) — toutes les clés d'un modèle, rangées par usage.

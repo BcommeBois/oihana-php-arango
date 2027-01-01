@@ -289,6 +289,8 @@ La date `modified` du document suit l'écriture, même quand seule la relation c
 
 ⚠ **L'autre bout n'est pas vérifié** : ArangoDB accepte une arête vers un document qui n'existe pas. Si ce cas compte, déclarez une [règle de validation](rules.md) sur le champ.
 
+Côté modèle, le contrôleur donne ces relations à `insert()`, `update()` ou `replace()` sous la clé `Arango::RELATIONS` : voir [Écrire les liens d'un document en même temps que lui](../models/declaration.md#écrire-les-liens-dun-document-en-même-temps-que-lui--arangorelations).
+
 Types apparentés : `JOIN` (référence simple sans collection d'arêtes), `JOINS` (plusieurs références).
 
 ## Récursivité — type `PAYLOAD` imbriqué

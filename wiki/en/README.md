@@ -105,7 +105,8 @@ For details (instantiating the `ArangoDB` client, query options, projection, edg
 
 ### Business layer
 
-- [`Documents` and `Edges` models](models.md) — trait architecture, full `AQL::*` keys catalog, CRUD methods, lifecycle hooks, cascade via *signals*.
+- [`Documents` and `Edges` models](models.md) — trait architecture, CRUD methods, lifecycle hooks, cascade via *signals*.
+- [Declaring a model](models/declaration.md) — a model step by step, all the keys by use, writing the links along with the document (`Arango::RELATIONS`), and what happens when a key is missing or misspelt.
 - [Reading documents](models/reading.md) — read, count and sum up documents: the query of each method, what it returns, its options and its pitfalls.
 - [Writing documents](models/writing.md) — create, change, replace and delete documents: the query of each method, what it returns, and its pitfalls.
 - [The links between documents](models/edges.md) — create, read, count and delete the links of an `Edges` model: the query of each method, what it returns, and its pitfalls.

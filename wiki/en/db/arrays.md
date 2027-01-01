@@ -583,6 +583,6 @@ The counter (legacy `num`) and the insertion side (`left`/`right`) are now decla
 
 ## See also
 
-- [`Documents` and `Edges` models](../models.md) — the high-level layer and its `AQL::*` key catalogue.
+- [Declaring a model](../models/declaration.md) — all the keys of a model, by use.
 - [Edges and joins projection](../edges-joins-projection.md) — the *edges* alternative for relations.
 - [Enums reference](../enums.md) — `AQL`, `Arango`, `ArrayMode`, `Side`.

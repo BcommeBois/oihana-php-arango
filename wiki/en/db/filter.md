@@ -1535,6 +1535,6 @@ Under the hood the former raise a `RequestValidationException` and the latter a
 ## See also
 
 - [Internal filtering `AQL::CONDITIONS` + `AQL::BINDS`](filter-internal.md) — server-only conditions, `FilterType::VIRTUAL`.
-- [`Documents` and `Edges` models](../models.md) — `AQL::FILTERS` declaration in the model definition.
+- [Declaring a model](../models/declaration.md) — all the keys of a model, by use.
 - [AQL functions](../aql/aql-functions-strings.md) — PHP equivalents of the transformations exposed here.
 - [Glossary — Alteration](../getting-started/glossary.md#alteration-alt) — `alt` definition.

@@ -648,7 +648,7 @@ Le serveur **ne dit rien** d'une option qu'il ne connaît pas, ni d'une valeur d
 
 ## Voir aussi
 
-- [Modèles `Documents` et `Edges`](../models.md) — déclarer un modèle.
+- [Déclarer un modèle](declaration.md) — un modèle pas à pas, toutes les clés, et ce qui se passe quand l'une d'elles manque.
 - [Écrire des documents](writing.md) — créer, modifier et supprimer des documents.
 - [Les liens entre documents](edges.md) — lire les documents reliés à un autre.
 - [Recherche & filtrage](../db/search-and-filtering.md) — choisir entre un filtre, une recherche et une facette.

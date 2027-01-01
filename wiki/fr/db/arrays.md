@@ -583,6 +583,6 @@ Le compteur (ancien `num`) et le côté d'insertion (`left`/`right`) sont désor
 
 ## Voir aussi
 
-- [Modèles `Documents` et `Edges`](../models.md) — la couche haut-niveau et son catalogue de clés `AQL::*`.
+- [Déclarer un modèle](../models/declaration.md) — toutes les clés d'un modèle, rangées par usage.
 - [Projection des edges et joins](../edges-joins-projection.md) — l'alternative *edges* pour les relations.
 - [Référence des enums](../enums.md) — `AQL`, `Arango`, `ArrayMode`, `Side`.

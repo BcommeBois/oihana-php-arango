@@ -648,7 +648,7 @@ The server **says nothing** about an option it does not know, nor about a value 
 
 ## See also
 
-- [`Documents` and `Edges` models](../models.md) — declare a model.
+- [Declaring a model](declaration.md) — a model step by step, all the keys, and what happens when one of them is missing.
 - [Writing documents](writing.md) — create, change and delete documents.
 - [The links between documents](edges.md) — read the documents linked to another one.
 - [Search & filtering](../db/search-and-filtering.md) — choose between a filter, a search and a facet.

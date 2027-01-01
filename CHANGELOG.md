@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2027-01-01** — **A page explains how to declare a model.** It builds a model step by step, then lists every key by use, with
+  those the catalogue left out : `AQL::LAZY`, `AQL::HYDRATION`, `AQL::VIEW`, `AQL::GROUPABLE`, `AQL::FROM`… It says what happens when a key
+  is missing or misspelt : a sort or a search nothing declares is ignored without an error, and a model without `AQL::FIELDS`
+  returns every attribute. It also explains `Arango::RELATIONS`, which writes the links of a document along with it. Documented in
+  `wiki/{fr,en}/models/declaration.md`.
 - **2027-01-01** — **The page about the signals says what a listener receives.** For each write, a table gives what `data` holds,
   when a signal does not leave, and the writes that tell nobody : `updateMany()`, `updateDate()`, `arrayPurgeRef()` and your own
   AQL queries. It also explains how to refuse a write, what happens when a listener fails, and when the links of a deleted
