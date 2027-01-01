@@ -46,6 +46,11 @@ trait EdgesPurgeTrait
     }
 
     /**
+     * The value of `AQL::PURGE` that {@see Purge} does not know, or its type when it is not a text. Nothing is purged then.
+     */
+    public protected(set) ?string $unknownPurge = null ;
+
+    /**
      * Initialize the purge property from an array or string.
      *
      * @param array|string|null $init If array, looks for the key AQL::PURGE; if string, directly sets the purge mode.
@@ -59,7 +64,8 @@ trait EdgesPurgeTrait
             $init = $init[ AQL::PURGE ] ?? null ;
         }
 
-        $this->purge = is_string( $init ) ? $init : null ;
+        $this->purge        = is_string( $init ) ? $init : null ;
+        $this->unknownPurge = $init === null || $this->purge !== null ? null : ( is_string( $init ) ? $init : get_debug_type( $init ) ) ;
 
         return $this ;
     }

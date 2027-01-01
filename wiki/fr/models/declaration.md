@@ -364,7 +364,7 @@ $userHasRoles = new Edges( $container ,
 - lire les documents reliés avec le schéma et les transformations de leur modèle ;
 - supprimer les liens d'un document quand il est supprimé.
 
-⚠ **Un identifiant que le conteneur ne connaît pas ne lève aucune erreur.** Le modèle fait comme si la clé n'existait pas : `insertEdge( 'zoe' , 'editor' )` est refusé, et les liens d'un utilisateur supprimé restent. De même, une valeur d'`AQL::PURGE` mal écrite ne supprime rien. `doctor` ne signale aucun de ces deux cas : vérifiez-les vous-même.
+⚠ **Un identifiant que le conteneur ne connaît pas ne lève aucune erreur.** Le modèle fait comme si la clé n'existait pas : `insertEdge( 'zoe' , 'editor' )` est refusé, et les liens d'un utilisateur supprimé restent. De même, une valeur d'`AQL::PURGE` mal écrite ne supprime rien. La commande [`doctor`](../commands/arangodb.md#les-notes) signale ces deux fautes : lancez-la après chaque changement.
 
 Chaque méthode est expliquée dans [Les liens entre documents](edges.md).
 

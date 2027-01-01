@@ -709,6 +709,9 @@ They now keep it. Four things to check :
 The reads call `formatDates()`, a function that `oihana/php-core` gained on 2027-01-01. With an older copy of that package, `list()`, `count()` and
 `last()` stop on `Call to undefined function oihana\core\date\formatDates()`, even without a filter.
 
+The models of edges and `doctor` call `dependencyName()`, which the package gained the same day, after `formatDates()`. With an older copy, a model of
+edges whose `AQL::FROM` or `AQL::TO` is not found is no longer built, and stops on `Call to undefined function`.
+
 `composer update` updates both. `composer update oihana/php-arango` alone does not : `dev-main` accepts the copy already installed. Name the two
 packages :
 

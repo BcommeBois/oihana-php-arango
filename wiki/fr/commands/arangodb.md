@@ -1201,11 +1201,25 @@ Une note signale une déclaration à relire. Elle peut être voulue : elle ne fa
        note joins.editor leads to people, whose model has conditions, and declares none : it may serve documents they leave out
 ```
 
+Un modèle de liens a ses propres notes, et le modèle qui les fait supprimer aussi :
+
+```bash
+ models.users
+   ✓ users [collection] — in sync
+       note edges.__resolve__.0 leads to the model "user_has_rolse", which is not found
+ models.user_has_roles
+   ✓ user_has_roles [collection] — in sync
+       note from leads to the model "usres", which is not found
+       note purge has the value "outbond", which does not exist : nothing is purged
+```
+
 - **Un champ que la classe ne déclare pas.** La requête le lit, puis la classe l'écarte : il n'arrive jamais à l'appelant. On déclare la propriété, ou on retire le champ du modèle. Un skin servi brut (`AQL::RAW_SKINS`) ne passe par aucune classe : ses champs ne sont pas signalés.
 - **Un traitement qui n'existe pas.** `Field::FILTER => 'uper'` ne lève aucune erreur : la valeur est servie telle qu'elle est stockée. La note donne la place du champ, y compris dans un skin, un sous-document ou une relation. Les traitements possibles sont dans `Filter::PROJECTED`.
 - **Une clé que rien ne lit.** Une clé mal écrite ne lève aucune erreur. ⚠️ Sur une permission, `requirs` au lieu de `requires`, le champ est servi à tout le monde. Sont lus : les options du modèle, ses champs, ses relations, ses facettes, ses filtres, ses champs de recherche et de tri, sa View. Les options d'une classe qui étend `Documents` ou `Edges` ne sont pas contrôlées, car elle peut lire les siennes ; ce qu'elles déclarent l'est.
 - **Un type de filtre ou de facette qui n'existe pas.** Une requête qui emploie ce filtre est refusée ; cette facette est lue comme une `Facet::FIELD`, sans erreur. Les types possibles sont dans `FilterType` et `Facet::TYPES`.
 - **Une relation vers un modèle introuvable.** Toute requête qui sert la relation échoue. On corrige `AQL::MODEL`, ou on déclare le modèle dans le conteneur. Une arête attend un modèle `Edges`, une jointure un modèle `Documents`.
+- **Un modèle introuvable pour la suppression des liens.** `from` et `to` sont les deux bouts d'un modèle `Edges` ; `edges.__resolve__` est la liste donnée dans `AQL::RESOLVE`. Aucune erreur ne se voit, mais [les liens d'un document supprimé restent](../lifecycle-signals-cascade.md) dans la base. On corrige le nom, ou on déclare le modèle dans le conteneur. `AQL::RESOLVE` doit être une liste : un texte seul reçoit la note `is not a list`.
+- **Une valeur d'`AQL::PURGE` qui n'existe pas.** Les documents de l'autre bout ne sont pas supprimés. Les valeurs possibles sont dans `Purge`, en majuscules.
 - **Un champ qui demande une relation que rien ne déclare.** Un champ `Filter::EDGE` ou `Filter::JOIN` trouve sa relation par son nom, dans `AQL::EDGES` ou `AQL::JOINS`. Un sous-document déclare les siennes ; une relation prend celles de son modèle quand elle n'en déclare pas. Sans elle, la requête échoue.
 - **Une relation sans condition vers un modèle qui en a.** Les `AQL::CONDITIONS` d'un modèle valent pour ses propres lectures, pas pour une relation qui mène à lui : on les répète, dans `AQL::WHERE` pour une arête, dans `AQL::CONDITIONS` pour une jointure. `doctor` voit qu'une condition est déclarée, pas que c'est la bonne.
 

@@ -5,9 +5,11 @@ namespace oihana\arango\models\traits;
 use ReflectionException;
 
 use oihana\arango\clients\collection\enums\CollectionField;
+use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\DiffKind;
 use oihana\arango\db\enums\DiffStatus;
 use oihana\arango\db\results\DiffReport;
+use oihana\arango\models\Edges;
 use oihana\enums\Char;
 
 use function oihana\arango\models\helpers\declarations\hydratedKeys;
@@ -17,6 +19,7 @@ use function oihana\arango\models\helpers\declarations\undeclaredRelations;
 use function oihana\arango\models\helpers\declarations\unknownKeys;
 use function oihana\arango\models\helpers\declarations\unknownTreatments;
 use function oihana\arango\models\helpers\declarations\unknownTypes;
+use function oihana\arango\models\helpers\declarations\unresolvedCascades;
 use function oihana\arango\models\helpers\declarations\unresolvedRelations;
 use function oihana\arango\models\helpers\declarations\unscopedRelations;
 
@@ -238,11 +241,23 @@ trait DoctorTrait
                      : sprintf( '%s has the type "%s", which does not exist' , $path , $type ) ;
         }
 
-        foreach ( unresolvedRelations( $this ) as $path => $reference )
+        foreach ( [ ...unresolvedRelations( $this ) , ...unresolvedCascades( $this ) ] as $path => $reference )
         {
             $notes[] = $reference === Char::EMPTY
                      ? sprintf( '%s leads to no model' , $path )
                      : sprintf( '%s leads to the model "%s", which is not found' , $path , $reference ) ;
+        }
+
+        $resolve = $this->edges[ AQL::RESOLVE ] ?? [] ;
+
+        if ( !is_array( $resolve ) || !array_is_list( $resolve ) )
+        {
+            $notes[] = sprintf( '%s.%s is not a list : the models it names are not read' , AQL::EDGES , AQL::RESOLVE ) ;
+        }
+
+        if ( $this instanceof Edges && $this->unknownPurge !== null )
+        {
+            $notes[] = sprintf( '%s has the value "%s", which does not exist : nothing is purged' , AQL::PURGE , $this->unknownPurge ) ;
         }
 
         foreach ( undeclaredRelations( $this ) as $path => $registry )

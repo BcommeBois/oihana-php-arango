@@ -12,6 +12,7 @@ use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\ContainerInterface;
 use Psr\Container\NotFoundExceptionInterface ;
 
+use function oihana\core\container\dependencyName;
 use function oihana\core\container\resolveDependency;
 
 /**
@@ -33,6 +34,13 @@ trait EdgesFromTrait
      * @var Documents|null
      */
     public Documents|null $from = null ;
+
+    /**
+     * The model `AQL::FROM` names when it is not found, an empty text when it names none, or null when nothing is missing.
+     *
+     * The edges of a deleted document then stay : {@see \oihana\arango\models\traits\DoctorTrait::diagnose()} tells it.
+     */
+    public protected(set) ?string $missingFrom = null ;
 
     /**
      * Initialize the 'from' reference.
@@ -68,12 +76,10 @@ trait EdgesFromTrait
             default                                                                  => null  ,
         } ;
 
-        if( is_string( $from ) )
-        {
-            $from = resolveDependency( $from , $container ) ;
-        }
+        $model = is_string( $from ) ? resolveDependency( $from , $container ) : $from ;
 
-        $this->from = $from instanceof Documents ? $from : null ;
+        $this->from        = $model instanceof Documents ? $model : null ;
+        $this->missingFrom = $from === null || $this->from !== null ? null : dependencyName( $from ) ;
 
         $this->registerFrom() ;
 

@@ -44,6 +44,18 @@ final class EdgesPurgeTraitTest extends TestCase
         $this->assertNull( $edges->purge ) ;
     }
 
+    public function testAnUnknownValueIsKeptToBeTold() :void
+    {
+        $edges = new MockEdges( 'x' ) ;
+
+        $this->assertSame( 'outbond' , $edges->initializePurge( [ AQL::PURGE => 'outbond' ] )->unknownPurge ) ;
+        $this->assertSame( 'bool'    , $edges->initializePurge( [ AQL::PURGE => true      ] )->unknownPurge ) ;
+        $this->assertNull( $edges->purge ) ;
+
+        $this->assertNull( $edges->initializePurge( [ AQL::PURGE => Purge::BOTH ] )->unknownPurge ) ;
+        $this->assertNull( $edges->initializePurge( null )->unknownPurge ) ;
+    }
+
     public function testPropertyHookRejectsInvalidValues() :void
     {
         $edges = new MockEdges( 'x' ) ;

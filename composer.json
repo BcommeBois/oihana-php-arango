@@ -468,6 +468,7 @@
             "src/oihana/arango/models/helpers/declarations/unknownKeys.php",
             "src/oihana/arango/models/helpers/declarations/unknownTreatments.php",
             "src/oihana/arango/models/helpers/declarations/unknownTypes.php",
+            "src/oihana/arango/models/helpers/declarations/unresolvedCascades.php",
             "src/oihana/arango/models/helpers/declarations/unresolvedRelations.php",
             "src/oihana/arango/models/helpers/declarations/unscopedRelations.php",
             "src/oihana/arango/models/helpers/declarations/walkDeclarations.php",

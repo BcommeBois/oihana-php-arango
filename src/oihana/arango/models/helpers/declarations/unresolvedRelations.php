@@ -10,6 +10,7 @@ use oihana\arango\models\Documents;
 use function oihana\arango\models\helpers\edges\getEdges;
 use function oihana\arango\models\helpers\getDocuments;
 use function oihana\arango\models\helpers\isPolymorphic;
+use function oihana\core\container\dependencyName;
 
 /**
  * Finds the relations whose model is not found : every request that serves them fails.
@@ -61,12 +62,7 @@ function unresolvedRelations( Documents $model ) :array
 
             if ( $target === null )
             {
-                $found[ $path ] = match ( true )
-                {
-                    is_string( $reference ) => $reference ,
-                    is_object( $reference ) => $reference::class ,
-                    default                 => '' ,
-                } ;
+                $found[ $path ] = dependencyName( $reference ) ;
             }
         }
     ) ;

@@ -364,7 +364,7 @@ $userHasRoles = new Edges( $container ,
 - to read the linked documents with the schema and the transformations of their model;
 - to delete the links of a document when it is deleted.
 
-⚠ **An identifier the container does not know raises no error.** The model acts as if the key did not exist: `insertEdge( 'zoe' , 'editor' )` is refused, and the links of a deleted user stay. In the same way, a misspelt value of `AQL::PURGE` deletes nothing. `doctor` reports neither of these two cases: check them yourself.
+⚠ **An identifier the container does not know raises no error.** The model acts as if the key did not exist: `insertEdge( 'zoe' , 'editor' )` is refused, and the links of a deleted user stay. In the same way, a misspelt value of `AQL::PURGE` deletes nothing. The [`doctor`](../commands/arangodb.md#the-notes) command reports both mistakes: run it after each change.
 
 Each method is explained in [The links between documents](edges.md).
 

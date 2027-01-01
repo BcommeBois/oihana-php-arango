@@ -228,6 +228,41 @@ class DoctorTraitTest extends TestCase
         }
     }
 
+    /**
+     * The edges of a deleted document stay when a model is not found : nothing else tells it.
+     */
+    public function testDiagnoseNotesWhatTheDeletionOfTheEdgesCannotRead() :void
+    {
+        $container = new Container() ;
+        $container->set( LoggerInterface::class , new NullLogger() ) ;
+
+        $links = new Edges( $container ,
+        [
+            Arango::DATABASE => $this->healthyFacade() ,
+            AQL::COLLECTION  => 'places' ,
+            AQL::LAZY        => false ,
+            AQL::FROM        => 'usres' ,
+            AQL::TO          => '' ,
+            AQL::PURGE       => 'outbond' ,
+        ]) ;
+
+        $expected =
+        [
+            'from leads to the model "usres", which is not found' ,
+            'to leads to no model' ,
+            'purge has the value "outbond", which does not exist : nothing is purged' ,
+        ] ;
+
+        $this->assertSame( $expected , $links->diagnose()[0]->notes ) ;
+
+        $notes = fn( mixed $resolve ) => $this->model( $this->healthyFacade() , [ AQL::EDGES => [ AQL::RESOLVE => $resolve ] ] )->diagnose()[0]->notes ;
+
+        $this->assertSame( []                                                                         , $notes( [] ) ) ;
+        $this->assertSame( [ 'edges.__resolve__.0 leads to the model "links", which is not found' ]   , $notes( [ 'links' ] ) ) ;
+        $this->assertSame( [ 'edges.__resolve__ is not a list : the models it names are not read' ]   , $notes( 'links' ) ) ;
+        $this->assertSame( [ 'edges.__resolve__ is not a list : the models it names are not read' ]   , $notes( [ 'a' => 'links' ] ) ) ;
+    }
+
     public function testDiagnoseNotesARelationThatForgetsTheConditionsOfItsModel() :void
     {
         $people = $this->model( null , [ AQL::COLLECTION => 'people' , AQL::CONDITIONS => [ 'doc.active == true' ] ] ) ;

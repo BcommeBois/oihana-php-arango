@@ -273,8 +273,8 @@ $users = new Documents( $container ,
 #### The pitfalls
 
 - **Declare the links on both sides.** `users` names its links for the deletion of a user. For the deletion of a role, it is the `roles` model that must name them.
-- **`AQL::RESOLVE` expects a list.** A text alone is ignored, without an error.
-- **A misspelled identifier is ignored, without an error.** The links stay. [`countBrokenEdges()`](models/edges.md#countbrokenedges--count-the-broken-links) counts the links that no longer lead anywhere: check with it.
+- **`AQL::RESOLVE` expects a list.** A text alone is ignored, without an error: the links stay.
+- **A misspelt identifier is ignored, without an error.** The links stay too. The [`doctor`](commands/arangodb.md#the-notes) command reports both mistakes. [`countBrokenEdges()`](models/edges.md#countbrokenedges--count-the-broken-links) counts the links that have already stayed.
 - **The class of the model must keep `_key`.** The cascade reads the key in the deleted document. If the class given in `AQL::SCHEMA` does not have that attribute, the links stay.
 - **`truncate()` does not cascade**, and neither do the [writes that tell nobody](#the-writes-that-tell-nobody).
 

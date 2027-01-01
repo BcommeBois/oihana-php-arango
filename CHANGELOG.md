@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2027-01-01** — **`doctor` tells which declaration leaves the edges of a deleted document behind.** A misspelt model in `AQL::FROM`, `AQL::TO`,
+  `AQL::RESOLVE` or in a list of `AQL::EDGES`, a text in place of the list of `AQL::RESOLVE`, and an unknown value of `AQL::PURGE` raised no error and were
+  told nowhere : the edges, or the documents to purge, stayed in the base. Each one now has its note in `diagnose()` and in the command, which still
+  does not fail for a note. The models are built, and the documents deleted, as before. This needs the `dependencyName()` of `oihana/php-core` : see
+  `UPGRADING.md`, point 69. Documented in `wiki/{fr,en}/commands/arangodb.md`, `wiki/{fr,en}/models/declaration.md` and
+  `wiki/{fr,en}/lifecycle-signals-cascade.md`.
 - **2027-01-01** — **The facets page explains how to look for a value that starts with a hyphen.** A hyphen placed before a value excludes it,
   even with an operator : `{"code":"-A12"}` returns everything but `A12`. The code `-A12` itself is asked for in a list placed in a list,
   `{"op":"in","val":[["-A12"]]}`, on `FIELD`, `EDGE` and `JOIN`. Documented in `wiki/{fr,en}/db/facets.md`.

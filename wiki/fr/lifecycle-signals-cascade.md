@@ -273,8 +273,8 @@ $users = new Documents( $container ,
 #### Les pièges
 
 - **Déclarez les liens des deux côtés.** `users` nomme ses liens pour la suppression d'un utilisateur. Pour la suppression d'un rôle, c'est le modèle `roles` qui doit les nommer.
-- **`AQL::RESOLVE` attend une liste.** Un texte seul est ignoré, sans erreur.
-- **Un identifiant mal écrit est ignoré, sans erreur.** Les liens restent. [`countBrokenEdges()`](models/edges.md#countbrokenedges--compter-les-liens-cassés) compte les liens qui ne mènent plus nulle part : vérifiez avec elle.
+- **`AQL::RESOLVE` attend une liste.** Un texte seul est ignoré, sans erreur : les liens restent.
+- **Un identifiant mal écrit est ignoré, sans erreur.** Les liens restent aussi. La commande [`doctor`](commands/arangodb.md#les-notes) signale ces deux fautes. [`countBrokenEdges()`](models/edges.md#countbrokenedges--compter-les-liens-cassés) compte les liens déjà restés.
 - **La classe du modèle doit garder `_key`.** La cascade lit la clé dans le document supprimé. Si la classe donnée dans `AQL::SCHEMA` n'a pas cet attribut, les liens restent.
 - **`truncate()` ne cascade pas**, ni les [écritures qui ne préviennent personne](#les-écritures-qui-ne-préviennent-personne).
 
