@@ -1,6 +1,6 @@
 # Signals & cascade (model lifecycle)
 
-Every write on a `Documents` or `Edges` model — `insert`, `update`, `replace`, `upsert`, `delete`, `truncate` — emits a pair of **signals**, one *before* and one *after* the operation. A listener connected to these signals can **inspect** the incoming data, **react** to the result, or trigger a **side effect**.
+Every write on a `Documents` or `Edges` model — `insert`, `update`, `replace`, `upsert`, `repsert`, `delete`, `truncate` — emits a pair of **signals**, one *before* and one *after* the operation. A few writes [emit none](#the-writes-that-tell-nobody). A listener connected to these signals can **inspect** the incoming data, **react** to the result, or trigger a **side effect**.
 
 The most powerful built-in side effect is the **delete cascade**. Deleting a vertex document automatically removes its edges, and — if you declared it — **purges the documents on the other end** in the direction you choose (`INBOUND` / `OUTBOUND` / `BOTH`). This is how you empty other collections by deleting a single document, without writing any application code.
 
@@ -22,7 +22,12 @@ The second one is quieter but just as useful: **invalidating dependent caches**.
 ## Table of contents
 
 1. [The six lifecycle signals](#the-six-lifecycle-signals)
+   - [What a listener receives](#what-a-listener-receives)
+   - [When a signal does not leave](#when-a-signal-does-not-leave)
+   - [The writes that tell nobody](#the-writes-that-tell-nobody)
 2. [Connecting a listener](#connecting-a-listener)
+   - [Refusing a write](#refusing-a-write)
+   - [When a listener fails](#when-a-listener-fails)
 3. [The delete cascade](#the-delete-cascade)
    - [Layer 1 — automatic edge purge](#layer-1--automatic-edge-purge)
    - [Layer 2 — directional purge of linked documents (`Purge`)](#layer-2--directional-purge-of-linked-documents-purge)
@@ -37,12 +42,7 @@ The second one is quieter but just as useful: **invalidating dependent caches**.
 
 ## The six lifecycle signals
 
-Each CRUD operation exposes two public `oihana\signals\Signal` properties — a `before*` and an `after*` — and carries a strongly typed **notice** (`oihana\models\notices\Before*` / `After*`) that bundles:
-
-- `data` — the document(s) involved / the result;
-- `target` — the model that emitted the signal;
-- `context` — the call's `$init` array (skin, locale, filters… depending on the operation);
-- `type` — the textual discriminant from `oihana\models\enums\NoticeType` (e.g. `'afterDelete'`).
+A model announces each write twice: through a `before…` signal, just before it, and through an `after…` signal, just after it. Each signal is a public property of the model:
 
 | Operation | *before* signal → notice | *after* signal → notice |
 |---|---|---|
@@ -53,83 +53,212 @@ Each CRUD operation exposes two public `oihana\signals\Signal` properties — a 
 | `delete()`   | `$beforeDelete` → `BeforeDelete`     | `$afterDelete` → `AfterDelete`     |
 | `truncate()` | `$beforeTruncate` → `BeforeTruncate` | `$afterTruncate` → `AfterTruncate` |
 
-> **The `truncate` notices carry no `data`.** A `truncate()` empties an entire collection: there is no single document involved. The constructor only accepts `target` and `context`. `afterTruncate` is only emitted when the collection was emptied: a `truncate()` that returns `false` changed nothing.
+A listener receives a **notice**: a small object, whose class is in `oihana\models\notices`. It has four properties:
 
-> **Automatic initialization.** Unlike the upstream lib (where you must call `initialize*Signals()` by hand), the `Documents`/`Edges` models **initialize their six signals in the constructor** (via `initializeDocumentsMethods()`). You can therefore `connect()` right after instantiation, with no preliminary step.
+| Property | What it holds |
+|---|---|
+| `data` | The result of the write. Before the write, it is always `null`. |
+| `context` | The array of options passed to the method. |
+| `target` | The model that emitted the signal. |
+| `type` | The name of the signal, for example `NoticeType::AFTER_DELETE`, which is `'afterDelete'`. |
 
-> **Array writes emit `*Update`.** `arrayInsert` / `arrayRemove` / `arrayMove` / `arrayReorder` / `arrayUpdate` emit `beforeUpdate` / `afterUpdate`, exactly like `update()` (see [Array fields](db/arrays.md#signals)). `arrayContains` is a read: no signal. `arrayPurgeRef` emits none either — it is a collection-wide operation, which does not fit the "one updated document" contract.
+The `Documents` and `Edges` models create their signals when they are built. So you can connect a listener at once, with no preliminary step.
+
+### What a listener receives
+
+The examples start from the same invented data. The `users` collection holds Alice and Bob, who are in Lyon, and Zoé, who is in Nantes. Alice has the roles `admin` and `editor`, Bob has the role `admin`, and Zoé has none.
+
+**Before the write**, `data` is `null` for all the methods. To know what is about to be written or deleted, read `context`.
+
+**After the write**, `data` holds what the method returns, except for `deleteEdge()`, its two shortcuts and `truncate()`:
+
+| What I write | Signal | What `data` holds |
+|---|---|---|
+| `insert()` | `afterInsert` | the created document |
+| `update()` or `replace()`, with a known key | `afterUpdate` or `afterReplace` | the changed document; with `Arango::RETURN => Clause::OLD`, the document as it was before |
+| `update()` or `replace()`, with an unknown key | `afterUpdate` or `afterReplace` | `null` |
+| `update()` with `KEY => 'city'` , `VALUE => 'Lyon'` | `afterUpdate` | **only one** document, although Alice and Bob are changed |
+| `upsert()` or `repsert()` | `afterUpsert` | the written document; with `Clause::WITH_STATUS`, an object that holds `doc` and `type` |
+| `arrayInsert()`, `arrayRemove()`, `arrayMove()`, `arrayReorder()`, `arrayUpdate()` (see [Array fields](db/arrays.md#signals)) | `afterUpdate` | the changed document, or `null` if it does not exist |
+| `delete()` with `VALUE => 'alice'` | `afterDelete` | the deleted document |
+| `delete()` with `VALUE => 'unknown'`, or without a value | `afterDelete` | `null` |
+| `delete()` with `VALUE => [ 'alice' , 'bob' ]` | `afterDelete` | the list of the deleted documents, even if there is only one; an empty list if there is none |
+| `delete()` with `KEY => 'city'` , `VALUE => 'Lyon'` | `afterDelete` | the list of Alice and Bob; the document if there is only one; `null` if there is none |
+| `truncate()` | `afterTruncate` | `null`: the signal does not say which documents have gone |
+| `insertEdge()` | `afterInsert` | the created link |
+| `deleteEdge()`, `deleteEdgeFrom()`, `deleteEdgeTo()`, `deleteEdges()` | `afterDelete` | **always a list**, even empty, even when the method returns only one link |
+
+Both signals also leave when the write changed nothing, for example with an unknown key.
+
+### When a signal does not leave
+
+A write that fails emits no `after…` signal. The `before…` signal, however, has often left already:
+
+| What happens | `before…` | `after…` |
+|---|---|---|
+| The write goes through, even without changing anything | emitted | emitted |
+| The database refuses the write: a key already taken, for example | emitted | no |
+| `insert()` or `update()` is called without a document | emitted | no |
+| `deleteEdges()` is called with an empty list | emitted | no |
+| `truncate()` returns `false`: the collection was not emptied | emitted | no |
+| `insertEdge()` finds a link that already exists | no | no |
+| `deleteEdge()` is called without a document or a condition | no | no |
+
+So do not rely on `before…` to know that a write took place: only `after…` says so.
+
+### The writes that tell nobody
+
+A few writes emit **no** signal:
+
+| Write | What it does |
+|---|---|
+| `updateMany()` | changes several documents, all or none |
+| `updateDate()` | updates a date |
+| `arrayPurgeRef()` | removes a value from the lists of the whole collection |
+| your own AQL query | everything you write with `getDocuments()` or its neighbours |
+
+After one of them, it is up to you to do what the listener would have done. An AQL query that deletes Alice leaves her links in place, and a service declared in [`Arango::INVALIDATES`](#invalidating-dependent-caches-arangoinvalidates) keeps its old values.
+
+A signal does not leave the model that emits it either. Another program, or a second model created on the same collection, hears nothing.
 
 ## Connecting a listener
 
-A listener is any *callable* connected through `connect()`. It receives the notice and reads its public properties.
+A listener is a function connected to a signal with `connect()`. It receives the notice.
+
+**The situation.** We want to keep a trace of each deleted user.
 
 ```php
+use oihana\arango\db\enums\AQL ;
 use oihana\arango\enums\Arango ;
 use oihana\arango\models\Documents ;
 use oihana\models\notices\AfterDelete ;
 
-$users = new Documents( $container , [ AQL::COLLECTION => 'users' , /* … */ ] ) ;
+$users = new Documents( $container , [ AQL::COLLECTION => 'users' ] ) ;
 
-// No initialize*Signals() to call: the model already did it.
-$users->afterDelete?->connect( function( AfterDelete $notice )
+$users->afterDelete?->connect( function( AfterDelete $notice ) use ( $logger )
 {
-    // $notice->data    : what delete() returns — a document, a list, or null (see below)
-    // $notice->target  : the emitting model ($users)
-    // $notice->context : the $init array passed to delete()
-    // $notice->type    : NoticeType::AFTER_DELETE ('afterDelete')
+    // a document, a list or null : always turned into a list
+    $deleted = is_array( $notice->data ) ? $notice->data : array_filter( [ $notice->data ] ) ;
 
-    $this->logger?->info( 'Deleted users: ' . json_encode( $notice->data ) ) ;
+    foreach ( $deleted as $user )
+    {
+        $logger->info( 'User deleted : ' . $user->_key ) ;
+    }
 } ) ;
 
-$users->delete( [ Arango::KEY => Schema::_KEY , Arango::VALUE => 'alice' ] ) ;
+$users->delete( [ Arango::VALUE => 'alice' ] ) ; // "User deleted : alice"
 ```
 
-The listener receives in `$notice->data` exactly what `delete()` returns. A listener must therefore accept a document **and** a list:
+The listeners are called in the order in which they were connected. Two settings of `connect()` change that:
 
-| What I write | What is deleted | What the listener receives |
-|---|---|---|
-| `Arango::VALUE => 'alice'` | one user | the document |
-| `Arango::VALUE => 'unknown'` | nothing | `null` |
-| `Arango::VALUE => [ 'alice' , 'bob' ]` | two users | the list of both |
-| `Arango::VALUE => [ 'unknown' , 'absent' ]` | nothing | an empty list |
-| `Arango::KEY => 'city' , Arango::VALUE => 'Lyon'` | every user of Lyon | the document if there is only one, their list if there are several, `null` if there is none |
+| Setting | What it does |
+|---|---|
+| `priority: 10` | The listener comes before those whose priority is smaller. It is `0` by default. |
+| `autoDisconnect: true` | The listener is called only once, then removed. |
 
-> **Priorities, single-shot listeners, cleanup.** `connect()` accepts a `priority` (highest runs first) and an `autoDisconnect` flag (removed after the first call). To tear everything down, `release*Signals()`. Details in the upstream [Signals & notices](https://github.com/BcommeBois/oihana-php-models/blob/main/wiki/en/signals-notices.md#priorities-one-shot-listeners-and-cleanup).
+The detail of these settings is in the documentation of `oihana/php-models`, [Signals & notices](https://github.com/BcommeBois/oihana-php-models/blob/main/wiki/en/signals-notices.md#priorities-one-shot-listeners-and-cleanup).
+
+### Refusing a write
+
+A `before…` listener prevents the write by throwing an exception. Nothing is written, and the caller receives the exception.
+
+**The situation.** The account of Alice must never be deleted.
+
+```php
+use oihana\models\notices\BeforeDelete ;
+
+$users->beforeDelete?->connect( function( BeforeDelete $notice )
+{
+    if ( in_array( 'alice' , (array) ( $notice->context[ Arango::VALUE ] ?? [] ) , true ) )
+    {
+        throw new DomainException( 'This account cannot be deleted.' ) ;
+    }
+} ) ;
+
+$users->delete( [ Arango::VALUE => 'alice' ] ) ;             // DomainException : Alice is still there
+$users->delete( [ Arango::VALUE => [ 'alice' , 'bob' ] ] ) ; // DomainException : so is Bob
+```
+
+⚠ The listener only sees the **request**, not the documents it aims at. With `Arango::KEY => 'city'` and `Arango::VALUE => 'Lyon'`, nothing says that Alice is concerned, and she would be deleted. For a rule that must always hold, add a [condition](models/writing.md#delete--delete-documents) to the deletion, here `doc._key != "alice"`.
+
+### When a listener fails
+
+**The situation.** A listener of `afterDelete` sends an e-mail, and the mail server is down.
+
+| What happens | Consequence |
+|---|---|
+| Alice is already deleted | The write is not undone. |
+| The exception goes up to the caller | `delete()` returns nothing, and the caller believes that the deletion failed. |
+| The next listeners are not called | If the model of the links is one of them, the links of Alice stay, broken. A cache that should be emptied is not. |
+
+So catch the error in the listener when the write does not depend on it:
+
+```php
+$users->afterDelete?->connect( function( AfterDelete $notice ) use ( $mailer , $logger )
+{
+    try
+    {
+        $mailer->send( 'An account was deleted.' ) ;
+    }
+    catch ( Throwable $error )
+    {
+        $logger->error( $error->getMessage() ) ;
+    }
+} ) ;
+```
+
+### The pitfalls
+
+- **A signal does not hold an object.** With `connect( [ $service , 'onDelete' ] )`, the signal does not prevent PHP from destroying `$service`. If nothing else keeps it, it hears nothing any more, without an error. An anonymous function, however, is kept.
+- **The document in `data` is the one the method returns.** If the listener changes an attribute in it, the caller receives that change, but the database does not have it.
+- **Changing `context` does not change the write.** The listener receives a copy of the array. A document passed as an object is an exception: changing it changes what is written.
+- **Listen to the right model.** Two models created on the same collection each have their own signals. Always ask the container for the model: it returns the same one every time.
 
 ## The delete cascade
 
-This is the framework's key side effect, and the answer to *"how do I automatically empty other collections/edges when I delete a document?"*
+This is the answer to the question "how do I also delete what depends on a document?".
 
-When you `delete()` a **vertex** (a `Documents` used as a graph vertex), its `afterDelete` signal is intercepted by the `Edges` models that reference it. The cascade proceeds in **two layers**:
+An `Edges` model stores the links between two collections: see [The links between documents](models/edges.md). It listens to the `afterDelete` signal of the models of its two sides. When a document disappears, it acts in **two layers**: it deletes its links, then, if you ask for it, the documents that were at the other end.
 
 ### Layer 1 — automatic edge purge
 
-**Active as soon as the `Edges` model is loaded.** An `Edges` model receives its `from` (source, `_from`) and `to` (target, `_to`) vertices at construction. While wiring them (`initializeFrom()` / `initializeTo()`), the `Edges` **subscribes** to each vertex's `afterDelete` signal:
-
-```php
-// EdgesFromTrait::registerFrom() — automatic subscription
-$this->from->afterDelete->connect( [ $this , 'onDeleteVertex' ] ) ;
-```
-
-When the vertex is deleted, `onDeleteVertex()` calls [`deleteEdges()`](models/edges.md#deleteedges--delete-all-the-links-of-a-document), which removes **every edge touching that vertex** — on both the `_from` **and** the `_to` side. The result: no edge points to a deleted document any more.
+**The situation.** Alice has two roles. She is deleted, and no link must keep pointing to her.
 
 ```php
 use oihana\arango\db\enums\AQL ;
+use oihana\arango\enums\Arango ;
 use oihana\arango\models\Edges ;
 
 $userHasRoles = new Edges( $container ,
 [
     AQL::COLLECTION => 'user_has_roles' ,
-    AQL::FROM       => $users ,   // source vertex
-    AQL::TO         => $roles ,   // target vertex
+    AQL::FROM       => $users , // the model of the documents the links leave from
+    AQL::TO         => $roles , // the model of the documents the links lead to
 ]) ;
 
-$users->delete( [ AQL::VALUE => 'alice' ] ) ;
-// → every user_has_roles edge from (or pointing to) 'alice' is removed.
-//   The linked 'roles' documents themselves stay intact (see layer 2).
+$users->delete( [ Arango::VALUE => 'alice' ] ) ;
+// Alice and her two links are deleted. The roles admin and editor stay.
 ```
 
-**Load the edge model before deleting.** A container creates a model only when it is asked for. If nobody has asked for `user_has_roles` yet, that model listens to nothing: Alice is deleted and her edges remain. To prevent it, the vertex model names its edges in `AQL::EDGES`; `delete()` loads them before deleting:
+1. When it is built, `$userHasRoles` connects to the `afterDelete` signal of `$users` and of `$roles`.
+2. `$users` deletes Alice, then emits `afterDelete`.
+3. `$userHasRoles` receives the notice, and calls [`deleteEdges()`](models/edges.md#deleteedges--delete-all-the-links-of-a-document): all the links that leave from Alice, or lead to her, are deleted in one query.
+4. `$userHasRoles` emits `beforeDelete` and `afterDelete` in its turn, with the list of the deleted links.
+
+The cascade follows all the deleted documents. `delete()` with `Arango::KEY => 'city'` and `Arango::VALUE => 'Lyon'` deletes Alice, Bob, and their three links.
+
+#### Loading the model of the links before deleting
+
+A container creates a model only when it is asked for. As long as nobody has asked for `user_has_roles`, that model does not exist, and it listens to nothing.
+
+| What the `users` model declares | `user_has_roles` is already created | The links of Alice |
+|---|---|---|
+| nothing | yes | deleted |
+| nothing | no | **they stay, broken** |
+| `AQL::EDGES => [ AQL::RESOLVE => [ 'user_has_roles' ] ]` | yes or no | deleted |
+| `AQL::EDGES => [ 'roles' => [ AQL::MODEL => 'user_has_roles' ] ]` | yes or no | deleted |
+
+In the last two cases, the `users` model names its links. `delete()` then asks the container for their model before deleting:
 
 ```php
 $users = new Documents( $container ,
@@ -139,7 +268,15 @@ $users = new Documents( $container ,
 ]) ;
 ```
 
-`AQL::RESOLVE` is for the edges the document does not show. A relation already declared in `AQL::EDGES`, with its `AQL::MODEL`, is loaded the same way.
+`AQL::RESOLVE` is for the links the document does not show. A relation that the document shows is already in `AQL::EDGES`, with its `AQL::MODEL`: there is nothing to add.
+
+#### The pitfalls
+
+- **Declare the links on both sides.** `users` names its links for the deletion of a user. For the deletion of a role, it is the `roles` model that must name them.
+- **`AQL::RESOLVE` expects a list.** A text alone is ignored, without an error.
+- **A misspelled identifier is ignored, without an error.** The links stay. [`countBrokenEdges()`](models/edges.md#countbrokenedges--count-the-broken-links) counts the links that no longer lead anywhere: check with it.
+- **The class of the model must keep `_key`.** The cascade reads the key in the deleted document. If the class given in `AQL::SCHEMA` does not have that attribute, the links stay.
+- **`truncate()` does not cascade**, and neither do the [writes that tell nobody](#the-writes-that-tell-nobody).
 
 ### Layer 2 — directional purge of linked documents (`Purge`)
 
@@ -184,7 +321,11 @@ $webAPI->delete( [ AQL::VALUE => 'documents-api' ] ) ;
 
 > **The direction is resolved at delete time.** `onDeleteVertex()` compares the signal's `target` (the vertex actually deleted) to `from` / `to`, then applies the purge only in the authorized direction. A `Purge::OUTBOUND` therefore *never* purges the `from` when a `to` is deleted.
 
-> **Vertex purge is recursive by construction.** It runs through a `delete()` on the other end's model — which in turn emits its own `afterDelete`. If that model is itself the source of further cascading edges, the deletion propagates. Beware purge **cycles** (see pitfalls).
+> **Vertex purge is recursive by construction.** It runs through a `delete()` on the other end's model — which in turn emits its own `afterDelete`. If that model is itself the source of further cascading edges, the deletion propagates step by step.
+
+> ⚠️ **The purge does not check whether the document is still used.** With `Purge::OUTBOUND` on the links between users and roles, deleting Bob deletes the `admin` role, and Alice loses it too. Only use the purge for documents that belong to a single other one, like the sessions of an account.
+
+> **Deleting a link purges nothing.** The purge follows the deletion of a **document**. `deleteEdge()` and `deleteEdges()` remove links, and leave the documents of both ends.
 
 ## End-to-end example
 
@@ -250,7 +391,7 @@ The wiring is **automatic**: `Documents` composes `InvalidatesOnWriteTrait` and 
 
 The **six** `after*` write signals are wired to the same closure: `afterDelete`, `afterInsert`, `afterReplace`, `afterTruncate`, `afterUpdate` and `afterUpsert`. All these writes count as "the collection moved": a derived set has no reason to survive one more than another.
 
-> ⚠️ **Four writes do not empty the cache, it is up to you.** `updateMany()`, `updateDate()` and `arrayPurgeRef()` emit no signal, and neither does an AQL query you run yourself. Call `invalidate()` on the service after the write.
+> ⚠️ **The [writes that tell nobody](#the-writes-that-tell-nobody) do not empty the cache, it is up to you.** Call `invalidate()` on the service after the write.
 
 > ⚠️ **In a transaction, empty the cache a second time, after the commit.** The signal leaves as soon as the write is done, before the others can see it: a read made in between puts the previous data back in the cache.
 

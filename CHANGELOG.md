@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2027-01-01** — **The page about the signals says what a listener receives.** For each write, a table gives what `data` holds,
+  when a signal does not leave, and the writes that tell nobody : `updateMany()`, `updateDate()`, `arrayPurgeRef()` and your own
+  AQL queries. It also explains how to refuse a write, what happens when a listener fails, and when the links of a deleted
+  document are deleted or stay, depending on whether their model is loaded. Documented in
+  `wiki/{fr,en}/lifecycle-signals-cascade.md`.
 - **2027-01-01** — **A page explains every method that reads documents.** List, read one, count, check, measure : for each method,
   the query it sends, what it returns, its options and its pitfalls. A table says which options each method reads, since an option
   that is not read is ignored without an error : `get()` and `exist()` read `Arango::CONDITIONS`, not `Arango::FILTER`. The cursor

@@ -1,6 +1,6 @@
 # Signaux & cascade (cycle de vie des modèles)
 
-Chaque écriture d'un modèle `Documents` ou `Edges` — `insert`, `update`, `replace`, `upsert`, `delete`, `truncate` — émet une paire de **signaux** *avant* / *après* l'opération. Un observateur connecté à ces signaux peut **inspecter** les données entrantes, **réagir** au résultat, ou déclencher un **effet de bord**.
+Chaque écriture d'un modèle `Documents` ou `Edges` — `insert`, `update`, `replace`, `upsert`, `repsert`, `delete`, `truncate` — émet une paire de **signaux** *avant* / *après* l'opération. Quelques écritures [n'en émettent aucun](#les-écritures-qui-ne-préviennent-personne). Un observateur connecté à ces signaux peut **inspecter** les données entrantes, **réagir** au résultat, ou déclencher un **effet de bord**.
 
 Le plus puissant de ces effets de bord est intégré au framework : la **cascade de suppression**. Supprimer un document-sommet (*vertex*) retire automatiquement ses arêtes (*edges*), et — si vous l'avez déclaré — **purge les documents liés à l'autre bout** dans le sens que vous choisissez (`INBOUND` / `OUTBOUND` / `BOTH`). C'est ainsi qu'on vide d'autres collections en supprimant un seul document, sans écrire une ligne de code applicatif.
 
@@ -22,7 +22,12 @@ Le second est plus discret mais tout aussi utile : l'**invalidation des caches d
 ## Sommaire
 
 1. [Les six signaux du cycle de vie](#les-six-signaux-du-cycle-de-vie)
+   - [Ce que reçoit un écouteur](#ce-que-reçoit-un-écouteur)
+   - [Quand un signal ne part pas](#quand-un-signal-ne-part-pas)
+   - [Les écritures qui ne préviennent personne](#les-écritures-qui-ne-préviennent-personne)
 2. [Connecter un écouteur](#connecter-un-écouteur)
+   - [Refuser une écriture](#refuser-une-écriture)
+   - [Quand un écouteur échoue](#quand-un-écouteur-échoue)
 3. [La cascade de suppression](#la-cascade-de-suppression)
    - [Couche 1 — purge automatique des arêtes](#couche-1--purge-automatique-des-arêtes)
    - [Couche 2 — purge dirigée des documents liés (`Purge`)](#couche-2--purge-dirigée-des-documents-liés-purge)
@@ -37,12 +42,7 @@ Le second est plus discret mais tout aussi utile : l'**invalidation des caches d
 
 ## Les six signaux du cycle de vie
 
-Chaque opération CRUD expose deux propriétés publiques `oihana\signals\Signal` — une `before*` et une `after*` — et transporte une **notice** fortement typée (`oihana\models\notices\Before*` / `After*`) qui regroupe :
-
-- `data` — le ou les documents concernés / le résultat ;
-- `target` — le modèle qui a émis le signal ;
-- `context` — le tableau `$init` de l'appel (skin, locale, filtres… selon l'opération) ;
-- `type` — le discriminant textuel issu de `oihana\models\enums\NoticeType` (p. ex. `'afterDelete'`).
+Un modèle annonce chaque écriture deux fois : par un signal `before…`, juste avant, et par un signal `after…`, juste après. Chaque signal est une propriété publique du modèle :
 
 | Opération | Signal *avant* → notice | Signal *après* → notice |
 |---|---|---|
@@ -53,83 +53,212 @@ Chaque opération CRUD expose deux propriétés publiques `oihana\signals\Signal
 | `delete()`   | `$beforeDelete` → `BeforeDelete`     | `$afterDelete` → `AfterDelete`     |
 | `truncate()` | `$beforeTruncate` → `BeforeTruncate` | `$afterTruncate` → `AfterTruncate` |
 
-> **Les notices `truncate` ne portent pas de `data`.** Un `truncate()` vide une collection entière : il n'y a pas de document unique concerné. Le constructeur n'accepte que `target` et `context`. `afterTruncate` n'est émis que si la collection a été vidée : un `truncate()` qui rend `false` n'a rien changé.
+Un écouteur reçoit une **notice** : un petit objet, dont la classe se trouve dans `oihana\models\notices`. Elle a quatre propriétés :
 
-> **Initialisation automatique.** Contrairement à la lib amont (où il faut appeler `initialize*Signals()` à la main), les modèles `Documents`/`Edges` **initialisent leurs six signaux dans le constructeur** (via `initializeDocumentsMethods()`). Vous pouvez donc `connect()` directement après l'instanciation, sans étape préalable.
+| Propriété | Ce qu'elle contient |
+|---|---|
+| `data` | Le résultat de l'écriture. Avant l'écriture, c'est toujours `null`. |
+| `context` | Le tableau d'options passé à la méthode. |
+| `target` | Le modèle qui a émis le signal. |
+| `type` | Le nom du signal, par exemple `NoticeType::AFTER_DELETE`, qui vaut `'afterDelete'`. |
 
-> **Les écritures de tableaux émettent `*Update`.** `arrayInsert` / `arrayRemove` / `arrayMove` / `arrayReorder` / `arrayUpdate` émettent `beforeUpdate` / `afterUpdate`, exactement comme `update()` (voir [Champs-tableaux](db/arrays.md#signaux)). `arrayContains` est une lecture : aucun signal. `arrayPurgeRef` n'en émet pas non plus — c'est une opération à l'échelle de la collection, qui ne rentre pas dans le contrat « un document mis à jour ».
+Les modèles `Documents` et `Edges` créent leurs signaux à la construction. Vous pouvez donc brancher un écouteur tout de suite, sans étape préalable.
+
+### Ce que reçoit un écouteur
+
+Les exemples partent des mêmes données, inventées. La collection `users` contient Alice et Bob, qui sont à Lyon, et Zoé, qui est à Nantes. Alice a les rôles `admin` et `editor`, Bob a le rôle `admin`, et Zoé n'en a aucun.
+
+**Avant l'écriture**, `data` vaut `null` pour toutes les méthodes. Pour savoir ce qui va être écrit ou supprimé, lisez `context`.
+
+**Après l'écriture**, `data` contient ce que la méthode rend, sauf pour `deleteEdge()`, ses deux raccourcis et `truncate()` :
+
+| Ce que j'écris | Signal | Ce que contient `data` |
+|---|---|---|
+| `insert()` | `afterInsert` | le document créé |
+| `update()` ou `replace()`, avec une clé connue | `afterUpdate` ou `afterReplace` | le document modifié ; avec `Arango::RETURN => Clause::OLD`, le document tel qu'il était avant |
+| `update()` ou `replace()`, avec une clé inconnue | `afterUpdate` ou `afterReplace` | `null` |
+| `update()` avec `KEY => 'city'` , `VALUE => 'Lyon'` | `afterUpdate` | **un seul** document, alors qu'Alice et Bob sont modifiés |
+| `upsert()` ou `repsert()` | `afterUpsert` | le document écrit ; avec `Clause::WITH_STATUS`, un objet qui contient `doc` et `type` |
+| `arrayInsert()`, `arrayRemove()`, `arrayMove()`, `arrayReorder()`, `arrayUpdate()` (voir [Champs-tableaux](db/arrays.md#signaux)) | `afterUpdate` | le document modifié, ou `null` s'il n'existe pas |
+| `delete()` avec `VALUE => 'alice'` | `afterDelete` | le document supprimé |
+| `delete()` avec `VALUE => 'inconnu'`, ou sans valeur | `afterDelete` | `null` |
+| `delete()` avec `VALUE => [ 'alice' , 'bob' ]` | `afterDelete` | la liste des documents supprimés, même s'il n'y en a qu'un ; une liste vide s'il n'y en a aucun |
+| `delete()` avec `KEY => 'city'` , `VALUE => 'Lyon'` | `afterDelete` | la liste d'Alice et de Bob ; le document s'il n'y en a qu'un ; `null` s'il n'y en a aucun |
+| `truncate()` | `afterTruncate` | `null` : le signal ne dit pas quels documents ont disparu |
+| `insertEdge()` | `afterInsert` | le lien créé |
+| `deleteEdge()`, `deleteEdgeFrom()`, `deleteEdgeTo()`, `deleteEdges()` | `afterDelete` | **toujours une liste**, même vide, même quand la méthode ne rend qu'un lien |
+
+Les deux signaux partent aussi quand l'écriture n'a rien changé, par exemple avec une clé inconnue.
+
+### Quand un signal ne part pas
+
+Une écriture qui échoue n'émet pas de signal `after…`. Le signal `before…`, lui, est souvent déjà parti :
+
+| Ce qui arrive | `before…` | `after…` |
+|---|---|---|
+| L'écriture passe, même sans rien changer | émis | émis |
+| La base refuse l'écriture : une clé déjà prise, par exemple | émis | non |
+| `insert()` ou `update()` est appelée sans document | émis | non |
+| `deleteEdges()` est appelée avec une liste vide | émis | non |
+| `truncate()` rend `false` : la collection n'a pas été vidée | émis | non |
+| `insertEdge()` trouve un lien qui existe déjà | non | non |
+| `deleteEdge()` est appelée sans document ni condition | non | non |
+
+Ne comptez donc pas sur `before…` pour savoir qu'une écriture a eu lieu : seul `after…` le dit.
+
+### Les écritures qui ne préviennent personne
+
+Quelques écritures n'émettent **aucun** signal :
+
+| Écriture | Ce qu'elle fait |
+|---|---|
+| `updateMany()` | modifie plusieurs documents, tous ou aucun |
+| `updateDate()` | met une date à jour |
+| `arrayPurgeRef()` | retire une valeur des listes de toute la collection |
+| votre propre requête AQL | tout ce que vous écrivez avec `getDocuments()` ou ses voisines |
+
+Après l'une d'elles, c'est à vous de faire ce que l'écouteur aurait fait. Une requête AQL qui supprime Alice laisse ses liens en place, et un service déclaré dans [`Arango::INVALIDATES`](#invalider-les-caches-dépendants-arangoinvalidates) garde ses anciennes valeurs.
+
+Un signal ne sort pas non plus du modèle qui l'émet. Un autre programme, ou un second modèle créé sur la même collection, n'entend rien.
 
 ## Connecter un écouteur
 
-Un écouteur est n'importe quel *callable* connecté via `connect()`. Il reçoit la notice et lit ses propriétés publiques.
+Un écouteur est une fonction branchée sur un signal avec `connect()`. Elle reçoit la notice.
+
+**La situation.** On veut garder une trace de chaque utilisateur supprimé.
 
 ```php
+use oihana\arango\db\enums\AQL ;
 use oihana\arango\enums\Arango ;
 use oihana\arango\models\Documents ;
 use oihana\models\notices\AfterDelete ;
 
-$users = new Documents( $container , [ AQL::COLLECTION => 'users' , /* … */ ] ) ;
+$users = new Documents( $container , [ AQL::COLLECTION => 'users' ] ) ;
 
-// Aucun initialize*Signals() à appeler : le modèle l'a déjà fait.
-$users->afterDelete?->connect( function( AfterDelete $notice )
+$users->afterDelete?->connect( function( AfterDelete $notice ) use ( $logger )
 {
-    // $notice->data    : ce que delete() rend — un document, une liste, ou null (voir plus bas)
-    // $notice->target  : le modèle émetteur ($users)
-    // $notice->context : le tableau $init passé à delete()
-    // $notice->type    : NoticeType::AFTER_DELETE ('afterDelete')
+    // un document, une liste ou null : on en fait toujours une liste
+    $deleted = is_array( $notice->data ) ? $notice->data : array_filter( [ $notice->data ] ) ;
 
-    $this->logger?->info( 'Utilisateurs supprimés : ' . json_encode( $notice->data ) ) ;
+    foreach ( $deleted as $user )
+    {
+        $logger->info( 'Utilisateur supprimé : ' . $user->_key ) ;
+    }
 } ) ;
 
-$users->delete( [ Arango::KEY => Schema::_KEY , Arango::VALUE => 'alice' ] ) ;
+$users->delete( [ Arango::VALUE => 'alice' ] ) ; // « Utilisateur supprimé : alice »
 ```
 
-L'écouteur reçoit dans `$notice->data` exactement ce que `delete()` rend. Un écouteur doit donc accepter un document **et** une liste :
+Les écouteurs sont appelés dans l'ordre où ils ont été branchés. Deux réglages de `connect()` changent cela :
 
-| Ce que j'écris | Ce qui est supprimé | Ce que l'écouteur reçoit |
-|---|---|---|
-| `Arango::VALUE => 'alice'` | un utilisateur | le document |
-| `Arango::VALUE => 'inconnu'` | rien | `null` |
-| `Arango::VALUE => [ 'alice' , 'bob' ]` | deux utilisateurs | la liste des deux |
-| `Arango::VALUE => [ 'inconnu' , 'absent' ]` | rien | une liste vide |
-| `Arango::KEY => 'city' , Arango::VALUE => 'Lyon'` | tous les utilisateurs de Lyon | le document s'il n'y en a qu'un, leur liste s'il y en a plusieurs, `null` s'il n'y en a aucun |
+| Réglage | Ce qu'il fait |
+|---|---|
+| `priority: 10` | L'écouteur passe avant ceux dont la priorité est plus petite. Elle vaut `0` par défaut. |
+| `autoDisconnect: true` | L'écouteur est appelé une seule fois, puis retiré. |
 
-> **Priorités, écouteur unique, nettoyage.** `connect()` accepte une `priority` (la plus haute s'exécute en premier) et un indicateur `autoDisconnect` (retiré après le premier appel). Pour tout démonter, `release*Signals()`. Détails dans l'amont [Signals & notices](https://github.com/BcommeBois/oihana-php-models/blob/main/wiki/fr/signals-notices.md#priorités-écouteurs-uniques-et-nettoyage).
+Le détail de ces réglages est dans la documentation d'`oihana/php-models`, [Signals & notices](https://github.com/BcommeBois/oihana-php-models/blob/main/wiki/fr/signals-notices.md#priorités-écouteurs-uniques-et-nettoyage).
+
+### Refuser une écriture
+
+Un écouteur `before…` empêche l'écriture en levant une exception. Rien n'est écrit, et l'appelant reçoit l'exception.
+
+**La situation.** Le compte d'Alice ne doit jamais être supprimé.
+
+```php
+use oihana\models\notices\BeforeDelete ;
+
+$users->beforeDelete?->connect( function( BeforeDelete $notice )
+{
+    if ( in_array( 'alice' , (array) ( $notice->context[ Arango::VALUE ] ?? [] ) , true ) )
+    {
+        throw new DomainException( 'Ce compte ne peut pas être supprimé.' ) ;
+    }
+} ) ;
+
+$users->delete( [ Arango::VALUE => 'alice' ] ) ;             // DomainException : Alice est toujours là
+$users->delete( [ Arango::VALUE => [ 'alice' , 'bob' ] ] ) ; // DomainException : Bob aussi
+```
+
+⚠ L'écouteur ne voit que la **demande**, pas les documents qu'elle vise. Avec `Arango::KEY => 'city'` et `Arango::VALUE => 'Lyon'`, rien ne dit qu'Alice est concernée, et elle serait supprimée. Pour une règle qui doit toujours tenir, ajoutez une [condition](models/writing.md#delete--supprimer-des-documents) à la suppression, ici `doc._key != "alice"`.
+
+### Quand un écouteur échoue
+
+**La situation.** Un écouteur de `afterDelete` envoie un courriel, et le serveur de courriel est en panne.
+
+| Ce qui arrive | Conséquence |
+|---|---|
+| Alice est déjà supprimée | L'écriture n'est pas annulée. |
+| L'exception remonte jusqu'à l'appelant | `delete()` ne rend rien, et l'appelant croit que la suppression a échoué. |
+| Les écouteurs suivants ne sont pas appelés | Si le modèle des liens en fait partie, les liens d'Alice restent, cassés. Un cache à vider ne l'est pas. |
+
+Attrapez donc l'erreur dans l'écouteur quand l'écriture ne dépend pas de lui :
+
+```php
+$users->afterDelete?->connect( function( AfterDelete $notice ) use ( $mailer , $logger )
+{
+    try
+    {
+        $mailer->send( 'Un compte a été supprimé.' ) ;
+    }
+    catch ( Throwable $error )
+    {
+        $logger->error( $error->getMessage() ) ;
+    }
+} ) ;
+```
+
+### Les pièges
+
+- **Un signal ne retient pas un objet.** Avec `connect( [ $service , 'onDelete' ] )`, le signal n'empêche pas PHP de détruire `$service`. Si plus rien d'autre ne le garde, il n'entend plus rien, sans erreur. Une fonction anonyme, elle, est gardée.
+- **Le document de `data` est celui que la méthode rend.** Si l'écouteur y change un attribut, l'appelant reçoit ce changement, mais la base ne l'a pas.
+- **Changer `context` ne change pas l'écriture.** L'écouteur reçoit une copie du tableau. Un document passé sous forme d'objet fait exception : le modifier change ce qui est écrit.
+- **Écoutez le bon modèle.** Deux modèles créés sur la même collection ont chacun leurs signaux. Demandez toujours le modèle au conteneur, qui rend le même à chaque fois.
 
 ## La cascade de suppression
 
-C'est l'effet de bord clé du framework, et la réponse à *« comment vider d'autres collections/edges automatiquement quand je supprime un document ? »*.
+C'est la réponse à la question « comment supprimer aussi ce qui dépend d'un document ? ».
 
-Quand on `delete()` un **sommet** (un `Documents` qui sert de vertex), son signal `afterDelete` est intercepté par les modèles `Edges` qui le référencent. La cascade procède en **deux couches** :
+Un modèle `Edges` range les liens entre deux collections : voir [Les liens entre documents](models/edges.md). Il écoute le signal `afterDelete` des modèles de ses deux côtés. Quand un document disparaît, il agit en **deux couches** : il supprime ses liens, puis, si vous le demandez, les documents qui se trouvaient à l'autre bout.
 
 ### Couche 1 — purge automatique des arêtes
 
-**Active dès que le modèle `Edges` est chargé.** Un modèle `Edges` reçoit ses sommets `from` (source, `_from`) et `to` (cible, `_to`) à la construction. Au câblage (`initializeFrom()` / `initializeTo()`), l'`Edges` **s'abonne** au signal `afterDelete` de chaque sommet :
-
-```php
-// EdgesFromTrait::registerFrom() — abonnement automatique
-$this->from->afterDelete->connect( [ $this , 'onDeleteVertex' ] ) ;
-```
-
-Quand le sommet est supprimé, `onDeleteVertex()` appelle [`deleteEdges()`](models/edges.md#deleteedges--supprimer-tous-les-liens-dun-document), qui retire **toutes les arêtes touchant ce sommet** — côté `_from` **et** côté `_to`. Résultat : aucune arête ne pointe plus vers un document supprimé.
+**La situation.** Alice a deux rôles. On la supprime, et aucun lien ne doit continuer à la désigner.
 
 ```php
 use oihana\arango\db\enums\AQL ;
+use oihana\arango\enums\Arango ;
 use oihana\arango\models\Edges ;
 
 $userHasRoles = new Edges( $container ,
 [
     AQL::COLLECTION => 'user_has_roles' ,
-    AQL::FROM       => $users ,   // sommet source
-    AQL::TO         => $roles ,   // sommet cible
+    AQL::FROM       => $users , // le modèle des documents de départ
+    AQL::TO         => $roles , // le modèle des documents d'arrivée
 ]) ;
 
-$users->delete( [ AQL::VALUE => 'alice' ] ) ;
-// → toutes les arêtes user_has_roles partant de (ou pointant vers) 'alice' sont supprimées.
-//   Les documents 'roles' liés, eux, restent intacts (voir couche 2).
+$users->delete( [ Arango::VALUE => 'alice' ] ) ;
+// Alice et ses deux liens sont supprimés. Les rôles admin et editor restent.
 ```
 
-**Charger le modèle des arêtes avant de supprimer.** Un conteneur ne crée un modèle que lorsqu'on le lui demande. Si personne n'a encore demandé `user_has_roles`, ce modèle n'écoute rien : Alice est supprimée et ses arêtes restent. Pour l'éviter, le modèle du sommet nomme ses arêtes dans `AQL::EDGES` ; `delete()` les charge avant de supprimer :
+1. À sa construction, `$userHasRoles` se branche sur le signal `afterDelete` de `$users` et de `$roles`.
+2. `$users` supprime Alice, puis émet `afterDelete`.
+3. `$userHasRoles` reçoit la notice, et appelle [`deleteEdges()`](models/edges.md#deleteedges--supprimer-tous-les-liens-dun-document) : tous les liens qui partent d'Alice, ou qui arrivent à elle, sont supprimés en une requête.
+4. `$userHasRoles` émet à son tour `beforeDelete` et `afterDelete`, avec la liste des liens supprimés.
+
+La cascade suit tous les documents supprimés. `delete()` avec `Arango::KEY => 'city'` et `Arango::VALUE => 'Lyon'` supprime Alice, Bob, et leurs trois liens.
+
+#### Charger le modèle des liens avant de supprimer
+
+Un conteneur ne crée un modèle que lorsqu'on le lui demande. Tant que personne n'a demandé `user_has_roles`, ce modèle n'existe pas, et il n'écoute rien.
+
+| Ce que déclare le modèle `users` | `user_has_roles` est déjà créé | Les liens d'Alice |
+|---|---|---|
+| rien | oui | supprimés |
+| rien | non | **ils restent, cassés** |
+| `AQL::EDGES => [ AQL::RESOLVE => [ 'user_has_roles' ] ]` | oui ou non | supprimés |
+| `AQL::EDGES => [ 'roles' => [ AQL::MODEL => 'user_has_roles' ] ]` | oui ou non | supprimés |
+
+Dans les deux derniers cas, le modèle `users` nomme ses liens. `delete()` demande alors leur modèle au conteneur avant de supprimer :
 
 ```php
 $users = new Documents( $container ,
@@ -139,7 +268,15 @@ $users = new Documents( $container ,
 ]) ;
 ```
 
-`AQL::RESOLVE` sert aux arêtes que le document n'affiche pas. Une relation déjà déclarée dans `AQL::EDGES`, avec son `AQL::MODEL`, est chargée de la même façon.
+`AQL::RESOLVE` sert aux liens que le document n'affiche pas. Une relation que le document affiche est déjà dans `AQL::EDGES`, avec son `AQL::MODEL` : il n'y a rien à ajouter.
+
+#### Les pièges
+
+- **Déclarez les liens des deux côtés.** `users` nomme ses liens pour la suppression d'un utilisateur. Pour la suppression d'un rôle, c'est le modèle `roles` qui doit les nommer.
+- **`AQL::RESOLVE` attend une liste.** Un texte seul est ignoré, sans erreur.
+- **Un identifiant mal écrit est ignoré, sans erreur.** Les liens restent. [`countBrokenEdges()`](models/edges.md#countbrokenedges--compter-les-liens-cassés) compte les liens qui ne mènent plus nulle part : vérifiez avec elle.
+- **La classe du modèle doit garder `_key`.** La cascade lit la clé dans le document supprimé. Si la classe donnée dans `AQL::SCHEMA` n'a pas cet attribut, les liens restent.
+- **`truncate()` ne cascade pas**, ni les [écritures qui ne préviennent personne](#les-écritures-qui-ne-préviennent-personne).
 
 ### Couche 2 — purge dirigée des documents liés (`Purge`)
 
@@ -184,7 +321,11 @@ $webAPI->delete( [ AQL::VALUE => 'documents-api' ] ) ;
 
 > **Le sens est résolu au moment de la suppression.** `onDeleteVertex()` compare le `target` du signal (le sommet réellement supprimé) à `from` / `to`, puis n'applique la purge que dans le sens autorisé. Un `Purge::OUTBOUND` ne purge donc *jamais* les `from` quand c'est un `to` qui est supprimé.
 
-> **La purge des sommets est récursive par construction.** Elle s'effectue via un `delete()` sur le modèle de l'autre bout — qui émet à son tour son propre `afterDelete`. Si ce modèle est lui-même la source d'autres arêtes en cascade, la suppression se propage. Attention aux **cycles** de purge (voir pièges).
+> **La purge des sommets est récursive par construction.** Elle s'effectue via un `delete()` sur le modèle de l'autre bout — qui émet à son tour son propre `afterDelete`. Si ce modèle est lui-même la source d'autres arêtes en cascade, la suppression se propage de proche en proche.
+
+> ⚠️ **La purge ne regarde pas si le document sert encore.** Avec `Purge::OUTBOUND` sur les liens entre utilisateurs et rôles, supprimer Bob supprime le rôle `admin`, et Alice le perd aussi. N'employez la purge que pour des documents qui appartiennent à un seul autre, comme les sessions d'un compte.
+
+> **Supprimer un lien ne purge rien.** La purge suit la suppression d'un **document**. `deleteEdge()` et `deleteEdges()` retirent des liens, et laissent les documents des deux bouts.
 
 ## Exemple de bout en bout
 
@@ -250,7 +391,7 @@ Le câblage est **automatique** : `Documents` compose `InvalidatesOnWriteTrait` 
 
 Les **six** signaux `after*` d'écriture sont branchés sur la même closure : `afterDelete`, `afterInsert`, `afterReplace`, `afterTruncate`, `afterUpdate` et `afterUpsert`. Toutes ces écritures comptent comme « la collection a bougé » : un ensemble dérivé n'a aucune raison de survivre à l'une plus qu'à l'autre.
 
-> ⚠️ **Quatre écritures ne vident pas le cache, c'est à vous de le faire.** `updateMany()`, `updateDate()` et `arrayPurgeRef()` n'émettent aucun signal, et une requête AQL lancée à la main non plus. Appelez alors `invalidate()` sur le service après l'écriture.
+> ⚠️ **Les [écritures qui ne préviennent personne](#les-écritures-qui-ne-préviennent-personne) ne vident pas le cache, c'est à vous de le faire.** Appelez alors `invalidate()` sur le service après l'écriture.
 
 > ⚠️ **Dans une transaction, videz le cache une seconde fois, après la validation.** Le signal part dès l'écriture, avant que les autres la voient : une lecture faite entre-temps remet en cache les anciennes données.
 

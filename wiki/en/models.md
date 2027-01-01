@@ -335,7 +335,7 @@ CRUD operations go through lifecycle hooks consumable by subclassing or controll
 
 `beforeModelCall`/`afterModelCall` hooks come from the `ModelCallTrait` controller-side trait (cf. [Slim controllers](controllers/README.md)). The `afterDelete` signal comes from the [`oihana/php-signals`](getting-started/dependencies.md#oihanaphp-signals) *bus*.
 
-> The table above only shows `afterDelete`; the models actually expose **6 signal pairs** (`before*`/`after*` for insert, update, replace, upsert, delete, truncate) and a **directional delete cascade** (edge purge + linked-document purge `Purge::INBOUND`/`OUTBOUND`/`BOTH`). All of it is detailed in [Signals & cascade](lifecycle-signals-cascade.md).
+> The table above only shows `afterDelete`; the models actually expose **6 signal pairs** (`before*`/`after*` for insert, update, replace, upsert, delete, truncate) and a **directional delete cascade** (edge purge + linked-document purge `Purge::INBOUND`/`OUTBOUND`/`BOTH`). All of it is detailed in [Signals & cascade](lifecycle-signals-cascade.md): [what a listener receives](lifecycle-signals-cascade.md#what-a-listener-receives), how to [refuse a write](lifecycle-signals-cascade.md#refusing-a-write), and the [writes that tell nobody](lifecycle-signals-cascade.md#the-writes-that-tell-nobody).
 
 ## See also
 

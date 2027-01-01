@@ -109,7 +109,7 @@ For details (instantiating the `ArangoDB` client, query options, projection, edg
 - [Reading documents](models/reading.md) — read, count and sum up documents: the query of each method, what it returns, its options and its pitfalls.
 - [Writing documents](models/writing.md) — create, change, replace and delete documents: the query of each method, what it returns, and its pitfalls.
 - [The links between documents](models/edges.md) — create, read, count and delete the links of an `Edges` model: the query of each method, what it returns, and its pitfalls.
-- [Signals & cascade](lifecycle-signals-cascade.md) — the 6 lifecycle signals (`before*`/`after*`), the delete cascade (automatic edge purge + directional purge of linked documents `Purge::INBOUND`/`OUTBOUND`/`BOTH`) and the invalidation of dependent caches on write (`Arango::INVALIDATES`).
+- [Signals & cascade](lifecycle-signals-cascade.md) — the 6 lifecycle signals (`before*`/`after*`), what a listener receives, the writes that tell nobody, the delete cascade (automatic edge purge + directional purge of linked documents `Purge::INBOUND`/`OUTBOUND`/`BOTH`) and the invalidation of dependent caches on write (`Arango::INVALIDATES`).
 - [Field projection](projection.md) — `Field::SKINS`, `AQL::SKIN_FIELDS`, `AQL::REQUIRES`, `Field::ALTERS`, authorizer wired automatically by the base.
 - [Edge and join projection](edges-joins-projection.md) — `AQL::EDGES`, `AQL::JOINS`, hierarchical traversals, `Filter::WRAP`, `AQL::SKIN` (cycles).
 - [Indexes and collection management](indexes.md) — `CollectionManagementTrait`, index types (`Persistent`, `TTL`, `Geo`, `MDI`, `Vector`).

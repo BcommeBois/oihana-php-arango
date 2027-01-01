@@ -335,7 +335,7 @@ Les opérations CRUD passent par des hooks de cycle de vie consommables par sous
 
 Les hooks `beforeModelCall`/`afterModelCall` viennent du trait `ModelCallTrait` côté contrôleur (cf. [Contrôleurs Slim](controllers/README.md)). Le signal `afterDelete` vient du *bus* [`oihana/php-signals`](getting-started/dependencies.md#oihanaphp-signals).
 
-> Le tableau ci-dessus ne montre que `afterDelete` ; les modèles exposent en réalité **6 paires** de signaux (`before*`/`after*` pour insert, update, replace, upsert, delete, truncate) et une **cascade de suppression dirigée** (purge des arêtes + purge des documents liés `Purge::INBOUND`/`OUTBOUND`/`BOTH`). Tout est détaillé dans [Signaux & cascade](lifecycle-signals-cascade.md).
+> Le tableau ci-dessus ne montre que `afterDelete` ; les modèles exposent en réalité **6 paires** de signaux (`before*`/`after*` pour insert, update, replace, upsert, delete, truncate) et une **cascade de suppression dirigée** (purge des arêtes + purge des documents liés `Purge::INBOUND`/`OUTBOUND`/`BOTH`). Tout est détaillé dans [Signaux & cascade](lifecycle-signals-cascade.md) : [ce que reçoit un écouteur](lifecycle-signals-cascade.md#ce-que-reçoit-un-écouteur), comment [refuser une écriture](lifecycle-signals-cascade.md#refuser-une-écriture), et les [écritures qui ne préviennent personne](lifecycle-signals-cascade.md#les-écritures-qui-ne-préviennent-personne).
 
 ## Voir aussi
 

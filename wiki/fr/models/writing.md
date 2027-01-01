@@ -297,7 +297,7 @@ $users->updateMany
 
 ### Les pièges
 
-- **Aucun écouteur n'est prévenu.** Les services déclarés dans [`Arango::INVALIDATES`](../lifecycle-signals-cascade.md) ne le sont pas non plus : appelez leur `invalidate()` après l'écriture.
+- **Aucun écouteur n'est prévenu**, comme pour [d'autres écritures](../lifecycle-signals-cascade.md#les-écritures-qui-ne-préviennent-personne). Les services déclarés dans [`Arango::INVALIDATES`](../lifecycle-signals-cascade.md) ne le sont pas non plus : appelez leur `invalidate()` après l'écriture.
 - **Les relations ne sont pas écrites.** La méthode change les attributs des documents, rien d'autre.
 - **`ignoreErrors: true` annule la promesse.** Avec cette option, un document introuvable est passé, et les autres sont modifiés.
 - **Sur plusieurs serveurs, la promesse a une limite.** Quand une collection est répartie en plusieurs morceaux (*shards*), une partie des documents peut être écrite et pas l'autre.
@@ -737,6 +737,6 @@ PHP lit `{}` et `[]` comme le même tableau vide. Un champ qui vaut `{}` dans la
 - [Modèles `Documents` et `Edges`](../models.md) — déclarer un modèle.
 - [Lire des documents](reading.md) — lire, compter et résumer des documents.
 - [Les liens entre documents](edges.md) — créer, lire et supprimer les liens d'un modèle `Edges`.
-- [Signaux & cascade](../lifecycle-signals-cascade.md) — brancher un écouteur, et ce qui arrive aux liens quand un document est supprimé.
+- [Signaux & cascade](../lifecycle-signals-cascade.md) — brancher un écouteur, refuser une écriture, et ce qui arrive aux liens quand un document est supprimé.
 - [Champs-tableaux](../db/arrays.md) — écrire un seul élément d'une liste.
 - [Payloads](../controllers/payloads.md) — ce qu'un contrôleur accepte d'écrire à partir d'une requête HTTP.

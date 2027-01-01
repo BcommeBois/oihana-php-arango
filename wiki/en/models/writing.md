@@ -297,7 +297,7 @@ $users->updateMany
 
 ### The pitfalls
 
-- **No listener is told.** Neither are the services declared in [`Arango::INVALIDATES`](../lifecycle-signals-cascade.md): call their `invalidate()` after the write.
+- **No listener is told**, as for [other writes](../lifecycle-signals-cascade.md#the-writes-that-tell-nobody). Neither are the services declared in [`Arango::INVALIDATES`](../lifecycle-signals-cascade.md): call their `invalidate()` after the write.
 - **The relations are not written.** The method changes the attributes of the documents, nothing else.
 - **`ignoreErrors: true` cancels the promise.** With this option, a document that is not found is skipped, and the others are changed.
 - **On several servers, the promise has a limit.** When a collection is split into several pieces (*shards*), some of the documents may be written and not the others.
@@ -737,6 +737,6 @@ PHP reads `{}` and `[]` as the same empty array. A field that holds `{}` in the 
 - [`Documents` and `Edges` models](../models.md) — declare a model.
 - [Reading documents](reading.md) — read, count and sum up documents.
 - [The links between documents](edges.md) — create, read and delete the links of an `Edges` model.
-- [Signals & cascade](../lifecycle-signals-cascade.md) — connect a listener, and what happens to the links when a document is deleted.
+- [Signals & cascade](../lifecycle-signals-cascade.md) — connect a listener, refuse a write, and what happens to the links when a document is deleted.
 - [Array fields](../db/arrays.md) — write a single item of a list.
 - [Payloads](../controllers/payloads.md) — what a controller accepts to write from an HTTP request.
