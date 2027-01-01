@@ -182,6 +182,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **`injectFilter()` takes every form of `alt`.** It accepted a text alone : a list (`[ 'left' , 3 ]`) and a chain signed with
+  `trustedAlt()`, the call the filter page showed, stopped on a `TypeError`, and `injectFilters()` did the same. Both now take a name, a list, an
+  object for the two sides or a signed chain, as `injectFilterGroup()` already did. The parameters of a chain that is not signed are bound.
+  ⚠ A class that overrides the method widens the type of its `$alt`. See `UPGRADING.md`, point 75, and `wiki/{fr,en}/db/filter.md`.
 - **2027-01-01** — **One option is enough to name the vertices of a traversal.** `AQL::DOC_REF` was announced as the name of the vertex, and the
   traversal read `AQL::VERTEX_REF`. With one of them alone, `getVertices()` and `hasOutboundVertex()` answered a `404`, and `countVertices()`
   did not read `AQL::DOC_REF`. Either one now names the vertex in the whole query, in these methods and their shortcuts, and `AQL::VERTEX_REF` is

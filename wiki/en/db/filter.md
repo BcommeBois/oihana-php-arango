@@ -370,13 +370,27 @@ The server reads the sentence first — the grammar is fixed at that point — a
 |---|---|
 | `alt:["like","doc.pattern"]` | looks for the **text** `doc.pattern`, not the field |
 
-Comparing a field to another field is still possible — it is a model decision, not a request one. In code, sign the chain:
+Comparing a field to another field is still possible — it is a model decision, not a request one. In code, sign the chain with `trustedAlt()`.
+
+**The situation.** Each record holds a name and the pattern it must follow. Only the records whose name follows its pattern are wanted.
+
+| `_key` | `name` | `pattern` |
+|---|---|---|
+| `p1` | `Alice` | `A%` |
+| `p2` | `Bob` | `A%` |
 
 ```php
 use function oihana\arango\db\helpers\trustedAlt;
 
-$this->injectFilter( $init , 'name' , $v , alt: trustedAlt( [ 'like' , 'doc.pattern' ] ) ) ;
+$this->injectFilter( $init , 'name' , true , alt: trustedAlt( [ 'like' , 'doc.pattern' ] ) ) ;
+// FILTER LIKE(doc.name,doc.pattern) == @value   → p1
 ```
+
+`like` answers `true` or `false`: the value to compare is therefore `true`. With `false`, you get `p2`.
+
+`alt` takes here every form of this page: `'lower'`, `[ 'left' , 3 ]`, a list of functions, or an object for both sides. Without a signature, their parameters are bound like those of a request.
+
+- ⚠ **Never sign a chain received from a client.** Its parameters would be written as they are in the query.
 
 A **list** and an **object** are bound like a text, whole: `["push",["a","b"]]` gives `PUSH(doc.tags,@q_482913)`.
 

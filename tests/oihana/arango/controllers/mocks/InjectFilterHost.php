@@ -3,6 +3,7 @@
 namespace tests\oihana\arango\controllers\mocks;
 
 use oihana\arango\controllers\traits\inject\InjectFilterTrait;
+use oihana\arango\db\helpers\AltChain;
 use oihana\arango\models\enums\filters\FilterComparator;
 
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -59,15 +60,15 @@ class InjectFilterHost extends InjectFilterParent
     /**
      * Public proxy for {@see InjectFilterTrait::injectFilter()}.
      *
-     * @param array       $init
-     * @param string      $key
-     * @param mixed       $value
-     * @param string      $op
-     * @param string|null $alt
+     * @param array                      $init
+     * @param string                     $key
+     * @param mixed                      $value
+     * @param string                     $op
+     * @param null|string|array|AltChain $alt
      *
      * @return void
      */
-    public function callInjectFilter( array &$init , string $key , mixed $value , string $op = FilterComparator::EQ , ?string $alt = null ) :void
+    public function callInjectFilter( array &$init , string $key , mixed $value , string $op = FilterComparator::EQ , null|string|array|AltChain $alt = null ) :void
     {
         $this->injectFilter( $init , $key , $value , $op , $alt ) ;
     }

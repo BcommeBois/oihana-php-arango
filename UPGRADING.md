@@ -765,6 +765,11 @@ One of the two is now enough in these methods and their neighbours, and `AQL::VE
 If a `getVertices()` gave `AQL::DOC_REF` the name of the **edge** to return the edges, write `AQL::RETURN => 'edge'` instead : it now fails, or
 returns the vertices when `AQL::VERTEX_REF` is given too.
 
+#### 75. `injectFilter()` takes every form of `alt`
+
+Nothing to do for a call. A class that overrides `injectFilter()` from a parent that uses `InjectFilterTrait` gives its `$alt` the same type, or PHP
+refuses the class : `null|string|array|AltChain $alt = null` in place of `?string $alt = null`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

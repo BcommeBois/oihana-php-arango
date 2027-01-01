@@ -371,13 +371,27 @@ Le serveur lit d'abord la phrase — la grammaire est figée à ce moment-là �
 |---|---|
 | `alt:["like","doc.pattern"]` | cherche le **texte** `doc.pattern`, pas le champ |
 
-Comparer un champ à un autre champ reste possible — c'est une décision de modèle, pas de requête. Côté code, on signe la chaîne :
+Comparer un champ à un autre champ reste possible — c'est une décision de modèle, pas de requête. Côté code, on signe la chaîne avec `trustedAlt()`.
+
+**La situation.** Chaque fiche range un nom et le modèle qu'il doit suivre. On ne veut que les fiches dont le nom suit son modèle.
+
+| `_key` | `name` | `pattern` |
+|---|---|---|
+| `p1` | `Alice` | `A%` |
+| `p2` | `Bob` | `A%` |
 
 ```php
 use function oihana\arango\db\helpers\trustedAlt;
 
-$this->injectFilter( $init , 'name' , $v , alt: trustedAlt( [ 'like' , 'doc.pattern' ] ) ) ;
+$this->injectFilter( $init , 'name' , true , alt: trustedAlt( [ 'like' , 'doc.pattern' ] ) ) ;
+// FILTER LIKE(doc.name,doc.pattern) == @value   → p1
 ```
+
+`like` répond `true` ou `false` : la valeur à comparer est donc `true`. Avec `false`, on obtient `p2`.
+
+`alt` accepte ici toutes les formes de cette page : `'lower'`, `[ 'left' , 3 ]`, une liste de fonctions, ou un objet pour les deux côtés. Sans signature, leurs paramètres sont liés comme ceux d'une requête.
+
+- ⚠ **Ne signez jamais une chaîne reçue d'un client.** Ses paramètres seraient écrits tels quels dans la requête.
 
 Une **liste** et un **objet** sont liés comme un texte, en entier : `["push",["a","b"]]` donne `PUSH(doc.tags,@q_482913)`.
 

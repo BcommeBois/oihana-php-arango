@@ -2,6 +2,7 @@
 
 namespace oihana\arango\controllers\traits\inject;
 
+use oihana\arango\db\helpers\AltChain;
 use oihana\arango\models\enums\filters\FilterComparator;
 use oihana\arango\models\enums\filters\FilterLogic;
 use oihana\arango\models\enums\filters\FilterParam;
@@ -52,15 +53,19 @@ trait InjectFilterTrait
      * The filter will be transparently merged with any user-provided URL filters
      * in `prepareFilter()` without appearing in the response URL.
      *
-     * @param array<string, mixed> &$init  The init array to enrich (passed by reference).
-     * @param string               $key    The field name to filter on.
-     * @param mixed                $value  The filter value.
-     * @param string               $op     The comparison operator (default: FilterComparator::EQ).
-     * @param string|null          $alt    Optional alteration function (e.g., 'lower', 'length').
+     * `$alt` takes every form of the `alt` of a filter : a function (`'lower'`), a function and its parameters
+     * (`[ 'left' , 3 ]`), a list of them, or an object with one chain per side. The parameters are bound as values.
+     * A chain signed with {@see \oihana\arango\db\helpers\trustedAlt()} names another attribute of the document.
+     *
+     * @param array<string, mixed>       &$init The init array to enrich (passed by reference).
+     * @param string                     $key   The field name to filter on.
+     * @param mixed                      $value The filter value.
+     * @param string                     $op    The comparison operator (default: FilterComparator::EQ).
+     * @param null|string|array|AltChain $alt   Optional alteration of the field, and of the value.
      *
      * @return void
      */
-    protected function injectFilter( array &$init , string $key , mixed $value , string $op = FilterComparator::EQ , ?string $alt = null ) :void
+    protected function injectFilter( array &$init , string $key , mixed $value , string $op = FilterComparator::EQ , null|string|array|AltChain $alt = null ) :void
     {
         $filter =
         [

@@ -20,7 +20,8 @@ namespace oihana\arango\db\helpers;
  * use function oihana\arango\db\helpers\trustedAlt;
  *
  * // Compare a field to another field — impossible from a request, on purpose.
- * $this->injectFilter( $init , 'name' , $v , alt: trustedAlt( [ 'like' , 'doc.pattern' ] ) ) ;
+ * // `like` answers true or false : the value says which of the two is kept.
+ * $this->injectFilter( $init , 'name' , true , alt: trustedAlt( [ 'like' , 'doc.pattern' ] ) ) ;
  * ```
  *
  * @param mixed $chain The chain, in any of the `alt` notations.

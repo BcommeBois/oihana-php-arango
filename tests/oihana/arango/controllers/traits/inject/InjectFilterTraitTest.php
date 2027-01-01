@@ -16,6 +16,8 @@ use PHPUnit\Framework\TestCase;
 
 use tests\oihana\arango\controllers\mocks\InjectFilterHost;
 
+use function oihana\arango\db\helpers\trustedAlt;
+
 /**
  * Coverage for {@see InjectFilterTrait}: programmatic filter injection and the
  * `prepareFilter()` override that transparently merges URL filters with the
@@ -56,6 +58,21 @@ class InjectFilterTraitTest extends TestCase
         $this->assertCount( 2 , $filters ) ;
         $this->assertSame( 'lower' , $filters[ 0 ][ FilterParam::ALT ] ) ;
         $this->assertArrayNotHasKey( FilterParam::ALT , $filters[ 1 ] ) ;
+    }
+
+    /**
+     * The chain is kept as it is given : a signature lost here would bind the field it names as a text.
+     */
+    public function testTheAltIsAListOrASignedChain() :void
+    {
+        $host = new InjectFilterHost() ;
+        $init = [] ;
+        $alts = [ [ 'left' , 3 ] , trustedAlt( [ 'like' , 'doc.pattern' ] ) ] ;
+
+        $host->callInjectFilter ( $init , 'name' , 'Ali' , alt : $alts[ 0 ] ) ;
+        $host->callInjectFilters( $init , [ [ FilterParam::KEY => 'name' , FilterParam::VAL => true , FilterParam::ALT => $alts[ 1 ] ] ] ) ;
+
+        $this->assertSame( $alts , array_column( $host->callPrepareFilter( $init ) , FilterParam::ALT ) ) ;
     }
 
     public function testInjectFiltersAddsEachDefinition() :void
