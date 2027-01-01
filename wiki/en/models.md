@@ -125,7 +125,7 @@ The three notations, the permission gate and distance sorting `?near=` are detai
 | `replace( $init )` | `?object` | Full replacement. |
 | `upsert( $init )` | `?object` | Insert or update depending on existence. |
 | `repsert( $init )` | `?object` | Insert or replace depending on existence. |
-| `delete( $init )` | `null\|array\|object` | Document removal (cascade on *edges* if declared). |
+| `delete( $init )` | `null\|array\|object` | Removal of one or several documents (cascade on *edges* if declared). What is returned depends on what is deleted: see [Connecting a listener](lifecycle-signals-cascade.md#connecting-a-listener). |
 | `truncate()` | `bool` | Empties the collection. Returns `false` when it was not emptied. |
 | `stream( $init )` | `Generator` | Lazy iteration (useful for large volumes). |
 | `foundRows()` | `int` | *Full count* after a paginated `list`: the total of the last read **of this model**. The queries its alterations (`Alter::MAP`, `Alter::GET`…) run through other models do not change it. |

@@ -80,7 +80,7 @@ final class DocumentsCommandWriteActionsTest extends TestCase
     public function testDeleteRemovesASingleDocument() :void
     {
         $model = $this->model() ;
-        $model->objectResult = (object) [ '_key' => 'k1' ] ;
+        $model->documentsResult = [ (object) [ '_key' => 'k1' ] ] ;
 
         $output = new BufferedOutput() ;
         $this->command( $model )->callDelete( $this->input() , $output , [ 'k1' ] ) ;

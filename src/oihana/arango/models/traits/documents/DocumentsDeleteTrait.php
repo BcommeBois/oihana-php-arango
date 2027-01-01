@@ -51,6 +51,10 @@ trait DocumentsDeleteTrait
     /**
      * Deletes an document or a set of documents in the model.
      *
+     * With one value, it returns the deleted document, or `null` when nothing matched. When that value is shared by several
+     * documents (`Arango::KEY => 'shelf'`), they are all deleted and it returns their list. With several values, it always
+     * returns a list, empty when nothing matched. The `afterDelete` signal carries what the method returns.
+     *
      * @param array $init The optional setting definition :
      * - value (mixed) : The value of the key to identify the document to remove in the collection.
      * - key (string|null) : The key attribute to target (default _key)
@@ -129,7 +133,10 @@ trait DocumentsDeleteTrait
             // REMOVE { _key: doc.[_key] } IN @@collection
             // RETURN OLD
 
-            $result = $count == 1 ? $this->getObject( $query , $bindVars ) : $this->getDocuments( $query , $bindVars ) ;
+            $documents = $this->getDocuments( $query , $bindVars ) ;
+
+            // One value can match several documents when the key is shared : every one of them is returned and announced.
+            $result = $count === 1 && count( $documents ) < 2 ? ( $documents[ 0 ] ?? null ) : $documents ;
         }
 
         $this->afterDelete?->emit( new AfterDelete

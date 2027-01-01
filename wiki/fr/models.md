@@ -125,7 +125,7 @@ Détail des trois notations, du contrôle d'autorisation et du tri par distance 
 | `replace( $init )` | `?object` | Remplacement complet. |
 | `upsert( $init )` | `?object` | Insert ou update selon présence. |
 | `repsert( $init )` | `?object` | Insert ou replace selon présence. |
-| `delete( $init )` | `null\|array\|object` | Suppression d'un document (cascade *edges* si déclarés). |
+| `delete( $init )` | `null\|array\|object` | Suppression d'un ou de plusieurs documents (cascade *edges* si déclarés). Ce qui est rendu dépend de ce qui est supprimé : voir [Connecter un écouteur](lifecycle-signals-cascade.md#connecter-un-écouteur). |
 | `truncate()` | `bool` | Vide la collection. Rend `false` si elle n'a pas été vidée. |
 | `stream( $init )` | `Generator` | Itération paresseuse (utile pour gros volumes). |
 | `foundRows()` | `int` | *Full count* après une `list` paginée : le total de la dernière lecture **de ce modèle**. Les requêtes que lancent ses transformations (`Alter::MAP`, `Alter::GET`…) par d'autres modèles ne le changent pas. |

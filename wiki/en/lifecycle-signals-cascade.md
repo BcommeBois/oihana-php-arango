@@ -73,7 +73,7 @@ $users = new Documents( $container , [ AQL::COLLECTION => 'users' , /* … */ ] 
 // No initialize*Signals() to call: the model already did it.
 $users->afterDelete?->connect( function( AfterDelete $notice )
 {
-    // $notice->data    : the deleted document(s) (OLD), or null if nothing matched
+    // $notice->data    : what delete() returns — a document, a list, or null (see below)
     // $notice->target  : the emitting model ($users)
     // $notice->context : the $init array passed to delete()
     // $notice->type    : NoticeType::AFTER_DELETE ('afterDelete')
@@ -83,6 +83,16 @@ $users->afterDelete?->connect( function( AfterDelete $notice )
 
 $users->delete( [ Arango::KEY => Schema::_KEY , Arango::VALUE => 'alice' ] ) ;
 ```
+
+The listener receives in `$notice->data` exactly what `delete()` returns. A listener must therefore accept a document **and** a list:
+
+| What I write | What is deleted | What the listener receives |
+|---|---|---|
+| `Arango::VALUE => 'alice'` | one user | the document |
+| `Arango::VALUE => 'unknown'` | nothing | `null` |
+| `Arango::VALUE => [ 'alice' , 'bob' ]` | two users | the list of both |
+| `Arango::VALUE => [ 'unknown' , 'absent' ]` | nothing | an empty list |
+| `Arango::KEY => 'city' , Arango::VALUE => 'Lyon'` | every user of Lyon | the document if there is only one, their list if there are several, `null` if there is none |
 
 > **Priorities, single-shot listeners, cleanup.** `connect()` accepts a `priority` (highest runs first) and an `autoDisconnect` flag (removed after the first call). To tear everything down, `release*Signals()`. Details in the upstream [Signals & notices](https://github.com/BcommeBois/oihana-php-models/blob/main/wiki/en/signals-notices.md#priorities-one-shot-listeners-and-cleanup).
 

@@ -73,7 +73,7 @@ $users = new Documents( $container , [ AQL::COLLECTION => 'users' , /* … */ ] 
 // Aucun initialize*Signals() à appeler : le modèle l'a déjà fait.
 $users->afterDelete?->connect( function( AfterDelete $notice )
 {
-    // $notice->data    : le(s) document(s) supprimé(s) (OLD), ou null si rien n'a matché
+    // $notice->data    : ce que delete() rend — un document, une liste, ou null (voir plus bas)
     // $notice->target  : le modèle émetteur ($users)
     // $notice->context : le tableau $init passé à delete()
     // $notice->type    : NoticeType::AFTER_DELETE ('afterDelete')
@@ -83,6 +83,16 @@ $users->afterDelete?->connect( function( AfterDelete $notice )
 
 $users->delete( [ Arango::KEY => Schema::_KEY , Arango::VALUE => 'alice' ] ) ;
 ```
+
+L'écouteur reçoit dans `$notice->data` exactement ce que `delete()` rend. Un écouteur doit donc accepter un document **et** une liste :
+
+| Ce que j'écris | Ce qui est supprimé | Ce que l'écouteur reçoit |
+|---|---|---|
+| `Arango::VALUE => 'alice'` | un utilisateur | le document |
+| `Arango::VALUE => 'inconnu'` | rien | `null` |
+| `Arango::VALUE => [ 'alice' , 'bob' ]` | deux utilisateurs | la liste des deux |
+| `Arango::VALUE => [ 'inconnu' , 'absent' ]` | rien | une liste vide |
+| `Arango::KEY => 'city' , Arango::VALUE => 'Lyon'` | tous les utilisateurs de Lyon | le document s'il n'y en a qu'un, leur liste s'il y en a plusieurs, `null` s'il n'y en a aucun |
 
 > **Priorités, écouteur unique, nettoyage.** `connect()` accepte une `priority` (la plus haute s'exécute en premier) et un indicateur `autoDisconnect` (retiré après le premier appel). Pour tout démonter, `release*Signals()`. Détails dans l'amont [Signals & notices](https://github.com/BcommeBois/oihana-php-models/blob/main/wiki/fr/signals-notices.md#priorités-écouteurs-uniques-et-nettoyage).
 

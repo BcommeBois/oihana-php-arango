@@ -269,7 +269,7 @@ class DocumentsControllerWriteTest extends ControllerTestCase
     public function testDeleteByArgsIdReturnsDeletedKey() :void
     {
         $model = new MockDocuments( 'users' ) ;
-        $model->objectResult = (object) [ '_key' => 'k1' ] ; // single id → single OLD document
+        $model->documentsResult = [ (object) [ '_key' => 'k1' ] ] ; // single id → single OLD document
 
         $controller = $this->makeDocumentsController( $model ) ;
 
@@ -320,8 +320,8 @@ class DocumentsControllerWriteTest extends ControllerTestCase
     public function testDeletePassesTheRouteArgsToBothTheExistenceProbeAndTheDeleteInit() :void
     {
         $model = new RecordingDocuments( 'users' ) ;
-        $model->firstResult  = 1 ; // exist() → true
-        $model->objectResult = (object) [ '_key' => 'k1' ] ;
+        $model->firstResult     = 1 ; // exist() → true
+        $model->documentsResult = [ (object) [ '_key' => 'k1' ] ] ;
 
         $controller = $this->makeDocumentsController( $model ) ;
 
@@ -572,7 +572,7 @@ class DocumentsControllerWriteTest extends ControllerTestCase
     public function testDeleteRouteArgsOverrideAnyArgsAlreadyPresentInInit() :void
     {
         $model = new RecordingDocuments( 'users' ) ;
-        $model->objectResult = (object) [ '_key' => 'k1' ] ;
+        $model->documentsResult = [ (object) [ '_key' => 'k1' ] ] ;
 
         $controller = $this->makeDocumentsController( $model ) ;
 

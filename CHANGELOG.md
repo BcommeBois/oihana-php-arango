@@ -148,6 +148,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **`delete()` returns and announces every document it deletes.** With one value shared by several documents, as
+  `[ Arango::KEY => 'shelf' , Arango::VALUE => 's1' ]`, it deleted all of them, but returned the first one and gave it alone to the
+  `afterDelete` signal : the edges of the others stayed, leading to nothing. It now returns and announces their list. When one
+  document or none is deleted, and with several values, nothing changes. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/lifecycle-signals-cascade.md`.
 - **2027-01-01** — **The pages about the models say what the code does.** Examples that failed or did nothing are corrected :
   `repsert()` and its filter, a trait used on its own, the tree of a hierarchy, `explainList()`, the grouping by a date, a model
   built without its container. `Edges::purge()` does not exist, `AQL::PURGE` and `truncate()` do. The edges of a deleted

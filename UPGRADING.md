@@ -565,6 +565,14 @@ It carried the first removed edge, or `null`. It now carries the list of every r
 the signal of `deleteEdges()`. A listener connected to the `afterDelete` of an `Edges` model that reads `$notice->data->_from`
 has to go through the list. `CasbinPolicySync` and `UserMaxLevelResolver` already do. What the method returns does not change.
 
+#### 58. `delete()` returns a list when one value deletes several documents
+
+`$books->delete( [ Arango::KEY => 'shelf' , Arango::VALUE => 's1' ] )` deletes every book of the shelf. It returned the first one,
+and gave it alone to the `afterDelete` signal. When it deletes several documents, it now returns their list, and the signal carries
+it. Code that reads `$deleted->_key` or `$notice->data->_key` after such a call has to go through the list. A deletion by `_key`,
+or by any unique attribute, does not change. The edges left by the previous deletions are not removed :
+`command:arangodb doctor --edges` counts them.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking
