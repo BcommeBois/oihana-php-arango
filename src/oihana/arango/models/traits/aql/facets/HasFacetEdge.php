@@ -72,6 +72,8 @@ trait HasFacetEdge
      * ?facets={"location":"1234,5678"}   // linked to 1234 OR 5678
      * ?facets={"location":"-1234"}       // NOT linked to 1234        (LENGTH(...) == 0)
      * ?facets={"location":"1234,-5678"}  // linked to 1234 AND not linked to 5678
+     * ?facets={"location":{"op":"in","val":[1234,5678]}}  // linked to one of them
+     * ?facets={"location":{"op":"nin","val":[1234,5678]}} // linked to none of them   (LENGTH(...) == 0)
      * ```
      * Search several vertex fields with `like` (the former THESAURUS) :
      * ```php

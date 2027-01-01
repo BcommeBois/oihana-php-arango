@@ -179,6 +179,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **The `Facet::EDGE` and `Facet::JOIN` facets find documents with `in` and `nin`.** Like a `Facet::FIELD` facet, they
+  compared each value as if it were a list, which is never true. `in` now keeps the documents linked to one of the values, `nin`
+  those linked to none of them, as a leading `-` does : a document without any link is kept, and one linked to an excluded value is left
+  out even when it is linked elsewhere. ⚠️ A list given as a single value, `[["Lyon","Nantes"]]`, was the one form of `nin` that answered : it
+  kept the documents linked to a value outside the list, and now follows the same rule. Documented in `wiki/{fr,en}/db/facets.md`.
 - **2027-01-01** — **A `Facet::FIELD` facet finds documents with `in` and `nin`.** Each value was compared as if it were a list, so
   `{"city":{"op":"in","val":"Lyon,Nantes"}}` never returned a document, and neither did `nin`. The property is now compared to the list of
   the values : `in` keeps the documents that hold one of them, `nin` those that hold none. With `in`, a leading `-` excludes a value, as

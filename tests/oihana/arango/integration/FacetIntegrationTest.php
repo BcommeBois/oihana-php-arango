@@ -9,6 +9,7 @@ use oihana\arango\models\enums\filters\FilterParam ;
 
 use tests\oihana\arango\models\traits\aql\FacetTraitStub ;
 
+use PHPUnit\Framework\Attributes\DataProvider ;
 use PHPUnit\Framework\Attributes\Group ;
 
 /**
@@ -390,6 +391,66 @@ class FacetIntegrationTest extends IntegrationTestCase
         $facet  = [ AQL::COLLECTION => 'tags' , AQL::ARRAY => true , Facet::PROPERTY => 'tagIds' , AQL::FIELDS => 'label' ] ;
         $filter = $this->stub()->callJoin( 'tags' , 'PHP' , $binds , $facet , AQL::DOC ) ;
         $this->assertSame( [ 'p1' , 'p3' ] , $this->keys( 'posts' , $filter , $binds ) ) ;
+    }
+
+    // ---------------------------------------------------------------- EDGE and JOIN, one of several values or none of them
+
+    /**
+     * o1 is linked to Paris, o2 to Berlin, o3 to Paris and Lyon, o4 to Lyon. Nothing is linked to the documents of `things`.
+     *
+     * @return array<string, array{string, string, string, mixed, list<string>}>
+     */
+    public static function linkedMembership() :array
+    {
+        return
+        [
+            'in, one value'           => [ 'orgs'           , 'name' , 'in'  , 'Paris'                     , [ 'o1' , 'o3' ] ] ,
+            'in, a text'              => [ 'orgs'           , 'name' , 'in'  , 'Paris,Berlin'              , [ 'o1' , 'o2' , 'o3' ] ] ,
+            'in, a list'              => [ 'orgs'           , 'name' , 'in'  , [ 'Paris' , 'Berlin' ]      , [ 'o1' , 'o2' , 'o3' ] ] ,
+            'in, one excluded'        => [ 'orgs'           , 'name' , 'in'  , 'Lyon,-Paris'               , [ 'o4' ] ] ,
+            'in, numbers as keys'     => [ 'orgs'           , '_key' , 'in'  , [ 1234 ]                    , [ 'o1' , 'o3' ] ] ,
+            'in, several fields'      => [ 'orgs'           , '_key,name' , 'in' , [ 1234 , 'Berlin' ]     , [ 'o1' , 'o2' , 'o3' ] ] ,
+            'in, a list of a list'    => [ 'orgs'           , 'name' , 'in'  , [ [ 'Paris' , 'Berlin' ] ]  , [ 'o1' , 'o2' , 'o3' ] ] ,
+            'in, without a link'      => [ self::COLLECTION , 'name' , 'in'  , 'Paris'                     , [] ] ,
+
+            // o3 is linked to Lyon, but also to Paris : it is left out.
+            'nin, one value'          => [ 'orgs'           , 'name' , 'nin' , 'Paris'                     , [ 'o2' , 'o4' ] ] ,
+            'nin, a list'             => [ 'orgs'           , 'name' , 'nin' , [ 'Paris' , 'Berlin' ]      , [ 'o4' ] ] ,
+            'nin, a list of a list'   => [ 'orgs'           , 'name' , 'nin' , [ [ 'Paris' , 'Berlin' ] ]  , [ 'o4' ] ] ,
+            'nin, without a link'     => [ self::COLLECTION , 'name' , 'nin' , 'Paris'                     , [ 't1' , 't2' , 't3' ] ] ,
+        ] ;
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider( 'linkedMembership' )]
+    public function testEdgeOneOfSeveralValuesOrNoneOfThem( string $collection , string $fields , string $op , mixed $value , array $expected ) :void
+    {
+        $binds  = [] ;
+        $facet  = [ AQL::EDGE => 'orgs_places' , AQL::FIELDS => $fields ] ;
+        $filter = $this->stub()->callEdge( 'location' , [ FilterParam::OP => $op , FilterParam::VAL => $value ] , $binds , $facet , AQL::DOC ) ;
+
+        $this->assertSame( $expected , $this->keys( $collection , $filter , $binds ) ) ;
+    }
+
+    public function testJoinOneOfSeveralValuesOrNoneOfThem() :void
+    {
+        // p1 has an approved comment and a spam, p2 an approved one, p3 a pending one.
+        $facet = [ AQL::COLLECTION => 'comments' , AQL::KEY => 'postId' , Facet::PROPERTY => '_key' , AQL::FIELDS => 'status' ] ;
+
+        foreach
+        ([
+            [ 'in'  , 'spam,pending' , [ 'p1' , 'p3' ] ] ,
+            [ 'nin' , 'spam,pending' , [ 'p2' ] ] ,
+            [ 'nin' , 'approved'     , [ 'p3' ] ] ,
+        ]
+        as [ $op , $value , $expected ] )
+        {
+            $binds  = [] ;
+            $filter = $this->stub()->callJoin( 'comments' , [ FilterParam::OP => $op , FilterParam::VAL => $value ] , $binds , $facet , AQL::DOC ) ;
+            $this->assertSame( $expected , $this->keys( 'posts' , $filter , $binds ) , $op . ' ' . $value ) ;
+        }
     }
 
     // ---------------------------------------------------------------- JOIN_AGGREGATE (key-join)

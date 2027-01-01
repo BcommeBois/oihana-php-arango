@@ -298,6 +298,8 @@ traversal follows `AQL::DIRECTION` — `INBOUND` by default, see
 ?facets={"location":"1234,5678"}     // … == @0 || … == @1 …                            (linked to 1234 OR 5678)
 ?facets={"location":"-1234"}         // LENGTH(…) == 0                                  (NOT linked to 1234)
 ?facets={"location":"1234,-5678"}    // (LENGTH(…>0) && LENGTH(…==0))                   (linked to 1234 AND not to 5678)
+?facets={"location":{"op":"in","val":[1234,5678]}}   // … doc_location._key IN [@0,@1] … > 0    (linked to one of them)
+?facets={"location":{"op":"nin","val":[1234,5678]}}  // … doc_location._key IN [@0,@1] … == 0   (linked to none of them)
 ```
 **The type of the value counts**, as in a `FIELD` facet: a number of the JSON is compared to a number, a boolean to a
 boolean. The attributes ArangoDB writes itself (`_key`, `_id`, `_rev`, `_from`, `_to`) are always texts: a number sent
@@ -370,6 +372,7 @@ The join is `doc_join.<KEY> == doc.<PROPERTY>`.
 ?facets={"author":"alice,bob"}    // … && (doc_author.name == @0 || doc_author.name == @1) …
 ?facets={"author":"-spammer"}     // … == 0                                              (excludes posts linked to "spammer")
 ?facets={"author":{"op":"like","val":"al"}}  // … doc_author.name LIKE @0 …
+?facets={"author":{"op":"nin","val":"alice,bob"}}  // … doc_author.name IN [@0,@1] … == 0
 ```
 - The type of the value counts, as for [`EDGE`](#facetedge--existence-of-a-linked-vertex-simple).
 - `AQL::KEY`: the field on the joined collection (default `_key`). `Facet::PROPERTY`:
@@ -551,7 +554,7 @@ without any bound the facet does not filter:
 // (doc.price >= @price_min && doc.price <= @price_max)
 ```
 
-Two operators compare the property to **the whole list** of the values, on a `FIELD` facet: `in` keeps the documents that hold one of them, `nin` those that hold none.
+Two operators compare the property to **the whole list** of the values, on `FIELD`, `EDGE` and `JOIN`: `in` keeps the documents that hold one of them, `nin` those that hold none.
 
 **The situation.** The user ticks two cities, "Lyon" and "Nantes", to see the users of these cities, or all the others.
 
@@ -566,6 +569,16 @@ Two operators compare the property to **the whole list** of the values, on a `FI
 - **`in` returns the same documents as `eq`** with the same list: `eq` compares the values one by one, `in` all together.
 - **A document without a city is kept by `nin`**: it holds none of the excluded values.
 - **An empty list does not filter**, as with the other operators of a facet. In a [filter](filter.md#operators), `in` with an empty list keeps no document.
+
+**The situation.** Each user is linked to the places where they work: Alice to Lyon and to Nantes, Bob to Nantes. Zoé has no place yet. The `place` facet, of type `EDGE`, compares the name of the place:
+
+| `?facets=` | What I get |
+|---|---|
+| `{"place":{"op":"in","val":["Lyon","Nantes"]}}` | Alice and Bob: linked to **one** of the places |
+| `{"place":{"op":"nin","val":["Lyon"]}}` | Bob and Zoé: linked to **none** of the places |
+
+- **Alice is left out by `nin`**, even with a link to Nantes as well: a single link to an excluded value is enough. It is the same rule as `"-Lyon"`.
+- **Zoé is kept by `nin`**: without any place, no link leads to an excluded value.
 
 ## `alt` transformations
 

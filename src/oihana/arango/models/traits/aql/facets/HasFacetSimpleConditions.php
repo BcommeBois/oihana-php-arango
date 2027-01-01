@@ -3,6 +3,7 @@
 namespace oihana\arango\models\traits\aql\facets;
 
 use oihana\arango\db\enums\AQL;
+use oihana\arango\db\enums\Comparator;
 use oihana\arango\db\enums\Logic;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\Facet;
@@ -32,7 +33,9 @@ use function oihana\arango\models\helpers\facets\unreadableFacet;
 use function oihana\arango\models\helpers\permissions\alteredRead;
 use function oihana\arango\models\helpers\permissions\isReadAuthorized;
 use function oihana\arango\models\helpers\permissions\visibleKey;
+use function oihana\core\strings\betweenBrackets;
 use function oihana\core\strings\betweenParentheses;
+use function oihana\core\strings\compile;
 use function oihana\core\strings\predicates;
 
 /**
@@ -53,7 +56,9 @@ use function oihana\core\strings\predicates;
  *   out the fields the caller may not read, and answers `false` without any;
  * - a number or a boolean is compared with its type (see {@see facetFieldTerm()});
  * - comma-separated values are OR-ed; a leading `-` negates a value, excluding
- *   the document via a `LENGTH(...) == 0` clause.
+ *   the document via a `LENGTH(...) == 0` clause ;
+ * - `in` compares a field to the list of the values, in one condition. `nin` excludes each of them, as a leading `-`
+ *   does : it keeps the documents linked to none of the values, those without any link included.
  *
  * @see FacetTrait The aggregate that composes the facet builders.
  */
@@ -111,7 +116,10 @@ trait HasFacetSimpleConditions
 
         assertFacetOperator( $key , $op , FilterComparator::supported() , $fromRequest ) ;
 
-        $comparator = FilterComparator::getAlias( $op ) ;
+        // `nin` excludes what `in` finds : the document is linked to none of the values.
+        $isExclusion = $op === FilterComparator::NIN ;
+        $isList      = $isExclusion || $op === FilterComparator::IN ;
+        $comparator  = $isList ? Comparator::IN : FilterComparator::getAlias( $op ) ;
 
         // `alt` wraps the compared field (left) and/or the bound value (right):
         // alt:{ key:.. , val:.. } or val:true mirror. Legacy string/list = key only.
@@ -156,10 +164,21 @@ trait HasFacetSimpleConditions
         $keysOnly  = array_all( $reads , static fn( string $read , string $field ) :bool => is_string( facetFieldTerm( $field , 0 ) ) ) ;
         $positives = [] ;
         $negatives = [] ;
+        $lists     = [] ; // the values of `in` and of `nin`, by field : each one is compared as a whole list
+
+        // The fields are joined with `||` : one of them is enough.
+        $keep = static function( array $group , bool $negative ) use ( &$positives , &$negatives ) :void
+        {
+            $term = count( $group ) > 1 ? betweenParentheses( predicates( $group , Logic::OR ) , trim : false ) : $group[ 0 ] ;
+
+            if( $negative ) { $negatives[] = $term ; }
+            else            { $positives[] = $term ; }
+        } ;
 
         foreach( $values as $index => $item )
         {
-            [ $item , $negative ] = readFacetTerm( $item , $keysOnly ) ; // `-12` excludes a key, and is a value anywhere else
+            // `-12` excludes a key, and is a value anywhere else. With `nin`, the hyphen belongs to the value.
+            [ $item , $negative ] = $isExclusion ? [ $item , true ] : readFacetTerm( $item , $keysOnly ) ;
 
             $name  = $key . Char::UNDERLINE . $index ;
             $terms = [] ; // a value is bound once for each type its fields hold
@@ -177,13 +196,32 @@ trait HasFacetSimpleConditions
                     $bound
                 ) ;
 
+                // A value that is a list already is compared on its own.
+                if( $isList && !is_array( $item ) )
+                {
+                    $lists[ (int) $negative ][ $field ][] = $terms[ $type ] ;
+                    continue ;
+                }
+
                 $group[] = buildComparison( alterExpression( $read , $keyChain , $bound ) , $comparator , $terms[ $type ] ) ;
             }
 
-            $term = count( $group ) > 1 ? betweenParentheses( predicates( $group , Logic::OR ) , trim : false ) : $group[ 0 ] ;
+            if( $group !== [] )
+            {
+                $keep( $group , $negative ) ;
+            }
+        }
 
-            if( $negative ) { $negatives[] = $term ; }
-            else            { $positives[] = $term ; }
+        foreach( $lists as $negative => $fieldLists )
+        {
+            $group = [] ;
+
+            foreach( $fieldLists as $field => $items )
+            {
+                $group[] = buildComparison( alterExpression( $reads[ $field ] , $keyChain , $bound ) , $comparator , betweenBrackets( compile( $items , Char::COMMA ) ) ) ;
+            }
+
+            $keep( $group , (bool) $negative ) ;
         }
 
         $clauses = [] ;

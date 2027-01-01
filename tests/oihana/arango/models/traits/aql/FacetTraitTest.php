@@ -503,6 +503,102 @@ class FacetTraitTest extends TestCase
         ) ;
     }
 
+    /**
+     * @return array<string, array{array<string, mixed>, string, string, array<string, mixed>}>
+     */
+    public static function edgeMembership() :array
+    {
+        return
+        [
+            'in, one value' =>
+            [
+                [ 'op' => 'in' , 'val' => 'Lyon' ] , 'name' ,
+                'LENGTH(FOR doc_place IN INBOUND doc users_places FILTER doc_place != null FILTER doc_place.name IN [@place_0] RETURN doc_place._key) > 0' ,
+                [ 'place_0' => 'Lyon' ] ,
+            ] ,
+            'in, a text' =>
+            [
+                [ 'op' => 'in' , 'val' => 'Lyon,Nantes' ] , 'name' ,
+                'LENGTH(FOR doc_place IN INBOUND doc users_places FILTER doc_place != null FILTER doc_place.name IN [@place_0,@place_1] RETURN doc_place._key) > 0' ,
+                [ 'place_0' => 'Lyon' , 'place_1' => 'Nantes' ] ,
+            ] ,
+            'in, a list' =>
+            [
+                [ 'op' => 'in' , 'val' => [ 'Lyon' , 'Nantes' ] ] , 'name' ,
+                'LENGTH(FOR doc_place IN INBOUND doc users_places FILTER doc_place != null FILTER doc_place.name IN [@place_0,@place_1] RETURN doc_place._key) > 0' ,
+                [ 'place_0' => 'Lyon' , 'place_1' => 'Nantes' ] ,
+            ] ,
+            'in, one excluded' =>
+            [
+                [ 'op' => 'in' , 'val' => 'Lyon,-Nantes' ] , 'name' ,
+                '(LENGTH(FOR doc_place IN INBOUND doc users_places FILTER doc_place != null FILTER doc_place.name IN [@place_0] RETURN doc_place._key) > 0 && LENGTH(FOR doc_place IN INBOUND doc users_places FILTER doc_place != null FILTER doc_place.name IN [@place_1] RETURN doc_place._key) == 0)' ,
+                [ 'place_0' => 'Lyon' , 'place_1' => 'Nantes' ] ,
+            ] ,
+            'in, several fields' =>
+            [
+                [ 'op' => 'in' , 'val' => [ 'Lyon' , 12 ] ] , 'name,_key' ,
+                'LENGTH(FOR doc_place IN INBOUND doc users_places FILTER doc_place != null FILTER (doc_place.name IN [@place_0,@place_1] || doc_place._key IN [@place_0,@place_1_1]) RETURN doc_place._key) > 0' ,
+                [ 'place_0' => 'Lyon' , 'place_1' => 12 , 'place_1_1' => '12' ] ,
+            ] ,
+            'in, both sides altered' =>
+            [
+                [ 'op' => 'in' , 'val' => 'LYON,NICE' , 'alt' => [ 'key' => 'lower' , 'val' => true ] ] , 'name' ,
+                'LENGTH(FOR doc_place IN INBOUND doc users_places FILTER doc_place != null FILTER LOWER(doc_place.name) IN [LOWER(@place_0),LOWER(@place_1)] RETURN doc_place._key) > 0' ,
+                [ 'place_0' => 'LYON' , 'place_1' => 'NICE' ] ,
+            ] ,
+            'in, a list of a list' =>
+            [
+                [ 'op' => 'in' , 'val' => [ [ 'Lyon' , 'Nice' ] ] ] , 'name' ,
+                'LENGTH(FOR doc_place IN INBOUND doc users_places FILTER doc_place != null FILTER doc_place.name IN @place_0 RETURN doc_place._key) > 0' ,
+                [ 'place_0' => [ 'Lyon' , 'Nice' ] ] ,
+            ] ,
+            'in, nothing chosen' =>
+            [
+                [ 'op' => 'in' , 'val' => [] ] , 'name' ,
+                '' ,
+                [] ,
+            ] ,
+            'nin, one value' =>
+            [
+                [ 'op' => 'nin' , 'val' => 'Lyon' ] , 'name' ,
+                'LENGTH(FOR doc_place IN INBOUND doc users_places FILTER doc_place != null FILTER doc_place.name IN [@place_0] RETURN doc_place._key) == 0' ,
+                [ 'place_0' => 'Lyon' ] ,
+            ] ,
+            'nin, a list' =>
+            [
+                [ 'op' => 'nin' , 'val' => [ 'Lyon' , 'Nantes' ] ] , 'name' ,
+                'LENGTH(FOR doc_place IN INBOUND doc users_places FILTER doc_place != null FILTER doc_place.name IN [@place_0,@place_1] RETURN doc_place._key) == 0' ,
+                [ 'place_0' => 'Lyon' , 'place_1' => 'Nantes' ] ,
+            ] ,
+            // The hyphen belongs to the value : `nin` has no negative counterpart.
+            'nin, a hyphen' =>
+            [
+                [ 'op' => 'nin' , 'val' => '-Lyon' ] , 'name' ,
+                'LENGTH(FOR doc_place IN INBOUND doc users_places FILTER doc_place != null FILTER doc_place.name IN [@place_0] RETURN doc_place._key) == 0' ,
+                [ 'place_0' => '-Lyon' ] ,
+            ] ,
+            'nin, a list of a list' =>
+            [
+                [ 'op' => 'nin' , 'val' => [ [ 'Lyon' , 'Nice' ] ] ] , 'name' ,
+                'LENGTH(FOR doc_place IN INBOUND doc users_places FILTER doc_place != null FILTER doc_place.name IN @place_0 RETURN doc_place._key) == 0' ,
+                [ 'place_0' => [ 'Lyon' , 'Nice' ] ] ,
+            ] ,
+        ] ;
+    }
+
+    /**
+     * @param array<string, mixed> $value
+     * @param array<string, mixed> $expectedBinds
+     */
+    #[DataProvider( 'edgeMembership' )]
+    public function testEdgeComparesAFieldToTheListOfTheValues( array $value , string $fields , string $expected , array $expectedBinds ) :void
+    {
+        $binds = [] ;
+
+        $this->assertSame( $expected , $this->stub()->callEdge( 'place' , $value , $binds , [ AQL::EDGE => 'users_places' , AQL::FIELDS => $fields ] , AQL::DOC ) ) ;
+        $this->assertSame( $expectedBinds , $binds ) ;
+    }
+
     // ---------------------------------------------------------------- HasFacetEdgeComplex
 
     public function testEdgeComplexBuildsFilterPerSubKey() :void
@@ -917,6 +1013,19 @@ class FacetTraitTest extends TestCase
             $this->stub()->callJoin( 'author' , '-spammer' , $binds , [ AQL::COLLECTION => 'authors' , Facet::PROPERTY => 'authorId' , AQL::FIELDS => 'name' ] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'author_0' => 'spammer' ] , $binds ) ;
+    }
+
+    public function testJoinComparesAFieldToTheListOfTheValues() :void
+    {
+        $facet = [ AQL::COLLECTION => 'authors' , Facet::PROPERTY => 'authorId' , AQL::FIELDS => 'name' ] ;
+        $query = 'LENGTH(FOR doc_author IN authors FILTER doc_author._key == doc.authorId && doc_author.name IN [@author_0,@author_1] RETURN 1)' ;
+
+        foreach ( [ 'in' => ' > 0' , 'nin' => ' == 0' ] as $op => $presence )
+        {
+            $binds = [] ;
+            $this->assertSame( $query . $presence , $this->stub()->callJoin( 'author' , [ FilterParam::OP => $op , FilterParam::VAL => 'alice,bob' ] , $binds , $facet , AQL::DOC ) ) ;
+            $this->assertSame( [ 'author_0' => 'alice' , 'author_1' => 'bob' ] , $binds ) ;
+        }
     }
 
     public function testJoinMultiFieldOrWithLike() :void

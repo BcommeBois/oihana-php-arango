@@ -75,6 +75,7 @@ trait HasFacetJoin
      * ?facets={"author":"alice,bob"}    // name == alice OR bob
      * ?facets={"author":"-spammer"}     // exclude posts joined to author "spammer"
      * ?facets={"author":{"op":"like","val":"al"}}  // name LIKE @al
+     * ?facets={"author":{"op":"nin","val":"alice,bob"}} // exclude posts joined to one of them
      * ```
      */
     protected function prepareFacetJoin( string $key , mixed $value , array &$binds , array $facet , string $doc , ?array $init = [] ) :string

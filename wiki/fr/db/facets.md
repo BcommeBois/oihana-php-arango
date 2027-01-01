@@ -274,6 +274,8 @@ SORT MIN((doc.tags)[* FILTER POSITION([@tags_0,@tags_1],CURRENT) RETURN POSITION
 ?facets={"location":"1234,5678"}     // … == @0 || … == @1 …                            (lié à 1234 OU 5678)
 ?facets={"location":"-1234"}         // LENGTH(…) == 0                                  (NON lié à 1234)
 ?facets={"location":"1234,-5678"}    // (LENGTH(…>0) && LENGTH(…==0))                   (lié à 1234 ET pas à 5678)
+?facets={"location":{"op":"in","val":[1234,5678]}}   // … doc_location._key IN [@0,@1] … > 0    (lié à l'un des deux)
+?facets={"location":{"op":"nin","val":[1234,5678]}}  // … doc_location._key IN [@0,@1] … == 0   (lié à aucun des deux)
 ```
 **Le type de la valeur compte**, comme pour une facette `FIELD` : un nombre du JSON se compare à un nombre, un booléen à un booléen. Les attributs qu'ArangoDB écrit lui-même (`_key`, `_id`, `_rev`, `_from`, `_to`) sont toujours des textes : un nombre envoyé pour l'un d'eux y est lu comme un texte, et `-1234` l'exclut.
 ```
@@ -334,6 +336,7 @@ Le pendant **key-join** d'`EDGE` (pas d'edge : une jointure par attribut). « Ga
 ?facets={"author":"alice,bob"}    // … && (doc_author.name == @0 || doc_author.name == @1) …
 ?facets={"author":"-spammer"}     // … == 0                                              (exclut les posts liés à "spammer")
 ?facets={"author":{"op":"like","val":"al"}}  // … doc_author.name LIKE @0 …
+?facets={"author":{"op":"nin","val":"alice,bob"}}  // … doc_author.name IN [@0,@1] … == 0
 ```
 - Le type de la valeur compte, comme pour [`EDGE`](#facetedge--existence-dun-sommet-lié-simple).
 - `AQL::KEY` : le champ côté collection jointe (défaut `_key`). `Facet::PROPERTY` : le champ côté document principal (défaut = la clé de facette).
@@ -502,7 +505,7 @@ La facette `FIELD` accepte aussi l'opérateur **`between`** (plage inclusive), a
 // (doc.price >= @price_min && doc.price <= @price_max)
 ```
 
-Deux opérateurs comparent la propriété à **toute la liste** des valeurs, sur une facette `FIELD` : `in` garde les documents qui portent l'une d'elles, `nin` ceux qui n'en portent aucune.
+Deux opérateurs comparent la propriété à **toute la liste** des valeurs, sur `FIELD`, `EDGE` et `JOIN` : `in` garde les documents qui portent l'une d'elles, `nin` ceux qui n'en portent aucune.
 
 **La situation.** L'utilisateur coche deux villes, « Lyon » et « Nantes ». Il veut voir les utilisateurs de ces villes, ou tous les autres.
 
@@ -517,6 +520,16 @@ Deux opérateurs comparent la propriété à **toute la liste** des valeurs, sur
 - **`in` rend les mêmes documents que `eq`** avec la même liste : `eq` compare les valeurs une par une, `in` toutes ensemble.
 - **Un document sans ville est gardé par `nin`** : il ne porte aucune des valeurs exclues.
 - **Une liste vide ne filtre pas**, comme pour les autres opérateurs d'une facette. Dans un [filtre](filter.md#opérateurs), `in` avec une liste vide ne garde aucun document.
+
+**La situation.** Chaque utilisateur est relié aux lieux où il travaille : Alice à Lyon et à Nantes, Bob à Nantes. Zoé n'a encore aucun lieu. La facette `place`, de type `EDGE`, compare le nom du lieu :
+
+| `?facets=` | Ce que j'obtiens |
+|---|---|
+| `{"place":{"op":"in","val":["Lyon","Nantes"]}}` | Alice et Bob : reliés à **l'un** des lieux |
+| `{"place":{"op":"nin","val":["Lyon"]}}` | Bob et Zoé : reliés à **aucun** des lieux |
+
+- **Alice est écartée par `nin`**, même si elle travaille aussi à Nantes : un seul lien vers une valeur exclue suffit. C'est la même règle que `"-Lyon"`.
+- **Zoé est gardée par `nin`** : sans aucun lieu, elle n'est reliée à aucune valeur exclue.
 
 ## Transformations `alt`
 
