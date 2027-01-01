@@ -10,9 +10,9 @@ Le tableau ci-dessous reflète les *imports* `use oihana\...` réellement prése
 
 | Package | Namespace racine | Imports | Rôle |
 |---|---|---|---|
-| `oihana/php-enums` | `oihana\enums\` | 147 | Constantes typées et `ConstantsTrait` (`AQL::*`, `Operator::*`, ...) |
+| `oihana/php-enums` | `oihana\enums\` | 147 | Constantes communes (`Char::*`, `HttpMethod::*`, ...) |
 | `oihana/php-exceptions` | `oihana\exceptions\` | 132 | `ValidationException` et la famille d'exceptions standard |
-| `oihana/php-reflect` | `oihana\reflect\` | 74 | Introspection (`getPublicProperties`, `hasTrait`, `useConstantsTrait`, ...) |
+| `oihana/php-reflect` | `oihana\reflect\` | 74 | `ConstantsTrait`, et introspection (`getPublicProperties`, `hasTrait`, `useConstantsTrait`, ...) |
 | `oihana/php-system` | `oihana\` (large) | 99 | Controllers de base, models de base, traits transverses, logging |
 | `oihana/php-commands` | `oihana\commands\` | 37 | Squelette Symfony Console pour `ArangoCommand` et `DocumentsCommand` |
 | `oihana/php-files` | `oihana\files\` + `oihana\options\` | 18 | Lecture de fichiers, options sérialisables |
@@ -26,7 +26,7 @@ Le tableau ci-dessous reflète les *imports* `use oihana\...` réellement prése
 ### `oihana/php-enums`
 
 - Namespace : `oihana\enums\`
-- Rôle : fournit `ConstantsTrait` (introspection `keys()` / `values()`) et la convention commune des enums du framework. Toutes les classes `AQL`, `Arango`, `Filter`, `Operator`, `Comparator`, `Skin`, etc. sont basées sur ce trait.
+- Rôle : fournit les constantes communes à toutes les bibliothèques `oihana/php-*`, comme `Char` ou `HttpMethod`. Celles d'ArangoDB (`AQL`, `Filter`, `Traversal`...) sont dans cette bibliothèque : voir la [référence des enums](../enums.md).
 - Centralité : **maximale**. Aucun module de `oihana/php-arango` ne fonctionne sans ce package.
 
 ### `oihana/php-exceptions`
@@ -38,7 +38,7 @@ Le tableau ci-dessous reflète les *imports* `use oihana\...` réellement prése
 ### `oihana/php-reflect`
 
 - Namespace : `oihana\reflect\`
-- Rôle : introspection légère. `useConstantsTrait()` détecte si une classe consomme `ConstantsTrait`, `getPublicProperties()` énumère les propriétés publiques d'un schéma, `hasTrait()` valide la composition d'un modèle. Utilisé par la couche modèles pour hydrater et valider sans `ReflectionClass` brut.
+- Rôle : introspection légère. `ConstantsTrait` permet de [lister les constantes d'une classe](../enums.md#lister-les-constantes-dune-classe), et les classes de constantes l'emploient. `useConstantsTrait()` détecte si une classe consomme `ConstantsTrait`, `getPublicProperties()` énumère les propriétés publiques d'un schéma, `hasTrait()` valide la composition d'un modèle. Utilisé par la couche modèles pour hydrater et valider sans `ReflectionClass` brut.
 - Centralité : **haute** (74 imports), surtout dans `models/` et `db/`.
 
 ### `oihana/php-system`

@@ -101,7 +101,7 @@ For details (instantiating the `ArangoDB` client, query options, projection, edg
 ### Options and configuration
 
 - [AQL options reference](options.md) — `QueryOptions`, `InsertOptions`, `UpdateOptions`, `TraversalOptions`, index options, serialization.
-- [Enums reference](enums.md) — `Operator`, `Comparator`, `Clause`, `Logic`, `Node`, `Traversal`, `IndexType`, `DateUnit`.
+- [Enums reference](enums.md) — what each list of constants is for, by use: declaring a model, reading, writing, linking, searching, administering.
 
 ### Business layer
 

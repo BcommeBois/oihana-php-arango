@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2027-01-01** — **The enums page is written from the code.** It names the 118 lists of constants by use — declare a model, read, write,
+  link, search, serve over HTTP, administer — and gives in full the short ones, with what each value does. The former page named
+  28 of them, about thirty constants that do not exist, and the methods `keys()`, `values()` and `has()`, which do not exist either :
+  the real ones are `getConstantKeys()`, `getConstantValues()` and `includes()`. Documented in `wiki/{fr,en}/enums.md`.
 - **2027-01-01** — **The pages about filters, facets, bounds and sorting show the call in PHP.** Each one opens with the same request
   written as a URL, then as a PHP call, with its result. `search-and-filtering.md` lists what the controller does before it calls the
   model, and that your own code must then do itself : the active documents, the limit, the skin, the permissions. What several

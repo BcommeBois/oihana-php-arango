@@ -101,7 +101,7 @@ Pour le détail (instanciation du client `ArangoDB`, options de requête, projec
 ### Options et configuration
 
 - [Référence des options AQL](options.md) — `QueryOptions`, `InsertOptions`, `UpdateOptions`, `TraversalOptions`, options d'index, sérialisation.
-- [Référence des enums](enums.md) — `Operator`, `Comparator`, `Clause`, `Logic`, `Node`, `Traversal`, `IndexType`, `DateUnit`.
+- [Référence des enums](enums.md) — à quoi sert chaque liste de constantes, rangées par usage : déclarer un modèle, lire, écrire, relier, chercher, administrer.
 
 ### Couche métier
 

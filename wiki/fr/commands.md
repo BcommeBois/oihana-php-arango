@@ -278,7 +278,7 @@ Voir les commandes `Acme\commands\harvest\*` pour des implémentations complète
 | `ArangoCommonOption` | Options communes à toutes les commandes Arango. |
 | `ArangoDumpOption` / `ArangoRestoreOption` | Options spécifiques au dump et restore. |
 
-Tous ces enums consomment `ConstantsTrait` ([`oihana/php-enums`](getting-started/dependencies.md#oihanaphp-enums)) et peuvent être inspectés à l'exécution via `keys()` / `values()`.
+Le code peut lire les constantes de ces enums : voir [Lister les constantes d'une classe](enums.md#lister-les-constantes-dune-classe).
 
 ## Traits utilitaires
 
