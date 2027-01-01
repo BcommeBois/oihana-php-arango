@@ -132,6 +132,22 @@ class FacetIntegrationTest extends IntegrationTestCase
         $fieldDocs->insert( [ '_key' => 'f2' , 'withStatus' => 'review'    , 'price' => 150 , 'name' => 'Joanna' ] ) ;
         $fieldDocs->insert( [ '_key' => 'f3' , 'withStatus' => 'predraft'  , 'price' => 200 , 'name' => 'Bob'    ] ) ; // contains "draft"
         $fieldDocs->insert( [ '_key' => 'f4' , 'withStatus' => 'published' , 'price' => 100 , 'name' => 'Alice'  ] ) ;
+
+        // --- A value that starts with a hyphen --------------------------------
+        // The same code on the product, in its list, in its lots and on the label linked to it.
+        $products = $db->collection( 'products' ) ;
+        $products->create() ;
+        $labels = $db->collection( 'labels' ) ;
+        $labels->create() ;
+        $productLabels = $db->collection( 'products_labels' ) ;
+        $productLabels->create( [ 'type' => self::EDGE_TYPE ] ) ;
+
+        foreach ( [ 'bike' => 'A12' , 'kite' => '-A12' , 'tent' => 'B7' ] as $name => $code )
+        {
+            $products->insert( [ '_key' => $name , 'code' => $code , 'codes' => [ $code ] , 'lots' => [ [ 'code' => $code ] ] ] ) ;
+            $labels->insert( [ '_key' => $name , 'code' => $code , 'product' => $name ] ) ;
+            $productLabels->insert( [ '_from' => 'labels/' . $name , '_to' => 'products/' . $name ] ) ;
+        }
     }
 
     /**
@@ -451,6 +467,56 @@ class FacetIntegrationTest extends IntegrationTestCase
             $filter = $this->stub()->callJoin( 'comments' , [ FilterParam::OP => $op , FilterParam::VAL => $value ] , $binds , $facet , AQL::DOC ) ;
             $this->assertSame( $expected , $this->keys( 'posts' , $filter , $binds ) , $op . ' ' . $value ) ;
         }
+    }
+
+    // ---------------------------------------------------------------- a value that starts with a hyphen
+
+    /**
+     * @return array<string, array{mixed, list<string>}>
+     */
+    public static function hyphens() :array
+    {
+        return
+        [
+            'one hyphen excludes'            => [ [ 'op' => 'eq'  , 'val' => '-A12' ]                 , [ 'kite' , 'tent' ] ] ,
+            'two hyphens exclude it'         => [ [ 'op' => 'eq'  , 'val' => '--A12' ]                , [ 'bike' , 'tent' ] ] ,
+            'a list in a list looks for it'  => [ [ 'op' => 'in'  , 'val' => [ [ '-A12' ] ] ]         , [ 'kite' ]          ] ,
+            'with another value'             => [ [ 'op' => 'in'  , 'val' => [ [ '-A12' , 'B7' ] ] ]  , [ 'kite' , 'tent' ] ] ,
+            'nin reads the hyphen as it is'  => [ [ 'op' => 'nin' , 'val' => '-A12' ]                 , [ 'bike' , 'tent' ] ] ,
+        ] ;
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider( 'hyphens' )]
+    public function testAValueThatStartsWithAHyphen( mixed $value , array $expected ) :void
+    {
+        $binds = [] ;
+        $this->assertSame( $expected , $this->keys( 'products' , $this->stub()->callField( 'code' , $value , $binds , [] , AQL::DOC ) , $binds ) , 'FIELD' ) ;
+
+        $binds = [] ;
+        $facet = [ AQL::EDGE => 'products_labels' , AQL::FIELDS => 'code' ] ;
+        $this->assertSame( $expected , $this->keys( 'products' , $this->stub()->callEdge( 'label' , $value , $binds , $facet , AQL::DOC ) , $binds ) , 'EDGE' ) ;
+
+        $binds = [] ;
+        $facet = [ AQL::COLLECTION => 'labels' , AQL::KEY => 'product' , Facet::PROPERTY => '_key' , AQL::FIELDS => 'code' ] ;
+        $this->assertSame( $expected , $this->keys( 'products' , $this->stub()->callJoin( 'label' , $value , $binds , $facet , AQL::DOC ) , $binds ) , 'JOIN' ) ;
+    }
+
+    public function testAListOfValuesReadsTheHyphenAsItIs() :void
+    {
+        $binds = [] ;
+        $this->assertSame( [ 'kite' ] , $this->keys( 'products' , $this->stub()->callIn( 'codes' , '-A12' , $binds , [] , AQL::DOC ) , $binds ) ) ;
+    }
+
+    /**
+     * A complex facet has no spelling that looks for such a value.
+     */
+    public function testAComplexFacetAlwaysExcludesWithAHyphen() :void
+    {
+        $binds = [] ;
+        $this->assertSame( [ 'kite' , 'tent' ] , $this->keys( 'products' , $this->stub()->callArrayComplex( 'lots' , [ 'code' => '-A12' ] , $binds , [ AQL::FIELDS => 'code' ] ) , $binds ) ) ;
     }
 
     // ---------------------------------------------------------------- JOIN_AGGREGATE (key-join)

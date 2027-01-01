@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2027-01-01** — **The facets page explains how to look for a value that starts with a hyphen.** A hyphen placed before a value excludes it,
+  even with an operator : `{"code":"-A12"}` returns everything but `A12`. The code `-A12` itself is asked for in a list placed in a list,
+  `{"op":"in","val":[["-A12"]]}`, on `FIELD`, `EDGE` and `JOIN`. Documented in `wiki/{fr,en}/db/facets.md`.
 - **2027-01-01** — **A page explains how a model is built.** It follows a call from the method to the server, names the 81 traits by
   folder, and shows how to add a method to a model and how to reuse a single trait. `models.md` becomes an entry page : what a model is,
   a first example, the page that answers each need, and the list of the methods. What it repeated about sorting, signals and links is in

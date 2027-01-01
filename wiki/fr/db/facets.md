@@ -644,6 +644,25 @@ La sémantique du préfixe `-` **dépend du type**, et c'est volontaire :
 
 > Pour les facettes complexes, la négation est **existentielle interne** (« il existe un élément ≠ X »), pas « exclure les documents contenant X » — c'est la seule sémantique cohérente avec le couplage multi-champs sur le même document lié.
 
+### Chercher une valeur qui commence par un tiret
+
+Dans une facette, un tiret placé devant une valeur l'**exclut**, même quand la requête donne un opérateur. Il existe une écriture pour chercher une valeur dont le tiret fait vraiment partie.
+
+**La situation.** Trois produits portent un code : le vélo `A12`, le cerf-volant `-A12` et la tente `B7`. La facette `code` est de type `FIELD`, avec l'opérateur `eq` :
+
+| `?facets=` | Ce que j'obtiens |
+|---|---|
+| `{"code":"A12"}` | le vélo |
+| `{"code":"-A12"}` | le cerf-volant et la tente : tous **sauf** `A12` |
+| `{"code":{"op":"in","val":[["-A12"]]}}` | le cerf-volant : le code `-A12` lui-même |
+| `{"code":"--A12"}` | le vélo et la tente : tous **sauf** `-A12` |
+
+- **Les deux crochets comptent.** Dans une liste placée **dans une liste**, chaque valeur est lue telle quelle : `[["-A12","B7"]]` cherche l'un de ces deux codes. Avec un seul crochet, `["-A12"]` exclut encore `A12`.
+- **Seul le premier tiret exclut** : c'est pourquoi `--A12` exclut `-A12`.
+- **`EDGE` et `JOIN` suivent les mêmes règles** que `FIELD`.
+- **`Facet::IN` et l'opérateur `nin` n'interprètent pas le tiret** : `-A12` y est toujours le code lui-même.
+- **Une facette complexe ne peut pas chercher une telle valeur** : le tiret y exclut toujours. Passez par un [filtre](filter.md), où le tiret est un caractère comme un autre.
+
 ## Comportements par défaut
 
 | Type | `op` défaut | Champ(s) défaut | Forme de valeur |

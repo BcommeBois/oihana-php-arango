@@ -698,6 +698,25 @@ The `-` prefix semantics **depend on the type**, deliberately:
 > element ≠ X"), not "exclude documents containing X" — the only semantics
 > consistent with matching several fields on the same linked document.
 
+### Looking for a value that starts with a hyphen
+
+In a facet, a hyphen placed before a value **excludes** it, even when the request gives an operator. There is a way to look for a value the hyphen really belongs to.
+
+**The situation.** Three products have a code: the bike `A12`, the kite `-A12` and the tent `B7`. The `code` facet is of type `FIELD`, with the `eq` operator:
+
+| `?facets=` | What I get |
+|---|---|
+| `{"code":"A12"}` | the bike |
+| `{"code":"-A12"}` | the kite and the tent: all **but** `A12` |
+| `{"code":{"op":"in","val":[["-A12"]]}}` | the kite: the code `-A12` itself |
+| `{"code":"--A12"}` | the bike and the tent: all **but** `-A12` |
+
+- **Both brackets count.** In a list placed **in a list**, each value is read as it is: `[["-A12","B7"]]` looks for one of these two codes. With a single bracket, `["-A12"]` still excludes `A12`.
+- **Only the first hyphen excludes**: that is why `--A12` excludes `-A12`.
+- **`EDGE` and `JOIN` follow the same rules** as `FIELD`.
+- **`Facet::IN` and the `nin` operator do not read the hyphen**: `-A12` is always the code itself there.
+- **A complex facet cannot look for such a value**: the hyphen always excludes there. Use a [filter](filter.md), where the hyphen is a character like any other.
+
 ## Default behaviours
 
 | Type | default `op` | default field(s) | value shape |
