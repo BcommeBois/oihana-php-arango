@@ -48,6 +48,24 @@ class CountQueryTraitTest extends TestCase
         $this->assertSame( [ '@collection' => 'users' ] , $binds ) ;
     }
 
+    /**
+     * The size of the collection would count the documents the model leaves out.
+     */
+    public function testOptimizedCountKeepsToTheConditionsOfTheModel() :void
+    {
+        $stub  = $this->stub() ;
+        $binds = [] ;
+
+        $stub->conditions = [ 'doc.published == true' ] ;
+
+        $this->assertSame
+        (
+            'RETURN LENGTH(FOR doc IN @@collection FILTER doc.published == true RETURN 1)' ,
+            $stub->callBuildCountQuery( [ Arango::OPTIMIZED => true ] , $binds ) ,
+        ) ;
+        $this->assertSame( [ '@collection' => 'users' ] , $binds ) ;
+    }
+
     public function testFullCountWithoutFiltersHasNoFilterClause() :void
     {
         $binds = [] ;

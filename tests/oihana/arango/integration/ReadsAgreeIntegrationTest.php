@@ -110,6 +110,21 @@ final class ReadsAgreeIntegrationTest extends IntegrationTestCase
     }
 
     /**
+     * The fast count is the size of the collection : the count of the model only when the model keeps every document.
+     *
+     * @throws ArangoException
+     */
+    public function testTheFastCountKeepsToTheConditionsOfTheModel() :void
+    {
+        $fast   = [ Arango::OPTIMIZED => true ] ;
+        $wooden = $this->shelf( [ Arango::CONDITIONS => [ 'doc.kind == @kind' ] , Arango::BINDS => [ 'kind' => 'wood' ] ] ) ;
+
+        $this->assertSame( 2 , $wooden->count() ) ;
+        $this->assertSame( 2 , $wooden->count( $fast ) , 'a condition of the model' ) ;
+        $this->assertSame( 3 , $this->shelf()->count( $fast ) , 'no condition' ) ;
+    }
+
+    /**
      * ArangoDB refuses a variable the query never names. One declared by the model is a default :
      * a read that has no use for it leaves it out.
      *

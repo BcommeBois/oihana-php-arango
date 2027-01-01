@@ -27,7 +27,7 @@ use function oihana\arango\db\operations\aqlReturn;
 /**
  * Provides an ArangoDB query to count the number of documents in a collection.
  *
- * Supports both optimized (unfiltered) and filtered modes.
+ * Supports both optimized (the size of the collection) and filtered modes.
  *
  * @author Marc Alcaraz (eKameleon)
  * @since 1.0.0
@@ -46,7 +46,8 @@ trait CountQueryTrait
     /**
      * Build the AQL query used to count documents.
      *
-     * The query can be optimized (unfiltered) or fully filtered depending on `$init`.
+     * The query can be optimized (the size of the collection) or fully filtered depending on `$init`.
+     * A model that declares conditions always gets the filtered one : its documents are not the whole collection.
      * Example AQL output:
      * <pre>
      * RETURN LENGTH(
@@ -75,9 +76,9 @@ trait CountQueryTrait
     {
         $optimized = $init[ Arango::OPTIMIZED ] ?? false ;
 
-        if( $optimized === true )
+        // The size of the collection is the count of the model only when the model keeps every document of it.
+        if( $optimized === true && $this->conditions === [] )
         {
-            // Fast count without any filters
             return aqlReturn( length( $this->bindCollection( $bindVars ) ) ) ;
         }
 

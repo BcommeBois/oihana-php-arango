@@ -309,7 +309,8 @@ RETURN LENGTH(
 $users->count( [ Arango::OPTIMIZED => true ] ) ; // RETURN LENGTH( @@collection )
 ```
 
-⚠ Cette option ignore **tous** les critères : ceux de l'appel, et aussi les conditions que le modèle déclare dans `AQL::CONDITIONS`. Un modèle limité aux utilisateurs de Lyon répondrait `3`, pas `2`.
+- ⚠ **Les critères de l'appel sont ignorés** : avec un filtre en plus, la réponse reste `3`.
+- **Sur un modèle qui déclare `AQL::CONDITIONS`, l'option est sans effet.** La taille de la collection compterait des documents que le modèle écarte : `count()` compte donc normalement. Un modèle limité aux utilisateurs de Lyon répond `2`.
 
 ## `exist()` — savoir si un document existe
 
@@ -500,7 +501,7 @@ Les résultats passent par la classe et les transformations du modèle. Ajoutez 
 
 Une option qu'une méthode ne lit pas est **ignorée sans erreur**.
 
-Les conditions déclarées par le modèle dans `AQL::CONDITIONS` s'appliquent à toutes ces méthodes, sauf à `count()` avec `Arango::OPTIMIZED`. Un modèle limité aux utilisateurs de Lyon ne trouve Zoé ni avec `get()`, ni avec `exist()`.
+Les conditions déclarées par le modèle dans `AQL::CONDITIONS` s'appliquent à toutes ces méthodes. Un modèle limité aux utilisateurs de Lyon ne trouve Zoé ni avec `get()`, ni avec `exist()`.
 
 `Arango::DEBUG => true` écrit la requête et ses valeurs dans le journal du modèle.
 

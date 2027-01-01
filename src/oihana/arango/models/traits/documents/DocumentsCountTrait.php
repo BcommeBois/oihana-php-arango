@@ -29,7 +29,7 @@ trait DocumentsCountTrait
     /**
      * Count the number of documents in a collection.
      *
-     * Supports both optimized (unfiltered) and filtered modes.
+     * Supports both optimized (the size of the collection) and filtered modes.
      *
      * This method generates and executes an AQL query to return the total number of documents.
      *
@@ -42,16 +42,17 @@ trait DocumentsCountTrait
      * RETURN LENGTH( FOR doc IN collection FILTER doc.active == [1|0] [ && facets ] [ && search ] [ && conditions ] RETURN 1 )
      * </code>
      *
-     * 2. **Optimized Count** (Unfiltered)  :
-     * Provides a fast count of all documents in the collection, bypassing any filtering. Useful for quick total counts.
+     * 2. **Optimized Count** :
+     * Asks the server for the size of the collection, without reading the criteria of the call. Useful for quick total counts.
+     * On a model that declares conditions (`AQL::CONDITIONS`), it has no effect : the count is the filtered one.
      * <code>
      * RETURN LENGTH( collection )
      * </code>
      *
      * @param array{ optimized?:array , binds?:array , active?:bool , facets?:array , search?:array , conditions?:array } $init
      * An associative array of optional settings to define the counting behavior:
-     * - **`optimized`** (`bool`, optional): If `true`, a faster, unfiltered count of the entire collection
-     * is performed. If `false` (default), the method applies all specified filters.
+     * - **`optimized`** (`bool`, optional): If `true`, and if the model declares no condition, a faster, unfiltered
+     * count of the entire collection is performed. Otherwise, the method applies all specified filters.
      * - **`binds`** (`array<string, mixed>`, optional): An array of AQL bind variables to be directly included
      * in the query. Primarily used for filtered counts.
      * - **`active`** (`?bool`, optional): Filters documents based on their 'active' status. Only applies if

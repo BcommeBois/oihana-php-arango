@@ -182,6 +182,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **`count()` with `Arango::OPTIMIZED` keeps to the conditions of the model.** It answered the size of the collection, with
+  the documents that `AQL::CONDITIONS` leaves out : a model limited to two documents out of three counted three. On a model that
+  declares conditions, the option has no effect and the count is the usual one. Without conditions, nothing changes. Documented in
+  `wiki/{fr,en}/models/reading.md`.
 - **2027-01-01** — **A `DateTime` object in a filter or a facet finds the right documents.** It was sent to the server as an object, and
   compared with a text by its type alone : `eq`, `gt`, `ge` and `between` found nothing, `ne`, `lt` and `le` returned everything. It is now
   written as the library stores its dates, in UTC with the milliseconds : `2026-06-01T00:00:00.000Z`. The `tz` of the filter does not
