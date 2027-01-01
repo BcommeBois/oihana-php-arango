@@ -105,7 +105,7 @@ trait EdgesGetTrait
      * If null, defaults to the current `$this->from` vertex reference.
      * @param array $init Optional array of query options:
      * - AQL::ANY_REF (string)     : Context for `ANY` traversal when using a `_key` (`AQL::FROM` or `AQL::TO`). Defaults to `AQL::FROM`.
-     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex').
+     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex'), `AQL::VERTEX_REF` is read first.
      * - AQL::FIRST (bool)         : Return only the first matched vertex.
      * - AQL::FROM (Documents)     : Override the default `_from` model instance.
      * - AQL::GRAPH (string)       : The name of a graph to use for traversal.
@@ -167,7 +167,7 @@ trait EdgesGetTrait
      * If null, defaults to the current `$this->from` vertex reference.
      * @param array $init Optional query initialization array, merged with `[AQL::FIRST => true]`.
      * - AQL::ANY_REF (string)     : Context for `ANY` traversal when using a `_key` (`AQL::FROM` or `AQL::TO`). Defaults to `AQL::FROM`.
-     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex').
+     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex'), `AQL::VERTEX_REF` is read first.
      * - AQL::FROM (Documents)     : Override the default `_from` model instance.
      * - AQL::GRAPH (string)       : The name of a graph to use for traversal.
      * - AQL::LIMIT (int)          : Maximum number of vertices to return.
@@ -217,7 +217,7 @@ trait EdgesGetTrait
      * @param string|null $to Optional '_key' or '_id' of the vertex to traverse to.
      * If null, defaults to the current `$this->to` vertex reference.
      * @param array $init Optional query initialization array, merged with `[AQL::FIRST => true]`.
-     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex').
+     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex'), `AQL::VERTEX_REF` is read first.
      * - AQL::FROM (Documents)     : Override the default `_from` model instance.
      * - AQL::GRAPH (string)       : The name of a graph to use for traversal.
      * - AQL::LIMIT (int)          : Maximum number of vertices to return.
@@ -277,7 +277,7 @@ trait EdgesGetTrait
      * @param string|null $from Optional '_key' or '_id' of the vertex to start from.
      * If null, defaults to the current `$this->from` vertex reference.
      * @param array $init Optional query initialization array, merged with `[AQL::FIRST => true]`.
-     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex').
+     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex'), `AQL::VERTEX_REF` is read first.
      * - AQL::FROM (Documents)     : Override the default `_from` model instance.
      * - AQL::GRAPH (string)       : The name of a graph to use for traversal.
      * - AQL::LIMIT (int)          : Maximum number of vertices to return.
@@ -334,7 +334,7 @@ trait EdgesGetTrait
      * @param string|null $to Optional '_key' or '_id' of the vertex to traverse to.
      * If null, defaults to the current `$this->to` vertex reference.
      * @param array $init Optional array of query options:
-     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex').
+     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex'), `AQL::VERTEX_REF` is read first.
      * - AQL::FIRST (bool)         : Return only the first matched vertex.
      * - AQL::FROM (Documents)     : Override the default `_from` model instance.
      * - AQL::GRAPH (string)       : The name of a graph to use for traversal.
@@ -389,7 +389,7 @@ trait EdgesGetTrait
      * @param string|null $from Optional '_key' or '_id' of the vertex to start from.
      * If null, defaults to the current `$this->from` vertex reference.
      * @param array $init Optional array of query options:
-     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex').
+     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex'), `AQL::VERTEX_REF` is read first.
      * - AQL::FIRST (bool)         : Return only the first matched vertex.
      * - AQL::FROM (Documents)     : Override the default `_from` model instance.
      * - AQL::GRAPH (string)       : The name of a graph to use for traversal.
@@ -454,7 +454,7 @@ trait EdgesGetTrait
      * - `ANY`: Uses the `$from` collection by default (configurable via `AQL::ANY_REF`).
      * @param array $init Optional array of query options:
      * - AQL::ANY_REF (string)     : Context for `ANY` traversal when using a `_key` (`AQL::FROM` or `AQL::TO`). Defaults to `AQL::FROM`.
-     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex').
+     * - AQL::DOC_REF (string)     : AQL variable name for the vertex (default: 'vertex'), `AQL::VERTEX_REF` is read first.
      * - AQL::FIRST (bool)         : Return only the first matched vertex.
      * - AQL::FROM (Documents)     : Override the default `_from` model instance.
      * - AQL::GRAPH (string)       : The name of a graph to use for traversal (enables graph-specific options).
@@ -584,7 +584,7 @@ trait EdgesGetTrait
         $schema    = $init[ AQL::SCHEMA       ] ?? null  ;
         $sort      = $init[ AQL::SORT         ] ?? null  ;
         $variables = $init[ Arango::VARIABLES ] ?? [] ;
-        $vertexRef = $init[ AQL::DOC_REF      ] ?? AQL::VERTEX ;
+        $vertexRef = $init[ AQL::VERTEX_REF   ] ; // set by prepareTraversal()
 
         $with   = $this->prepareTraversalWith( $direction , $from , $to , $init ) ;
         $for    = aqlTraversal ( $init , $bindVars ) ;
@@ -633,7 +633,7 @@ trait EdgesGetTrait
         // LIMIT
         // RETURN
 
-        $query = compile( [ $with , $for , filterVertexExists( $init[ AQL::VERTEX_REF ] ?? AQL::VERTEX ) , $variables , $filter , $sort , $limit , $return ] ) ;
+        $query = compile( [ $with , $for , filterVertexExists( $vertexRef ) , $variables , $filter , $sort , $limit , $return ] ) ;
 
         // echo 'getOutboundVertices query: ' . $query . PHP_EOL;
         // echo 'getOutboundVertices binds: ' . json_encode( $bindVars , JSON_UNESCAPED_SLASHES ) . PHP_EOL;

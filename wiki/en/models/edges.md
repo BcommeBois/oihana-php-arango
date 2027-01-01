@@ -382,6 +382,7 @@ A linked document is read **as its own model reads it**: its fields, its default
 |---|---|
 | `AQL::FILTER` and `AQL::BINDS` | Conditions on the linked document, named `vertex`, and their values. |
 | `AQL::EDGE_REF` | Gives a name to the link, to use it in the conditions and in `AQL::RETURN`. |
+| `AQL::VERTEX_REF` or `AQL::DOC_REF` | Changes the name of the linked document: see [below](#naming-the-linked-document--aqlvertex_ref). |
 | `AQL::SORT` | The order, for example `'vertex.name ASC'`. Replaces the default sort of the linked model. |
 | `AQL::LIMIT` and `AQL::OFFSET` | How many documents to return, and how many to skip before. |
 | `AQL::FIRST` | `true`: returns a single document. This is what the `getFirst…` shortcuts do. |
@@ -403,6 +404,28 @@ $userHasRoles->getOutboundVertices( 'alice' ,
 ]) ;
 // [ { role : "Administrator" , since : "2019-03-01" } , { role : "Editor" , since : "2024-06-01" } ]
 ```
+
+### Naming the linked document — `AQL::VERTEX_REF`
+
+In the query, the linked document is named `vertex`. `AQL::VERTEX_REF` changes this name.
+
+**The situation.** Your conditions are shared with other queries, and they name the role `role`.
+
+```php
+$userHasRoles->getOutboundVertices( 'alice' ,
+[
+    AQL::VERTEX_REF => 'role' ,
+    AQL::FILTER     => [ 'role.name != @name' ] ,
+    AQL::BINDS      => [ 'name' => 'Administrator' ] ,
+    AQL::SORT       => 'role.name ASC' ,
+]) ;
+// FOR role IN OUTBOUND … FILTER role != null FILTER role.name != @name SORT role.name ASC RETURN …
+```
+
+- **The new name replaces `vertex`.** Use it everywhere: in `AQL::FILTER`, `AQL::SORT` and `AQL::RETURN`. A condition that still says `vertex` raises a `404` error.
+- **`AQL::DOC_REF` does the same.** One of the two options is enough. If you give both, `AQL::VERTEX_REF` is read.
+- **`countVertices()`, `hasOutboundVertex()` and their neighbours** read these options in the same way.
+- **For the link, the option is `AQL::EDGE_REF`.** Give it another name than the one of the document.
 
 ### The pitfalls
 

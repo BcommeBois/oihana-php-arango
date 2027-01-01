@@ -299,7 +299,7 @@ trait EdgesCountTrait
      *     from?:            string|null ,                        // Default collection or vertex "from".
      *     to?:              string|null ,                        // Default collection or vertex "to".
      *     anyRef?:          string|null ,                        // Reference used for ANY traversals (default: AQL::FROM).
-     *     docRef?:          string|null                          // Document variable name used in FOR (default: AQL::VERTEX).
+     *     docRef?:          string|null                          // Another name of vertexRef, which is read first.
      * } $init Optional query initialization and configuration array.
      *
      * @return int The total count of matching vertices.
@@ -326,7 +326,7 @@ trait EdgesCountTrait
         ([
             $this->prepareTraversalWith( $direction , $from , $to , $init ) ,
             aqlTraversal ( $init , $bindVars ) ,
-            filterVertexExists( $init[ AQL::VERTEX_REF ] ?? AQL::VERTEX ) ,
+            filterVertexExists( $init[ AQL::VERTEX_REF ] ) ,
             aqlFilter    ( $filter ) ,
             aqlCollect   ( [ AQL::WITH_COUNT => AQL::LENGTH ] ) , // COLLECT WITH COUNT INTO length
             aqlReturn    ( AQL::LENGTH ) ,

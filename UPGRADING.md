@@ -757,6 +757,14 @@ Only the models that declare `Arango::ACTIVABLE` are concerned. `Arango::ACTIVE 
 held another name than `doc`. They now write `LET user = doc` themselves. If you wrote it by hand in the `Arango::VARIABLES` of a `get()`,
 remove it : the server refuses a variable assigned twice.
 
+#### 74. `AQL::DOC_REF` names the vertex in the whole query
+
+`getVertices()` and `hasOutboundVertex()` needed `AQL::DOC_REF` and `AQL::VERTEX_REF` together, and `countVertices()` read the second alone.
+One of the two is now enough in these methods and their neighbours, and `AQL::VERTEX_REF` is read when both are given.
+
+If a `getVertices()` gave `AQL::DOC_REF` the name of the **edge** to return the edges, write `AQL::RETURN => 'edge'` instead : it now fails, or
+returns the vertices when `AQL::VERTEX_REF` is given too.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

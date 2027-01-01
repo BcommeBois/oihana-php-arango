@@ -382,6 +382,7 @@ Un document relié est lu **comme le lit son propre modèle** : ses champs, son 
 |---|---|
 | `AQL::FILTER` et `AQL::BINDS` | Des conditions sur le document relié, nommé `vertex`, et leurs valeurs. |
 | `AQL::EDGE_REF` | Donne un nom au lien, pour l'employer dans les conditions et dans `AQL::RETURN`. |
+| `AQL::VERTEX_REF` ou `AQL::DOC_REF` | Change le nom du document relié : voir [ci-dessous](#nommer-le-document-relié--aqlvertex_ref). |
 | `AQL::SORT` | L'ordre, par exemple `'vertex.name ASC'`. Remplace le tri par défaut du modèle relié. |
 | `AQL::LIMIT` et `AQL::OFFSET` | Combien de documents rendre, et combien en passer avant. |
 | `AQL::FIRST` | `true` : rend un seul document. C'est ce que font les raccourcis `getFirst…`. |
@@ -403,6 +404,28 @@ $userHasRoles->getOutboundVertices( 'alice' ,
 ]) ;
 // [ { role : "Administrateur" , since : "2019-03-01" } , { role : "Rédacteur" , since : "2024-06-01" } ]
 ```
+
+### Nommer le document relié — `AQL::VERTEX_REF`
+
+Dans la requête, le document relié s'appelle `vertex`. `AQL::VERTEX_REF` change ce nom.
+
+**La situation.** Vos conditions sont partagées avec d'autres requêtes, et elles appellent le rôle `role`.
+
+```php
+$userHasRoles->getOutboundVertices( 'alice' ,
+[
+    AQL::VERTEX_REF => 'role' ,
+    AQL::FILTER     => [ 'role.name != @name' ] ,
+    AQL::BINDS      => [ 'name' => 'Administrateur' ] ,
+    AQL::SORT       => 'role.name ASC' ,
+]) ;
+// FOR role IN OUTBOUND … FILTER role != null FILTER role.name != @name SORT role.name ASC RETURN …
+```
+
+- **Le nouveau nom remplace `vertex`.** Employez-le partout : dans `AQL::FILTER`, `AQL::SORT` et `AQL::RETURN`. Une condition restée sur `vertex` lève une erreur `404`.
+- **`AQL::DOC_REF` fait la même chose.** Une seule des deux options suffit. Si vous donnez les deux, `AQL::VERTEX_REF` est lue.
+- **`countVertices()`, `hasOutboundVertex()` et leurs voisines** lisent ces options de la même façon.
+- **Pour le lien, c'est `AQL::EDGE_REF`.** Donnez-lui un autre nom que celui du document.
 
 ### Les pièges
 

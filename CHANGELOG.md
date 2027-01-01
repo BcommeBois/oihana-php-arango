@@ -182,6 +182,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **One option is enough to name the vertices of a traversal.** `AQL::DOC_REF` was announced as the name of the vertex, and the
+  traversal read `AQL::VERTEX_REF`. With one of them alone, `getVertices()` and `hasOutboundVertex()` answered a `404`, and `countVertices()`
+  did not read `AQL::DOC_REF`. Either one now names the vertex in the whole query, in these methods and their shortcuts, and `AQL::VERTEX_REF` is
+  read when both are given. A call without them sends the same query. ⚠ A `getVertices()` that gave `AQL::DOC_REF` the name of the edge, to
+  return the edges, writes `AQL::RETURN` instead. See `UPGRADING.md`, point 74, and `wiki/{fr,en}/models/edges.md`.
 - **2027-01-01** — **The name given to the document in the conditions works.** `Arango::PREFIX`, and `Arango::DOC_REF` for `delete()`, give a name to
   the document. The filter used it and the loop kept `doc`, so the server answered a `404` : `collection or view not found: user`. The name is
   now a second name, `LET user = doc`, and both can be written, in `get()`, `exist()`, `update()`, `updateDate()`, `replace()`, `delete()` and the

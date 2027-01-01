@@ -14,6 +14,7 @@ use org\schema\DefinedTerm;
 use org\schema\Place;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use tests\oihana\arango\models\traits\documents\mocks\MockDocuments;
 use tests\oihana\arango\models\traits\edges\mocks\MockEdges;
@@ -64,6 +65,34 @@ final class EdgesGetTraitTest extends TestCase
             'FOR vertex IN OUTBOUND @startVertex @@edgeCollection_X FILTER vertex != null RETURN vertex' ,
             $this->normalize( $edges->lastQuery ) ,
         ) ;
+    }
+
+    /**
+     * One option is enough, and the whole query reads the name it gives.
+     */
+    #[TestWith( [ [ AQL::DOC_REF    => 'role' ] ] )]
+    #[TestWith( [ [ AQL::VERTEX_REF => 'role' ] ] )]
+    #[TestWith( [ [ AQL::VERTEX_REF => 'role' , AQL::DOC_REF => 'doc' ] ] )]
+    public function testTheCallNamesTheVertex( array $init ) :void
+    {
+        $edges = new MockEdges( 'follows' ) ;
+
+        $edges->getOutboundVertices( 'users/1' , $init ) ;
+        $this->assertSame
+        (
+            'FOR role IN OUTBOUND @startVertex @@edgeCollection_X FILTER role != null RETURN role' ,
+            $this->normalize( $edges->lastQuery ) ,
+        ) ;
+
+        $edges->firstResult = 1 ;
+
+        $edges->countOutboundVertices( 'users/1' , $init ) ;
+        $this->assertStringContainsString( 'FOR role IN OUTBOUND' , $edges->lastQuery ) ;
+        $this->assertStringContainsString( 'FILTER role != null'  , $edges->lastQuery ) ;
+
+        $edges->hasOutboundVertex( 'users/1' , 'roles/2' , $init ) ;
+        $this->assertStringContainsString( 'FOR role IN OUTBOUND'   , $edges->lastQuery ) ;
+        $this->assertStringContainsString( 'FILTER role._id == @id' , $edges->lastQuery ) ;
     }
 
     /**

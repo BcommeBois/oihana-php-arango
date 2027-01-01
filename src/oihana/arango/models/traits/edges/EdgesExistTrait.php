@@ -261,7 +261,7 @@ trait EdgesExistTrait
         Traversal::validate( $direction );
 
         $binds  = $init[ AQL::BINDS   ] ?? [] ;
-        $docRef = $init[ AQL::DOC_REF ] ?? AQL::VERTEX ;
+        $docRef = $this->traversalVertexRef( $init ) ;
         $filter = $init[ AQL::FILTER  ] ?? [] ;
 
         if ( $direction === Traversal::OUTBOUND || $direction === Traversal::INBOUND )

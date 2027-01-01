@@ -69,11 +69,11 @@ trait PrepareTraversalTrait
      *     from?:            string|null,                        // Default "from" collection/vertex.
      *     to?:              string|null,                        // Default "to" collection/vertex.
      *     anyRef?:          string|null,                        // Reference used for ANY traversals (default: AQL::FROM).
-     *     docRef?:          string|null                          // Document variable name used in FOR (default: AQL::VERTEX).
+     *     docRef?:          string|null                          // Another name of vertexRef, which is read first.
      * } $init Optional reference to array of query initialization and configuration.
      *
      * @param-out array<string,mixed> $init The init array stays an open map: the method only
-     *        adds keys by reference (direction, startVertex, edgeCollection), never removes any,
+     *        adds keys by reference (direction, startVertex, vertexRef, edgeCollection), never removes any,
      *        so callers keep reading their own keys (target, sort, return, …) after the call.
      *
      * @return array{0: array<string,mixed>, 1: string|array|null, 2: string|null, 3: string|null, 4: string}
@@ -126,6 +126,7 @@ trait PrepareTraversalTrait
 
         $init[ AQL::DIRECTION    ] = $direction ;
         $init[ AQL::START_VERTEX ] = $vertexId ;
+        $init[ AQL::VERTEX_REF   ] = $this->traversalVertexRef( $init ) ;
 
         $edgeCollection = $init[ AQL::EDGE_COLLECTION ] ?? null ;
         $graph          = $init[ AQL::GRAPH           ] ?? null ;
@@ -241,5 +242,17 @@ trait PrepareTraversalTrait
             Traversal::INBOUND  => $from ,
             default             => null  ,
         } ;
+    }
+
+    /**
+     * The name the whole query gives to the vertex : `AQL::VERTEX_REF`, otherwise `AQL::DOC_REF`, otherwise `vertex`.
+     *
+     * @param array $init The init of the call.
+     *
+     * @return string The name of the vertex.
+     */
+    private function traversalVertexRef( array $init ) :string
+    {
+        return $init[ AQL::VERTEX_REF ] ?? $init[ AQL::DOC_REF ] ?? AQL::VERTEX ;
     }
 }
