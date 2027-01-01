@@ -905,8 +905,8 @@ trait PayloadsTrait
     private function prefixPayloadDirectChildren
     (
         array  $definitions ,
-        string $prefix ,
-        string $separator = '.'
+        string $prefix      ,
+        string $separator   = Char::DOT
     )
     : array
     {
