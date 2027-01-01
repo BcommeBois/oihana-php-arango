@@ -3,9 +3,12 @@
 namespace oihana\arango\auth\traits;
 
 use oihana\arango\clients\exceptions\ArangoException;
+use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
+use oihana\arango\enums\Filter;
 use oihana\arango\models\Documents;
 use oihana\arango\models\Edges;
+use oihana\enums\Char;
 use oihana\exceptions\BindException;
 use oihana\exceptions\ValidationException;
 use oihana\signals\notices\Payload;
@@ -16,8 +19,10 @@ use Psr\Container\NotFoundExceptionInterface;
 use ReflectionException;
 use Throwable;
 
+use function oihana\arango\db\operators\in;
 use function oihana\arango\helpers\attemptAll;
 use function oihana\arango\helpers\edgeEndKeys;
+use function oihana\core\strings\key;
 
 /**
  * Casbin policy synchronization handlers for the `policies` collection.
@@ -61,6 +66,11 @@ use function oihana\arango\helpers\edgeEndKeys;
  */
 trait CasbinPolicySyncPolicyTrait
 {
+    /**
+     * The bind variable of the values that select the documents to delete.
+     */
+    private const string BIND_DELETED = 'deletedValues' ;
+
     /**
      * Registers cleanup of Casbin tuples when a permission vertex is about to be deleted.
      *
@@ -113,9 +123,8 @@ trait CasbinPolicySyncPolicyTrait
      * Called before one or more permission vertices are deleted.
      *
      * The payload `context` mirrors the `$init` array passed to
-     * `Documents::delete()` — the keys to purge live in `Arango::VALUE`
-     * (always normalised to an array by `DocumentsControllerDeleteTrait`).
-     * Each key triggers the existing edge-walk + Enforcer purge.
+     * `Documents::delete()` : {@see keysToDelete()} reads which permissions
+     * it names. Each key triggers the existing edge-walk + Enforcer purge.
      *
      * A rule that cannot be removed throws : the permission is then not deleted,
      * and its deletion can be tried again.
@@ -128,9 +137,7 @@ trait CasbinPolicySyncPolicyTrait
      */
     protected function onPermissionDelete( Payload $payload ) :void
     {
-        $context = $payload->context ?? [] ;
-        $values  = $context[ Arango::VALUE ] ?? [] ;
-        $keys    = is_array( $values ) ? $values : [ $values ] ;
+        $keys = $this->keysToDelete( $payload ) ;
 
         attemptAll( $keys , function( mixed $key ) use ( $keys ) :void
         {
@@ -154,8 +161,8 @@ trait CasbinPolicySyncPolicyTrait
     /**
      * Called before one or more policy vertices are deleted.
      *
-     * Same payload contract as {@see onPermissionDelete}: keys come from
-     * `context[Arango::VALUE]`. Each key triggers the existing
+     * Same payload contract as {@see onPermissionDelete}: the keys come from
+     * {@see keysToDelete()}. Each key triggers the existing
      * service / role attached-subjects purge, and a failure throws the same way.
      *
      * @param Payload $payload
@@ -166,9 +173,7 @@ trait CasbinPolicySyncPolicyTrait
      */
     protected function onPolicyDelete( Payload $payload ) :void
     {
-        $context = $payload->context ?? [] ;
-        $values  = $context[ Arango::VALUE ] ?? [] ;
-        $keys    = is_array( $values ) ? $values : [ $values ] ;
+        $keys = $this->keysToDelete( $payload ) ;
 
         attemptAll( $keys , function( mixed $key ) :void
         {
@@ -492,6 +497,43 @@ trait CasbinPolicySyncPolicyTrait
         ) ;
 
         $this->logger?->info( "CasbinSync: -perm '$permissionKey' on $count subject(s) via policy '$policyKey'" ) ;
+    }
+
+    /**
+     * Returns the `_key` of every document a deletion is about to remove.
+     *
+     * A deletion by `_key` carries them. One by another attribute, or with conditions, carries what selects the documents :
+     * they are read with the same selection, while they are still there.
+     *
+     * @param Payload $payload The `beforeDelete` notice : its `context` is what `Documents::delete()` received, its `target` the model.
+     *
+     * @return array<mixed> The keys. Given by the caller, they are not checked : an empty one may be among them.
+     *
+     * @throws Throwable When the documents cannot be read.
+     */
+    private function keysToDelete( Payload $payload ) :array
+    {
+        $context    = $payload->context ?? [] ;
+        $values     = $context[ Arango::VALUE ] ?? [] ;
+        $values     = is_array( $values ) ? array_values( $values ) : [ $values ] ;
+        $conditions = $context[ Arango::CONDITIONS ] ?? [] ;
+        $key        = $context[ Arango::KEY        ] ?? Schema::_KEY ;
+        $model      = $payload->target ;
+
+        if( $values === [] || ( $key === Schema::_KEY && $conditions === [] ) || !( $model instanceof Documents ) )
+        {
+            return $values ;
+        }
+
+        $documents = $model->list
+        ([
+            Arango::BINDS        => [ ...( $context[ Arango::BINDS ] ?? [] ) , self::BIND_DELETED => $values ] ,
+            Arango::CONDITIONS   => [ in( key( $key , AQL::DOC ) , Char::AT_SIGN . self::BIND_DELETED ) , ...$conditions ] ,
+            Arango::LIMIT        => 0 ,
+            Arango::QUERY_FIELDS => [ Schema::_KEY => Filter::DEFAULT ] ,
+        ]) ;
+
+        return array_column( $documents , Schema::_KEY ) ;
     }
 
     /**

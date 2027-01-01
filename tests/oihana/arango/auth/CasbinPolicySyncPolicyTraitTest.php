@@ -6,8 +6,11 @@ use oihana\arango\auth\CasbinPolicySync;
 use oihana\arango\enums\Arango;
 use oihana\auth\enums\EdgeSyncType;
 use oihana\auth\enums\PermissionEffect;
+use oihana\models\notices\BeforeDelete;
 use oihana\signals\Signal;
 use oihana\signals\notices\Payload;
+
+use org\schema\constants\Schema;
 
 use Psr\Log\LogLevel;
 
@@ -756,6 +759,63 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
         ) ;
     }
 
+    public function testOnPermissionDeleteAsksNothingMoreWhenTheKeysAreGiven() :void
+    {
+        $permissions = $this->permissions() ;
+
+        $sync = new MockCasbinPolicySync([ 'enforcer' => new SpyEnforcer() , 'permissionsModel' => $permissions ]) ;
+
+        $sync->invoke( 'onPermissionDelete' , new BeforeDelete
+        (
+            target  : $permissions ,
+            context : [ Arango::KEY => Schema::_KEY , Arango::VALUE => 'perm1' ]
+        ) ) ;
+
+        $this->assertSame( [] , $permissions->listCalls ) ;
+        $this->assertSame( [ 'perm1' ] , array_column( $permissions->getCalls , Arango::VALUE ) ) ;
+    }
+
+    public function testOnPermissionDeleteReadsTheKeysOfWhatAnotherAttributeNames() :void
+    {
+        $permissions = $this->permissions() ;
+        $permissions->listResult = [ (object) [ '_key' => 'perm1' ] , (object) [ '_key' => 'perm2' ] ] ;
+
+        $sync = new MockCasbinPolicySync([ 'enforcer' => new SpyEnforcer() , 'permissionsModel' => $permissions ]) ;
+
+        $sync->invoke( 'onPermissionDelete' , new BeforeDelete
+        (
+            target  : $permissions ,
+            context :
+            [
+                Arango::BINDS      => [ 'action' => 'GET' ] ,
+                Arango::CONDITIONS => [ 'doc.action == @action' ] ,
+                Arango::KEY        => 'family' ,
+                Arango::VALUE      => 'books' ,
+            ]
+        ) ) ;
+
+        $this->assertSame( [ 'perm1' , 'perm2' ] , array_column( $permissions->getCalls , Arango::VALUE ) ) ;
+        $this->assertSame( [ 'action' => 'GET' , 'deletedValues' => [ 'books' ] ] , $permissions->listCalls[ 0 ][ Arango::BINDS ] ) ;
+        $this->assertSame( [ 'doc.family IN @deletedValues' , 'doc.action == @action' ] , $permissions->listCalls[ 0 ][ Arango::CONDITIONS ] ) ;
+        $this->assertSame( 0 , $permissions->listCalls[ 0 ][ Arango::LIMIT ] ) ;
+    }
+
+    public function testOnPermissionDeleteThrowsWhenTheKeysCannotBeRead() :void
+    {
+        $permissions = $this->permissions() ;
+        $permissions->listThrows = new \RuntimeException( 'list boom' ) ;
+
+        $sync = new MockCasbinPolicySync([ 'enforcer' => new SpyEnforcer() , 'permissionsModel' => $permissions ]) ;
+
+        $this->assertFails( 'list boom' , fn() => $sync->invoke( 'onPermissionDelete' , new BeforeDelete
+        (
+            target  : $permissions ,
+            context : [ Arango::KEY => 'family' , Arango::VALUE => 'books' ]
+        ) ) ) ;
+
+        $this->assertSame( [] , $permissions->getCalls ) ;
+    }
+
     public function testOnPermissionDeleteLogsAndThrowsACleanupFailure() :void
     {
         $enforcer = new SpyEnforcer() ;
@@ -834,6 +894,59 @@ class CasbinPolicySyncPolicyTraitTest extends TestCase
             [ [ 'service:s1' , 'my-api' , 'a' , 'read' , 'allow' ] ] ,
             $enforcer->callsFor( 'removePolicy' )
         ) ;
+    }
+
+    public function testOnPolicyDeleteKeepsTheRulesOfAPolicyAConditionKeeps() :void
+    {
+        $enforcer = new SpyEnforcer() ;
+
+        $policies = $this->documents( 'policies' ) ; // the conditions select nothing
+        $policies->getResults[ 'p1' ] = $this->policy([ $this->permission( 'my-api' , 'a' , 'read' ) ]) ;
+
+        $serviceHasPolicies = $this->edges( 'service_has_policies' ) ;
+        $serviceHasPolicies->listResult = [ $this->edgeFrom( 'services/s1' ) ] ;
+
+        $sync = new MockCasbinPolicySync
+        ([
+            'enforcer'           => $enforcer ,
+            'policiesModel'      => $policies ,
+            'serviceHasPolicies' => $serviceHasPolicies ,
+        ]) ;
+
+        $sync->invoke( 'onPolicyDelete' , new BeforeDelete
+        (
+            target  : $policies ,
+            context : [ Arango::CONDITIONS => [ 'doc.active == true' ] , Arango::VALUE => 'p1' ]
+        ) ) ;
+
+        $this->assertSame( [] , $enforcer->calls ) ;
+    }
+
+    public function testOnPolicyDeleteReadsTheKeysOfWhatAnotherAttributeNames() :void
+    {
+        $enforcer = new SpyEnforcer() ;
+
+        $policies = $this->documents( 'policies' ) ;
+        $policies->getResults[ 'p1' ] = $this->policy([ $this->permission( 'my-api' , 'a' , 'read' ) ]) ;
+        $policies->listResult = [ (object) [ '_key' => 'p1' ] ] ;
+
+        $serviceHasPolicies = $this->edges( 'service_has_policies' ) ;
+        $serviceHasPolicies->listResult = [ $this->edgeFrom( 'services/s1' ) ] ;
+
+        $sync = new MockCasbinPolicySync
+        ([
+            'enforcer'           => $enforcer ,
+            'policiesModel'      => $policies ,
+            'serviceHasPolicies' => $serviceHasPolicies ,
+        ]) ;
+
+        $sync->invoke( 'onPolicyDelete' , new BeforeDelete
+        (
+            target  : $policies ,
+            context : [ Arango::KEY => Schema::_ID , Arango::VALUE => [ 'policies/p1' ] ]
+        ) ) ;
+
+        $this->assertSame( [ [ 'service:s1' , 'my-api' , 'a' , 'read' , 'allow' ] ] , $enforcer->callsFor( 'removePolicy' ) ) ;
     }
 
     public function testOnPolicyDeleteSkipsFalsyKeys() :void

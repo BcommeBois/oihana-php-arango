@@ -168,6 +168,9 @@ its rights. Deleting a policy ignores the deleted policy, whose *edges* are stil
 **permission** removes it from every subject, except those that hold the same rule through another permission. The
 permissions deleted by the same call do not count.
 
+A permission or a policy may be named by its `_key`, by another attribute (`Arango::KEY`) or with conditions: the rules
+removed are those of the documents really deleted.
+
 When the graph cannot be read during the check, the *policy* is removed anyway and a warning is logged: a lost right
 comes back at the next rebuild, while a right kept by mistake would stay granted.
 

@@ -168,6 +168,9 @@ ses droits. La suppression d'une politique ignore la politique supprimée, dont 
 du signal. La suppression d'une **permission** la retire de tous les sujets, sauf de ceux qui tiennent la même règle par
 une autre permission. Les permissions supprimées par le même appel ne comptent pas.
 
+Une permission ou une politique peut être désignée par sa `_key`, par un autre attribut (`Arango::KEY`) ou avec des
+conditions : les règles retirées sont celles des documents vraiment supprimés.
+
 Si le graphe ne peut pas être lu pendant la vérification, la *policy* est retirée quand même, et un avertissement est
 écrit dans le journal : un droit perdu revient à la prochaine reconstruction, un droit gardé par erreur resterait
 accordé.

@@ -363,6 +363,57 @@ final class CasbinRulesIntegrationTest extends IntegrationTestCase
         $this->assertSame( [] , $this->rules() ) ;
     }
 
+    /**
+     * @param array<string, mixed> $init What is deleted.
+     */
+    #[DataProvider( 'selectionsOfTwoPermissions' )]
+    public function testPermissionsDeletedByAnotherAttributeLeaveNoRule( array $init ) :void
+    {
+        $this->graph() ;
+        $this->sync() ;
+
+        $this->models[ 'user_has_permissions' ]->insertEdge( 'ann'    , 'read'  ) ;
+        $this->models[ 'user_has_permissions' ]->insertEdge( 'ann'    , 'twin'  ) ;
+        $this->models[ 'role_has_permissions' ]->insertEdge( 'editor' , 'twin'  ) ;
+        $this->models[ 'role_has_permissions' ]->insertEdge( 'editor' , 'write' ) ;
+
+        $this->models[ 'permissions' ]->delete( $init ) ;
+
+        $this->assertSame( [ 'p,editor,api,/a,PATCH,allow' ] , $this->rules() ) ;
+        $this->assertSame( [ 'purge' , 'write' ] , $this->query( 'FOR p IN permissions SORT p._key RETURN p._key' ) ) ;
+    }
+
+    /**
+     * @return array<string, array{ array<string, mixed> }>
+     */
+    public static function selectionsOfTwoPermissions() :array
+    {
+        return
+        [
+            'by their id'           => [ [ Arango::KEY => '_id'    , Arango::VALUE => [ 'permissions/read' , 'permissions/twin' ] ] ] ,
+            'by a value they share' => [ [ Arango::KEY => 'action' , Arango::VALUE => 'GET' ] ] ,
+        ] ;
+    }
+
+    public function testAPermissionAConditionKeepsKeepsItsRules() :void
+    {
+        $this->graph() ;
+        $this->sync() ;
+
+        $this->models[ 'user_has_permissions' ]->insertEdge( 'ann' , 'read'  ) ;
+        $this->models[ 'user_has_permissions' ]->insertEdge( 'ann' , 'write' ) ;
+
+        $this->models[ 'permissions' ]->delete
+        ([
+            Arango::BINDS      => [ 'action' => 'PATCH' ] ,
+            Arango::CONDITIONS => [ 'doc.action == @action' ] ,
+            Arango::VALUE      => [ 'read' , 'write' ] ,
+        ]) ;
+
+        $this->assertSame( [ 'p,u-ann,api,/a,GET,allow' ] , $this->rules() ) ;
+        $this->assertSame( [ 'purge' , 'read' , 'twin' ] , $this->query( 'FOR p IN permissions SORT p._key RETURN p._key' ) ) ;
+    }
+
     public function testADetachedPolicyTriesEveryRuleAndThrows() :void
     {
         $this->graph() ;
