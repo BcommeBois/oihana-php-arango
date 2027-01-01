@@ -14,6 +14,7 @@ use oihana\exceptions\ValidationException;
 
 use oihana\reflect\exceptions\ConstantException;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -240,6 +241,52 @@ class FacetTraitTest extends TestCase
             $this->stub()->callField( 'temperature' , [ FilterParam::OP => 'ge' , FilterParam::VAL => -5 ] , $binds , [] , AQL::DOC ) ,
         ) ;
         $this->assertSame( [ 'temperature_0' => -5 ] , $binds ) ;
+    }
+
+    /**
+     * @return array<string, array{mixed, array<string, mixed>, string, array<string, mixed>}>
+     */
+    public static function fieldMembership() :array
+    {
+        $declared = [ Facet::OP => 'in' ] ;
+        $mirror   = [ 'key' => 'lower' , 'val' => true ] ;
+
+        return
+        [
+            'in, one value'          => [ [ 'op' => 'in'  , 'val' => 'Lyon' ]                    , []        , '(doc.city IN [@city_0])'                                , [ 'city_0' => 'Lyon' ] ] ,
+            'in, a text'             => [ [ 'op' => 'in'  , 'val' => 'Lyon,Nantes' ]             , []        , '(doc.city IN [@city_0,@city_1])'                        , [ 'city_0' => 'Lyon' , 'city_1' => 'Nantes' ] ] ,
+            'in, a list'             => [ [ 'op' => 'in'  , 'val' => [ 'Lyon' , 'Nantes' ] ]     , []        , '(doc.city IN [@city_0,@city_1])'                        , [ 'city_0' => 'Lyon' , 'city_1' => 'Nantes' ] ] ,
+            'in, declared'           => [ [ 'Lyon' , 'Nantes' ]                                  , $declared , '(doc.city IN [@city_0,@city_1])'                        , [ 'city_0' => 'Lyon' , 'city_1' => 'Nantes' ] ] ,
+            'in, numbers'            => [ [ 'op' => 'in'  , 'val' => [ 12 , -5 ] ]               , []        , '(doc.city IN [@city_0,@city_1])'                        , [ 'city_0' => 12 , 'city_1' => -5 ] ] ,
+            'in, one excluded'       => [ [ 'op' => 'in'  , 'val' => '-Lyon' ]                   , []        , '(doc.city NOT IN [@city_0])'                            , [ 'city_0' => 'Lyon' ] ] ,
+            'in, wanted, excluded'   => [ [ 'op' => 'in'  , 'val' => 'Lyon,-Nice,Nantes' ]       , []        , '(doc.city IN [@city_0,@city_2] && doc.city NOT IN [@city_1])' , [ 'city_0' => 'Lyon' , 'city_1' => 'Nice' , 'city_2' => 'Nantes' ] ] ,
+            'in, both sides altered' => [ [ 'op' => 'in'  , 'val' => 'LYON,NICE' , 'alt' => $mirror ] , []   , '(LOWER(doc.city) IN [LOWER(@city_0),LOWER(@city_1)])'   , [ 'city_0' => 'LYON' , 'city_1' => 'NICE' ] ] ,
+            'in, nothing chosen'     => [ [ 'op' => 'in'  , 'val' => [] ]                        , []        , ''                                                       , [] ] ,
+            'nin, one value'         => [ [ 'op' => 'nin' , 'val' => 'Lyon' ]                    , []        , '(doc.city NOT IN [@city_0])'                            , [ 'city_0' => 'Lyon' ] ] ,
+            'nin, a list'            => [ [ 'op' => 'nin' , 'val' => [ 'Lyon' , 'Nantes' ] ]     , []        , '(doc.city NOT IN [@city_0,@city_1])'                    , [ 'city_0' => 'Lyon' , 'city_1' => 'Nantes' ] ] ,
+
+            // `nin` has no negative counterpart : the hyphen belongs to the value, as with `ne`.
+            'nin, a hyphen'          => [ [ 'op' => 'nin' , 'val' => '-Lyon' ]                   , []        , '(doc.city NOT IN [@city_0])'                            , [ 'city_0' => '-Lyon' ] ] ,
+
+            // A list given as one value is compared on its own, even when it is empty.
+            'in, a list of a list'   => [ [ 'op' => 'in'  , 'val' => [ [ 'Lyon' , 'Nice' ] ] ]   , []        , '(doc.city IN @city_0)'                                  , [ 'city_0' => [ 'Lyon' , 'Nice' ] ] ] ,
+            'in, an empty one'       => [ [ 'op' => 'in'  , 'val' => [ [] ] ]                    , []        , '(doc.city IN @city_0)'                                  , [ 'city_0' => [] ] ] ,
+            'nin, a list of a list'  => [ [ 'op' => 'nin' , 'val' => [ [ 'Lyon' , 'Nice' ] ] ]   , []        , '(doc.city NOT IN @city_0)'                              , [ 'city_0' => [ 'Lyon' , 'Nice' ] ] ] ,
+            'nin, a list and a value' => [ [ 'op' => 'nin' , 'val' => [ [ 'Lyon' ] , 'Nice' ] ]  , []        , '(doc.city NOT IN @city_0 && doc.city NOT IN [@city_1])' , [ 'city_0' => [ 'Lyon' ] , 'city_1' => 'Nice' ] ] ,
+        ] ;
+    }
+
+    /**
+     * @param array<string, mixed> $facet
+     * @param array<string, mixed> $expectedBinds
+     */
+    #[DataProvider( 'fieldMembership' )]
+    public function testFieldComparesAPropertyToTheListOfTheValues( mixed $value , array $facet , string $expected , array $expectedBinds ) :void
+    {
+        $binds = [] ;
+
+        $this->assertSame( $expected , $this->stub()->callField( 'city' , $value , $binds , $facet , AQL::DOC ) ) ;
+        $this->assertSame( $expectedBinds , $binds ) ;
     }
 
     // ---------------------------------------------------------------- HasFacetListField

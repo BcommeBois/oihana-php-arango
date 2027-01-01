@@ -175,8 +175,9 @@ Filtre sur une propriété simple du document (statut, identifiant, prix…). Va
 ?facets={"withStatus":{"op":"eq","val":"draft"}}   // (doc.withStatus == @0)            exact
 ?facets={"price":{"op":"ge","val":100}}            // (doc.price >= @0)                 numérique (le type est préservé)
 ?facets={"name":{"op":"like","val":"jo%"}}         // (doc.name LIKE @0)
+?facets={"withStatus":{"op":"in","val":"new,open"}} // (doc.withStatus IN [@0,@1])
 ```
-Opérateurs : `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `like`, `nlike`, `match` (défaut), `nmatch`, [`between`](#opérateurs-op).
+Opérateurs : `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `like`, `nlike`, `match` (défaut), `nmatch`, [`in`, `nin`, `between`](#opérateurs-op).
 
 ### `Facet::EXPRESSION` — une valeur calculée
 
@@ -501,6 +502,22 @@ La facette `FIELD` accepte aussi l'opérateur **`between`** (plage inclusive), a
 // (doc.price >= @price_min && doc.price <= @price_max)
 ```
 
+Deux opérateurs comparent la propriété à **toute la liste** des valeurs, sur une facette `FIELD` : `in` garde les documents qui portent l'une d'elles, `nin` ceux qui n'en portent aucune.
+
+**La situation.** L'utilisateur coche deux villes, « Lyon » et « Nantes ». Il veut voir les utilisateurs de ces villes, ou tous les autres.
+
+```
+?facets={"city":{"op":"in","val":["Lyon","Nantes"]}}
+// (doc.city IN [@city_0,@city_1])
+
+?facets={"city":{"op":"nin","val":["Lyon","Nantes"]}}
+// (doc.city NOT IN [@city_0,@city_1])
+```
+
+- **`in` rend les mêmes documents que `eq`** avec la même liste : `eq` compare les valeurs une par une, `in` toutes ensemble.
+- **Un document sans ville est gardé par `nin`** : il ne porte aucune des valeurs exclues.
+- **Une liste vide ne filtre pas**, comme pour les autres opérateurs d'une facette. Dans un [filtre](filter.md#opérateurs), `in` avec une liste vide ne garde aucun document.
+
 ## Transformations `alt`
 
 Le moteur est celui des filtres, et ses règles aussi : [un paramètre venu d'une requête est une valeur](filter.md#-un-paramètre-venu-dune-requête-est-une-valeur), et [un nom inconnu est refusé](filter.md#un-nom-que-le-catalogue-ne-porte-pas-est-refusé).
@@ -593,7 +610,7 @@ La sémantique du préfixe `-` **dépend du type**, et c'est volontaire :
 
 | Type | `-valeur` signifie | AQL |
 |---|---|---|
-| `FIELD` | exclut la valeur, avec l'opérateur négatif (`match`→`nmatch`, `eq`→`ne`, `like`→`nlike`) | `doc.x !~ @` |
+| `FIELD` | exclut la valeur, avec l'opérateur négatif (`match`→`nmatch`, `eq`→`ne`, `like`→`nlike`, `in`→`nin`) | `doc.x !~ @` |
 | `IN` | utiliser `op: none.in` au niveau ensemble | `… NONE IN doc.x` |
 | `EDGE` / `JOIN` *(simple)* | **exclusion** : le document n'est lié à aucune valeur niée | `LENGTH(…) == 0` |
 | `EDGE_COMPLEX` / `JOIN_COMPLEX` / `ARRAY_COMPLEX` | **négation interne** : il existe un doc lié dont le champ **≠** valeur | `… != @ …` (dans `LENGTH(…) > 0`) |

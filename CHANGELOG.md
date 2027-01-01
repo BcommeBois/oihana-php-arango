@@ -179,6 +179,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **A `Facet::FIELD` facet finds documents with `in` and `nin`.** Each value was compared as if it were a list, so
+  `{"city":{"op":"in","val":"Lyon,Nantes"}}` never returned a document, and neither did `nin`. The property is now compared to the list of
+  the values : `in` keeps the documents that hold one of them, `nin` those that hold none. With `in`, a leading `-` excludes a value, as
+  with `eq`. Documented in `wiki/{fr,en}/db/facets.md`.
 - **2027-01-01** — **A document created with its own `created` date keeps it.** `insert()`, and the creation made by `upsert()` and
   `repsert()`, replaced it with the present moment : a record copied from another system carried the date of the copy, until the next pass
   wrote the right one. The date is now kept, in an array, an object or an AQL expression. Without a date, or with `null` in an array or an

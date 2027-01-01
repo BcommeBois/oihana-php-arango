@@ -220,6 +220,16 @@ final class FacetExpressionIntegrationTest extends IntegrationTestCase
             // Both sides end with a parenthesis : the second facet must bear on the two values.
             'two values, transformed' => [ [ 'state' => [ 'op' => 'eq' , 'val' => 'DRAFT,HELD' , 'alt' => [ 'val' => 'lower' ] ] , 'kind' => 'atlas' ] , [ 'b4' ] ] ,
 
+            // One of several values, or none of them. A document without the value is in no list.
+            'one of, a text'         => [ [ 'state' => [ 'op' => 'in' , 'val' => 'draft,held' ] ]       , [ 'b4' , 'b5' , 'b6' ] ] ,
+            'one of, a list'         => [ [ 'state' => [ 'op' => 'in' , 'val' => [ 'draft' , 'held' ] ] ] , [ 'b4' , 'b5' , 'b6' ] ] ,
+            'one of a single value'  => [ [ 'kind'  => [ 'op' => 'in' , 'val' => 'atlas' ] ]            , [ 'b1' , 'b4' ] ] ,
+            'one of, one excluded'   => [ [ 'kind'  => [ 'op' => 'in' , 'val' => 'atlas,-novel' ] ]     , [ 'b1' , 'b4' ] ] ,
+            'one of a list of lists' => [ [ 'kind'  => [ 'op' => 'in' , 'val' => [ [ 'atlas' , 'map' ] ] ] ] , [ 'b1' , 'b4' ] ] ,
+            'one of, transformed'    => [ [ 'kind'  => [ 'op' => 'in' , 'val' => 'ATLAS,MAP' , 'alt' => [ 'val' => 'lower' ] ] ] , [ 'b1' , 'b4' ] ] ,
+            'none of a single value' => [ [ 'kind'  => [ 'op' => 'nin' , 'val' => 'atlas' ] ]           , [ 'b2' , 'b3' , 'b5' , 'b6' ] ] ,
+            'none of'                => [ [ 'kind'  => [ 'op' => 'nin' , 'val' => 'atlas,novel' ] ]     , [ 'b6' ] ] ,
+
             // A maximum asks for a value, the one the expression gives.
             'at most'                => [ [ 'size' => [ 'op' => 'le' , 'val' => 3 ] ]                   , [ 'b1' , 'b2' ] ] ,
             'a range'                => [ [ 'size' => [ 'op' => 'between' , 'min' => 2 , 'max' => 5 ] ] , [ 'b2' , 'b3' ] ] ,

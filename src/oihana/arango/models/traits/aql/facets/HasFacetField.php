@@ -27,17 +27,20 @@ use function oihana\arango\models\helpers\facets\writeFacetExpression;
 use function oihana\arango\models\helpers\permissions\alteredRead;
 use function oihana\arango\models\helpers\permissions\modelProjections;
 use function oihana\arango\models\helpers\permissions\visibleKey;
+use function oihana\core\strings\betweenBrackets;
+use function oihana\core\strings\compile;
 
 /**
  * Builds the AQL filter fragment for a {@see Facet::FIELD} facet: a comparison
  * on a scalar document property `doc.<property>`, driven by an operator (`op`)
  * that reuses the filter vocabulary ({@see FilterComparator}: `eq`, `ne`, `gt`,
- * `ge`, `lt`, `le`, `like`, `nlike`, `match` default, `nmatch`).
+ * `ge`, `lt`, `le`, `like`, `nlike`, `match` default, `nmatch`, `in`, `nin`).
  *
  * The compact multi-select syntax is preserved: comma-separated values are
  * OR-ed, and a leading `-` negates a value by switching the operator to its
- * negative counterpart (`match`→`nmatch`, `eq`→`ne`, `like`→`nlike`). A document
+ * negative counterpart (`match`→`nmatch`, `eq`→`ne`, `like`→`nlike`, `in`→`nin`). A document
  * holds one of the wanted values, and none of the excluded ones, in any order.
+ * `in` and `nin` compare the property to the list of the values, in one condition.
  * A {@see Facet::EXPRESSION} takes the place of the property : a computed value is filtered like a stored one.
  * Composed into the model via {@see FacetTrait}.
  *
@@ -94,8 +97,13 @@ trait HasFacetField
      * ?facets={"name":{"op":"like","val":"jo%"}}       // (doc.name LIKE @0)
      * ?facets={"withStatus":{"op":"eq","val":"-draft"}}// (doc.withStatus != @0)   negation, generic
      * ```
+     * One of several values, or none of them :
+     * ```
+     * ?facets={"withStatus":{"op":"in","val":"new,open"}}  // (doc.withStatus IN [@0,@1])
+     * ?facets={"withStatus":{"op":"nin","val":"new,open"}} // (doc.withStatus NOT IN [@0,@1])
+     * ```
      * Supported operators: `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `like`, `nlike`,
-     * `match` (default), `nmatch`, `between`. An unknown operator is refused.
+     * `match` (default), `nmatch`, `in`, `nin`, `between`. An unknown operator is refused.
      */
     protected function prepareFacetField( string $key , mixed $value , array &$binds , array $facet , string $doc , array $init = [] ) :string
     {
@@ -165,6 +173,7 @@ trait HasFacetField
 
         $wanted   = [] ;
         $excluded = [] ;
+        $lists    = [] ; // the values of `in` and of `nin` : each one is compared as a whole list
 
         foreach( $values as $index => $item )
         {
@@ -172,12 +181,28 @@ trait HasFacetField
             // negative counterpart (otherwise `-` is kept, e.g. negative numbers).
             [ $item , $isExcluded ] = $negated !== null ? readFacetTerm( $item ) : [ $item , false ] ;
 
-            $comparator = FilterComparator::getAlias( $isExcluded ? $negated : $op ) ;
-            $right      = alterExpression( $this->bind( $item , $binds , $key . Char::UNDERLINE . $index ) , $valChain , $bound ) ;
-            $condition  = buildComparison( $left , $comparator , $right ) ;
+            $operator = $isExcluded ? $negated : $op ;
+            $right    = alterExpression( $this->bind( $item , $binds , $key . Char::UNDERLINE . $index ) , $valChain , $bound ) ;
 
-            if( $isExcluded ) { $excluded[] = $condition ; }
-            else              { $wanted[]   = $condition ; }
+            // A value that is a list already is compared on its own.
+            if( in_array( $operator , [ FilterComparator::IN , FilterComparator::NIN ] , true ) && !is_array( $item ) )
+            {
+                $lists[ $operator ][] = $right ;
+                continue ;
+            }
+
+            $condition = buildComparison( $left , FilterComparator::getAlias( $operator ) , $right ) ;
+
+            if( $isExcluded || $operator === FilterComparator::NIN ) { $excluded[] = $condition ; }
+            else                                                     { $wanted[]   = $condition ; }
+        }
+
+        foreach( $lists as $operator => $items )
+        {
+            $condition = buildComparison( $left , FilterComparator::getAlias( $operator ) , betweenBrackets( compile( $items , Char::COMMA ) ) ) ;
+
+            if( $operator === FilterComparator::NIN ) { $excluded[] = $condition ; }
+            else                                      { $wanted[]   = $condition ; }
         }
 
         return combineFacetTerms( $wanted , $excluded ) ;
@@ -226,6 +251,7 @@ trait HasFacetField
             FilterComparator::MATCH => FilterComparator::NMATCH ,
             FilterComparator::EQ    => FilterComparator::NE ,
             FilterComparator::LIKE  => FilterComparator::NLIKE ,
+            FilterComparator::IN    => FilterComparator::NIN ,
             default                 => null ,
         } ;
     }

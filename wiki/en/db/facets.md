@@ -192,8 +192,9 @@ equality, set `op: eq`.
 ?facets={"withStatus":{"op":"eq","val":"draft"}}   // (doc.withStatus == @0)            exact
 ?facets={"price":{"op":"ge","val":100}}            // (doc.price >= @0)                 numeric (type preserved)
 ?facets={"name":{"op":"like","val":"jo%"}}         // (doc.name LIKE @0)
+?facets={"withStatus":{"op":"in","val":"new,open"}} // (doc.withStatus IN [@0,@1])
 ```
-Operators: `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `like`, `nlike`, `match` (default), `nmatch`, [`between`](#op-operators).
+Operators: `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `like`, `nlike`, `match` (default), `nmatch`, [`in`, `nin`, `between`](#op-operators).
 
 ### `Facet::EXPRESSION` — a computed value
 
@@ -550,6 +551,22 @@ without any bound the facet does not filter:
 // (doc.price >= @price_min && doc.price <= @price_max)
 ```
 
+Two operators compare the property to **the whole list** of the values, on a `FIELD` facet: `in` keeps the documents that hold one of them, `nin` those that hold none.
+
+**The situation.** The user ticks two cities, "Lyon" and "Nantes", to see the users of these cities, or all the others.
+
+```
+?facets={"city":{"op":"in","val":["Lyon","Nantes"]}}
+// (doc.city IN [@city_0,@city_1])
+
+?facets={"city":{"op":"nin","val":["Lyon","Nantes"]}}
+// (doc.city NOT IN [@city_0,@city_1])
+```
+
+- **`in` returns the same documents as `eq`** with the same list: `eq` compares the values one by one, `in` all together.
+- **A document without a city is kept by `nin`**: it holds none of the excluded values.
+- **An empty list does not filter**, as with the other operators of a facet. In a [filter](filter.md#operators), `in` with an empty list keeps no document.
+
 ## `alt` transformations
 
 The engine is the one of the filters, and so are its rules: [a parameter supplied by a request is a value](filter.md#-a-parameter-supplied-by-a-request-is-a-value), and [an unknown name is refused](filter.md#a-name-the-catalog-does-not-carry-is-refused).
@@ -642,7 +659,7 @@ The `-` prefix semantics **depend on the type**, deliberately:
 
 | Type | `-value` means | AQL |
 |---|---|---|
-| `FIELD` | excludes the value, with the negative operator (`match`→`nmatch`, `eq`→`ne`, `like`→`nlike`) | `doc.x !~ @` |
+| `FIELD` | excludes the value, with the negative operator (`match`→`nmatch`, `eq`→`ne`, `like`→`nlike`, `in`→`nin`) | `doc.x !~ @` |
 | `IN` | use `op: none.in` at the set level | `… NONE IN doc.x` |
 | `EDGE` / `JOIN` *(simple)* | **exclusion**: the document is linked to none of the negated values | `LENGTH(…) == 0` |
 | `EDGE_COMPLEX` / `JOIN_COMPLEX` / `ARRAY_COMPLEX` | **inline negation**: there exists a linked doc whose field **≠** value | `… != @ …` (inside `LENGTH(…) > 0`) |
