@@ -26,7 +26,7 @@ class ActiveTraitStub
 
 /**
  * Characterization coverage for {@see ActiveTrait}: initializeActivable and
- * prepareActive (the `doc.active == @active` predicate, gated by the
+ * prepareActive (the `doc.active IN @active` predicate, gated by the
  * `$activable` flag and the presence of an `active` request value).
  */
 class ActiveTraitTest extends TestCase
@@ -72,23 +72,23 @@ class ActiveTraitTest extends TestCase
         $this->assertSame( '' , $this->stub()->prepareActive( [] , $binds ) ) ;
     }
 
-    public function testActiveTrueBindsOne() :void
+    public function testActiveTrueAcceptsTrueAndOne() :void
     {
         $binds = [] ;
-        $this->assertSame( 'doc.active == @active' , $this->stub()->prepareActive( [ Arango::ACTIVE => true ] , $binds ) ) ;
-        $this->assertSame( [ 'active' => 1 ] , $binds ) ;
+        $this->assertSame( 'doc.active IN @active' , $this->stub()->prepareActive( [ Arango::ACTIVE => true ] , $binds ) ) ;
+        $this->assertSame( [ 'active' => [ true , 1 ] ] , $binds ) ;
     }
 
-    public function testActiveFalseBindsZero() :void
+    public function testActiveFalseAcceptsFalseAndZero() :void
     {
         $binds = [] ;
-        $this->assertSame( 'doc.active == @active' , $this->stub()->prepareActive( [ Arango::ACTIVE => false ] , $binds ) ) ;
-        $this->assertSame( [ 'active' => 0 ] , $binds ) ;
+        $this->assertSame( 'doc.active IN @active' , $this->stub()->prepareActive( [ Arango::ACTIVE => false ] , $binds ) ) ;
+        $this->assertSame( [ 'active' => [ false , 0 ] ] , $binds ) ;
     }
 
     public function testCustomDocumentReferenceIsUsed() :void
     {
         $binds = [] ;
-        $this->assertSame( 'x.active == @active' , $this->stub()->prepareActive( [ Arango::ACTIVE => true ] , $binds , 'x' ) ) ;
+        $this->assertSame( 'x.active IN @active' , $this->stub()->prepareActive( [ Arango::ACTIVE => true ] , $binds , 'x' ) ) ;
     }
 }

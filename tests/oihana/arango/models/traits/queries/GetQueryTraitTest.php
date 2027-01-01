@@ -109,7 +109,7 @@ class GetQueryTraitTest extends TestCase
             $binds ,
         ) ;
 
-        $this->assertSame( 'FOR doc IN @@collection FILTER doc._key == @q_0 && doc.active == @active RETURN doc' , $query ) ;
-        $this->assertSame( 1 , $binds[ 'active' ] ) ;
+        $this->assertSame( 'FOR doc IN @@collection FILTER doc._key == @q_0 && doc.active IN @active RETURN doc' , $query ) ;
+        $this->assertSame( [ true , 1 ] , $binds[ 'active' ] ) ;
     }
 }

@@ -227,7 +227,7 @@ Only `AQL::COLLECTION` and `AQL::DATABASE` are needed. Every `AQL::*` key also e
 | `AQL::GROUPABLE` | name => attribute | The fields of `?groupBy=`: see [Grouping](../db/grouping.md#restricting-groupable-fields). |
 | `AQL::AGGREGATABLE` | a list, or name => attribute | The fields a group may add up or compare: see [Aggregatable fields](../db/grouping.md#restricting-aggregatable-fields). |
 | `AQL::AGGREGATABLE_POLICY` | a value of `AggregatablePolicy` | What happens to an undeclared field: accepted, left out (by default) or refused. Same section. |
-| `Arango::ACTIVABLE` | `true` or `false` | Allows the `Arango::ACTIVE` option, which only keeps the documents whose `active` attribute is `1`. |
+| `Arango::ACTIVABLE` | `true` or `false` | Allows the `Arango::ACTIVE` option, which only keeps the active documents, or the inactive ones: see [The active documents](reading.md#the-active-documents--arangoactive). |
 
 ### What the server imposes
 

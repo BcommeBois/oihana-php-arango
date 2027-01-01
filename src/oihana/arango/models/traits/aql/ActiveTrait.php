@@ -9,11 +9,11 @@ use oihana\exceptions\BindException;
 
 use org\schema\constants\Prop;
 
-use function oihana\arango\db\operators\equal;
+use function oihana\arango\db\operators\in;
 use function oihana\core\strings\key ;
 
 /**
- * Inject the 'prepareActive' method to generates the doc.active == 1|0 predicates in a AQL query.
+ * Inject the 'prepareActive' method to generates the `doc.active IN [true,1]` or `doc.active IN [false,0]` predicate in an AQL query.
  */
 trait ActiveTrait
 {
@@ -35,6 +35,10 @@ trait ActiveTrait
 
     /**
      * Prepare the 'active' variable.
+     *
+     * For the server, `true` and `1` are two different values : both are active, as `false` and `0` are both inactive.
+     * A document without the attribute is neither.
+     *
      * @param array $init
      * @param array|null $binds
      * @param string $docRef
@@ -55,10 +59,10 @@ trait ActiveTrait
         }
 
         $active = $init[ Arango::ACTIVE ] ?? null ;
-        return is_null( $active ) ? Char::EMPTY : equal
+        return is_null( $active ) ? Char::EMPTY : in
         (
             key( Arango::ACTIVE , $docRef ) ,
-            $this->bind( $active ? 1 : 0 , $binds , Prop::ACTIVE )
+            $this->bind( $active ? [ true , 1 ] : [ false , 0 ] , $binds , Prop::ACTIVE )
         ) ;
     }
 }

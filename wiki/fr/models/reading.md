@@ -545,7 +545,13 @@ La déclaration des skins et des permissions est expliquée dans [La projection 
 
 L'option n'agit que si le modèle déclare `Arango::ACTIVABLE => true`. Sans cela, elle est ignorée, et tous les documents sont rendus.
 
-**Le piège.** L'attribut `active` doit valoir `1` ou `0` dans la base. Un document qui contient `active: true` n'est pas trouvé. Pour un attribut vrai ou faux, utilisez un filtre de type `FilterType::BOOL`.
+| `active` dans la base | `Arango::ACTIVE => true` | `Arango::ACTIVE => false` |
+|---|---|---|
+| `true` ou `1` | gardé | écarté |
+| `false` ou `0` | écarté | gardé |
+| `null`, absent, ou une autre valeur | écarté | écarté |
+
+**Le piège.** Un document sans attribut `active` n'est ni actif ni inactif : aucune des deux valeurs ne le rend. Donnez une valeur à `active` dès la création.
 
 ## Les options de curseur — `Arango::CURSOR_OPTIONS`
 

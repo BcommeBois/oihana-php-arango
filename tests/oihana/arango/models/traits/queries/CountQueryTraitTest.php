@@ -85,10 +85,10 @@ class CountQueryTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'RETURN LENGTH(FOR doc IN @@collection FILTER doc.active == @active && doc.z==1 RETURN 1)' ,
+            'RETURN LENGTH(FOR doc IN @@collection FILTER doc.active IN @active && doc.z==1 RETURN 1)' ,
             $stub->callBuildCountQuery( [ Arango::ACTIVE => true , Arango::CONDITIONS => [ 'doc.z==1' ] ] , $binds ) ,
         ) ;
-        $this->assertSame( [ '@collection' => 'users' , 'active' => 1 ] , $binds ) ;
+        $this->assertSame( [ '@collection' => 'users' , 'active' => [ true , 1 ] ] , $binds ) ;
     }
 
     /**

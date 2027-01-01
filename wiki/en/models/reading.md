@@ -545,7 +545,13 @@ The declaration of the skins and of the permissions is explained in [Field proje
 
 The option only works if the model declares `Arango::ACTIVABLE => true`. Without it, it is ignored, and all the documents are returned.
 
-**The pitfall.** The `active` attribute must be `1` or `0` in the database. A document that holds `active: true` is not found. For an attribute that is true or false, use a filter of type `FilterType::BOOL`.
+| `active` in the database | `Arango::ACTIVE => true` | `Arango::ACTIVE => false` |
+|---|---|---|
+| `true` or `1` | kept | left out |
+| `false` or `0` | left out | kept |
+| `null`, absent, or another value | left out | left out |
+
+**The pitfall.** A document without an `active` attribute is neither active nor inactive: neither value returns it. Give `active` a value from the creation.
 
 ## Cursor options — `Arango::CURSOR_OPTIONS`
 

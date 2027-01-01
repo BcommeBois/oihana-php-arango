@@ -64,10 +64,10 @@ class ListQueryTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'FOR doc IN @@collection FILTER doc.active == @active && doc.y==2 RETURN doc' ,
+            'FOR doc IN @@collection FILTER doc.active IN @active && doc.y==2 RETURN doc' ,
             $stub->buildListQuery( [ Arango::ACTIVE => false , Arango::CONDITIONS => [ 'doc.y==2' ] ] , $binds ) ,
         ) ;
-        $this->assertSame( [ '@collection' => 'users' , 'active' => 0 ] , $binds ) ;
+        $this->assertSame( [ '@collection' => 'users' , 'active' => [ false , 0 ] ] , $binds ) ;
     }
 
     public function testDebugFlagDoesNotAlterTheQuery() :void

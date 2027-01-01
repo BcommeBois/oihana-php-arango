@@ -227,7 +227,7 @@ Seules `AQL::COLLECTION` et `AQL::DATABASE` sont nécessaires. Toutes les clés 
 | `AQL::GROUPABLE` | nom => attribut | Les champs de `?groupBy=` : voir [Regroupement](../db/grouping.md#restreindre-les-champs-groupables). |
 | `AQL::AGGREGATABLE` | une liste, ou nom => attribut | Les champs qu'un groupe peut additionner ou comparer : voir [Les champs agrégeables](../db/grouping.md#restreindre-les-champs-agrégeables). |
 | `AQL::AGGREGATABLE_POLICY` | une valeur d'`AggregatablePolicy` | Ce qui arrive à un champ non déclaré : accepté, écarté (par défaut) ou refusé. Même section. |
-| `Arango::ACTIVABLE` | `true` ou `false` | Autorise l'option `Arango::ACTIVE`, qui ne garde que les documents dont l'attribut `active` vaut `1`. |
+| `Arango::ACTIVABLE` | `true` ou `false` | Autorise l'option `Arango::ACTIVE`, qui ne garde que les documents actifs, ou que les inactifs : voir [Les documents actifs](reading.md#les-documents-actifs--arangoactive). |
 
 ### Ce que le serveur impose
 

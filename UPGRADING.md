@@ -742,6 +742,15 @@ document already exists :
 
 The dates and the elements already lost are not restored.
 
+#### 72. `Arango::ACTIVE` also reads `true` and `false`
+
+Only the models that declare `Arango::ACTIVABLE` are concerned. `Arango::ACTIVE => true` found the documents whose `active` is `1`, and now finds
+`true` as well ; `false` finds `0` and `false`. Two things to check :
+
+- a collection that holds both forms answers more documents. The controllers ask for the active documents by default, so their lists are concerned ;
+- the `@active` variable of the query now holds a list. A condition of yours that reads it, such as `doc.shop.active == @active`, becomes
+  `doc.shop.active IN @active`, and a variable of your own needs another name.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking
