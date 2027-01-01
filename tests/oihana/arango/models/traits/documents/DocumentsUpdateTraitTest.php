@@ -63,6 +63,26 @@ final class DocumentsUpdateTraitTest extends TestCase
         $this->assertTrue( $model->lastBinds[ 'published' ] ) ;
     }
 
+    public function testUpdateGivesTheNameOfThePrefixToTheDocument() :void
+    {
+        $model = new MockDocuments( 'users' ) ;
+        $model->objectResult = (object) [ '_key' => 'k1' ] ;
+
+        $model->update
+        ([
+            Arango::VALUE      => 'k1' ,
+            Arango::DOC        => [ 'name' => 'New' ] ,
+            Arango::PREFIX     => 'user' ,
+            Arango::CONDITIONS => [ 'user.visits == 0' ] ,
+        ]) ;
+
+        $this->assertSame
+        (
+            'FOR doc IN @@collection LET user = doc FILTER user._key == @key && user.visits == 0 UPDATE doc WITH @update IN @@collection RETURN NEW' ,
+            $model->lastQuery ,
+        ) ;
+    }
+
     public function testReplaceAppendsTheCallerConditionsToItsFilter() :void
     {
         $model = new MockDocuments( 'users' ) ;

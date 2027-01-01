@@ -18,6 +18,7 @@ use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlFor;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operators\in;
+use function oihana\arango\models\helpers\documentAlias;
 use function oihana\core\arrays\toArray;
 use function oihana\core\arrays\unique;
 use function oihana\core\strings\key;
@@ -81,6 +82,7 @@ trait ExistQueryTrait
         return aqlReturn( length
         ([
             aqlFor    ( [ AQL::IN => $this->bindCollection($bindVars ) ] ) ,
+            documentAlias( $prefix ) ,
             aqlFilter ( [ ...$this->conditions , in( $docKey , $in ) , ...$conditions ] ) ,
             aqlReturn ( $docKey , distinct : true ) ,
         ]));

@@ -197,6 +197,7 @@ So an object is completed, but a list is replaced as a whole. To add a single it
 | `Arango::KEY` | The attribute to compare, `_key` by default. Choose a **unique** attribute: see [the pitfalls](#the-pitfalls-of-update-and-replace). |
 | `Arango::DOC` | The changes: an array, an object, or an [AQL expression](#writing-an-aql-expression). |
 | `Arango::CONDITIONS` and `Arango::BINDS` | Conditions the document must also meet, and their values. |
+| `Arango::PREFIX` | A [second name for the document](reading.md#naming-the-document--arangoprefix) in your conditions, added to `doc`. |
 | `Arango::RETURN` | `Clause::NEW` by default: the document after the write. `Clause::OLD`: the document before it. |
 | `Arango::TOUCH` | `false`: does not change [the date `modified`](#the-dates--arangotouch). |
 | `Arango::OPTIONS` | The options of the `UPDATE`: `keepNull`, `mergeObjects`, `waitForSync`… See [`UpdateOptions`](../options.md#options-per-operation). |
@@ -575,6 +576,7 @@ The rule holds in two lines:
 | `Arango::VALUE` | The value looked for, or a list of values. |
 | `Arango::KEY` | The attribute to compare, `_key` by default. |
 | `Arango::CONDITIONS` and `Arango::BINDS` | Conditions the documents must also meet, and their values. The document is named `doc` there. |
+| `Arango::DOC_REF` or `Arango::PREFIX` | A [second name for the document](reading.md#naming-the-document--arangoprefix) in your conditions, added to `doc`. |
 
 **The situation.** The users of Lyon who came fewer than ten times are deleted, and we want to know how many.
 

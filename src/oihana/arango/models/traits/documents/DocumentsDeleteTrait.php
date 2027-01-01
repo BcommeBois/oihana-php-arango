@@ -32,6 +32,7 @@ use function oihana\arango\db\operations\aqlRemove;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operators\in;
 
+use function oihana\arango\models\helpers\documentAlias;
 use function oihana\arango\models\helpers\edges\resolveEdges;
 use function oihana\core\arrays\unique;
 use function oihana\core\strings\compile;
@@ -58,8 +59,9 @@ trait DocumentsDeleteTrait
      * @param array $init The optional setting definition :
      * - value (mixed) : The value of the key to identify the document to remove in the collection.
      * - key (string|null) : The key attribute to target (default _key)
-     * - prefix (string|null) : The prefix document of the key (default use "doc" -> "doc.key" )
-     * - binds (array|null) : The prefix document of the key (default use "doc" -> "doc.key" )
+     * - docRef (string|null) : The name of the document in the conditions (default "doc"), `prefix` is read too
+     * - conditions (array|null) : The AQL predicates the document must also meet
+     * - binds (array|null) : The values of the variables of these predicates
      *
      * @return null|array|object
      *
@@ -100,7 +102,7 @@ trait DocumentsDeleteTrait
         {
             $conditions = $init[ Arango::CONDITIONS ] ?? [] ;
             $key        = $init[ Arango::KEY        ] ?? Schema::_KEY ;
-            $docRef     = $init[ Arango::DOC_REF    ] ?? AQL::DOC  ;
+            $docRef     = $init[ Arango::DOC_REF    ] ?? $init[ Arango::PREFIX ] ?? AQL::DOC ;
             $docKey     = key( $key , $docRef ) ;
 
             $in = [] ;
@@ -114,6 +116,7 @@ trait DocumentsDeleteTrait
             $query = compile
             ([
                 aqlFor    ( [ AQL::IN => $this->bindCollection( $bindVars ) ] ) , // FOR doc in @@collection
+                documentAlias( $docRef ) , // LET user = doc, when the call names the document
                 aqlFilter ( [ in( $docKey , $in ) , ...$conditions ] ) , // FILTER doc.key in [ ...values ]
                 aqlRemove ( [ AQL::COLLECTION => $this->collection ] ) , // REMOVE { _key: doc.[_key] } IN @@collection
                 aqlReturn ( Clause::OLD                    ) , // RETURN OLD

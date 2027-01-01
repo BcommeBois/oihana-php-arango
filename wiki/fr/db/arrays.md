@@ -278,7 +278,7 @@ Une par une :
 |---|---|---|
 | `Arango::OWNER` | — | La valeur qui identifie le document à modifier. |
 | `Arango::KEY` | `_key` | L'attribut de localisation du document (ex. `Prop::ID`, `'name'`). Voir [trouver le document par un autre attribut](#trouver-le-document-par-un-autre-attribut-arangokey). |
-| `Arango::PREFIX` | `doc` | L'alias AQL du document. |
+| `Arango::PREFIX` | `doc` | Un [deuxième nom pour le document](../models/reading.md#nommer-le-document--arangoprefix) dans vos conditions, qui s'ajoute à `doc`. |
 | `Arango::FIELD` | — | Le champ-tableau visé. |
 | `Arango::VALUE` | — | L'élément (ou les éléments) concerné(s) — ou **sa clé**, si le champ déclare un `ITEM_KEY`. |
 | `Arango::ITEM_KEY` | *(config du champ)* | Override ponctuel de l'attribut qui identifie un élément. Voir [ciblage par clé](#cibler-un-élément-par-sa-clé-arangoitem_key). |

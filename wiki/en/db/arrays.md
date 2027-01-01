@@ -278,7 +278,7 @@ One by one:
 |---|---|---|
 | `Arango::OWNER` | — | The value identifying the document to modify. |
 | `Arango::KEY` | `_key` | The attribute used to locate the document (e.g. `Prop::ID`, `'name'`). See [finding the document by another attribute](#finding-the-document-by-another-attribute-arangokey). |
-| `Arango::PREFIX` | `doc` | The AQL document alias. |
+| `Arango::PREFIX` | `doc` | A [second name for the document](../models/reading.md#naming-the-document--arangoprefix) in your conditions, added to `doc`. |
 | `Arango::FIELD` | — | The targeted array field. |
 | `Arango::VALUE` | — | The element(s) involved — or **its key**, when the field declares an `ITEM_KEY`. |
 | `Arango::ITEM_KEY` | *(field config)* | Per-call override of the attribute identifying an element. See [targeting by key](#targeting-an-element-by-its-key-arangoitem_key). |

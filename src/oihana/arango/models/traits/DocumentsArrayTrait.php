@@ -68,6 +68,7 @@ use function oihana\arango\db\operators\notIn;
 use function oihana\arango\db\operators\rangeOperator;
 use function oihana\arango\db\operators\ternary;
 use function oihana\arango\models\helpers\assertMatchValue;
+use function oihana\arango\models\helpers\documentAlias;
 
 use function oihana\core\accessors\ensureKeyValue;
 use function oihana\core\accessors\getKeyValue;
@@ -250,7 +251,7 @@ trait DocumentsArrayTrait
             $contains ,
         ]) ;
 
-        $subQuery = compile( [ $for , $filter , aqlReturn( '1' ) ] ) ;
+        $subQuery = compile( [ $for , documentAlias( $prefix ) , $filter , aqlReturn( '1' ) ] ) ;
         $query    = aqlReturn( greaterThan( length( $subQuery ) , 0 ) ) ;
 
         if ( $init[ Arango::DEBUG ] ?? false )
@@ -516,7 +517,7 @@ trait DocumentsArrayTrait
         $write  = aqlUpdate( [ AQL::WITH => $this->arrayWith( $field , $arrayVar , $init ) , AQL::OPTIONS => $this->writeOptions( $init , UpdateOptions::class , Operation::UPDATE ) ] ) ;
 
         // count mode returns lightweight `1` rows (no document is materialised) and counts them.
-        $query  = compile( [ $for , $filter , ...$lets , $write , aqlReturn( $count ? '1' : Clause::NEW ) ] ) ;
+        $query  = compile( [ $for , documentAlias( $prefix ) , $filter , ...$lets , $write , aqlReturn( $count ? '1' : Clause::NEW ) ] ) ;
 
         if ( $init[ Arango::DEBUG ] ?? false )
         {
@@ -1244,7 +1245,8 @@ trait DocumentsArrayTrait
 
         $for   = aqlFor( [ AQL::IN => [ AQL::IN => $this->bindCollection( $binds ) ] ] ) ;
         $write = aqlUpdate( [ AQL::WITH => $with , AQL::OPTIONS => $this->writeOptions( $init , UpdateOptions::class , Operation::UPDATE ) ] ) ;
-        $query = compile( [ $for , aqlFilter( [ $filter , ...$conditions ] ) , ...$lets , $write , aqlReturn( Clause::NEW ) ] ) ;
+        $alias = documentAlias( $init[ Arango::PREFIX ] ?? null ) ;
+        $query = compile( [ $for , $alias , aqlFilter( [ $filter , ...$conditions ] ) , ...$lets , $write , aqlReturn( Clause::NEW ) ] ) ;
 
         if ( $init[ Arango::DEBUG ] ?? false )
         {

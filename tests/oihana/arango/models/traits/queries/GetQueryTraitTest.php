@@ -83,7 +83,7 @@ class GetQueryTraitTest extends TestCase
             $binds ,
         ) ;
 
-        $this->assertSame( 'FOR doc IN @@collection FILTER u.slug == @q_0 && u.x==1 RETURN doc' , $query ) ;
+        $this->assertSame( 'FOR doc IN @@collection LET u = doc FILTER u.slug == @q_0 && u.x==1 RETURN doc' , $query ) ;
     }
 
     public function testDebugFlagDoesNotAlterTheQuery() :void

@@ -751,6 +751,12 @@ Only the models that declare `Arango::ACTIVABLE` are concerned. `Arango::ACTIVE 
 - the `@active` variable of the query now holds a list. A condition of yours that reads it, such as `doc.shop.active == @active`, becomes
   `doc.shop.active IN @active`, and a variable of your own needs another name.
 
+#### 73. `Arango::PREFIX` declares the name it gives to the document
+
+`get()`, `exist()`, `update()`, `replace()`, `delete()` and the methods of the embedded arrays failed with a `404` as soon as `Arango::PREFIX`
+held another name than `doc`. They now write `LET user = doc` themselves. If you wrote it by hand in the `Arango::VARIABLES` of a `get()`,
+remove it : the server refuses a variable assigned twice.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

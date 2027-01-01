@@ -212,6 +212,30 @@ final class DocumentsArrayTraitTest extends TestCase
     }
 
     /**
+     * @throws Throwable
+     */
+    public function testThePrefixGivesItsSecondNameToTheDocument() :void
+    {
+        $stub = $this->stub() ;
+        $init = [ Arango::OWNER => 'p42' , Arango::FIELD => 'tags' , Arango::VALUE => 'jazz' , Arango::PREFIX => 'playlist' ] ;
+
+        $stub->arrayInsert( [ ...$init , Arango::CONDITIONS => [ 'playlist.open == true' ] ] ) ;
+        [ $query ] = $this->normalize( $stub->lastQuery , $stub->lastBinds ) ;
+
+        $this->assertStringStartsWith
+        (
+            'FOR doc IN @@collection LET playlist = doc FILTER playlist._key == @q_0 && playlist.open == true LET __arr = APPEND(playlist.tags,@q_1,true) UPDATE doc WITH' ,
+            $query ,
+        ) ;
+
+        $stub->arrayContains( $init ) ;
+        $this->assertStringContainsString( 'FOR doc IN @@collection LET playlist = doc FILTER playlist._key == @' , $stub->lastQuery ) ;
+
+        $stub->arrayPurgeRef( $init ) ;
+        $this->assertStringContainsString( 'FOR doc IN @@collection LET playlist = doc FILTER POSITION(playlist.tags,@' , $stub->lastQuery ) ;
+    }
+
+    /**
      * @return void
      *
      * @throws ArangoException

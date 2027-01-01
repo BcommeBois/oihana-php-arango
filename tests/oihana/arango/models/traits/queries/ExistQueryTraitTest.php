@@ -116,7 +116,7 @@ class ExistQueryTraitTest extends TestCase
 
         $this->assertSame
         (
-            'RETURN LENGTH(FOR doc IN @@collection FILTER u.email IN [@q_0] && u.active == 1 RETURN DISTINCT u.email)' ,
+            'RETURN LENGTH(FOR doc IN @@collection LET u = doc FILTER u.email IN [@q_0] && u.active == 1 RETURN DISTINCT u.email)' ,
             $query ,
         ) ;
     }

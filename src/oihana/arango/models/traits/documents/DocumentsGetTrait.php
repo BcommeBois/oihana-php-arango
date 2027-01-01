@@ -33,7 +33,7 @@ trait DocumentsGetTrait
      * @param array $init The optional setting definition :
      * - value (mixed ) : The value to find in the model.
      * - key (?string) : The key attribute to target (default _key)
-     * - prefix (?string) : The prefix document of the key (default use "doc" -> "doc.key" )
+     * - prefix (?string) : The name of the document in the conditions (default "doc")
      * - binds : The default bind variables.
      * - conditions : The default conditions to passed-in the AQL query.
      * - extraQuery : The extra query to inject in the AQL query.

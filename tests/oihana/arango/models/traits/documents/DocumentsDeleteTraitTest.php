@@ -7,6 +7,7 @@ use oihana\models\notices\AfterDelete;
 use oihana\models\notices\BeforeDelete;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use tests\oihana\arango\models\traits\documents\mocks\MockDocuments;
 
@@ -45,6 +46,21 @@ final class DocumentsDeleteTraitTest extends TestCase
         $this->assertMatchesRegularExpression
         (
             '/FILTER doc\._key IN \[@q_\d+,@q_\d+\] REMOVE/' ,
+            $model->lastQuery ,
+        ) ;
+    }
+
+    #[TestWith( [ Arango::DOC_REF ] )]
+    #[TestWith( [ Arango::PREFIX  ] )]
+    public function testDeleteGivesItsSecondNameToTheDocument( string $option ) :void
+    {
+        $model = new MockDocuments( 'users' ) ;
+
+        $model->delete( [ Arango::VALUE => 'k1' , $option => 'user' , Arango::CONDITIONS => [ 'user.visits == 0' ] ] ) ;
+
+        $this->assertMatchesRegularExpression
+        (
+            '/^FOR doc IN @@collection LET user = doc FILTER user\._key IN \[@q_\d+\] && user\.visits == 0 REMOVE \{_key:doc\._key\} IN users RETURN OLD$/' ,
             $model->lastQuery ,
         ) ;
     }

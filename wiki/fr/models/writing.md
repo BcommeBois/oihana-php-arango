@@ -197,6 +197,7 @@ Un objet est donc complété, mais une liste est remplacée en entier. Pour ajou
 | `Arango::KEY` | L'attribut à comparer, `_key` par défaut. Choisissez un attribut **unique** : voir [les pièges](#les-pièges-de-update-et-de-replace). |
 | `Arango::DOC` | Les changements : un tableau, un objet, ou une [expression AQL](#écrire-une-expression-aql). |
 | `Arango::CONDITIONS` et `Arango::BINDS` | Des conditions que le document doit remplir en plus, et leurs valeurs. |
+| `Arango::PREFIX` | Un [deuxième nom pour le document](reading.md#nommer-le-document--arangoprefix) dans vos conditions, qui s'ajoute à `doc`. |
 | `Arango::RETURN` | `Clause::NEW` par défaut : le document après l'écriture. `Clause::OLD` : le document d'avant. |
 | `Arango::TOUCH` | `false` : ne change pas [la date `modified`](#les-dates--arangotouch). |
 | `Arango::OPTIONS` | Les options de l'`UPDATE` : `keepNull`, `mergeObjects`, `waitForSync`… Voir [`UpdateOptions`](../options.md#options-par-opération). |
@@ -575,6 +576,7 @@ La règle tient en deux lignes :
 | `Arango::VALUE` | La valeur cherchée, ou une liste de valeurs. |
 | `Arango::KEY` | L'attribut à comparer, `_key` par défaut. |
 | `Arango::CONDITIONS` et `Arango::BINDS` | Des conditions que les documents doivent remplir en plus, et leurs valeurs. Le document s'y appelle `doc`. |
+| `Arango::DOC_REF` ou `Arango::PREFIX` | Un [deuxième nom pour le document](reading.md#nommer-le-document--arangoprefix) dans vos conditions, qui s'ajoute à `doc`. |
 
 **La situation.** On supprime les utilisateurs de Lyon venus moins de dix fois, et on veut savoir combien.
 

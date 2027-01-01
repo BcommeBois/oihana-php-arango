@@ -472,6 +472,7 @@
             "src/oihana/arango/models/helpers/declarations/unscopedRelations.php",
             "src/oihana/arango/models/helpers/declarations/walkDeclarations.php",
             "src/oihana/arango/models/helpers/distinctLookupValues.php",
+            "src/oihana/arango/models/helpers/documentAlias.php",
             "src/oihana/arango/models/helpers/edges/assertEdges.php",
             "src/oihana/arango/models/helpers/edges/buildEdgeCountVariable.php",
             "src/oihana/arango/models/helpers/edges/buildEdgeGroupExpression.php",

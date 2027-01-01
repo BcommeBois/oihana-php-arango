@@ -25,6 +25,7 @@ use function oihana\arango\db\operations\aqlFilter;
 use function oihana\arango\db\operations\aqlFor;
 use function oihana\arango\db\operators\equal;
 use function oihana\arango\models\helpers\assertMatchValue;
+use function oihana\arango\models\helpers\documentAlias;
 use function oihana\core\strings\compile;
 use function oihana\core\strings\key;
 
@@ -51,7 +52,7 @@ trait GetQueryTrait
      * @param array $init The initialization array with optional settings:
      * - value (mixed)       : The value to search for.
      * - key (?string)       : The attribute key to target (default "_key").
-     * - prefix (?string)    : Document prefix (default "doc").
+     * - prefix (?string)    : The name of the document in the conditions (default "doc").
      * - binds               : Bind variables array.
      * - conditions          : Extra conditions for the AQL FILTER.
      * - extraQuery          : Extra AQL snippets to inject in the FILTER.
@@ -101,7 +102,7 @@ trait GetQueryTrait
         ]) ;
         $return = $this->returnFields( $init , $variables ) ;
 
-        $query = compile( [ $for , $variables , $filter , $return ] ) ;
+        $query = compile( [ $for , documentAlias( $prefix ) , $variables , $filter , $return ] ) ;
 
         if( $debug === true )
         {

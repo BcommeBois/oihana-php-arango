@@ -525,6 +525,28 @@ Les conditions s'ajoutent au filtre du client : elles ne le remplacent pas.
 - ⚠ **N'y écrivez jamais une valeur reçue d'un client.** Passez-la par `Arango::BINDS`.
 - **Écrivez toujours `doc.` devant l'attribut.** `city == "Lyon"` lève une erreur `404` : la base prend `city` pour le nom d'une collection.
 
+### Nommer le document — `Arango::PREFIX`
+
+Dans une condition, le document s'appelle `doc`. `Arango::PREFIX` lui donne un deuxième nom, et les deux sont alors valables.
+
+**La situation.** Vos conditions sont écrites dans une fonction partagée par plusieurs requêtes, et elles appellent l'utilisateur `user`.
+
+```php
+$users->get
+([
+    Arango::VALUE      => 'alice' ,
+    Arango::PREFIX     => 'user' ,
+    Arango::CONDITIONS => [ 'user.visits >= @minimum' ] ,
+    Arango::BINDS      => [ 'minimum' => 3 ] ,
+]) ;
+// FOR doc IN @@collection LET user = doc FILTER user._key == @key && user.visits >= @minimum RETURN …
+```
+
+- **Ces méthodes lisent l'option** : `get()` et `exist()` pour la lecture, `update()`, `updateDate()`, `replace()` et `delete()` pour l'écriture, et les [méthodes des champs-tableaux](../db/arrays.md). `delete()` accepte aussi le nom `Arango::DOC_REF`.
+- **`list()`, `stream()`, `last()` et `count()` ne la lisent pas** : une condition qui y emploie `user` lève une erreur `404`.
+- **Les conditions du modèle ne changent pas.** Celles de `AQL::CONDITIONS` s'écrivent toujours avec `doc`.
+- ⚠ **N'y mettez jamais une valeur reçue d'un client.** Le nom est écrit tel quel dans la requête.
+
 ### Choisir les attributs rendus — `Arango::SKIN`
 
 Un skin est le nom d'une présentation du document. Ici, `settings` est réservé au skin `Skin::FULL` : voir la déclaration en haut de la page.

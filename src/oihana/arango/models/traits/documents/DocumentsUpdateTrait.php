@@ -41,6 +41,7 @@ use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operations\aqlUpdate;
 use function oihana\arango\db\operators\equal;
 use function oihana\arango\models\helpers\assertMatchValue;
+use function oihana\arango\models\helpers\documentAlias;
 
 use function oihana\core\date\now;
 use function oihana\core\strings\compile;
@@ -168,7 +169,7 @@ trait DocumentsUpdateTrait
      *     key?: string|null,                    // The attribute used as key for filtering (default: '_key').
      *     excludes?: array<string>|null,        // Attributes to exclude from the update.
      *     value?: mixed,                        // The value of the key to identify the document.
-     *     prefix?: string|null,                 // Variable prefix for the key, default "doc" → "doc.key".
+     *     prefix?: string|null,                 // The name of the document in the conditions, default "doc".
      *     binds?: array|null,                   // Optional bind variables for AQL.
      *     options?: array|string|object|null,  // Options for the UPDATE operation (keepNull, mergeObjects, ignoreRevs, etc.).
      *     return?: string|null,                 // Clause::NEW (default) or Clause::OLD.
@@ -287,7 +288,7 @@ trait DocumentsUpdateTrait
      *     value?    : mixed|null,                // The value of the key to identify the document.
      *     doc?      : array|object|string|null,  // The document to update/replace (associative array, object, or AQL string).
      *     key?      : string|null,               // The document attribute used as key for filtering (default: '_key').
-     *     prefix?   : string|null,               // Variable prefix for the key, default: "doc" → "doc.key".
+     *     prefix?   : string|null,               // The name of the document in the conditions, default: "doc".
      *     binds?    : array|null,                // Optional bind variables for AQL.
      *     excludes? : array<string>|null,        // Attributes to exclude from the update/replace.
      *     options?  : array|string|object|null,  // Options for the UPDATE operation:
@@ -330,7 +331,8 @@ trait DocumentsUpdateTrait
         $options    = $this->writeOptions( $init , $operation === Operation::REPLACE ? ReplaceOptions::class : UpdateOptions::class , $operation ) ;
         $return     = $init[ Arango::RETURN      ] ?? Clause::NEW ;
 
-        $key    = key($init[ Arango::KEY ] ?? Schema::_KEY, $init[ Arango::PREFIX ] ?? AQL::DOC ) ;
+        $prefix = $init[ Arango::PREFIX ] ?? AQL::DOC ;
+        $key    = key( $init[ Arango::KEY ] ?? Schema::_KEY , $prefix ) ;
         $value  = $this->bind($init[ Arango::VALUE ] ?? null , $binds , AQL::KEY ) ;
 
         // conditions => [] to disabled the null compression.
@@ -351,7 +353,7 @@ trait DocumentsUpdateTrait
         $write  = aqlUpdate ( [ AQL::WITH => $docClause , AQL::OPTIONS => $options ] , $operation ) ;
         $return = aqlReturn ($return === Clause::OLD ? Clause::OLD : Clause::NEW ) ;
 
-        $query = compile( [ $for , $filter , $write , $return ] ) ;
+        $query = compile( [ $for , documentAlias( $prefix ) , $filter , $write , $return ] ) ;
 
         if( $debug === true )
         {

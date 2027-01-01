@@ -182,6 +182,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **The name given to the document in the conditions works.** `Arango::PREFIX`, and `Arango::DOC_REF` for `delete()`, give a name to
+  the document. The filter used it and the loop kept `doc`, so the server answered a `404` : `collection or view not found: user`. The name is
+  now a second name, `LET user = doc`, and both can be written, in `get()`, `exist()`, `update()`, `updateDate()`, `replace()`, `delete()` and the
+  methods of the embedded arrays. The conditions of the model still read `doc`, and a call without the option sends the same query.
+  ⚠ A `get()` that declared this variable itself in `Arango::VARIABLES` must remove it. See `UPGRADING.md`, point 73, and
+  `wiki/{fr,en}/models/reading.md`.
 - **2027-01-01** — **The comments of `countVertices()` and its three shortcuts say what they count.** They announced unique vertices. A vertex
   connected by two edges counts twice, as `getVertices()` returns it twice, and the comments now give the options that count it once. The
   result of the methods does not change.
