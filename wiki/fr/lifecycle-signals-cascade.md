@@ -539,7 +539,7 @@ Le câblage est **tolérant** : une déclaration douteuse est sautée, jamais fa
 
 ## Voir aussi
 
-- [Modèles `Documents` et `Edges`](models.md) — architecture des traits, clés `AQL::*`, section *Cycle de vie et hooks*.
+- [Modèles `Documents` et `Edges`](models.md) — la page d'entrée, et la liste des méthodes.
 - [Écrire des documents](models/writing.md) — ce que les écouteurs reçoivent de chaque méthode.
 - [Projection des edges et joins](edges-joins-projection.md) — `AQL::EDGES`, `AQL::JOINS`, traversées de lecture.
 - [Champs-tableaux embarqués](db/arrays.md) — mutations atomiques et leurs signaux `*Update`.

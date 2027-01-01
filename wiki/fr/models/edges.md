@@ -364,7 +364,7 @@ FOR vertex IN OUTBOUND @startVertex @@edgeCollection
 | `FILTER vertex != null` | Écarte un lien dont le document a été supprimé. |
 | `RETURN …` | Rend les champs que le modèle des rôles déclare dans `AQL::FIELDS`. |
 
-Un document relié est lu **comme le lit son propre modèle** : ses champs, son tri par défaut, sa classe et ses transformations. Avec `getAnyVertices()`, les documents peuvent venir des deux collections : ils sont rendus tels qu'ils sont stockés.
+Un document relié est lu **comme le lit son propre modèle** : ses champs, son tri par défaut, sa classe et ses transformations. Les clés `AQL::SCHEMA`, `AQL::HYDRATION` et `AQL::ALTERS` du modèle `Edges`, elles, décrivent le lien. Avec `getAnyVertices()`, les documents peuvent venir des deux collections : ils sont rendus tels qu'ils sont stockés.
 
 ### Ce que vous obtenez
 
@@ -387,6 +387,7 @@ Un document relié est lu **comme le lit son propre modèle** : ses champs, son 
 | `AQL::FIRST` | `true` : rend un seul document. C'est ce que font les raccourcis `getFirst…`. |
 | `AQL::RETURN` | Ce que la requête rend, à la place des champs du modèle. |
 | `AQL::RAW` | `true` : rend les documents tels qu'ils sont stockés. |
+| `AQL::SCHEMA` | La classe des documents rendus, à la place de celle du modèle relié. |
 | `AQL::MIN_DEPTH` et `AQL::MAX_DEPTH` | Suit les liens sur plusieurs niveaux. Par défaut, un seul. |
 | `AQL::TARGET` | Le modèle qui lit les documents, utile avec `getAnyVertices()`. |
 | `AQL::ANY_REF` | Avec `getAnyVertices()`, la collection qui complète une clé seule : `AQL::FROM` par défaut, ou `AQL::TO`. |
@@ -406,6 +407,7 @@ $userHasRoles->getOutboundVertices( 'alice' ,
 ### Les pièges
 
 - **Sans tri, l'ordre n'est pas garanti.** Le « premier » document de `getFirstOutboundVertex()` n'est donc pas choisi. Donnez un `AQL::SORT`.
+- **Tous les champs déclarés sont rendus**, même ceux qu'un skin réserve à la fiche complète. Une transformation qui relit la base le fait aussi pour chaque document relié.
 - **Les raccourcis `getFirst…` lisent tous les documents** avant d'en rendre un. Ajoutez `AQL::LIMIT => 1` si le document a beaucoup de liens.
 - **`AQL::FILTER`, `AQL::SORT` et `AQL::RETURN` sont écrits tels quels dans la requête.** N'y mettez jamais un texte reçu d'un client.
 - **Pour joindre les documents reliés à une réponse**, déclarez plutôt la relation dans le modèle : voir [Projection des edges et joins](../edges-joins-projection.md).

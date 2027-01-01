@@ -350,7 +350,7 @@ moves. See `wiki/en/db/arrays.md`.
 
 `replace()`, `repsert()` and `PUT` removed it when the new document had none. It now stays. A write that must leave no
 date passes `Arango::TOUCH => false` : it then stamps no `modified` either. The dates already lost do not come back. See
-`wiki/en/models.md`.
+`wiki/en/models/writing.md`.
 
 #### 31. A maximum no longer answers the documents without a value
 

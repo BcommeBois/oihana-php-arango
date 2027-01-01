@@ -534,7 +534,7 @@ The return shape is **your choice**:
 
 ## Signals
 
-The single-document write methods (`arrayInsert`/`arrayRemove`/`arrayMove`/`arrayReorder`/`arrayUpdate`) emit the `beforeUpdate` / `afterUpdate` signals of the [`HasUpdateSignals`](../models.md#lifecycle-and-hooks) trait, exactly like the other write methods of the model. `arrayContains` is a read: no signal. `arrayPurgeRef` emits none either — it is a collection-wide operation, which does not fit the "one updated document" contract.
+The single-document write methods (`arrayInsert`/`arrayRemove`/`arrayMove`/`arrayReorder`/`arrayUpdate`) emit the `beforeUpdate` / `afterUpdate` signals of the [`HasUpdateSignals`](../lifecycle-signals-cascade.md#the-six-lifecycle-signals) trait, exactly like the other write methods of the model. `arrayContains` is a read: no signal. `arrayPurgeRef` emits none either — it is a collection-wide operation, which does not fit the "one updated document" contract.
 
 ## Propagating a change to parent documents
 

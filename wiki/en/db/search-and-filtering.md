@@ -23,8 +23,8 @@ FOR doc IN articles
     FILTER (LIKE(doc.name,@search_0,true) || …)   // ?search  → an OR group
         && doc.price >= @f0                        // ?filter
         && (doc.withStatus =~ @c0)                 // ?facets
-    SORT  …                                         // ?sort        (see models.md)
-    LIMIT …                                         // pagination   (see models.md)
+    SORT  …                                         // ?sort        (see sort.md)
+    LIMIT …                                         // pagination   (see models/reading.md)
     RETURN { … }                                    // projection   (Field::*, see projection.md)
 ```
 
@@ -154,4 +154,4 @@ None of the three puts the list in order. To rank the documents from nearest to 
 - [Internal filtering `AQL::CONDITIONS`](filter-internal.md) — server-only conditions (never exposed to the URL).
 - [Sorting `?sort=` / `?near=`](sort.md) — the `SORTABLE` whitelist, sort permission, distance sorting.
 - [ArangoSearch (views)](../clients/arangosearch.md) — advanced full-text (analyzers, scoring); to be distinguished from the simple `?search`.
-- [`Documents` models](../models.md) — pagination and the list-query lifecycle.
+- [Reading documents](../models/reading.md) — the list query, its options and its pages.

@@ -443,7 +443,7 @@ For the *request-scoped* pattern with Casbin (the most common in production), no
 
 ## `EdgesController`
 
-Variant of `DocumentsController` backed by an [`Edges`](../models.md#the-edges-class) model. Two verbs, `post()` and `delete()`:
+Variant of `DocumentsController` backed by an [`Edges`](../models/edges.md) model. Two verbs, `post()` and `delete()`:
 
 - `post()` validates `_from`/`_to` before insertion, and only stores the fields of the link declared in `Arango::PAYLOAD`.
 - `delete()` triggers the `afterDelete` *signal* cascade.

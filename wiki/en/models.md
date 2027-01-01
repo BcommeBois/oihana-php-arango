@@ -1,268 +1,118 @@
 # `Documents` and `Edges` models
 
-The [`src/oihana/arango/models/`](../../src/oihana/arango/models/) folder provides the **high-level layer** of the framework: two pivot classes (`Documents` and `Edges`) that expose full CRUD, filtering, pagination, sorting, search, facets, *skin* projection, *edges* and *joins* — all the richness of a REST resource in a single definition.
+A model is the PHP object through which you read and write an ArangoDB collection. You tell it once which fields to return, filter, sort or search. It then writes the queries for you.
 
-The classes are composed by aggregating **~50 single-responsibility traits**. Each model is instantiated with a PSR-11 container and a configuration array using the [`AQL::*`](enums.md#aql) keys, which parameterizes the target collection, projection, filters, *edges*, etc.
+The controllers and the commands of the library rely on it: one model serves your PHP code, an HTTP route and the terminal.
 
-## Overview
+## A first example
 
-| Class | Role | Extends |
-|---|---|---|
-| `Documents` | Generic model for an ArangoDB **document** collection. | — |
-| `Edges` | Specialization for an **edge** collection (`_from` vertex → `_to` vertex). | `Documents` |
-
-Both classes consume the `traits/` sub-folder traits massively, each covering one responsibility (`DocumentsGetTrait`, `FilterTrait`, `SortTrait`, ...). You can consume an isolated trait for a specific use case without inheriting all of `Documents` — see [Fine composition](#fine-composition--reuse-an-isolated-trait).
-
-## The `Documents` class
-
-### Declaring a model
-
-A model is built with the container and an array of `AQL::*` keys, which say which fields to return, filter, sort or search:
+**The situation.** A `users` collection contains three made-up users: Alice and Bob live in Lyon, Zoé lives in Nantes. We want those of Lyon, in alphabetical order.
 
 ```php
 use oihana\arango\db\enums\AQL ;
+use oihana\arango\enums\Arango ;
 use oihana\arango\enums\Filter ;
 use oihana\arango\models\Documents ;
+use oihana\arango\models\enums\filters\FilterParam ;
+use oihana\arango\models\enums\filters\FilterType ;
 
 $users = new Documents( $container ,
 [
     AQL::COLLECTION => 'users' ,
-    AQL::DATABASE   => 'arango' ,
-    AQL::FIELDS     => [ '_key' => Filter::DEFAULT , 'email' => Filter::DEFAULT , 'created' => Filter::DATETIME ] ,
-    AQL::SORTABLE   => [ 'email' , 'created' ] ,
+    AQL::DATABASE   => 'arango' , // the identifier of the database in the container
+    AQL::FIELDS     => [ '_key' => Filter::DEFAULT , 'name' => Filter::DEFAULT , 'city' => Filter::DEFAULT ] ,
+    AQL::FILTERS    => [ 'city' => FilterType::STRING ] ,
+    AQL::SORTABLE   => [ 'name' ] ,
 ]) ;
+
+$users->list
+([
+    Arango::FILTER => [ FilterParam::KEY => 'city' , FilterParam::VAL => 'Lyon' ] ,
+    Arango::SORT   => 'name' ,
+]) ; // Alice, then Bob
+
+$users->get( [ Arango::VALUE => 'zoe' ] ) ; // Zoé
 ```
 
-[Declaring a model](models/declaration.md) builds a model step by step, then gives [all the keys, by use](models/declaration.md#all-the-keys-by-use). The page also explains how to [store the model in the container](models/declaration.md#storing-the-model-in-the-container), to give [a class to each type of document](models/declaration.md#one-class-per-type-of-document--schemaresolver), and to [write the links of a document along with it](models/declaration.md#writing-the-links-of-a-document-along-with-it--arangorelations). It finally says what happens [when a key is missing](models/declaration.md#when-a-key-is-missing) or [misspelt](models/declaration.md#when-a-key-is-misspelt).
+The first array **declares** the model: it holds for every call. The one a method receives only holds for that call.
 
-### A vertex is read with its own model
+## Two classes
 
-On an `Edges` model, `AQL::SCHEMA`, `AQL::HYDRATION` and `AQL::ALTERS` describe **the edge**. A vertex read by `getVertices()` and its variants is a document of the model at the other end — `AQL::TO` outbound, `AQL::FROM` inbound, or the `AQL::TARGET` of the call — and that model says how to read it: its schema, its hydration mode, its alters, as its own `get()` would. The alters receive the `$init` of the call as their context.
-
-- The `AQL::SCHEMA` given to the call wins over the one of the model.
-- Without a known model (`Traversal::ANY` without `AQL::TARGET`), or in a raw read (`AQL::RAW`), the vertex is served as read: a plain object, no alter, unless the call gives a schema.
-- ⚠ A traversal picks no skin: it projects **every** field of the model. An alter that reads the database again for each document therefore does so for each vertex too.
-
-### Sorting — `AQL::SORTABLE` / `AQL::SORT_DEFAULT` / `AQL::SORT_TIEBREAK`
-
-Sorting (`?sort=` and `?near=`) has its own **dedicated page**: [Sorting](db/sort.md). The essentials:
-
-- **Fail-closed** — `AQL::SORTABLE` resolves each `?sort=` key to an AQL field (three mixable notations: indexed shorthand, alias, associative). A key outside the whitelist is **silently dropped**; **`null` (no whitelist) = nothing is sortable** (never "everything"). `AQL::SORT_DEFAULT` goes through the same whitelist and must therefore name declared keys.
-- **Total order** — `AQL::SORT_TIEBREAK` appends, last, the criterion that **closes** the order, to every sort including an explicit `?sort=` (unless it already names it). Without it, paginating on a non-unique key may serve one document twice and another never. `null` by default: the mechanism is opted into model by model.
-- **Permission** — a sort key may be **gated** (`Field::REQUIRES`), inherited from the field read or declared explicitly, so a field hidden from reading is not sortable (no sort oracle).
-
-The three notations, the permission gate and distance sorting `?near=` are detailed in [Sorting](db/sort.md).
-
-### Main methods
-
-| Method | Returns | Description |
+| Class | What it stores | Example |
 |---|---|---|
-| [`list( $init )`](models/reading.md#list--read-several-documents) | `array` | Paginated, filtered, sorted list. |
-| [`get( $init )`](models/reading.md#get--read-a-document) | `?object` | Single document by key. |
-| [`last( $init )`](models/reading.md#last--read-the-last-document) | `?object` | The last modified document (or by `Arango::PROPERTY`) among the ones `list()` reads for the same `$init`. |
-| [`count( $init )`](models/reading.md#count--count-documents) | `int` | Number of documents matching the filters. |
-| [`exist( $init )`](models/reading.md#exist--know-whether-a-document-exists) | `bool` | Existence of one or several values of `_key`, or of the attribute `Arango::KEY`. All of them must be found; one is enough with `Arango::MATCH => ArrayComparator::ANY`. |
-| [`existIn( $values , $match , $init )`](models/reading.md#exist--know-whether-a-document-exists) | `bool` | Existence of several `_key`: all of them by default, only one with `ArrayComparator::ANY`. |
-| [`existByKey( $key , $init )`](models/reading.md#exist--know-whether-a-document-exists) | `bool` | Existence of the document of this `_key`. |
-| [`insert( $init )`](models/writing.md#insert--create-a-document) | `?object` | New document insertion. |
-| [`update( $init )`](models/writing.md#update--change-a-document) | `?object` | Partial update. |
-| [`updateMany( $init )`](models/writing.md#updatemany--change-several-documents-all-or-none) | `array` | Update of several documents, all or none. |
-| [`replace( $init )`](models/writing.md#replace--replace-a-document) | `?object` | Full replacement. |
-| [`upsert( $init )`](models/writing.md#upsert--create-or-change) | `?object` | Insert or update depending on existence. |
-| [`repsert( $init )`](models/writing.md#repsert--create-or-replace) | `?object` | Insert or replace depending on existence. |
-| [`delete( $init )`](models/writing.md#delete--delete-documents) | `null\|array\|object` | Removal of one or several documents (cascade on *edges* if declared). What is returned depends on what is deleted. |
-| [`truncate()`](models/writing.md#truncate--empty-the-collection) | `bool` | Empties the collection. Returns `false` when it was not emptied. |
-| [`stream( $init )`](models/reading.md#stream--read-the-documents-one-by-one) | `Generator` | Lazy iteration (useful for large volumes). |
-| [`foundRows()`](models/reading.md#foundrows--the-total-of-a-list-in-pages) | `int` | *Full count* after a paginated `list`: the total of the last read **of this model**. The queries its alterations (`Alter::MAP`, `Alter::GET`…) run through other models do not change it. |
-| [`bounds( $init )`](models/reading.md#bounds--the-smallest-and-the-largest-value) | `array` | The smallest and the largest value of the attributes asked for. |
-| [`facetCounts( $init )`](models/reading.md#facetcounts--count-by-value) | `array` | Number of documents per value, for each facet asked for. |
-| [`facetCount( $dimension , $init )`](models/reading.md#facetcounts--count-by-value) | `array` | The same thing for a single facet, as "value => count". |
+| `Documents` | Documents. | users, roles, books |
+| `Edges` | Links between the documents of two collections. ArangoDB calls them *edges*. | which user has which role |
 
-Each method accepts an `$init` array with `Arango::*` keys (different from the definition's `AQL::*`) that overrides behavior per call: `Arango::VALUE`, `Arango::LIMIT`, `Arango::OFFSET`, `Arango::SKIN`, `Arango::SORT`, `Arango::FILTER`, etc.
+`Edges` extends `Documents`: it has all its methods, and those of the links on top.
 
-```php
-$users->list([
-    Arango::LIMIT  => 50              ,
-    Arango::OFFSET => 0               ,
-    Arango::SORT   => '-created,email' ,
-]) ;
+## What you want to do
 
-$users->get( [ Arango::VALUE => 'abc' , Arango::SKIN => Skin::FULL ] ) ;
-
-$total = $users->count( [ Arango::FILTER => [ 'key' => 'active' , 'val' => true ] ] ) ;
-```
-
-### Reading, counting and summing up documents
-
-[Reading documents](models/reading.md) explains each method that reads, with its query, what it returns, its options and its pitfalls: `list()`, `foundRows()`, `stream()`, `get()`, `last()`, `count()`, `exist()`, `bounds()` and `facetCounts()`. The page also explains how to run your own query, which options each method reads, and the [cursor options](models/reading.md#cursor-options--arangocursor_options) (`Arango::CURSOR_OPTIONS`): the batch size, the memory and the time of a read.
-
-### Creating, changing and deleting documents
-
-[Writing documents](models/writing.md) explains each method that writes, with its query, what it returns, what the listeners receive and its pitfalls: `insert()`, `update()`, `updateDate()`, `updateMany()`, `replace()`, `upsert()`, `repsert()`, `delete()` and `truncate()`. The page also explains their common settings: the dates `created` and `modified`, the empty values, and the AQL expressions.
-
-The contract of `updateMany()` is `UpdateManyModel` (`oihana/php-models`), which `ArangoDocumentsModel` extends.
-
-## The `Edges` class
-
-Extends `Documents` with four specifics:
-
-1. **`AQL::FROM` and `AQL::TO`** declare the vertex models on each side of the edge. An insertion does not check that both documents exist.
-2. **Dedicated traits**: `EdgesGetTrait`, `EdgesCountTrait`, `EdgesInsertTrait`, `EdgesDeleteTrait`, `EdgesPurgeTrait`, `EdgesExistTrait`, plus `EdgesFromTrait` and `EdgesToTrait` which expose the automatic cascade.
-3. **Cascade by signal**: a `Documents::delete()` on a vertex emits an `afterDelete` signal captured by `EdgesFromTrait`/`EdgesToTrait`, which remove the edges of the deleted vertex. The edge model must be loaded by then: see [Automatic edge purge](lifecycle-signals-cascade.md#layer-1--automatic-edge-purge).
-4. **`AQL::PURGE`**: also removes the documents at the other end of the edges (see [Directional purge](lifecycle-signals-cascade.md#layer-2--directional-purge-of-linked-documents-purge)). To empty an edge collection, call `truncate()`.
-
-```php
-use oihana\arango\models\Edges ;
-
-$userHasRoles = new Edges( $container ,
-[
-    AQL::COLLECTION => 'user_has_roles'   ,
-    AQL::DATABASE   => Databases::ARANGO  ,
-    AQL::FROM       => Models::USERS      ,
-    AQL::TO         => Models::ROLES      ,
-]) ;
-```
-
-### Creating, reading, counting and deleting links
-
-The `AQL::FROM`, `AQL::TO` and `AQL::PURGE` keys are explained in [Declaring a model](models/declaration.md#the-keys-of-an-edges-model).
-
-[The links between documents](models/edges.md) explains each method of `Edges`, with its query and what it returns: `insertEdge()`, `existEdge()`, `countEdges()`, `deleteEdge()`, `deleteEdges()`, `getVertices()`, `countVertices()`, `hasOutboundVertex()` and `countBrokenEdges()`.
-
-## Trait architecture
-
-The framework's core. The ~50 traits are grouped into four families, each under a `traits/` sub-folder.
-
-### CRUD traits `documents/` (15 traits)
-
-One trait per operation. `DocumentsMethodsTrait` is an *umbrella* that aggregates everything, consumed by the `Documents` class.
-
-| Trait | Method exposed |
+| I want to… | The page |
 |---|---|
-| `DocumentsListTrait` | `list()` |
-| `DocumentsGetTrait` | `get()` |
-| `DocumentsLastTrait` | `last()` |
-| `DocumentsCountTrait` | `count()` |
-| `DocumentsExistTrait` | `exist()` |
-| `DocumentsInsertTrait` | `insert()` |
-| `DocumentsUpdateTrait` | `update()` |
-| `DocumentsUpdateManyTrait` | `updateMany()` |
-| `DocumentsReplaceTrait` | `replace()` |
-| `DocumentsUpsertTrait` | `upsert()` |
-| `DocumentsRepsertTrait` | `repsert()` |
-| `DocumentsDeleteTrait` | `delete()` (with *edges* cascade) |
-| `DocumentsTruncateTrait` | `truncate()` |
-| `DocumentsStreamTrait` | `stream()` |
-| `DocumentsMethodsTrait` | *Aggregates the above* |
+| write my first model, or find a key again | [Declaring a model](models/declaration.md) |
+| read, count or sum up documents | [Reading documents](models/reading.md) |
+| create, change or delete documents | [Writing documents](models/writing.md) |
+| link documents to one another, and read these links | [The links between documents](models/edges.md) |
+| choose the fields returned, by skin or by permission | [AQL field projection](projection.md) |
+| show the linked documents in a response | [AQL edge and join projection](edges-joins-projection.md) |
+| let a client filter and search | [Search & filtering](db/search-and-filtering.md) |
+| let a client sort | [Sorting](db/sort.md) |
+| impose a condition the client cannot remove | [Internal filtering](db/filter-internal.md) |
+| change an array stored in a document | [Embedded array fields](db/arrays.md) |
+| act before or after a write, delete in cascade | [Signals & cascade](lifecycle-signals-cascade.md) |
+| serve a model over HTTP | [Slim controllers](controllers/README.md) |
+| use a model from the terminal | [Commands](commands.md) |
+| add a method to a model, or reuse a part of it | [How a model is built](models/traits.md) |
 
-### CRUD traits `edges/` (9 traits)
+## The methods of `Documents`
 
-Target the specifics of an edge collection (`_from`/`_to` vertices).
+### Read
 
-| Trait | Method exposed |
+| Method | What it returns |
 |---|---|
-| `EdgesGetTrait` | `getVertices()`, `getOutboundVertices()`, `getInboundVertices()`, `getAnyVertices()`, and their `getFirst…Vertex()` variants |
-| `EdgesCountTrait` | `countEdges()`; `countVertices()` and its variants; `countBrokenEdges()`, the edges to a deleted document |
-| `EdgesExistTrait` | `existEdge()`, `existEdgeFrom()`, `existEdgeTo()`, and `has…Vertex()` |
-| `EdgesInsertTrait` | `insertEdge()` |
-| `EdgesDeleteTrait` | `deleteEdge()`, `deleteEdgeFrom()`, `deleteEdgeTo()`, `deleteEdges()` |
-| `EdgesPurgeTrait` | None: it reads the `AQL::PURGE` declaration |
-| `EdgesFromTrait` | Source vertex `afterDelete` hook |
-| `EdgesToTrait` | Target vertex `afterDelete` hook |
-| `EdgesTrait` | None: it reads the `AQL::EDGES` declaration, the one of `Documents` |
+| [`list()`](models/reading.md#list--read-several-documents) | The list of the documents. |
+| [`foundRows()`](models/reading.md#foundrows--the-total-of-a-list-in-pages) | The total of the last list, without its limit. |
+| [`stream()`](models/reading.md#stream--read-the-documents-one-by-one) | The same documents, one by one, without holding them all in memory. |
+| [`get()`](models/reading.md#get--read-a-document) | A document, or `null`. |
+| [`last()`](models/reading.md#last--read-the-last-document) | The last document changed, or `null`. |
+| [`count()`](models/reading.md#count--count-documents) | The number of documents. |
+| [`exist()`, `existIn()`, `existByKey()`](models/reading.md#exist--know-whether-a-document-exists) | `true` if the documents exist. |
+| [`bounds()`](models/reading.md#bounds--the-smallest-and-the-largest-value) | The smallest and the largest value of an attribute. |
+| [`facetCounts()`, `facetCount()`](models/reading.md#facetcounts--count-by-value) | The number of documents by value. |
+| [`getDocuments()`, `getFirstResult()`…](models/reading.md#running-your-own-query) | The result of a query you write. |
 
-### *Query builders* traits `queries/` (6 traits)
+### Write
 
-Generate the AQL text of a read operation. Independent from the high-level model: you can consume them in a custom service or controller to produce AQL without going through `Documents`.
-
-| Trait | Produces |
+| Method | What it does |
 |---|---|
-| `ListQueryTrait` | Query `FOR ... [FILTER ...] [SORT ...] [LIMIT ...] RETURN ...` |
-| `GetQueryTrait` | Single-document retrieval query |
-| `LastQueryTrait` | Variant with reverse sort + `LIMIT 1` |
-| `CountQueryTrait` | Counts the documents found (`RETURN LENGTH(FOR ... RETURN 1)`) |
-| `ExistQueryTrait` | Counts the values found, each one once (`RETURN DISTINCT doc._key`) |
-| `UpsertQueryTrait` | Parameterized `UPSERT` query |
+| [`insert()`](models/writing.md#insert--create-a-document) | Creates a document. |
+| [`update()`](models/writing.md#update--change-a-document) | Changes some attributes of a document. |
+| [`updateDate()`](models/writing.md#updatedate--note-a-date) | Notes a date in a document. |
+| [`updateMany()`](models/writing.md#updatemany--change-several-documents-all-or-none) | Changes several documents, all or none. |
+| [`replace()`](models/writing.md#replace--replace-a-document) | Replaces a whole document. |
+| [`upsert()`](models/writing.md#upsert--create-or-change) | Changes the document if it exists, creates it otherwise. |
+| [`repsert()`](models/writing.md#repsert--create-or-replace) | Replaces the document if it exists, creates it otherwise. |
+| [`delete()`](models/writing.md#delete--delete-documents) | Deletes one or several documents. |
+| [`truncate()`](models/writing.md#truncate--empty-the-collection) | Empties the collection. |
+| [`arrayInsert()`, `arrayRemove()`…](db/arrays.md) | Changes an array stored in a document. |
 
-### AQL composition traits `aql/` (10 + 22 sub-traits)
+## The methods of `Edges`
 
-The big functional block: each trait brings one capability (filtering, sorting, search, projection, *binds*, ...).
-
-| Trait | Brings |
+| Method | What it does |
 |---|---|
-| `FieldsTrait` | Builds the `RETURN { ... }` by routing each field to its [*field builder*](db/helpers.md#field-builders--fields-sub-folder). |
-| `FilterTrait` | Converts `?filter=` JSON to `FILTER ...` AQL with *binds*. |
-| `SortTrait` | Converts `?sort=` text grammar to `SORT ...`. |
-| `SearchTrait` | Converts `?search=` to a multi-field `LIKE` filter (case-insensitive) over the `AQL::SEARCHABLE` fields. |
-| `LimitTrait` | Pagination `LIMIT offset, count`. |
-| `BindTrait` | Centralized *bind variable* accumulation. |
-| `FacetTrait` | Facet generation (field aggregations). |
-| `PrepareDocumentTrait` | Document validation and normalization before insert/update. |
-| `ActiveTrait` | Helper to filter on the `active` field. |
-
-**`aql/filters/` sub-traits** (8 traits): route filters by type — `HasFilterString`, `HasFilterNumber`, `HasFilterDate`, `HasFilterBoolean`, `HasFilterArray`, `HasFilterDocumentation`, `HasFilterConditions`, `HasHierarchicalFilter`.
-
-**`aql/facets/` sub-traits** (7 traits) and **`aql/fields/`** (7 traits): specializations for facet and projection richness.
-
-## Fine composition — reuse an isolated trait
-
-The point of fine composition: you can inherit from a trait without consuming the whole `Documents` machinery. Example — a *batch* service that just needs to produce a `LIST` query:
-
-```php
-use oihana\arango\enums\Arango ;
-use oihana\arango\models\traits\queries\ListQueryTrait ;
-
-class UserStatsBatch
-{
-    use ListQueryTrait ;
-
-    public function __construct()
-    {
-        $this->collection = 'users' ;
-        $this->initializeQueryID( 'user_stats' ) ; // the prefix of the variables of the query
-    }
-
-    public function build( array $conditions , array &$binds = [] ) : string
-    {
-        return $this->buildListQuery( [ Arango::CONDITIONS => $conditions ] , $binds ) ;
-    }
-}
-
-$binds = [] ;
-$query = new UserStatsBatch()->build( [ 'doc.active == true' ] , $binds ) ;
-// $query : FOR doc IN @@collection FILTER doc.active == true RETURN doc
-// $binds : [ '@collection' => 'users' ]
-```
-
-No `Documents`, no container, no connection to ArangoDB: the trait writes the query and fills `$binds`, running them is up to you.
-
-## Lifecycle and hooks
-
-CRUD operations go through lifecycle hooks consumable by subclassing or controller *traits*:
-
-| Hook | Phase | Typical use |
-|---|---|---|
-| `beforeModelCall( $request , array &$init )` | Before each controller CRUD operation. | Filter injection, custom *authorizer* (the default is already posed by the base), cross-cutting validation. |
-| `afterModelCall( $request , array &$init , mixed &$result )` | After each operation. | Response enrichment, *logging*, *audit*. |
-| `afterDelete` (*signal*) | After a vertex `delete()`. | Edge cascade (`EdgesFromTrait`/`EdgesToTrait`). |
-
-`beforeModelCall`/`afterModelCall` hooks come from the `ModelCallTrait` controller-side trait (cf. [Slim controllers](controllers/README.md)). The `afterDelete` signal comes from the [`oihana/php-signals`](getting-started/dependencies.md#oihanaphp-signals) *bus*.
-
-> The table above only shows `afterDelete`; the models actually expose **6 signal pairs** (`before*`/`after*` for insert, update, replace, upsert, delete, truncate) and a **directional delete cascade** (edge purge + linked-document purge `Purge::INBOUND`/`OUTBOUND`/`BOTH`). All of it is detailed in [Signals & cascade](lifecycle-signals-cascade.md): [what a listener receives](lifecycle-signals-cascade.md#what-a-listener-receives), how to [refuse a write](lifecycle-signals-cascade.md#refusing-a-write), and the [writes that tell nobody](lifecycle-signals-cascade.md#the-writes-that-tell-nobody).
+| [`insertEdge()`](models/edges.md#insertedge--create-a-link) | Creates a link. |
+| [`existEdge()`](models/edges.md#existedge--know-whether-a-link-exists) | Says whether a link exists. |
+| [`countEdges()`](models/edges.md#countedges--count-links) | Counts links. |
+| [`deleteEdge()`](models/edges.md#deleteedge--delete-a-link) | Deletes a link. |
+| [`deleteEdges()`](models/edges.md#deleteedges--delete-all-the-links-of-a-document) | Deletes all the links of a document. |
+| [`getVertices()`](models/edges.md#getvertices--read-the-linked-documents) | Reads the documents linked to another one. |
+| [`countVertices()`](models/edges.md#countvertices--count-the-linked-documents) | Counts these documents. |
+| [`hasOutboundVertex()`](models/edges.md#hasoutboundvertex--know-whether-two-documents-are-linked) | Says whether two documents are linked. |
+| [`countBrokenEdges()`](models/edges.md#countbrokenedges--count-the-broken-links) | Counts the links that lead to a deleted document. |
 
 ## See also
 
-- [Declaring a model](models/declaration.md) — a model step by step, and all the keys by use.
-- [Field projection](projection.md) — `Field::SKINS` (also honored on nested sub-fields), `AQL::SKIN_FIELDS`, `AQL::REQUIRES`, `Field::ALTERS`.
-- [Edge and join projection](edges-joins-projection.md) — `AQL::EDGES`, `AQL::JOINS`, `Field::SCOPE`, `Filter::WRAP`, hierarchical traversals.
-- [Search & filtering](db/search-and-filtering.md) — overview of the 3 levers (`?search` / `?filter` / `?facets`).
-- [HTTP search `?search=`](db/search/README.md) — multi-field `LIKE` search.
-- [HTTP filters `?filter=`](db/filter.md) — URL filter syntax, `alt` transformations, operators.
-- [HTTP facets `?facets=`](db/facets.md) — multi-select and relation existentials/aggregates.
-- [Embedded array fields](db/arrays.md) — `AQL::ARRAYS`, atomic mutation of an array inside a document.
-- [Internal filtering](db/filter-internal.md) — `AQL::CONDITIONS` + `AQL::BINDS` for server-only conditions.
-- [Slim controllers](controllers/README.md) — HTTP exposition of the model.
-- [Enums reference](enums.md#aql) — `AQL`, `Filter`, `Skin`, `Traversal` consumed here.
-- [Client-side CRUD](clients/documents.md) — the lower-level layer this model is built on.
-- [Client-side AQL](clients/aql.md) — `aql()` helper and lazy `Cursor` semantics underneath `prepare/execute`.
-- [Quickstart `ArangoDB`](db/quickstart.md) — the underlying low-level layer.
+- [Enums reference](enums.md) — the lists of constants: `AQL`, `Arango`, `Filter`…
+- [Indexes](indexes.md) — making a read fast.
+- [Quickstart `ArangoDB`](db/quickstart.md) — the connection to the database, which the models rest on.
+- [Client-side CRUD](clients/documents.md) — reading and writing without a model.

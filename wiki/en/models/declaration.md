@@ -478,7 +478,8 @@ Its [notes](../commands/arangodb.md#the-notes) also report a treatment that does
 
 ## See also
 
-- [`Documents` and `Edges` models](../models.md) — the methods, and the architecture of the classes.
+- [`Documents` and `Edges` models](../models.md) — the entry page, and the list of the methods.
+- [How a model is built](traits.md) — the traits that read these keys, and how to add a method.
 - [Reading documents](reading.md) — what each read does with these declarations.
 - [Writing documents](writing.md) — creating, changing and deleting documents.
 - [The links between documents](edges.md) — each method of an `Edges` model.

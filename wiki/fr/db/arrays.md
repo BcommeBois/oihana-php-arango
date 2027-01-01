@@ -534,7 +534,7 @@ Le retour est **au choix** :
 
 ## Signaux
 
-Les méthodes d'écriture sur un document (`arrayInsert`/`arrayRemove`/`arrayMove`/`arrayReorder`/`arrayUpdate`) émettent les signaux `beforeUpdate` / `afterUpdate` du trait [`HasUpdateSignals`](../models.md#cycle-de-vie-et-hooks), exactement comme les autres méthodes d'écriture du modèle. `arrayContains` est une lecture : aucun signal. `arrayPurgeRef` n'en émet pas non plus — c'est une opération à l'échelle de la collection, qui ne rentre pas dans le contrat « un document mis à jour ».
+Les méthodes d'écriture sur un document (`arrayInsert`/`arrayRemove`/`arrayMove`/`arrayReorder`/`arrayUpdate`) émettent les signaux `beforeUpdate` / `afterUpdate` du trait [`HasUpdateSignals`](../lifecycle-signals-cascade.md#les-six-signaux-du-cycle-de-vie), exactement comme les autres méthodes d'écriture du modèle. `arrayContains` est une lecture : aucun signal. `arrayPurgeRef` n'en émet pas non plus — c'est une opération à l'échelle de la collection, qui ne rentre pas dans le contrat « un document mis à jour ».
 
 ## Propager une modification aux documents parents
 

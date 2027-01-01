@@ -111,7 +111,7 @@ L'enveloppe JSON est **identique** à une liste classique (l'enveloppe de succè
 }
 ```
 
-`total`, [`?count`](../../models.md) **et** [`?facetCounts=`](../facets.md) suivent tous le même `SEARCH` — la liste, les totaux et les buckets de facettes sont toujours d'accord sur l'ensemble matché.
+`total`, [`?count`](../../models/reading.md#count--compter-des-documents) **et** [`?facetCounts=`](../facets.md) suivent tous le même `SEARCH` — la liste, les totaux et les buckets de facettes sont toujours d'accord sur l'ensemble matché.
 
 ## Recettes
 

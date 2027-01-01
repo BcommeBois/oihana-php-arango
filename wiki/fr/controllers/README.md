@@ -445,7 +445,7 @@ Pour le pattern *request-scoped* avec Casbin (le plus courant en production), ri
 
 ## `EdgesController`
 
-Variante de `DocumentsController` adossée à un modèle [`Edges`](../models.md#la-classe-edges). Deux verbes, `post()` et `delete()` :
+Variante de `DocumentsController` adossée à un modèle [`Edges`](../models/edges.md). Deux verbes, `post()` et `delete()` :
 
 - `post()` valide les `_from`/`_to` avant insertion, et n'enregistre que les champs du lien déclarés dans `Arango::PAYLOAD`.
 - `delete()` déclenche la cascade *signal* `afterDelete`.

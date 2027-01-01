@@ -105,11 +105,12 @@ For details (instantiating the `ArangoDB` client, query options, projection, edg
 
 ### Business layer
 
-- [`Documents` and `Edges` models](models.md) — trait architecture, CRUD methods, lifecycle hooks, cascade via *signals*.
+- [`Documents` and `Edges` models](models.md) — what a model is, a first example, the page that answers each need, and the list of the methods.
 - [Declaring a model](models/declaration.md) — a model step by step, all the keys by use, writing the links along with the document (`Arango::RELATIONS`), and what happens when a key is missing or misspelt.
 - [Reading documents](models/reading.md) — read, count and sum up documents: the query of each method, what it returns, its options and its pitfalls.
 - [Writing documents](models/writing.md) — create, change, replace and delete documents: the query of each method, what it returns, and its pitfalls.
 - [The links between documents](models/edges.md) — create, read, count and delete the links of an `Edges` model: the query of each method, what it returns, and its pitfalls.
+- [How a model is built](models/traits.md) — the path of a call, adding a method to a model, reusing a single trait, and the list of the traits.
 - [Signals & cascade](lifecycle-signals-cascade.md) — the 6 lifecycle signals (`before*`/`after*`), what a listener receives, the writes that tell nobody, the delete cascade (automatic edge purge + directional purge of linked documents `Purge::INBOUND`/`OUTBOUND`/`BOTH`) and the invalidation of dependent caches on write (`Arango::INVALIDATES`).
 - [Field projection](projection.md) — `Field::SKINS`, `AQL::SKIN_FIELDS`, `AQL::REQUIRES`, `Field::ALTERS`, authorizer wired automatically by the base.
 - [Edge and join projection](edges-joins-projection.md) — `AQL::EDGES`, `AQL::JOINS`, hierarchical traversals, `Filter::WRAP`, `AQL::SKIN` (cycles).

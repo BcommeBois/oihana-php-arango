@@ -111,7 +111,7 @@ The JSON envelope is **identical** to a classic list (the standard `status` / `u
 }
 ```
 
-`total`, [`?count`](../../models.md) **and** [`?facetCounts=`](../facets.md#facet-counts-facetcounts) all follow the same `SEARCH` — the list, the totals and the facet buckets always agree on the matched set.
+`total`, [`?count`](../../models/reading.md#count--count-documents) **and** [`?facetCounts=`](../facets.md#facet-counts-facetcounts) all follow the same `SEARCH` — the list, the totals and the facet buckets always agree on the matched set.
 
 ## Recipes
 

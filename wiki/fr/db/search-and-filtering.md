@@ -23,8 +23,8 @@ FOR doc IN articles
     FILTER (LIKE(doc.name,@search_0,true) || …)   // ?search  → un groupe OR
         && doc.price >= @f0                        // ?filter
         && (doc.withStatus =~ @c0)                 // ?facets
-    SORT  …                                         // ?sort        (voir models.md)
-    LIMIT …                                         // pagination   (voir models.md)
+    SORT  …                                         // ?sort        (voir sort.md)
+    LIMIT …                                         // pagination   (voir models/reading.md)
     RETURN { … }                                    // projection   (Field::*, voir projection.md)
 ```
 
@@ -154,4 +154,4 @@ Aucun des trois ne met la liste dans l'ordre. Pour classer les documents du plus
 - [Filtrage interne `AQL::CONDITIONS`](filter-internal.md) — conditions serveur-only (jamais exposées à l'URL).
 - [Tri `?sort=` / `?near=`](sort.md) — *whitelist* `SORTABLE`, permission de tri, tri par distance.
 - [ArangoSearch (vues)](../clients/arangosearch.md) — full-text avancé (analyseurs, scoring) ; à distinguer du `?search` simple.
-- [Modèles `Documents`](../models.md) — pagination et cycle de vie de la requête de liste.
+- [Lire des documents](../models/reading.md) — la requête de liste, ses options et ses pages.

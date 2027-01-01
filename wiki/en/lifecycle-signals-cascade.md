@@ -539,7 +539,7 @@ The wiring is **tolerant**: a dubious declaration is skipped, never fatal. An in
 
 ## See also
 
-- [`Documents` and `Edges` models](models.md) — trait architecture, `AQL::*` keys, *Lifecycle and hooks* section.
+- [`Documents` and `Edges` models](models.md) — the entry page, and the list of the methods.
 - [Writing documents](models/writing.md) — what the listeners receive from each method.
 - [Edges and joins projection](edges-joins-projection.md) — `AQL::EDGES`, `AQL::JOINS`, read traversals.
 - [Embedded array fields](db/arrays.md) — atomic mutations and their `*Update` signals.

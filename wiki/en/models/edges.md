@@ -364,7 +364,7 @@ FOR vertex IN OUTBOUND @startVertex @@edgeCollection
 | `FILTER vertex != null` | Leaves out a link whose document was deleted. |
 | `RETURN …` | Returns the fields the model of the roles declares in `AQL::FIELDS`. |
 
-A linked document is read **as its own model reads it**: its fields, its default sort, its class and its alterations. With `getAnyVertices()`, the documents can come from both collections: they are returned as they are stored.
+A linked document is read **as its own model reads it**: its fields, its default sort, its class and its alterations. The `AQL::SCHEMA`, `AQL::HYDRATION` and `AQL::ALTERS` keys of the `Edges` model describe the link. With `getAnyVertices()`, the documents can come from both collections: they are returned as they are stored.
 
 ### What you get
 
@@ -387,6 +387,7 @@ A linked document is read **as its own model reads it**: its fields, its default
 | `AQL::FIRST` | `true`: returns a single document. This is what the `getFirst…` shortcuts do. |
 | `AQL::RETURN` | What the query returns, in place of the fields of the model. |
 | `AQL::RAW` | `true`: returns the documents as they are stored. |
+| `AQL::SCHEMA` | The class of the documents returned, in place of the one of the linked model. |
 | `AQL::MIN_DEPTH` and `AQL::MAX_DEPTH` | Follows the links over several levels. By default, only one. |
 | `AQL::TARGET` | The model that reads the documents, useful with `getAnyVertices()`. |
 | `AQL::ANY_REF` | With `getAnyVertices()`, the collection that completes a key on its own: `AQL::FROM` by default, or `AQL::TO`. |
@@ -406,6 +407,7 @@ $userHasRoles->getOutboundVertices( 'alice' ,
 ### The pitfalls
 
 - **Without a sort, the order is not guaranteed.** The "first" document of `getFirstOutboundVertex()` is therefore not chosen. Give an `AQL::SORT`.
+- **Every declared field is returned**, even those a skin keeps for the full record. An alteration that reads the database again also does so for each linked document.
 - **The `getFirst…` shortcuts read all the documents** before returning one. Add `AQL::LIMIT => 1` when the document has many links.
 - **`AQL::FILTER`, `AQL::SORT` and `AQL::RETURN` are written as they are in the query.** Never put a text received from a client in them.
 - **To add the linked documents to a response**, rather declare the relation in the model: see [Edge and join projection](../edges-joins-projection.md).

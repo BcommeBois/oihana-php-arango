@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2027-01-01** — **A page explains how a model is built.** It follows a call from the method to the server, names the 81 traits by
+  folder, and shows how to add a method to a model and how to reuse a single trait. `models.md` becomes an entry page : what a model is,
+  a first example, the page that answers each need, and the list of the methods. What it repeated about sorting, signals and links is in
+  the page of each. Documented in `wiki/{fr,en}/models/traits.md` and `wiki/{fr,en}/models.md`.
 - **2027-01-01** — **The enums page is written from the code.** It names the 118 lists of constants by use — declare a model, read, write,
   link, search, serve over HTTP, administer — and gives in full the short ones, with what each value does. The former page named
   28 of them, about thirty constants that do not exist, and the methods `keys()`, `values()` and `has()`, which do not exist either :

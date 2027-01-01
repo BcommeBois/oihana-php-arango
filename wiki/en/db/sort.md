@@ -571,4 +571,4 @@ Typical combination — the 10 **nearest** museums within 5 km:
 - [Field projection](../projection.md) — `Field::REQUIRES`, skins and the permission system sorting inherits from.
 - [Filters `?filter=`](filter.md) — including the [`distance` operator](filter.md#distance-operator-geolocation) that **bounds** a radius.
 - [View search (ArangoSearch)](search/overview.md) — the `score` sort key.
-- [`Documents` models](../models.md) — pagination and the list-query lifecycle.
+- [Reading documents](../models/reading.md) — the list query, its options and its pages.

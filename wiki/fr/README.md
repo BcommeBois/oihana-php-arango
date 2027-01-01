@@ -105,11 +105,12 @@ Pour le détail (instanciation du client `ArangoDB`, options de requête, projec
 
 ### Couche métier
 
-- [Modèles `Documents` et `Edges`](models.md) — architecture des traits, méthodes CRUD, hooks de cycle de vie, cascade via *signals*.
+- [Modèles `Documents` et `Edges`](models.md) — ce qu'est un modèle, un premier exemple, la page qui répond à chaque besoin, et la liste des méthodes.
 - [Déclarer un modèle](models/declaration.md) — un modèle pas à pas, toutes les clés rangées par usage, l'écriture des liens avec le document (`Arango::RELATIONS`), et ce qui se passe quand une clé manque ou est mal écrite.
 - [Lire des documents](models/reading.md) — lire, compter et résumer des documents : la requête de chaque méthode, ce qu'elle rend, ses options et ses pièges.
 - [Écrire des documents](models/writing.md) — créer, modifier, remplacer et supprimer des documents : la requête de chaque méthode, ce qu'elle rend, et ses pièges.
 - [Les liens entre documents](models/edges.md) — créer, lire, compter et supprimer les liens d'un modèle `Edges` : la requête de chaque méthode, ce qu'elle rend, et ses pièges.
+- [Comment un modèle est construit](models/traits.md) — le chemin d'un appel, ajouter une méthode à un modèle, réutiliser un seul trait, et la liste des traits.
 - [Signaux & cascade](lifecycle-signals-cascade.md) — les 6 signaux du cycle de vie (`before*`/`after*`), ce que reçoit un écouteur, les écritures qui ne préviennent personne, la cascade de suppression (purge automatique des arêtes + purge dirigée des documents liés `Purge::INBOUND`/`OUTBOUND`/`BOTH`) et l'invalidation des caches dépendants sur écriture (`Arango::INVALIDATES`).
 - [La projection des champs](projection.md) — `Field::SKINS`, `AQL::SKIN_FIELDS`, `AQL::REQUIRES`, `Field::ALTERS`, authorizer câblé automatiquement par la base.
 - [Projection des edges et joins](edges-joins-projection.md) — `AQL::EDGES`, `AQL::JOINS`, traversées hiérarchiques, `Filter::WRAP`, `AQL::SKIN` (cycles).

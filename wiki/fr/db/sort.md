@@ -576,4 +576,4 @@ Combinaison typique — les 10 lieux **les plus proches**, musées, dans 5 km :
 - [La projection des champs](../projection.md) — `Field::REQUIRES`, skins et le système de permission dont le tri hérite.
 - [Filtres `?filter=`](filter.md) — dont l'[opérateur `distance`](filter.md#opérateur-distance-géolocalisation) qui **borne** un rayon.
 - [Recherche View (ArangoSearch)](search/overview.md) — la clé de tri `score`.
-- [Modèles `Documents`](../models.md) — pagination et cycle de vie de la requête de liste.
+- [Lire des documents](../models/reading.md) — la requête de liste, ses options et ses pages.

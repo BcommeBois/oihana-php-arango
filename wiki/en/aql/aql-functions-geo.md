@@ -130,7 +130,7 @@ FOR doc IN places
     RETURN doc
 ```
 
-See also the [`GeoIndex`](../clients/indexes.md) class and [model indexes on `Documents`](../models.md) (the `Arango::INDEXES` option).
+See also the [`GeoIndex`](../clients/indexes.md) class and [model indexes on `Documents`](../models/declaration.md#the-collection) (the `Arango::INDEXES` option).
 
 ## Typical composition
 
