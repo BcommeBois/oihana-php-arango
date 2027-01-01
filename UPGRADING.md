@@ -677,6 +677,19 @@ other than `_key`, `_id` and `_rev` are concerned. Three things to check :
 - the five methods are declared `null|array|object`. A subclass that overrides one of them as `?object` and returns the result of the parent
   has to widen its own return type.
 
+#### 68. A document created with its own `created` date keeps it
+
+`insert()`, `insertEdge()`, and the creation made by `upsert()` and `repsert()`, replaced the `created` of the document with the present moment.
+They now keep it. Four things to check :
+
+- a document copied from another one, with its `created` still in it, keeps the date of the original. Remove it to date the copy :
+  `Arango::REMOVE_KEYS => [ 'created' ]` ;
+- a route whose `Arango::PAYLOAD` declares `created` for `POST` now lets the client choose that date. Remove the field from the payload if it must
+  not. Without a payload, the `created` of the body is ignored ;
+- the date is stored as it is given. A `created` written in another form than `2024-05-12T00:00:00.000Z`, or in local time, was replaced ; it is now
+  compared as a text with the others when a list is sorted ;
+- the documents already stored do not change. The next write that gives their `created` corrects it.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

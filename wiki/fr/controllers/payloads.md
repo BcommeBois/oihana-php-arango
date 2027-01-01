@@ -105,6 +105,8 @@ Seuls les champs déclarés sont pris. Ce qui se passe quand le payload ne dit r
 Le `405` évite deux pièges : prendre tout le corps enregistrerait des champs que les autres verbes filtrent, et ne rien prendre viderait le document d'un `PUT`.
 
 > ⚠ Un `DocumentsController` sans payload enregistre tout ce que le client envoie. Déclarez toujours `Arango::PAYLOAD` sur une route d'écriture.
+>
+> Une seule exception : un `POST` sans payload ignore la date `created` du corps, et le document porte la date du jour. Pour laisser le client la choisir, déclarez `created` dans le payload.
 
 ### Forme courte vs forme étendue
 

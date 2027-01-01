@@ -229,6 +229,26 @@ class DocumentsControllerWriteTest extends ControllerTestCase
         $this->assertSame( $args , $model->initOf( 'get'    )[ Arango::ARGS ] ?? null ) ;
     }
 
+    /**
+     * Without a payload, the whole body is written, but for the date of the creation : a client does not choose it. A payload
+     * that declares `created` allows it.
+     */
+    public function testPostTakesTheCreationDateOnlyWhenThePayloadDeclaresIt() :void
+    {
+        $fields = [ 'name' => AQLType::STRING , 'created' => AQLType::STRING ] ;
+        $body   = [ 'name' => 'Alice' , 'created' => '2024-05-12' ] ;
+
+        foreach ( [ [ [] , [ 'name' => 'Alice' ] ] , [ [ ControllerParam::PAYLOAD => [ HttpMethod::POST => $fields ] ] , $body ] ] as [ $init , $expected ] )
+        {
+            $model = new RecordingDocuments( 'users' ) ;
+            $model->objectResult = (object) [ '_key' => 'new1' ] ;
+
+            $this->makeDocumentsController( $model , $init )->post( $this->makeRequest( [] , 'POST' )->withParsedBody( $body ) , null , [] ) ;
+
+            $this->assertSame( $expected , $model->initOf( 'insert' )[ Arango::DOC ] ) ;
+        }
+    }
+
     public function testPostPassesAnEmptyArgsArrayWhenTheRouteHasNoPlaceholder() :void
     {
         $model = new RecordingDocuments( 'users' ) ;

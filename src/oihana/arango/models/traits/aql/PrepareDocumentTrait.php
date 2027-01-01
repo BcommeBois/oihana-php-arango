@@ -45,6 +45,7 @@ trait PrepareDocumentTrait
      *
      * This method processes a document (array, object, or AQL string) to transform it into a usable AQL string.
      * It also handles the automatic addition of `created` and `modified` fields, and binds the values to query variables.
+     * An `INSERT` keeps the `created` the document gives : a copy was created where it comes from. `modified` is always the date of the write.
      *
      * @param mixed      $doc        The document to prepare (associative array, object, or AQL string).
      * @param string     $operation  The current operation (e.g., `Operation::UPDATE`, `Operation::INSERT`, `Operation::REPLACE`, `Operation::SEARCH`).
@@ -83,23 +84,16 @@ trait PrepareDocumentTrait
     {
         if( is_string( $doc ) && $doc !== Char::EMPTY )
         {
-            $dates = [] ;
-
-            if ( $touch && $operation === Operation::INSERT )
-            {
-                $dates[] = keyValue( Schema::CREATED , dateISO8601() ) ;
-            }
+            $expressions = [ $doc ] ;
 
             if ( $touch && ( $operation === Operation::INSERT || $operation === Operation::REPLACE || $operation === Operation::UPDATE ) )
             {
-                $dates[] = keyValue( Schema::MODIFIED , dateISO8601() ) ;
+                $expressions[] = aqlDocument( [ keyValue( Schema::MODIFIED , dateISO8601() ) ] ) ;
             }
 
-            $expressions = [ $doc ] ;
-
-            if ( $dates !== [] )
+            if ( $touch && $operation === Operation::INSERT )
             {
-                $expressions[] = aqlDocument( $dates ) ;
+                array_unshift( $expressions , aqlDocument( [ keyValue( Schema::CREATED , dateISO8601() ) ] ) ) ; // first : the document wins when it gives one
             }
 
             if ( $touch && $former !== null && $operation === Operation::REPLACE )
@@ -122,7 +116,7 @@ trait PrepareDocumentTrait
 
             if ( $touch && $operation === Operation::INSERT )
             {
-                $doc[ Schema::CREATED ] = $now ;
+                $doc[ Schema::CREATED ] ??= $now ;
             }
 
             if ( $touch && ( $operation === Operation::INSERT || $operation === Operation::REPLACE || $operation === Operation::UPDATE ) )

@@ -152,6 +152,30 @@ class UpsertQueryTraitTest extends TestCase
         $this->assertSame( [ 'name' => 'Iona' , 'created' => '2024-05-12' , 'modified' => '2025-11-03' ] , $binds[ 'replace' ] ) ;
     }
 
+    /**
+     * The document the write creates keeps the date it gives, as the one it finds does.
+     *
+     * @throws DateMalformedStringException
+     * @throws DateInvalidTimeZoneException
+     * @throws UnsupportedOperationException
+     * @throws BindException
+     * @throws ReflectionException
+     */
+    public function testTheInsertOfAnUpsertKeepsTheCreationDateItIsGiven(): void
+    {
+        foreach ( [ AQL::UPDATE => Arango::UPDATE , AQL::REPLACE => Arango::REPLACE ] as $mode => $clause )
+        {
+            $binds = [] ;
+            $copy  = [ 'name' => 'Iona' , 'created' => '2024-05-12' ] ;
+
+            $this->tester->buildUpsertQuery( $mode , [ Arango::SEARCH => [ 'name' => 'Iona' ] , Arango::INSERT => $copy , $clause => $copy ] , $binds ) ;
+
+            $this->assertSame( '2024-05-12' , $binds[ 'insert' ][ 'created' ] ) ;
+            $this->assertSame( '2024-05-12' , $binds[ $clause  ][ 'created' ] ) ;
+            $this->assertArrayHasKey( 'modified' , $binds[ 'insert' ] ) ;
+        }
+    }
+
     public function testBuildUpsertQueryWithDebugStillReturnsQuery(): void
     {
         $binds = [] ;

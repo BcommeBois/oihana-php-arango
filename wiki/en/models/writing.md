@@ -64,7 +64,7 @@ $paul = $users->insert
 
 1. The model tells the listeners of `beforeInsert`.
 2. It removes from the document the attributes that are `null`: here, `city`.
-3. It adds the dates `created` and `modified`, set to the present moment.
+3. It adds the dates `created` and `modified`, set to the present moment. If the document already gives `created`, that date is kept.
 4. One query writes the document. If you give no `_key`, the database chooses one.
 5. It tells the listeners of `afterInsert`, with the created document.
 
@@ -122,8 +122,8 @@ When the database refuses the write, only the listeners of `beforeInsert` have b
 
 ### The pitfalls
 
-- **`insert()` always replaces your dates.** A `created` given in the document is lost, even with `Arango::TOUCH => false`. To copy a document with its dates, use [`repsert()`](#repsert--create-or-replace).
-- **`overwriteMode: "update"` and `"replace"` change the creation date** of a document that already existed. To keep it, use `upsert()` or `repsert()`.
+- **`insert()` always replaces `modified`.** A `created` given in the document is kept, but a `modified` is lost, even with `Arango::TOUCH => false`. To copy a document with both its dates, use [`repsert()`](#repsert--create-or-replace).
+- **`overwriteMode: "update"` and `"replace"` change the creation date** of a document that already existed, if you give none. To keep it, use `upsert()` or `repsert()`.
 - **A `null` is also removed inside an object or a list.** The list `[ 'a' , null , 'b' ]` is stored as `[ 'a' , 'b' ]`.
 
 ## `update()` — change a document
@@ -698,6 +698,27 @@ $users->insert
 
 A creation writes `created` and `modified`. The other writes only change `modified`, and keep `created`. A `PUT` route does the same.
 
+**The situation.** Every night, the customers of another software are copied. Paul was created there on 12 May 2024, and he arrives here today.
+
+```php
+$customer = [ 'name' => 'Paul' , 'created' => '2024-05-12T00:00:00.000Z' ] ;
+
+$users->upsert
+([
+    Arango::SEARCH => [ 'name' => 'Paul' ] ,
+    Arango::INSERT => $customer ,
+    Arango::UPDATE => $customer ,
+]) ;
+// created  : 2024-05-12T00:00:00.000Z , the date given
+// modified : the present moment
+```
+
+The `created` date you give is always kept, at the creation as on the next passes. This applies to `insert()`, `upsert()`, `repsert()`, `update()` and `replace()`. A `null` date counts as a missing one when the document is given as an array or an object.
+
+It is stored **as you write it**. Give it in the form of the example, in universal time (`Z`): dates are sorted as texts, and two different forms would be put in the wrong order.
+
+`modified`, however, is always replaced by the present moment, except with `Arango::TOUCH => false`.
+
 `Arango::TOUCH => false` leaves the dates alone. It is useful in two cases:
 
 - **a copy**: the document keeps its original dates, see [`repsert()`](#repsert--create-or-replace);
@@ -713,7 +734,7 @@ $users->update
 // modified has not moved
 ```
 
-`insert()` does not read this option: it always writes both dates. The relations received by a controller do not read it either: the write of the document has already dated it.
+`insert()` does not read this option: it always writes `modified`, and `created` if the document does not give it. The relations received by a controller do not read it either: the write of the document has already dated it.
 
 ### Writing an AQL expression
 

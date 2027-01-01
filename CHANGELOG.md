@@ -179,6 +179,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **A document created with its own `created` date keeps it.** `insert()`, and the creation made by `upsert()` and
+  `repsert()`, replaced it with the present moment : a record copied from another system carried the date of the copy, until the next pass
+  wrote the right one. The date is now kept, in an array, an object or an AQL expression. Without a date, or with `null` in an array or an
+  object, nothing changes, and `modified` is still the date of the write. A `POST` without `Arango::PAYLOAD`, which takes the whole body,
+  ignores its `created` : a client chooses that date only when the payload declares it. ⚠️ See `UPGRADING.md`. Documented in
+  `wiki/{fr,en}/models/writing.md` and `wiki/{fr,en}/controllers/payloads.md`.
 - **2027-01-01** — **`arrayInsert()`, `arrayRemove()`, `arrayMove()`, `arrayReorder()` and `arrayUpdate()` refuse an attribute without its
   value, and return every document they write.** With `Arango::KEY => 'style'` and no `Arango::OWNER`, they wrote every document that has no
   `style` : the call now throws an `InvalidArgumentException`, before any query and any signal, and `arrayContains()` refuses it too. With a

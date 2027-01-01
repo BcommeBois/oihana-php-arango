@@ -64,7 +64,7 @@ $paul = $users->insert
 
 1. Le modèle prévient les écouteurs de `beforeInsert`.
 2. Il retire du document les attributs qui valent `null` : ici, `city`.
-3. Il ajoute les dates `created` et `modified`, qui valent le moment présent.
+3. Il ajoute les dates `created` et `modified`, qui valent le moment présent. Si le document donne déjà `created`, cette date est gardée.
 4. Une requête écrit le document. Si vous ne donnez pas de `_key`, la base en choisit une.
 5. Il prévient les écouteurs de `afterInsert`, avec le document créé.
 
@@ -122,8 +122,8 @@ Quand la base refuse l'écriture, seuls les écouteurs de `beforeInsert` ont ét
 
 ### Les pièges
 
-- **`insert()` remplace toujours vos dates.** Un `created` donné dans le document est perdu, même avec `Arango::TOUCH => false`. Pour copier un document avec ses dates, utilisez [`repsert()`](#repsert--créer-ou-remplacer).
-- **`overwriteMode: "update"` et `"replace"` changent la date de création** d'un document qui existait déjà. Pour la garder, utilisez `upsert()` ou `repsert()`.
+- **`insert()` remplace toujours `modified`.** Un `created` donné dans le document est gardé, mais un `modified` est perdu, même avec `Arango::TOUCH => false`. Pour copier un document avec ses deux dates, utilisez [`repsert()`](#repsert--créer-ou-remplacer).
+- **`overwriteMode: "update"` et `"replace"` changent la date de création** d'un document qui existait déjà, si vous n'en donnez pas. Pour la garder, utilisez `upsert()` ou `repsert()`.
 - **Un `null` est aussi retiré à l'intérieur d'un objet ou d'une liste.** La liste `[ 'a' , null , 'b' ]` est rangée `[ 'a' , 'b' ]`.
 
 ## `update()` — modifier un document
@@ -698,6 +698,27 @@ $users->insert
 
 Une création écrit `created` et `modified`. Les autres écritures changent `modified` seulement, et gardent `created`. Une route `PUT` fait de même.
 
+**La situation.** Chaque nuit, on reprend les clients d'un autre logiciel. Paul y a été créé le 12 mai 2024, et il arrive chez nous aujourd'hui.
+
+```php
+$client = [ 'name' => 'Paul' , 'created' => '2024-05-12T00:00:00.000Z' ] ;
+
+$users->upsert
+([
+    Arango::SEARCH => [ 'name' => 'Paul' ] ,
+    Arango::INSERT => $client ,
+    Arango::UPDATE => $client ,
+]) ;
+// created  : 2024-05-12T00:00:00.000Z , la date donnée
+// modified : le moment présent
+```
+
+La date `created` que vous donnez est toujours gardée, à la création comme aux passages suivants. Cela vaut pour `insert()`, `upsert()`, `repsert()`, `update()` et `replace()`. Une date `null` compte comme une date absente quand le document est donné en tableau ou en objet.
+
+Elle est rangée **telle que vous l'écrivez**. Donnez-la dans la forme de l'exemple, en heure universelle (`Z`) : les dates sont triées comme des textes, et deux formes différentes se classeraient mal.
+
+`modified` est, elle, toujours remplacée par le moment présent, sauf avec `Arango::TOUCH => false`.
+
 `Arango::TOUCH => false` laisse les dates en paix. Il sert dans deux cas :
 
 - **une copie** : le document garde ses dates d'origine, voir [`repsert()`](#repsert--créer-ou-remplacer) ;
@@ -713,7 +734,7 @@ $users->update
 // modified n'a pas bougé
 ```
 
-`insert()` ne lit pas cette option : elle écrit toujours les deux dates. Les relations reçues par un contrôleur ne la lisent pas non plus : l'écriture du document l'a déjà daté.
+`insert()` ne lit pas cette option : elle écrit toujours `modified`, et `created` si le document ne la donne pas. Les relations reçues par un contrôleur ne la lisent pas non plus : l'écriture du document l'a déjà daté.
 
 ### Écrire une expression AQL
 

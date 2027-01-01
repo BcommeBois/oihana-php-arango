@@ -105,6 +105,8 @@ Only the declared fields are taken. What happens when the payload says nothing, 
 The `405` avoids two traps: taking the whole body would store fields the other verbs filter, and taking none would empty the document of a `PUT`.
 
 > ⚠ A `DocumentsController` without a payload stores all the client sends. Always declare `Arango::PAYLOAD` on a write route.
+>
+> One exception: a `POST` without a payload ignores the `created` date of the body, and the document carries the date of the day. To let the client choose it, declare `created` in the payload.
 
 ### Short form vs extended form
 

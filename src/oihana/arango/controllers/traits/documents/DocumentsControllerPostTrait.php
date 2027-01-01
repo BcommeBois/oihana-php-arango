@@ -21,6 +21,7 @@ use oihana\enums\http\HttpStatusCode;
 
 use oihana\models\traits\ModelTrait;
 
+use org\schema\constants\Schema;
 
 trait DocumentsControllerPostTrait
 {
@@ -54,6 +55,11 @@ trait DocumentsControllerPostTrait
             if ( !$this->prepareWritePayload( $request , $response , $method , $init , $relations , $payload , $failure ) )
             {
                 return $failure ;
+            }
+
+            if ( !$this->hasPayload( $init ) )
+            {
+                unset( $payload[ Schema::CREATED ] ) ; // the whole body is taken : a client does not choose the date of the creation
             }
 
             $raw = (bool) ( $init[ Arango::RAW ] ?? false ) ;

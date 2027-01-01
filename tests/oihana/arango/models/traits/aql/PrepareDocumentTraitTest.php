@@ -319,10 +319,28 @@ class PrepareDocumentTraitTest extends TestCase
         $binds = [] ;
         $this->assertSame
         (
-            'MERGE(doc,{created:DATE_ISO8601(DATE_NOW()),modified:DATE_ISO8601(DATE_NOW())})' ,
+            'MERGE({created:DATE_ISO8601(DATE_NOW())},doc,{modified:DATE_ISO8601(DATE_NOW())})' ,
             $this->stub()->callPrepareDocumentClause( 'doc' , Operation::INSERT , $binds ) ,
         ) ;
         $this->assertSame( [] , $binds ) ;
+    }
+
+    /**
+     * The creation date a document gives is its own ; `modified` is always the date of the write, and a null is no date.
+     */
+    public function testAnInsertKeepsTheCreationDateItIsGiven() :void
+    {
+        $binds = [] ;
+        $this->stub()->callPrepareDocumentClause( [ 'created' => '2024-05-12' , 'modified' => '2025-11-03' ] , Operation::INSERT , $binds ) ;
+
+        $this->assertSame   ( '2024-05-12' , $binds[ 'insert' ][ 'created'  ] ) ;
+        $this->assertNotSame( '2025-11-03' , $binds[ 'insert' ][ 'modified' ] ) ;
+
+        $binds = [] ;
+        $this->stub()->callPrepareDocumentClause( [ 'created' => null ] , Operation::INSERT , $binds , null , [] ) ;
+
+        $this->assertNotNull( $binds[ 'insert' ][ 'created' ] ) ;
+        $this->assertSame   ( $binds[ 'insert' ][ 'modified' ] , $binds[ 'insert' ][ 'created' ] ) ;
     }
 
     public function testStringUpdateMergesModifiedOnly() :void

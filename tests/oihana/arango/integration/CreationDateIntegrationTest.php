@@ -34,7 +34,7 @@ use PHPUnit\Framework\Attributes\Group;
 use function oihana\init\initConfig;
 
 /**
- * Live proof that a document replaced keeps the date of its creation : it is the same document, with other values.
+ * Live proof that a document keeps the date of its creation : the one it is created with, then the same one when it is replaced.
  *
  * Skipped when no ArangoDB is reachable (see {@see IntegrationTestCase}).
  *
@@ -128,6 +128,79 @@ final class CreationDateIntegrationTest extends IntegrationTestCase
     }
 
     /**
+     * A document copied from another system was created there, not by the copy.
+     *
+     * @throws Throwable
+     */
+    public function testACreationTakesTheDateItIsGiven() :void
+    {
+        $books = $this->books() ;
+
+        $new = $books->insert( [ Arango::DOC => [ 'title' => 'Ulysses' , 'created' => self::GIVEN , 'modified' => self::OLD ] ] ) ;
+
+        $this->assertSame   ( self::GIVEN , $new->created ) ;
+        $this->assertNotSame( self::OLD   , $new->modified , 'only the creation date is taken' ) ;
+
+        $new = $books->insert( [ Arango::DOC => '{ title : "Ulysses" , created : "' . self::GIVEN . '" }' ] ) ;
+
+        $this->assertSame            ( self::GIVEN , $new->created ) ;
+        $this->assertObjectHasProperty( 'modified'  , $new ) ;
+
+        foreach ( [ [ 'title' => 'Ulysses' ] , [ 'title' => 'Ulysses' , 'created' => null ] ] as $document )
+        {
+            $new = $books->insert( [ Arango::DOC => $document , Arango::OMIT_WHEN => [] ] ) ;
+            $this->assertSame( $new->modified , $new->created , 'without a date, it is created now' ) ;
+        }
+    }
+
+    /**
+     * The first passage of a copy writes the same creation date as the next ones.
+     *
+     * @throws Throwable
+     */
+    public function testAnUpsertTakesTheDateItIsGivenFromTheFirstPassage() :void
+    {
+        $books = $this->books() ;
+
+        foreach ( [ 'upsert' => Arango::UPDATE , 'repsert' => Arango::REPLACE ] as $method => $clause )
+        {
+            $copy = [ Schema::_KEY => $method , 'title' => 'Ulysses' , 'created' => self::GIVEN ] ;
+
+            foreach ( [ 'first' , 'second' ] as $passage )
+            {
+                $new = $books->$method( [ Arango::SEARCH => [ Schema::_KEY => $method ] , Arango::INSERT => $copy , $clause => $copy ] ) ;
+
+                $this->assertSame            ( self::GIVEN , $new->created , $method . ' , ' . $passage . ' passage' ) ;
+                $this->assertObjectHasProperty( 'modified'  , $new ) ;
+            }
+        }
+    }
+
+    /**
+     * A client chooses the date only when the payload declares it : a body nothing declares is taken whole, but for it.
+     *
+     * @throws Throwable
+     */
+    public function testAPostTakesTheDateOnlyWhenThePayloadDeclaresIt() :void
+    {
+        $titles  = [ 'title' => AQLType::STRING ] ;
+        $payload = fn( array $fields ) :array => [ ControllerParam::PAYLOAD => [ HttpMethod::POST => $fields ] ] ;
+
+        foreach ( [ [ [] , false ] , [ $payload( $titles ) , false ] , [ $payload( [ ...$titles , 'created' => AQLType::STRING ] ) , true ] ] as [ $init , $taken ] )
+        {
+            self::$db->query( 'FOR doc IN books REMOVE doc IN books' ) ;
+
+            $request  = new ServerRequestFactory()->createServerRequest( HttpMethod::POST , '/' )->withParsedBody( [ 'title' => 'Ulysses' , 'created' => self::GIVEN ] ) ;
+            $response = $this->controller( $init )->post( $request , new ResponseFactory()->createResponse() ) ;
+
+            $this->assertSame( HttpStatusCode::OK , $response->getStatusCode() ) ;
+
+            $rows = self::$db->query( 'FOR doc IN books RETURN [ doc.title , doc.created == @given , IS_STRING( doc.created ) ]' , [ 'given' => self::GIVEN ] )->all() ;
+            $this->assertSame( [ [ 'Ulysses' , $taken , true ] ] , $rows ) ;
+        }
+    }
+
+    /**
      * A document may be written as an AQL expression, dated like any other.
      *
      * @throws Throwable
@@ -162,18 +235,7 @@ final class CreationDateIntegrationTest extends IntegrationTestCase
      */
     public function testAPutKeepsTheCreationDate() :void
     {
-        $container = $this->container() ;
-
-        AppFactory::setContainer( $container ) ;
-        $app = AppFactory::create() ;
-
-        $controller = new DocumentsController( $container ,
-        [
-            ControllerParam::APP     => $app ,
-            ControllerParam::ROUTER  => $app->getRouteCollector()->getRouteParser() ,
-            ControllerParam::MODEL   => $this->books() ,
-            ControllerParam::PAYLOAD => [ HttpMethod::PUT => [ 'title' => AQLType::STRING ] ] ,
-        ]) ;
+        $controller = $this->controller( [ ControllerParam::PAYLOAD => [ HttpMethod::PUT => [ 'title' => AQLType::STRING ] ] ] ) ;
 
         $request  = new ServerRequestFactory()->createServerRequest( HttpMethod::PUT , '/' )->withParsedBody( [ 'title' => 'Dune II' ] ) ;
         $response = $controller->put( $request , new ResponseFactory()->createResponse() , [ Schema::ID => 'b1' ] ) ;
@@ -195,6 +257,25 @@ final class CreationDateIntegrationTest extends IntegrationTestCase
         $arangodb = new ArangoDB( [ ...( $config[ 'arango' ] ?? [] ) , ArangoConfig::DATABASE => static::$database ] , new NullLogger() ) ;
 
         return new Documents( $this->container() , [ Arango::DATABASE => $arangodb , AQL::LAZY => false , AQL::COLLECTION => self::BOOKS ] ) ;
+    }
+
+    /**
+     * @throws Throwable
+     */
+    private function controller( array $init = [] ) :DocumentsController
+    {
+        $container = $this->container() ;
+
+        AppFactory::setContainer( $container ) ;
+        $app = AppFactory::create() ;
+
+        return new DocumentsController( $container ,
+        [
+            ControllerParam::APP    => $app ,
+            ControllerParam::ROUTER => $app->getRouteCollector()->getRouteParser() ,
+            ControllerParam::MODEL  => $this->books() ,
+            ...$init ,
+        ]) ;
     }
 
     private function container() :Container
