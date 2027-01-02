@@ -64,7 +64,7 @@ final class UpdateRelationsTest extends TestCase
             ] ,
         ) ;
 
-        $this->assertSame( [ 'existFrom:u1' , 'insert:u1->roles/9' ] , $spy->calls ) ;
+        $this->assertSame( [ 'readFrom:u1' , 'insert:u1->roles/9' ] , $spy->calls ) ;
     }
 
     public function testARelationWithoutATypeIsAnEdge() :void
@@ -79,7 +79,7 @@ final class UpdateRelationsTest extends TestCase
                 relations : [ 'roles' => [ ...$type , Arango::EDGES => $spy , Arango::VALUE => 'roles/9' ] ] ,
             ) ;
 
-            $this->assertSame( [ 'existFrom:u1' , 'insert:u1->roles/9' ] , $spy->calls ) ;
+            $this->assertSame( [ 'readFrom:u1' , 'insert:u1->roles/9' ] , $spy->calls ) ;
         }
     }
 
@@ -101,6 +101,6 @@ final class UpdateRelationsTest extends TestCase
             ] ,
         ) ;
 
-        $this->assertSame( [ 'existFrom:u1' , 'insert:u1->roles/9' ] , $spy->calls ) ;
+        $this->assertSame( [ 'readFrom:u1' , 'insert:u1->roles/9' ] , $spy->calls ) ;
     }
 }

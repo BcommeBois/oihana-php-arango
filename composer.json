@@ -549,6 +549,7 @@
             "src/oihana/arango/models/helpers/unknownFilterKey.php",
             "src/oihana/arango/models/helpers/unreadableFilter.php",
             "src/oihana/arango/models/helpers/relations/edgeRelations.php",
+            "src/oihana/arango/models/helpers/relations/replaceEdge.php",
             "src/oihana/arango/models/helpers/relations/updateEdgeRelation.php",
             "src/oihana/arango/models/helpers/relations/updateRelations.php",
             "src/oihana/arango/models/helpers/resolveAltSides.php",

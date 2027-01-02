@@ -408,6 +408,42 @@ Par défaut, un document n'a qu'**un** lien sous ce nom : le nouveau remplace to
 | Alice, sans `Arango::RELATIONS` | `admin` et `editor` : rien ne change |
 | Bob, `Arango::VALUE => 'editor'` et `Arango::UNIQUE => false` | `admin` et `editor` : le lien est ajouté |
 
+Un lien qui existe déjà est gardé tel quel, avec ses attributs et ses dates : les écouteurs du modèle des liens ne sont pas prévenus. Dans la première ligne, le lien d'Alice vers `editor` n'est ni supprimé ni recréé.
+
+### Quand un lien ne peut pas être remplacé
+
+**La situation.** Zoé a le rôle `editor`. On veut lui donner le rôle `admin` à la place, mais un écouteur refuse ce rôle :
+
+```php
+use oihana\arango\enums\Arango ;
+
+$userHasRoles->beforeInsert->connect( fn() => throw new DomainException( 'Ce rôle est refusé.' ) ) ;
+
+$users->update
+([
+    Arango::VALUE     => 'zoe' ,
+    Arango::DOC       => [ 'city' => 'Lyon' ] ,
+    Arango::RELATIONS => [ 'roles' => [ Arango::VALUE => 'admin' ] ] ,
+]) ; // DomainException : Ce rôle est refusé.
+```
+
+**Zoé garde son rôle `editor`.** Le nouveau lien est créé d'abord, et l'ancien n'est supprimé qu'ensuite. L'erreur remonte toujours jusqu'à vous :
+
+| Ce qui échoue | Le rôle de Zoé après l'appel |
+|---|---|
+| la création du lien vers `admin` est refusée | `editor` |
+| la suppression du lien vers `editor` est refusée | `editor` : le lien vers `admin` est retiré |
+| un écouteur d'`afterInsert`, une fois le lien vers `admin` créé | `admin` |
+| un écouteur d'`afterDelete`, une fois le lien vers `editor` supprimé | `admin` |
+
+Sa ville, elle, est changée dans tous les cas : le document est écrit avant ses liens.
+
+**Si un index unique n'autorise qu'un seul lien par document**, la base refuse le nouveau lien tant que l'ancien est là. L'ancien est alors supprimé d'abord, puis le nouveau est créé. S'il échoue encore, l'ancien est remis, avec sa clé, ses attributs et ses dates. Trois choses changent dans ce cas :
+
+- les écouteurs de `beforeInsert` sont prévenus deux fois du nouveau lien, une fois par essai ;
+- un ancien lien remis est une création : les écouteurs d'`afterDelete`, puis ceux d'`afterInsert`, sont prévenus ;
+- si un écouteur d'`afterDelete` échoue, Zoé garde `editor`.
+
 ### Les options d'une relation
 
 | Option | Ce qu'elle fait |
@@ -465,8 +501,10 @@ Dans un contrôleur, `afterModelCall()` convient aussi : il reçoit les mêmes o
 ### Les pièges
 
 - **`updateMany()` refuse les liens d'`Arango::RELATIONS`.** Elle lève une `InvalidArgumentException` avant d'écrire quoi que ce soit. `insert()`, `update()`, `replace()`, `upsert()` et `repsert()` écrivent les liens.
-- **Le document est écrit avant ses liens.** Si un lien échoue, l'appel lève une erreur, mais le document reste écrit, et ses anciens liens peuvent déjà être retirés. Ce n'est pas une transaction.
-- **Un seul lien par nom et par appel.** Une liste, comme `Arango::VALUE => [ 'admin' , 'editor' ]`, lève une erreur après avoir retiré les liens existants. Pour plusieurs liens, appelez [`insertEdge()`](edges.md#insertedge--créer-un-lien) pour chacun.
+- **Le document est écrit avant ses liens.** Si un lien échoue, l'appel lève une erreur, mais le document reste écrit. Ses anciens liens, eux, [ne sont pas perdus](#quand-un-lien-ne-peut-pas-être-remplacé).
+- **Ce n'est pas une transaction.** Si le serveur s'arrête entre deux requêtes, le document peut garder l'ancien lien et le nouveau. Avec un index unique qui n'autorise qu'un lien, il peut n'en garder aucun.
+- **Un écouteur de `beforeDelete` qui refuse toute suppression laisse les deux liens.** Le nouveau est créé, l'ancien ne peut pas partir, et le nouveau ne peut plus être retiré.
+- **Un seul lien par nom et par appel.** Une liste, comme `Arango::VALUE => [ 'admin' , 'editor' ]`, lève une erreur, et les liens existants restent. Pour plusieurs liens, appelez [`insertEdge()`](edges.md#insertedge--créer-un-lien) pour chacun.
 - **Ajouter un lien qui existe déjà lève une erreur 409**, avec `Arango::UNIQUE => false`.
 - **Depuis l'autre côté, le remplacement touche d'autres documents.** Modifier le rôle `editor` avec `Traversal::INBOUND` et `Arango::VALUE => 'zoe'` retire ce rôle à Alice : `editor` n'a plus qu'un seul utilisateur.
 - **L'autre document n'est pas vérifié.** Un lien vers un rôle qui n'existe pas est accepté.

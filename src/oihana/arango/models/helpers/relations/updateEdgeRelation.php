@@ -39,6 +39,9 @@ use function oihana\core\accessors\hasKeyValue;
  * The other vertex is not looked for : an edge to a document that does not exist is accepted. When it matters, declare a
  * validation rule on the field that names it.
  *
+ * The new edge replaces the existing ones, which are only removed once it is written ({@see replaceEdge()}). With
+ * `Arango::UNIQUE => false`, it is added to them.
+ *
  * @param string $name The relation property name.
  * @param array $options The relation definition options.
  * @param array|object|null $document The current document instance.
@@ -103,27 +106,32 @@ function updateEdgeRelation
     $direction  = ( $options[ Arango::DIRECTION ] ?? Traversal::OUTBOUND ) === Traversal::INBOUND ? Traversal::INBOUND : Traversal::OUTBOUND ;
     $isOutbound = $direction === Traversal::OUTBOUND ;
     $unique     = (bool) ( $options[ Arango::UNIQUE ] ?? true ) ;
+    $payloadId  = $options[ Arango::VALUE ] ?? null ;
 
-    if ( $unique )
+    // No value : the existing edges are removed, and nothing replaces them.
+    if ( $payloadId === null || $payloadId === Char::EMPTY )
     {
-        // Clean existing edges
-        if ( $isOutbound && $edges->existEdgeFrom( $documentId ) )
+        if ( $unique && $isOutbound && $edges->existEdgeFrom( $documentId ) )
         {
             $edges->deleteEdgeFrom( $documentId ) ;
         }
-        else if ( !$isOutbound && $edges->existEdgeTo( $documentId ) )
+        else if ( $unique && !$isOutbound && $edges->existEdgeTo( $documentId ) )
         {
             $edges->deleteEdgeTo( $documentId ) ;
         }
+
+        return ;
     }
 
-    // Insert new edge if value provided
+    $from = $isOutbound ? $documentId : $payloadId ;
+    $to   = $isOutbound ? $payloadId  : $documentId ;
 
-    $payloadId = $options[ Arango::VALUE ] ?? null ;
-    if ( isset( $payloadId ) && $payloadId !== Char::EMPTY )
+    if ( $unique )
     {
-        $from = $isOutbound ? $documentId : $payloadId ;
-        $to   = $isOutbound ? $payloadId  : $documentId ;
+        replaceEdge( $edges , $from , $to , $direction ) ;
+    }
+    else
+    {
         $edges->insertEdge( $from , $to ) ;
     }
 }

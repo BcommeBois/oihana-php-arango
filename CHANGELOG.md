@@ -197,6 +197,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-02** — **A link that cannot be replaced no longer leaves the document without link.** `Arango::RELATIONS` removed the former links, then wrote
+  the new one : refused by a listener, the user had no role left. The new link is now written first, and the former ones are removed next. A collection
+  whose unique index allows a single link gets it the other way round, and the former link is put back when the new one is refused again. A link that
+  already exists is kept as it is, and a list of values no longer removes the existing links before its error. See `UPGRADING.md`, point 84. Documented in
+  `wiki/{fr,en}/models/declaration.md`.
 - **2027-01-02** — **The links of a deleted document are removed before the usual listeners are told.** The model of the links listens to `afterDelete` with
   the priority of everyone : a listener connected before it that failed, a mail that cannot be sent for example, left links to a document that is gone. It
   now has the priority `50`, in `Edges::DELETE_VERTEX_PRIORITY`. The error of the listener still reaches the caller. See `UPGRADING.md`, point 83.

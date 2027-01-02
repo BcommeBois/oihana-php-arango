@@ -2,6 +2,8 @@
 
 namespace tests\oihana\arango\models\helpers\relations;
 
+use Closure;
+
 use oihana\arango\db\enums\Clause;
 use oihana\arango\db\enums\Traversal;
 use oihana\arango\enums\Arango;
@@ -10,6 +12,8 @@ use oihana\arango\models\Edges;
 use oihana\models\enums\NoticeType;
 use oihana\models\notices\AfterUpsert;
 use oihana\signals\notices\Payload;
+
+use org\schema\helpers\SchemaResolver;
 
 use UnexpectedValueException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -24,6 +28,7 @@ class EdgesSpy extends Edges
     public array $calls        = [] ;
     public bool  $existFromRet = false ;
     public bool  $existToRet   = false ;
+    public array $stored       = [] ; // the edges of the document, as they are stored
 
     public function __construct()
     {
@@ -55,6 +60,12 @@ class EdgesSpy extends Edges
         return null ;
     }
 
+    public function getDocuments( string $query , array $bindVars = [] , array $options = [] , bool $raw = false , null|SchemaResolver|Closure|string $schema = null , array $context = [] ) :array
+    {
+        $this->calls[] = isset( $bindVars[ 'from' ] ) ? 'readFrom:' . $bindVars[ 'from' ] : 'readTo:' . $bindVars[ 'to' ] ;
+        return $this->stored ;
+    }
+
     public function insertEdge( string $from , string $to , array $doc = [] , array $init = [] ) :?object
     {
         $this->calls[] = 'insert:' . $from . '->' . $to ;
@@ -64,8 +75,8 @@ class EdgesSpy extends Edges
 
 /**
  * Coverage for {@see updateEdgeRelation()} — the per-relation edge sync used by
- * the OnUpdateRelations callback: resolve the Edges model, optionally clean the
- * existing edge (unique), and insert the new edge.
+ * the OnUpdateRelations callback: resolve the Edges model, insert the new edge,
+ * and remove the ones it replaces (unique).
  */
 final class UpdateEdgeRelationTest extends TestCase
 {
@@ -74,10 +85,10 @@ final class UpdateEdgeRelationTest extends TestCase
         return new EdgesSpy() ;
     }
 
-    public function testOutboundUniqueReplacesExistingEdgeThenInserts() :void
+    public function testOutboundUniqueInsertsThenRemovesTheExistingEdge() :void
     {
         $spy = $this->spy() ;
-        $spy->existFromRet = true ;
+        $spy->stored = [ (object) [ '_key' => 'e0' , '_from' => 'u1' , '_to' => 'roles/8' ] ] ;
 
         \oihana\arango\models\helpers\relations\updateEdgeRelation
         (
@@ -86,13 +97,13 @@ final class UpdateEdgeRelationTest extends TestCase
             (object) [ '_key' => 'u1' ] ,
         ) ;
 
-        $this->assertSame( [ 'existFrom:u1' , 'delFrom:u1' , 'insert:u1->roles/9' ] , $spy->calls ) ;
+        $this->assertSame( [ 'readFrom:u1' , 'insert:u1->roles/9' , 'delFrom:u1' ] , $spy->calls ) ;
     }
 
-    public function testInboundUniqueReplacesExistingEdgeThenInserts() :void
+    public function testInboundUniqueInsertsThenRemovesTheExistingEdge() :void
     {
         $spy = $this->spy() ;
-        $spy->existToRet = true ;
+        $spy->stored = [ (object) [ '_key' => 'e0' , '_from' => 'roles/8' , '_to' => 'u1' ] ] ;
 
         \oihana\arango\models\helpers\relations\updateEdgeRelation
         (
@@ -101,12 +112,12 @@ final class UpdateEdgeRelationTest extends TestCase
             (object) [ '_key' => 'u1' ] ,
         ) ;
 
-        $this->assertSame( [ 'existTo:u1' , 'delTo:u1' , 'insert:roles/9->u1' ] , $spy->calls ) ;
+        $this->assertSame( [ 'readTo:u1' , 'insert:roles/9->u1' , 'delTo:u1' ] , $spy->calls ) ;
     }
 
     public function testNoExistingEdgeJustInserts() :void
     {
-        $spy = $this->spy() ; // existFromRet stays false
+        $spy = $this->spy() ; // nothing is stored
 
         \oihana\arango\models\helpers\relations\updateEdgeRelation
         (
@@ -115,7 +126,7 @@ final class UpdateEdgeRelationTest extends TestCase
             (object) [ '_key' => 'u1' ] ,
         ) ;
 
-        $this->assertSame( [ 'existFrom:u1' , 'insert:u1->roles/9' ] , $spy->calls ) ;
+        $this->assertSame( [ 'readFrom:u1' , 'insert:u1->roles/9' ] , $spy->calls ) ;
     }
 
     public function testWithoutValueOnlyCleansTheExistingEdge() :void
@@ -131,6 +142,21 @@ final class UpdateEdgeRelationTest extends TestCase
         ) ;
 
         $this->assertSame( [ 'existFrom:u1' , 'delFrom:u1' ] , $spy->calls ) ;
+    }
+
+    public function testWithoutValueOnlyCleansTheExistingEdgeFromTheOtherSide() :void
+    {
+        $spy = $this->spy() ;
+        $spy->existToRet = true ;
+
+        \oihana\arango\models\helpers\relations\updateEdgeRelation
+        (
+            'roles' ,
+            [ Arango::EDGES => $spy , Arango::VALUE => '' , Arango::DIRECTION => Traversal::INBOUND ] ,
+            (object) [ '_key' => 'u1' ] ,
+        ) ;
+
+        $this->assertSame( [ 'existTo:u1' , 'delTo:u1' ] , $spy->calls ) ;
     }
 
     public function testNonUniqueSkipsTheExistenceCheckAndJustInserts() :void
@@ -164,7 +190,7 @@ final class UpdateEdgeRelationTest extends TestCase
             $documents ,
         ) ;
 
-        $this->assertSame( [ 'existFrom:u1' , 'insert:u1->roles/9' ] , $spy->calls ) ;
+        $this->assertSame( [ 'readFrom:u1' , 'insert:u1->roles/9' ] , $spy->calls ) ;
     }
 
     public function testThrowsWhenNoValidEdgesModelResolved() :void
@@ -199,9 +225,9 @@ final class UpdateEdgeRelationTest extends TestCase
 
         $cases =
         [
-            [ [ $alice , $bob ]     , [ 'existFrom:alice' , 'insert:alice->roles/9' , 'existFrom:bob' , 'insert:bob->roles/9' ] ] ,
-            [ $alice                , [ 'existFrom:alice' , 'insert:alice->roles/9' ] ] ,
-            [ [ '_key' => 'alice' ] , [ 'existFrom:alice' , 'insert:alice->roles/9' ] ] , // one document, as an array
+            [ [ $alice , $bob ]     , [ 'readFrom:alice' , 'insert:alice->roles/9' , 'readFrom:bob' , 'insert:bob->roles/9' ] ] ,
+            [ $alice                , [ 'readFrom:alice' , 'insert:alice->roles/9' ] ] ,
+            [ [ '_key' => 'alice' ] , [ 'readFrom:alice' , 'insert:alice->roles/9' ] ] , // one document, as an array
             [ null                  , [] ] ,
         ] ;
 
@@ -230,7 +256,7 @@ final class UpdateEdgeRelationTest extends TestCase
             Arango::RELATIONS => [ 'roles' => [ Arango::EDGES => $spy , Arango::VALUE => 'roles/9' ] ] ,
         ])) ;
 
-        $this->assertSame( [ 'existFrom:alice' , 'insert:alice->roles/9' ] , $spy->calls ) ;
+        $this->assertSame( [ 'readFrom:alice' , 'insert:alice->roles/9' ] , $spy->calls ) ;
     }
 
     public static function provideUpsertAnswers() :array

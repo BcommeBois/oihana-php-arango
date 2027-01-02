@@ -849,6 +849,19 @@ Check the listeners of `afterDelete` that read the links of the deleted document
 of priority `0` is called. Read them in `beforeDelete`, or give the listener a priority above `50`. An application that connects `Edges::ON_DELETE_VERTEX`
 itself gives the constant as the priority. See `wiki/en/lifecycle-signals-cascade.md`.
 
+#### 84. The links of `Arango::RELATIONS` are replaced in another order
+
+The new link is written first, and the former ones are removed next : a write that fails no longer leaves the document without link. Run `composer update`,
+or `composer dump-autoload` : a function is added, `replaceEdge()`.
+
+Check the listeners of the models of links :
+
+- `afterInsert` is told of the new link before `afterDelete` is told of the former one. When `afterInsert` is called, both are stored.
+- A link that already exists is kept : giving `editor` to a user who already has it tells no listener, and the dates of the link do not change.
+- When a unique index allows a single link per document, the former one still goes first. The listeners of `beforeInsert` are then told twice of the new link.
+
+See `wiki/en/models/declaration.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

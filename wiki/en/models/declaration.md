@@ -408,6 +408,42 @@ By default, a document only has **one** link under this name: the new one replac
 | Alice, without `Arango::RELATIONS` | `admin` and `editor`: nothing changes |
 | Bob, `Arango::VALUE => 'editor'` and `Arango::UNIQUE => false` | `admin` and `editor`: the link is added |
 
+A link that already exists is kept as it is, with its attributes and its dates: the listeners of the model of the links are not told. In the first row, the link from Alice to `editor` is neither deleted nor created again.
+
+### When a link cannot be replaced
+
+**The situation.** Zoé has the role `editor`. The role `admin` must take its place, but a listener refuses this role:
+
+```php
+use oihana\arango\enums\Arango ;
+
+$userHasRoles->beforeInsert->connect( fn() => throw new DomainException( 'This role is refused.' ) ) ;
+
+$users->update
+([
+    Arango::VALUE     => 'zoe' ,
+    Arango::DOC       => [ 'city' => 'Lyon' ] ,
+    Arango::RELATIONS => [ 'roles' => [ Arango::VALUE => 'admin' ] ] ,
+]) ; // DomainException: This role is refused.
+```
+
+**Zoé keeps the role `editor`.** The new link is created first, and the old one is only deleted next. The error always reaches you:
+
+| What fails | The role of Zoé after the call |
+|---|---|
+| the creation of the link to `admin` is refused | `editor` |
+| the deletion of the link to `editor` is refused | `editor`: the link to `admin` is removed |
+| a listener of `afterInsert`, once the link to `admin` is created | `admin` |
+| a listener of `afterDelete`, once the link to `editor` is deleted | `admin` |
+
+The city is changed in every case: the document is written before its links.
+
+**When a unique index only allows one link per document**, the base refuses the new link while the old one is there. The old one is then deleted first, and the new one is created next. If it fails again, the old one is put back, with its key, its attributes and its dates. Three things change in this case:
+
+- the listeners of `beforeInsert` are told twice of the new link, once per attempt;
+- an old link that is put back is a creation: the listeners of `afterDelete`, then those of `afterInsert`, are told;
+- when a listener of `afterDelete` fails, Zoé keeps `editor`.
+
 ### The options of a relation
 
 | Option | What it does |
@@ -465,8 +501,10 @@ In a controller, `afterModelCall()` does as well: it receives the same options i
 ### The pitfalls
 
 - **`updateMany()` refuses the links of `Arango::RELATIONS`.** It raises an `InvalidArgumentException` before it writes anything. `insert()`, `update()`, `replace()`, `upsert()` and `repsert()` write the links.
-- **The document is written before its links.** When a link fails, the call raises an error, but the document stays written, and its old links may already be removed. This is not a transaction.
-- **One link per name and per call.** A list, such as `Arango::VALUE => [ 'admin' , 'editor' ]`, raises an error after removing the existing links. For several links, call [`insertEdge()`](edges.md#insertedge--create-a-link) for each one.
+- **The document is written before its links.** When a link fails, the call raises an error, but the document stays written. Its old links [are not lost](#when-a-link-cannot-be-replaced).
+- **This is not a transaction.** If the server stops between two queries, the document may keep the old link and the new one. With a unique index that only allows one link, it may keep none.
+- **A listener of `beforeDelete` that refuses every deletion leaves both links.** The new one is created, the old one cannot go, and the new one can no longer be removed.
+- **One link per name and per call.** A list, such as `Arango::VALUE => [ 'admin' , 'editor' ]`, raises an error, and the existing links stay. For several links, call [`insertEdge()`](edges.md#insertedge--create-a-link) for each one.
 - **Adding a link that already exists raises an error 409**, with `Arango::UNIQUE => false`.
 - **From the other side, the replacement touches other documents.** Changing the `editor` role with `Traversal::INBOUND` and `Arango::VALUE => 'zoe'` takes this role away from Alice: `editor` has a single user left.
 - **The other document is not checked.** A link to a role that does not exist is accepted.
