@@ -13,6 +13,7 @@ use Slim\Psr7\Factory\ServerRequestFactory;
 
 use Throwable;
 
+use oihana\arango\clients\collection\enums\CollectionType;
 use oihana\arango\clients\Database;
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\controllers\DocumentsController;
@@ -22,6 +23,7 @@ use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\ArangoConfig;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\Documents;
+use oihana\arango\models\Edges;
 
 use oihana\controllers\enums\ControllerParam;
 use oihana\enums\http\HttpMethod;
@@ -150,6 +152,69 @@ final class CreationDateIntegrationTest extends IntegrationTestCase
         {
             $new = $books->insert( [ Arango::DOC => $document , Arango::OMIT_WHEN => [] ] ) ;
             $this->assertSame( $new->modified , $new->created , 'without a date, it is created now' ) ;
+        }
+    }
+
+    /**
+     * `Arango::TOUCH => false` : the document is stored with its own dates, and none is written for it.
+     *
+     * @throws Throwable
+     */
+    public function testACreationCarriesItsOwnDates() :void
+    {
+        $books = $this->books() ;
+        $dates = fn( array $init ) :array => array_intersect_key( (array) $books->insert( [ Arango::TOUCH => false , ...$init ] ) , [ 'created' => 1 , 'modified' => 1 ] ) ;
+        $own   = [ 'created' => self::GIVEN , 'modified' => self::OLD ] ;
+        $text  = '{ title : "Ulysses" , created : "' . self::GIVEN . '" , modified : "' . self::OLD . '" }' ;
+
+        $this->assertEquals( $own , $dates( [ Arango::DOC => [ 'title' => 'Ulysses' , ...$own ] ] ) ) ;
+        $this->assertEquals( $own , $dates( [ Arango::DOC => (object) [ 'title' => 'Ulysses' , ...$own ] ] ) ) ;
+        $this->assertEquals( $own , $dates( [ Arango::DOC => $text ] ) ) ;
+
+        $this->assertSame( [] , $dates( [ Arango::DOC => [ 'title' => 'Ulysses' ] ] )   , 'a date that is not given is not written' ) ;
+        $this->assertSame( [] , $dates( [ Arango::DOC => '{ title : "Ulysses" }' ] ) ) ;
+
+        $new = $books->insert( [ Arango::DOC => [ 'title' => 'Ulysses' , ...$own ] , Arango::TOUCH => null ] ) ;
+        $this->assertNotSame( self::OLD , $new->modified , 'null chooses nothing' ) ;
+    }
+
+    /**
+     * @throws Throwable
+     */
+    public function testALinkCarriesItsOwnDates() :void
+    {
+        self::$db->collection( 'sequels' )->create( [ 'type' => CollectionType::EDGE ] ) ;
+
+        $sequels = new Edges( $this->container() , [ Arango::DATABASE => $this->books()->getDatabase() , AQL::LAZY => false , AQL::COLLECTION => 'sequels' ] ) ;
+        $link    = $sequels->insertEdge( 'books/b1' , 'books/b2' , [ 'created' => self::GIVEN , 'modified' => self::OLD ] , [ Arango::TOUCH => false ] ) ;
+
+        $this->assertSame( [ self::GIVEN , self::OLD ] , [ $link->created , $link->modified ] ) ;
+    }
+
+    /**
+     * The document found under the same key : `update` leaves its dates, `replace` takes them out as `replace()` does.
+     *
+     * @throws Throwable
+     */
+    public function testACreationThatFindsADocumentWritesNoDateEither() :void
+    {
+        foreach ( [ [ 'title' => 'Dune II' ] , '{ _key : "b1" , title : "Dune II" }' ] as $document )
+        {
+            $this->setUp() ;
+
+            $write = fn( string $mode ) => $this->books()->insert
+            ([
+                Arango::DOC     => is_array( $document ) ? [ Schema::_KEY => 'b1' , ...$document ] : $document ,
+                Arango::OPTIONS => [ 'overwriteMode' => $mode ] ,
+                Arango::TOUCH   => false ,
+            ]) ;
+
+            $new = $write( 'update' ) ;
+            $this->assertSame( [ 'Dune II' , 1 , self::OLD , self::OLD ] , [ $new->title , $new->pages , $new->created , $new->modified ] ) ;
+
+            $new = $write( 'replace' ) ;
+            $this->assertObjectNotHasProperty( 'created'  , $new ) ;
+            $this->assertObjectNotHasProperty( 'modified' , $new ) ;
         }
     }
 

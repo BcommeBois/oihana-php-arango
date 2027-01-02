@@ -104,6 +104,7 @@ Each row starts again from the three links above.
 | `AQL::UNIQUE` | `true` by default: refuses a link that already exists. `false`: does not look, and creates the link. |
 | `AQL::FILTER` and `AQL::BINDS` | Say which existing link counts as a duplicate. |
 | `Arango::OPTIONS` | The options of the `INSERT`: `overwriteMode`, `waitForSync`… See [`InsertOptions`](../options.md#options-per-operation). |
+| `Arango::TOUCH` | `false`: writes neither `created` nor `modified`, the link keeps [the dates you give it](writing.md#the-dates--arangotouch). |
 
 **The situation.** Alice can receive the `admin` role several times, but not twice on the same date.
 

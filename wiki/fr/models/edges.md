@@ -104,6 +104,7 @@ Chaque ligne repart des trois liens du début.
 | `AQL::UNIQUE` | `true` par défaut : refuse un lien qui existe déjà. `false` : ne cherche pas, et crée le lien. |
 | `AQL::FILTER` et `AQL::BINDS` | Précisent quel lien existant compte comme un doublon. |
 | `Arango::OPTIONS` | Les options de l'`INSERT` : `overwriteMode`, `waitForSync`… Voir [`InsertOptions`](../options.md#options-par-opération). |
+| `Arango::TOUCH` | `false` : n'écrit ni `created` ni `modified`, le lien garde [les dates que vous lui donnez](writing.md#les-dates--arangotouch). |
 
 **La situation.** Alice peut recevoir plusieurs fois le rôle `admin`, mais pas deux fois à la même date.
 

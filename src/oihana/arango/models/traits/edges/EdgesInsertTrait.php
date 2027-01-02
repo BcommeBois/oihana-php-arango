@@ -73,6 +73,7 @@ trait EdgesInsertTrait
      * - AQL::UNIQUE (bool) : If `true` (default), checks for an existing edge between `$from` and `$to` before inserting. Throws `Error409` if found. If `false`, attempts direct insert (faster, relies on DB index or allows duplicates).
      * - AQL::FILTER, AQL::BINDS (array) : Conditions, and their binds, that an existing edge must meet to be a duplicate. The insertion itself does not read them.
      * - AQL::OPTIONS (array): Options passed to the underlying ArangoDB `INSERT` operation (see {@see \oihana\arango\db\options\InsertOptions}).
+     * - Arango::TOUCH (bool) : `false` writes neither `created` nor `modified` : the edge carries its own dates.
      * - Other options accepted by the underlying `insert()` method (e.g., `AQL::EXCLUDES`).
      *
      * @return object|null The newly inserted edge document object , or `null` on failure.

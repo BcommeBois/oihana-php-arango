@@ -53,12 +53,16 @@ trait DocumentsInsertTrait
      * With the `overwriteMode` `update` or `replace` in `Arango::OPTIONS`, a document already stored under the same key is written instead. It
      * keeps its `created` unless the document gives one, and `update` keeps the arrays of `AQL::ARRAYS` the document does not give.
      *
+     * With `Arango::TOUCH => false`, no date is written : the document carries its own `created` and `modified`. Then `replace` keeps no date of
+     * the document already stored.
+     *
      * @param array{
      *     binds?      :array|null ,
      *     conditions? :array|null ,
      *     debug?      :bool|null ,
      *     doc?        :null|array|object|string ,
      *     excludes?   :array|null ,
+     *     touch?      :bool|null ,
      * } $init
      * The parameters to passed-in the function.
      * <ul>
@@ -66,6 +70,7 @@ trait DocumentsInsertTrait
      *      <li>excludes : The list of all attributes to excludes in the new document</li>
      *      <li>binds The default variables to binds.</li>
      *      <li>relations The edges relations definitions to link after the insertion</li>
+     *      <li>touch : False, neither `created` nor `modified` is stamped ({@see Arango::TOUCH}) ; true by default.</li>
      * </ul>
      * @return ?object
      * @throws ArangoException
@@ -122,6 +127,7 @@ trait DocumentsInsertTrait
             removeKeys    : $removeKeys ,
             conditions    : $conditions ,
             ensure        : $ensure ,
+            touch         : ( $init[ Arango::TOUCH ] ?? true ) !== false ,
             overwriteMode : $overwriteMode ,
         ) ;
 

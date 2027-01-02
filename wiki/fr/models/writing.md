@@ -101,6 +101,7 @@ Une valeur déjà prise dans un [index unique](../indexes.md#lookup-unique--pers
 | `Arango::OMIT_WHEN` | Choisit les attributs à retirer avant l'écriture : voir [Les valeurs vides](#les-valeurs-vides--arangoomit_when). |
 | `Arango::REMOVE_KEYS` | Les clés à [ne jamais écrire](#ne-pas-écrire-certaines-clés--arangoremove_keys). |
 | `Arango::ENSURE` | Une fonction qui [complète le document](#compléter-le-document--arangoensure) juste avant l'écriture. |
+| `Arango::TOUCH` | `false` : n'écrit [aucune date](#les-dates--arangotouch), le document garde les siennes. |
 | `Arango::OPTIONS` | Les options de l'`INSERT` : `overwriteMode`, `waitForSync`… Voir [`InsertOptions`](../options.md#options-par-opération). |
 
 **Quand la clé existe déjà.** `overwriteMode` dit quoi faire, au lieu de l'erreur `409` :
@@ -135,7 +136,8 @@ Quand la base refuse l'écriture, seuls les écouteurs de `beforeInsert` ont ét
 
 ### Les pièges
 
-- **`insert()` remplace toujours `modified`.** Un `created` donné dans le document est gardé, mais un `modified` est perdu, même avec `Arango::TOUCH => false`. Pour copier un document avec ses deux dates, utilisez [`repsert()`](#repsert--créer-ou-remplacer).
+- **Un `modified` donné dans le document est remplacé par le moment présent.** Un `created` donné est gardé. Pour garder les deux, ajoutez [`Arango::TOUCH => false`](#les-dates--arangotouch).
+- **Avec `Arango::TOUCH => false`, aucune date n'est ajoutée.** Un document donné sans `created` est rangé sans date de création. Avec `overwriteMode: "replace"`, le document déjà rangé perd aussi la sienne.
 - **Avec `overwriteMode: "update"`, `Arango::ENSURE` reçoit ce que vous donnez, pas le document rangé.** Une fonction qui met `visits` à `0` quand il manque remettrait donc à `0` le compteur d'Alice. Pour ne compléter que les nouveaux documents, utilisez [`upsert()`](#upsert--créer-ou-modifier).
 - **Un `null` est aussi retiré à l'intérieur d'un objet ou d'une liste.** La liste `[ 'a' , null , 'b' ]` est rangée `[ 'a' , 'b' ]`.
 
@@ -645,7 +647,7 @@ $userHasRoles->truncate() ;
 | `Arango::OMIT_WHEN` | oui | oui | oui | oui | non |
 | `Arango::REMOVE_KEYS` | oui | oui | oui | oui | non |
 | `Arango::ENSURE` | oui | oui | oui | à la création | non |
-| `Arango::TOUCH` | non | oui | oui | oui | oui |
+| `Arango::TOUCH` | oui | oui | oui | oui | oui |
 | `Arango::DEBUG` | oui | oui | oui | oui | oui |
 
 `Arango::DEBUG => true` écrit la requête et ses valeurs dans le journal du modèle. `delete()` la lit aussi.
@@ -737,7 +739,7 @@ Elle est rangée **telle que vous l'écrivez**. Donnez-la dans la forme de l'exe
 
 `Arango::TOUCH => false` laisse les dates en paix. Il sert dans deux cas :
 
-- **une copie** : le document garde ses dates d'origine, voir [`repsert()`](#repsert--créer-ou-remplacer) ;
+- **une copie** : le document garde ses dates d'origine, avec `insert()` s'il est nouveau, ou [`repsert()`](#repsert--créer-ou-remplacer) s'il peut déjà exister ;
 - **une tâche de maintenance** : un fichier rangé ailleurs ou un index recalculé ne changent pas le document pour ceux qui le lisent.
 
 ```php
@@ -750,7 +752,19 @@ $users->update
 // modified n'a pas bougé
 ```
 
-`insert()` ne lit pas cette option : elle écrit toujours `modified`, et `created` si le document ne la donne pas. Les relations reçues par un contrôleur ne la lisent pas non plus : l'écriture du document l'a déjà daté.
+À la création, donnez les deux dates dans le document : aucune n'est ajoutée.
+
+```php
+$users->insert
+([
+    Arango::DOC   => [ 'name' => 'Paul' , 'created' => '2024-05-12T00:00:00.000Z' , 'modified' => '2025-11-03T00:00:00.000Z' ] ,
+    Arango::TOUCH => false ,
+]) ;
+// created  : 2024-05-12T00:00:00.000Z
+// modified : 2025-11-03T00:00:00.000Z
+```
+
+[`insertEdge()`](edges.md#insertedge--créer-un-lien) lit aussi cette option, pour un lien. Les relations reçues par un contrôleur ne la lisent pas : l'écriture du document l'a déjà daté.
 
 ### Écrire une expression AQL
 

@@ -460,10 +460,9 @@ class Arango extends AQL
      * Honoured by the upsert family (`upsert()` / `repsert()`, via
      * {@see \oihana\arango\models\traits\queries\UpsertQueryTrait}), by the
      * array verbs ({@see \oihana\arango\models\traits\DocumentsArrayTrait}), by
-     * `update()` and `replace()` — a field moved by a maintenance task, which is
-     * not a change of the document, leaves `modified` as it was. `insert()` does not
-     * read it : `modified` is always stamped, and `created` is unless the document
-     * gives one. An `EDGE` relation does not read it : the write of
+     * `insert()` and `insertEdge()`, by `update()` and `replace()` — a field moved
+     * by a maintenance task, which is not a change of the document, leaves `modified`
+     * as it was. An `EDGE` relation does not read it : the write of
      * the document, which carries the relation, already dates the document.
      */
     public const string TOUCH = 'touch' ;

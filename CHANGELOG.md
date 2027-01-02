@@ -197,6 +197,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-02** — **`insert()` reads `Arango::TOUCH`.** Given as `false`, it was left out in silence : a document copied from another system lost its
+  `modified`, and a missing `created` was added. `insert()` and `insertEdge()` now write no date, and the document keeps its own, as with `upsert()`,
+  `repsert()`, `update()` and `replace()`. Without the key, nothing changes. See `UPGRADING.md`, point 79. Documented in
+  `wiki/{fr,en}/models/writing.md` and `wiki/{fr,en}/models/edges.md`.
 - **2027-01-02** — **`Arango::OFFSET` skips documents without a limit.** Given alone, or with a limit of `0`, it was left out in silence : `list()`,
   `stream()`, `getVertices()` and `?limit=0&offset=20` returned everything from the start. They now return what follows, and `foundRows()` and the
   `total` of a list served over HTTP still count every document. A negative offset given in PHP dropped the limit as well, and the whole collection was

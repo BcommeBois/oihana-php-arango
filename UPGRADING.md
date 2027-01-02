@@ -806,6 +806,14 @@ Look for the calls that give an offset and no limit : take the offset out to kee
 - `foundRows()`, and the `total` of a list served over HTTP, count every document when an offset is given alone ;
 - the cursor option `stream` is refused with an offset alone, as it is with a limit.
 
+#### 79. `insert()` reads `Arango::TOUCH`
+
+`Arango::TOUCH => false` given to `insert()` or `insertEdge()` was left out in silence : `modified` was replaced by the present moment, and `created` was
+added when it was missing. No date is written now, and the document keeps the ones it gives, as with `repsert()`.
+
+Look for the calls of `insert()` and `insertEdge()` that give `Arango::TOUCH => false` : take it out to keep the dates of the write, or give both dates
+in the document. Without the key, nothing changes. See `wiki/en/models/writing.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

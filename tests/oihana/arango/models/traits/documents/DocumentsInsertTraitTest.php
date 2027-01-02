@@ -54,6 +54,32 @@ final class DocumentsInsertTraitTest extends TestCase
         $this->assertSame( [ 'name' , 'created' , 'modified' ] , array_keys( $model->lastBinds[ 'insert' ] ) ) ;
     }
 
+    /**
+     * `Arango::TOUCH => false` : the document carries its own dates, and its embedded arrays still receive their defaults.
+     */
+    public function testInsertWithoutTouchStampsNoDate() :void
+    {
+        $model = $this->playlists() ;
+
+        $model->insert( [ Arango::DOC => [ 'name' => 'Marc' ] , Arango::TOUCH => false ] ) ;
+
+        $this->assertSame( 'INSERT @insert INTO @@collection RETURN NEW' , $model->lastQuery ) ;
+        $this->assertEquals( [ 'name' => 'Marc' , 'tracks' => [] , 'numberOfTracks' => 0 ] , $model->lastBinds[ 'insert' ] ) ;
+
+        $model->insert( [ Arango::DOC => [ 'name' => 'Marc' , 'modified' => '2020-01-01' ] , Arango::TOUCH => false ] ) ;
+
+        $this->assertSame( '2020-01-01' , $model->lastBinds[ 'insert' ][ 'modified' ] ) ;
+        $this->assertArrayNotHasKey( 'created' , $model->lastBinds[ 'insert' ] ) ;
+
+        $model->insert( [ Arango::DOC => 'doc' , Arango::TOUCH => false ] ) ;
+
+        $this->assertStringNotContainsString( 'DATE_NOW' , $model->lastQuery ) ;
+
+        $model->insert( [ Arango::DOC => [ 'name' => 'Marc' ] , Arango::TOUCH => null ] ) ;
+
+        $this->assertArrayHasKey( 'modified' , $model->lastBinds[ 'insert' ] ) ; // null chooses nothing
+    }
+
     public function testInsertSeedsDeclaredArrayFieldsToEmpty() :void
     {
         $model = new MockDocuments( 'Playlist' ) ;
