@@ -18,8 +18,8 @@ use oihana\models\enums\ModelParam;
  * everyone. The options of the model are read, then the keys of its fields and its relations at any depth, those of
  * its facets, its filters, its searched and sorted fields, and of its View.
  *
- * A key the library knows but reads elsewhere is not reported. The options of the model are checked on
- * {@see Documents} and {@see Edges} alone : a class of the application may read some of its own.
+ * A key the library knows but reads elsewhere is not reported : {@see misplacedKeys()} does it for the options of the
+ * model. Those are checked on {@see Documents} and {@see Edges} alone : a class of the application may read some of its own.
  *
  * @param Documents $model The model.
  *
@@ -56,7 +56,7 @@ function unknownKeys( Documents $model ) :array
 
     if ( in_array( $model::class , [ Documents::class , Edges::class ] , true ) )
     {
-        $check( '' , array_flip( $model->declaredKeys ) , [ ...$common , ...$search , ...ModelParam::enums() ] ) ;
+        $check( '' , array_flip( $model->declaredKeys ) , [ ...$common , ...$search , ...ModelParam::enums() , ...modelKeys( $model ) ] ) ;
     }
 
     walkDeclarations

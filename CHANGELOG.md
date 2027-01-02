@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2027-01-01** — **`doctor` tells a real key given to a model that does not read it.** `AQL::FILTER`, the option of a call, in place of
+  `AQL::FILTERS`, was told nowhere : the key exists, so nothing found it unknown. `diagnose()` and the command now have a note for it, as for
+  `AQL::SORT`, or `AQL::REQUIRES`, which protects nothing on a model. The options of `Documents` and `Edges` are checked, not those of a class that
+  extends them, and a note still does not fail the command. Documented in `wiki/{fr,en}/models/declaration.md` and `wiki/{fr,en}/commands/arangodb.md`.
 - **2027-01-01** — **`doctor` tells which declaration leaves the edges of a deleted document behind.** A misspelt model in `AQL::FROM`, `AQL::TO`,
   `AQL::RESOLVE` or in a list of `AQL::EDGES`, a text in place of the list of `AQL::RESOLVE`, and an unknown value of `AQL::PURGE` raised no error and were
   told nowhere : the edges, or the documents to purge, stayed in the base. Each one now has its note in `diagnose()` and in the command, which still
@@ -188,6 +192,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-01** — **`doctor` no longer takes the option `config` of a model for an unknown key.** The model reads it, and the note said that nothing
+  does.
 - **2027-01-01** — **A model without a database says so.** Its first query stopped on `Call to a member function prepare() on null`. The message now
   names the collection and the cause : `AQL::DATABASE` is not declared, the container does not know the name, or what it holds is not an `ArangoDB`
   object. Nothing else moves : the model is still built without a database, unless it has indexes to create, and the failure is still an

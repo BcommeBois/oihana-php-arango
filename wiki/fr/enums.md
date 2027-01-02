@@ -25,7 +25,7 @@ Un *enum*, dans cette documentation, est une classe qui ne contient que des cons
 
 | Ce que j'écris | Ce qui se passe |
 |---|---|
-| `'sortble' => [ 'name' ]` | Rien ne le signale. La clé est ignorée, et `?sort=name` aussi. |
+| `'sortble' => [ 'name' ]` | Aucune erreur. La clé est ignorée, et `?sort=name` aussi. Seule la commande [`doctor`](commands/arangodb.md#les-notes) le signale. |
 | La même faute dans la constante : `SORTBLE` | PHP s'arrête : `Undefined constant oihana\arango\db\enums\AQL::SORTBLE`. |
 
 Une constante n'est rien d'autre que son texte : `AQL::SORTABLE` vaut `'sortable'`. Les deux écritures sont donc acceptées partout, mais seule la constante signale une faute de frappe, et votre éditeur la complète pour vous.

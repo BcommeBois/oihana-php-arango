@@ -13,6 +13,7 @@ use oihana\arango\models\Edges;
 use oihana\enums\Char;
 
 use function oihana\arango\models\helpers\declarations\hydratedKeys;
+use function oihana\arango\models\helpers\declarations\misplacedKeys;
 use function oihana\arango\models\helpers\declarations\schemaClasses;
 use function oihana\arango\models\helpers\declarations\servedKeys;
 use function oihana\arango\models\helpers\declarations\undeclaredRelations;
@@ -231,6 +232,18 @@ trait DoctorTrait
                 $path === Char::EMPTY ? 'the model' : $path ,
                 count( $keys ) > 1 ? 'keys' : 'key' ,
                 implode( '", "' , $keys )
+            ) ;
+        }
+
+        $misplaced = misplacedKeys( $this ) ;
+
+        if ( $misplaced !== [] )
+        {
+            $notes[] = sprintf
+            (
+                'the model has the %s "%s", which it does not read' ,
+                count( $misplaced ) > 1 ? 'keys' : 'key' ,
+                implode( '", "' , $misplaced )
             ) ;
         }
 

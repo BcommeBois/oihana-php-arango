@@ -51,6 +51,7 @@ final class UnknownKeysTest extends TestCase
         $model = $this->model
         ([
             AQL::BINDS  => [] ,
+            'config'    => [] ,
             AQL::FIELDS =>
             [
                 'name'  => [ Field::FILTER => Filter::DEFAULT , Field::REQUIRES => 'books:name' , Field::SKINS => [ 'full' ] ] ,

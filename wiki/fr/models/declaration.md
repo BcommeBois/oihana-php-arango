@@ -489,7 +489,34 @@ note filters.city has the type "strin", which does not exist
 
 Ses [notes](../commands/arangodb.md#les-notes) signalent aussi un traitement qui n'existe pas, un champ que la classe ne déclare pas, et une relation dont le modèle est introuvable.
 
-⚠ **`doctor` ne voit pas une vraie clé mise au mauvais endroit.** `AQL::FILTER`, sans `S`, est l'option d'un appel : sur un modèle, elle ne fait rien, et rien ne le dit. C'est aussi le cas d'`AQL::SORT` et d'`AQL::REQUIRES` à la racine.
+### Une vraie clé, au mauvais endroit
+
+**La situation.** On oublie le `S` d'`AQL::FILTERS`. La constante `AQL::FILTER` existe : PHP ne dit rien. Mais c'est l'option d'un appel, et un modèle ne la lit pas.
+
+```php
+$users = new Documents( $container ,
+[
+    AQL::COLLECTION => 'users' ,
+    AQL::DATABASE   => 'arango' ,
+    AQL::FILTER     => [ 'name' => FilterType::STRING ] , // il fallait AQL::FILTERS
+]) ;
+```
+
+Aucun filtre n'est donc déclaré, et la demande d'un client est refusée, erreur 400. `doctor` nomme la clé :
+
+```
+note the model has the key "filter", which it does not read
+```
+
+| Ce qu'on écrit sur le modèle | Ce qu'il fallait |
+|---|---|
+| `AQL::FILTER` | `AQL::FILTERS` pour les filtres permis, `AQL::CONDITIONS` pour une condition toujours appliquée |
+| `AQL::SORT` | `AQL::SORT_DEFAULT` pour le tri par défaut, `AQL::SORTABLE` pour les tris permis |
+| `AQL::REQUIRES` | `Field::REQUIRES` sur chaque champ à protéger, `AQL::REQUIRES` dans la définition d'une relation |
+
+- ⚠ **`AQL::REQUIRES` posé sur le modèle ne protège rien.** Tous les champs sont servis à tout le monde.
+- **Seules les options du modèle sont contrôlées ainsi.** Une vraie clé mal placée dans un champ, une relation ou une facette n'est pas signalée.
+- **Une classe à vous n'est pas contrôlée.** Une classe qui étend `Documents` ou `Edges` peut lire ses propres options.
 
 ### La bonne clé, avec une valeur de la mauvaise forme
 

@@ -202,6 +202,8 @@ class DoctorTraitTest extends TestCase
         $model = $this->model( $this->healthyFacade() ,
         [
             'sortabel'   => [ 'name' => 'name' ] ,
+            AQL::FILTER  => [] ,
+            AQL::SORT    => 'name' ,
             AQL::FIELDS  => [ 'cost' => [ 'requirs' => 'places:cost' , 'nam' => 'price' ] , 'owner' => Filter::EDGE ] ,
             AQL::FILTERS => [ 'size' => 'nombre' , 'row' => [ AQL::FILTERS => [] ] ] ,
             AQL::FACETS  => [ 'kind' => [ Facet::TYPE => 'champ' ] ] ,
@@ -216,6 +218,7 @@ class DoctorTraitTest extends TestCase
                 [
                     'the model has the key "sortabel", which nothing reads' ,
                     'fields.cost has the keys "requirs", "nam", which nothing reads' ,
+                    'the model has the keys "filter", "sort", which it does not read' ,
                     'filters.size has the type "nombre", which does not exist' ,
                     'filters.row has no type' ,
                     'facets.kind has the type "champ", which does not exist' ,

@@ -1195,6 +1195,7 @@ Une note signale une déclaration à relire. Elle peut être voulue : elle ne fa
        note Acme\Book does not declare shelf : dropped from every document built with this class
        note fields.title asks for the treatment "uper", which does not exist : the value is served as it is stored
        note fields.cost has the key "requirs", which nothing reads
+       note the model has the key "filter", which it does not read
        note facets.kind has the type "champ", which does not exist
        note joins.author leads to the model "models.peple", which is not found
        note fields.owner asks for a relation that joins does not declare
@@ -1216,6 +1217,7 @@ Un modèle de liens a ses propres notes, et le modèle qui les fait supprimer au
 - **Un champ que la classe ne déclare pas.** La requête le lit, puis la classe l'écarte : il n'arrive jamais à l'appelant. On déclare la propriété, ou on retire le champ du modèle. Un skin servi brut (`AQL::RAW_SKINS`) ne passe par aucune classe : ses champs ne sont pas signalés.
 - **Un traitement qui n'existe pas.** `Field::FILTER => 'uper'` ne lève aucune erreur : la valeur est servie telle qu'elle est stockée. La note donne la place du champ, y compris dans un skin, un sous-document ou une relation. Les traitements possibles sont dans `Filter::PROJECTED`.
 - **Une clé que rien ne lit.** Une clé mal écrite ne lève aucune erreur. ⚠️ Sur une permission, `requirs` au lieu de `requires`, le champ est servi à tout le monde. Sont lus : les options du modèle, ses champs, ses relations, ses facettes, ses filtres, ses champs de recherche et de tri, sa View. Les options d'une classe qui étend `Documents` ou `Edges` ne sont pas contrôlées, car elle peut lire les siennes ; ce qu'elles déclarent l'est.
+- **Une vraie clé que le modèle ne lit pas.** `AQL::FILTER` est l'option d'un appel : sur un modèle, il faut `AQL::FILTERS`. ⚠️ `AQL::REQUIRES` posé sur le modèle ne protège rien. [La bonne clé à employer](../models/declaration.md#une-vraie-clé-au-mauvais-endroit) est dans la page des déclarations. Seules les options du modèle sont contrôlées ainsi.
 - **Un type de filtre ou de facette qui n'existe pas.** Une requête qui emploie ce filtre est refusée ; cette facette est lue comme une `Facet::FIELD`, sans erreur. Les types possibles sont dans `FilterType` et `Facet::TYPES`.
 - **Une relation vers un modèle introuvable.** Toute requête qui sert la relation échoue. On corrige `AQL::MODEL`, ou on déclare le modèle dans le conteneur. Une arête attend un modèle `Edges`, une jointure un modèle `Documents`.
 - **Un modèle introuvable pour la suppression des liens.** `from` et `to` sont les deux bouts d'un modèle `Edges` ; `edges.__resolve__` est la liste donnée dans `AQL::RESOLVE`. Aucune erreur ne se voit, mais [les liens d'un document supprimé restent](../lifecycle-signals-cascade.md) dans la base. On corrige le nom, ou on déclare le modèle dans le conteneur. `AQL::RESOLVE` doit être une liste : un texte seul reçoit la note `is not a list`.

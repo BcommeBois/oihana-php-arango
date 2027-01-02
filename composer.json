@@ -462,6 +462,8 @@
             "src/oihana/arango/models/helpers/prepareRelationDefinition.php",
             "src/oihana/arango/models/helpers/resolveJoinAnchor.php",
             "src/oihana/arango/models/helpers/declarations/hydratedKeys.php",
+            "src/oihana/arango/models/helpers/declarations/misplacedKeys.php",
+            "src/oihana/arango/models/helpers/declarations/modelKeys.php",
             "src/oihana/arango/models/helpers/declarations/schemaClasses.php",
             "src/oihana/arango/models/helpers/declarations/servedKeys.php",
             "src/oihana/arango/models/helpers/declarations/undeclaredRelations.php",

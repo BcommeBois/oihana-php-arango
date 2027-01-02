@@ -1177,6 +1177,7 @@ A note points at a declaration worth reading again. It may be on purpose: it nev
        note Acme\Book does not declare shelf : dropped from every document built with this class
        note fields.title asks for the treatment "uper", which does not exist : the value is served as it is stored
        note fields.cost has the key "requirs", which nothing reads
+       note the model has the key "filter", which it does not read
        note facets.kind has the type "champ", which does not exist
        note joins.author leads to the model "models.peple", which is not found
        note fields.owner asks for a relation that joins does not declare
@@ -1198,6 +1199,7 @@ A model of links has its own notes, and so has the model that gets them deleted:
 - **A field the class does not declare.** The query reads it, then the class drops it: it never reaches the caller. Declare the property, or remove the field from the model. A skin served raw (`AQL::RAW_SKINS`) goes through no class: its fields are not reported.
 - **A treatment that does not exist.** `Field::FILTER => 'uper'` raises no error: the value is served as it is stored. The note gives the place of the field, in a skin, a sub-document or a relation too. The possible treatments are in `Filter::PROJECTED`.
 - **A key nothing reads.** A misspelt key raises no error. ⚠️ On a permission, `requirs` for `requires`, the field is served to everyone. The options of the model are read, then its fields, its relations, its facets, its filters, its searched and sorted fields, and its View. The options of a class that extends `Documents` or `Edges` are not checked, since it may read some of its own; what they declare is.
+- **A real key the model does not read.** `AQL::FILTER` is the option of a call: a model takes `AQL::FILTERS`. ⚠️ `AQL::REQUIRES` given to the model protects nothing. [The right key to use](../models/declaration.md#a-real-key-in-the-wrong-place) is in the page about declarations. Only the options of the model are checked this way.
 - **A type of filter or of facet that does not exist.** A request that uses this filter is refused; this facet is read as a `Facet::FIELD`, without an error. The possible types are in `FilterType` and `Facet::TYPES`.
 - **A relation to a model that is not found.** Every request that serves the relation fails. Correct `AQL::MODEL`, or declare the model in the container. An edge expects an `Edges` model, a join a `Documents` model.
 - **A model that is not found, for the deletion of the links.** `from` and `to` are the two ends of an `Edges` model; `edges.__resolve__` is the list given in `AQL::RESOLVE`. No error shows, but [the links of a deleted document stay](../lifecycle-signals-cascade.md) in the database. Correct the name, or declare the model in the container. `AQL::RESOLVE` must be a list: a text alone gets the note `is not a list`.
