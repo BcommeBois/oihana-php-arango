@@ -44,6 +44,14 @@ use function oihana\core\normalize;
 trait OnDeleteVertex
 {
     /**
+     * The priority of the listener that removes the edges of a deleted document : before the usual ones, whose priority is `0`.
+     *
+     * A signal stops at the first listener that throws. Called after it, the edges would stay, and point to a document that is gone.
+     * A listener that must come before the edges takes a greater priority.
+     */
+    public const int DELETE_VERTEX_PRIORITY = 50 ;
+
+    /**
      * Constant for the method name to hook deletion events.
      */
     public const string ON_DELETE_VERTEX = 'onDeleteVertex' ;

@@ -840,6 +840,15 @@ told the listeners of `before…` of a write, then threw an `InvalidArgumentExce
 Check two cases : a listener of `before…` that also counted these failed calls no longer sees them, and a listener that refuses a write with its own
 exception is no longer asked when there is nothing to write. A complete call does not change. See `wiki/en/lifecycle-signals-cascade.md`.
 
+#### 83. The links of a deleted document are removed before the usual listeners are told
+
+The model of the links listens to `afterDelete` with the priority `50` (`Edges::DELETE_VERTEX_PRIORITY`), and no longer `0`. A listener that fails no longer
+leaves links to a document that is gone.
+
+Check the listeners of `afterDelete` that read the links of the deleted document, or the documents a `Purge` removes : they no longer exist when a listener
+of priority `0` is called. Read them in `beforeDelete`, or give the listener a priority above `50`. An application that connects `Edges::ON_DELETE_VERTEX`
+itself gives the constant as the priority. See `wiki/en/lifecycle-signals-cascade.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

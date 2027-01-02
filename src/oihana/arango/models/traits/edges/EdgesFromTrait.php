@@ -100,13 +100,16 @@ trait EdgesFromTrait
 
     /**
      * Register the `from` Documents signals.
+     *
+     * The edges of a deleted document are removed before the usual listeners are told ({@see self::DELETE_VERTEX_PRIORITY}).
+     *
      * @return $this
      */
     public function registerFrom() :static
     {
         if ( $this->from instanceof Documents )
         {
-            $this->from->afterDelete->connect( [ $this , self::ON_DELETE_VERTEX ] ) ;
+            $this->from->afterDelete->connect( [ $this , self::ON_DELETE_VERTEX ] , self::DELETE_VERTEX_PRIORITY ) ;
         }
         return $this ;
     }

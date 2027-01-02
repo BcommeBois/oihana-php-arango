@@ -156,6 +156,13 @@ The listeners are called in the order in which they were connected. Two settings
 | `priority: 10` | The listener comes before those whose priority is smaller. It is `0` by default. |
 | `autoDisconnect: true` | The listener is called only once, then removed. |
 
+When a document is deleted, [the links](#layer-1--automatic-edge-purge) come before your usual listeners: their priority is `50`, in the constant `Edges::DELETE_VERTEX_PRIORITY`.
+
+| The priority of your listener of `afterDelete` | When it is called |
+|---|---|
+| more than `50` | before the links are deleted |
+| `0`, or nothing | after the links are deleted |
+
 The detail of these settings is in the documentation of `oihana/php-models`, [Signals & notices](https://github.com/BcommeBois/oihana-php-models/blob/main/wiki/en/signals-notices.md#priorities-one-shot-listeners-and-cleanup).
 
 ### Refusing a write
@@ -187,9 +194,9 @@ $users->delete( [ Arango::VALUE => [ 'alice' , 'bob' ] ] ) ; // DomainException 
 
 | What happens | Consequence |
 |---|---|
-| Alice is already deleted | The write is not undone. |
+| Alice is already deleted, and so are her links | The write is not undone. |
 | The exception goes up to the caller | `delete()` returns nothing, and the caller believes that the deletion failed. |
-| The next listeners are not called | If the model of the links is one of them, the links of Alice stay, broken. A cache that should be emptied is not. |
+| The next listeners are not called | A cache that should be emptied is not, for example. |
 
 So catch the error in the listener when the write does not depend on it:
 
@@ -212,6 +219,8 @@ $users->afterDelete?->connect( function( AfterDelete $notice ) use ( $mailer , $
 - **A signal does not hold an object.** With `connect( [ $service , 'onDelete' ] )`, the signal does not prevent PHP from destroying `$service`. If nothing else keeps it, it hears nothing any more, without an error. An anonymous function, however, is kept.
 - **The document in `data` is the one the method returns.** If the listener changes an attribute in it, the caller receives that change, but the database does not have it.
 - **Changing `context` does not change the write.** The listener receives a copy of the array. A document passed as an object is an exception: changing it changes what is written.
+- **A listener with a priority above `50` that fails leaves the links in place, broken.** It is called before they are deleted. A listener connected to the model **of the links** also stops the cascade when it fails: the other models of links are not called, and the [purge](#layer-2--directional-purge-of-linked-documents-purge) does not happen.
+- **To read the links of a deleted document, listen to `beforeDelete`.** In a usual listener of `afterDelete`, they no longer exist.
 - **Listen to the right model.** Two models created on the same collection each have their own signals. Always ask the container for the model: it returns the same one every time.
 
 ## The delete cascade

@@ -156,6 +156,13 @@ Les écouteurs sont appelés dans l'ordre où ils ont été branchés. Deux rég
 | `priority: 10` | L'écouteur passe avant ceux dont la priorité est plus petite. Elle vaut `0` par défaut. |
 | `autoDisconnect: true` | L'écouteur est appelé une seule fois, puis retiré. |
 
+À la suppression d'un document, [les liens](#couche-1--purge-automatique-des-arêtes) passent avant vos écouteurs habituels : leur priorité est `50`, dans la constante `Edges::DELETE_VERTEX_PRIORITY`.
+
+| La priorité de votre écouteur de `afterDelete` | Quand il est appelé |
+|---|---|
+| plus de `50` | avant la suppression des liens |
+| `0`, ou rien | après la suppression des liens |
+
 Le détail de ces réglages est dans la documentation d'`oihana/php-models`, [Signals & notices](https://github.com/BcommeBois/oihana-php-models/blob/main/wiki/fr/signals-notices.md#priorités-écouteurs-uniques-et-nettoyage).
 
 ### Refuser une écriture
@@ -187,9 +194,9 @@ $users->delete( [ Arango::VALUE => [ 'alice' , 'bob' ] ] ) ; // DomainException 
 
 | Ce qui arrive | Conséquence |
 |---|---|
-| Alice est déjà supprimée | L'écriture n'est pas annulée. |
+| Alice est déjà supprimée, et ses liens aussi | L'écriture n'est pas annulée. |
 | L'exception remonte jusqu'à l'appelant | `delete()` ne rend rien, et l'appelant croit que la suppression a échoué. |
-| Les écouteurs suivants ne sont pas appelés | Si le modèle des liens en fait partie, les liens d'Alice restent, cassés. Un cache à vider ne l'est pas. |
+| Les écouteurs suivants ne sont pas appelés | Un cache à vider ne l'est pas, par exemple. |
 
 Attrapez donc l'erreur dans l'écouteur quand l'écriture ne dépend pas de lui :
 
@@ -212,6 +219,8 @@ $users->afterDelete?->connect( function( AfterDelete $notice ) use ( $mailer , $
 - **Un signal ne retient pas un objet.** Avec `connect( [ $service , 'onDelete' ] )`, le signal n'empêche pas PHP de détruire `$service`. Si plus rien d'autre ne le garde, il n'entend plus rien, sans erreur. Une fonction anonyme, elle, est gardée.
 - **Le document de `data` est celui que la méthode rend.** Si l'écouteur y change un attribut, l'appelant reçoit ce changement, mais la base ne l'a pas.
 - **Changer `context` ne change pas l'écriture.** L'écouteur reçoit une copie du tableau. Un document passé sous forme d'objet fait exception : le modifier change ce qui est écrit.
+- **Un écouteur de priorité supérieure à `50` qui échoue laisse les liens en place, cassés.** Il est appelé avant leur suppression. Un écouteur branché sur le modèle **des liens** arrête aussi la cascade s'il échoue : les autres modèles de liens ne sont pas appelés, et la [purge](#couche-2--purge-dirigée-des-documents-liés-purge) n'a pas lieu.
+- **Pour lire les liens d'un document supprimé, écoutez `beforeDelete`.** Dans un écouteur habituel de `afterDelete`, ils n'existent plus.
 - **Écoutez le bon modèle.** Deux modèles créés sur la même collection ont chacun leurs signaux. Demandez toujours le modèle au conteneur, qui rend le même à chaque fois.
 
 ## La cascade de suppression

@@ -540,7 +540,7 @@ $deleted = $users->delete( [ Arango::VALUE => 'alice' ] ) ;
 
 1. Le modèle prévient les écouteurs de `beforeDelete`.
 2. Une seule requête cherche les documents et les supprime.
-3. Il prévient les écouteurs de `afterDelete`, avec ce qui a été supprimé. Les modèles de liens en font partie : ils retirent alors les liens d'Alice.
+3. Il prévient les écouteurs de `afterDelete`, avec ce qui a été supprimé. Les modèles de liens en font partie, et passent avant les écouteurs habituels : ils retirent alors les liens d'Alice.
 
 ### La requête produite
 

@@ -3,6 +3,7 @@
 namespace tests\oihana\arango\models\traits\edges;
 
 use oihana\arango\db\enums\AQL;
+use oihana\models\notices\AfterDelete;
 
 use DI\Container;
 use PHPUnit\Framework\TestCase;
@@ -66,5 +67,36 @@ final class EdgesToTraitTest extends TestCase
         $edges->initializeTo( 'rolesModel' , $container ) ;
 
         $this->assertSame( $to , $edges->to ) ;
+    }
+
+    /**
+     * The edges of a deleted document are removed before the usual listeners are told, even those connected first.
+     */
+    public function testTheEdgesAreRemovedBeforeTheUsualListeners() :void
+    {
+        $model = $this->vertexModel() ;
+        $edges = new MockEdges( 'follows' ) ;
+        $edges->initializeDeleteSignals() ;
+
+        $order = [] ;
+
+        foreach( [ 'usual' => 0 , 'first' => MockEdges::DELETE_VERTEX_PRIORITY + 1 ] as $name => $priority )
+        {
+            $model->afterDelete->connect( function() use ( &$order , $name ) :void { $order[] = $name ; } , $priority ) ;
+        }
+
+        $edges->beforeDelete->connect( function() use ( &$order ) :void { $order[] = 'edges' ; } ) ;
+        $edges->initializeTo( $model ) ;
+
+        $notice = new AfterDelete( data : (object) [ '_key' => 'alice' ] , target : $model ) ;
+
+        $model->afterDelete->emit( $notice ) ;
+        $this->assertSame( [ 'first' , 'edges' , 'usual' ] , $order ) ;
+
+        $order = [] ;
+        $edges->releaseTo() ;
+
+        $model->afterDelete->emit( $notice ) ;
+        $this->assertSame( [ 'first' , 'usual' ] , $order ) ; // the listener is found again, whatever its priority
     }
 }

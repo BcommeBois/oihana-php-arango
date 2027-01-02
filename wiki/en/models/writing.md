@@ -540,7 +540,7 @@ $deleted = $users->delete( [ Arango::VALUE => 'alice' ] ) ;
 
 1. The model tells the listeners of `beforeDelete`.
 2. One single query finds the documents and deletes them.
-3. It tells the listeners of `afterDelete`, with what was deleted. The models of links are among them: they then remove the links of Alice.
+3. It tells the listeners of `afterDelete`, with what was deleted. The models of links are among them, and come before the usual listeners: they then remove the links of Alice.
 
 ### The query produced
 
