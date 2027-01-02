@@ -823,6 +823,15 @@ declared with `Arango::DEBUG` also writes these queries in its log.
 `DocumentsController` gives these methods the options of its list : a ceiling a hook adds there now applies to the counts and to the bounds too. Without
 these keys, nothing changes. See `wiki/en/models/reading.md`.
 
+#### 81. A `?near=` that is not a whole point is refused
+
+A point without a `key`, without one of its coordinates, or with a coordinate that is not a number, was left out in silence : the list came back in its
+usual order. It now answers `400`, as the `distance` filter does. In code, `Arango::NEAR` given as a JSON text or as an object throws the same
+`RequestValidationException` : give an array.
+
+Check the clients that send `?near=` : the coordinates are numbers, `48.85` and not `"48.85"`, and nothing is sent when the position is not known. An
+empty `?near=`, and a `key` that is not sortable, do not change. See `wiki/en/db/sort.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

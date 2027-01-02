@@ -197,6 +197,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-02** — **A `?near=` that is not a whole point is refused.** Without its `key`, without a coordinate, or with a coordinate that is not a
+  number, the point was left out in silence : the list came back in its usual order, as if it were the nearest first. It now answers `400`, with the
+  reason, as the `distance` filter does. In code, `Arango::NEAR` given as a JSON text or as an object is refused too. An empty `?near=`, and a `key`
+  that is not sortable, do not change. See `UPGRADING.md`, point 81. Documented in `wiki/{fr,en}/db/sort.md`.
 - **2027-01-02** — **`bounds()` and `facetCounts()` read the cursor options.** `Arango::CURSOR_OPTIONS`, `Arango::PROFILE` and `Arango::DEBUG` were left
   out in silence : a ceiling of time or memory stopped nothing, and the query was never in the log. They now work as in `list()`, for `facetCount()` too,
   and a wrong cursor option is refused. Without these keys, nothing changes. See `UPGRADING.md`, point 80. Documented in

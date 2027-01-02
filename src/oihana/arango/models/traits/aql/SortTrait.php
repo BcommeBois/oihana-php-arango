@@ -6,6 +6,7 @@ use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
 use oihana\arango\enums\Field;
 use oihana\arango\enums\Filter;
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\models\enums\filters\FilterParam;
 use oihana\arango\models\enums\Search;
 use oihana\controllers\traits\DefaultLangTrait;
@@ -276,6 +277,7 @@ trait SortTrait
      * @return string|null The `SORT` body (without the `SORT` keyword), or an empty string when nothing sorts.
      *
      * @throws BindException When a bound coordinate cannot be registered.
+     * @throws RequestValidationException When the point is not an array, has no key, or misses a coordinate.
      * @throws ValidationException
      *
      * @example Plain field sort
@@ -326,7 +328,8 @@ trait SortTrait
         $sortable ??= $this->sortable ;
         $orders     = is_array( $sort ) ? $sort : [] ;
 
-        $nearActive = $binds !== null && is_array( $init[ Arango::NEAR ] ?? null ) ;
+        $near       = $this->requestedPoint( $init ) ;
+        $nearActive = $binds !== null && $near !== null ;
 
         // Synthetic relevance key, driven by an active View search (AQL::VIEW
         // declaration + ?search term) — the score counterpart of ?near=/distance.
@@ -347,11 +350,11 @@ trait SortTrait
         }
         // ?near= alone (no ?sort=) defaults to a nearest-first distance sort, which
         // outranks the default one too. The point is resolved first : one that cannot be
-        // used (undeclared or refused key, missing coordinate) leaves the default in place.
+        // used (undeclared or refused key) leaves the default in place.
         elseif( $nearActive && ( $explicit === null || $explicit === Char::EMPTY ) )
         {
             $nearResolved   = true ;
-            $nearExpression = $this->prepareNear( $init[ Arango::NEAR ] , $binds , $docRef , $init ) ;
+            $nearExpression = $this->prepareNear( $near , $binds , $docRef , $init ) ;
             $sort           = $nearExpression !== null ? Schema::DISTANCE : $default ;
         }
 
@@ -395,7 +398,7 @@ trait SortTrait
                         if( !$nearResolved )
                         {
                             $nearResolved   = true ;
-                            $nearExpression = $this->prepareNear( $init[ Arango::NEAR ] , $binds , $docRef , $init ) ;
+                            $nearExpression = $this->prepareNear( $near , $binds , $docRef , $init ) ;
                         }
 
                         if( $nearExpression !== null )
@@ -1184,10 +1187,10 @@ trait SortTrait
      * **sort dimension** and travels through the same fail-closed gate as any sort key: it
      * must be declared in `$this->sortable` (URL key → geo field path) and it inherits (or
      * declares) a `Field::REQUIRES` permission — a geo field hidden from the projection
-     * stays untriable (no distance oracle). Returns `null` when the key is missing, is not
-     * whitelisted, is refused by permission, or the coordinates are incomplete.
+     * stays untriable (no distance oracle). Returns `null` when the key is not whitelisted or
+     * is refused by permission.
      *
-     * @param array      $near   The `?near=` payload (`{ key, latitude, longitude }`), already array-checked by the caller.
+     * @param array      $near   The point (`{ key, latitude, longitude }`), as {@see requestedPoint()} reads it.
      * @param array|null $binds  Bind variables, populated by reference.
      * @param string     $docRef The document variable the fields hang off.
      * @param array      $init   The request-level init. Reads `Arango::AUTHORIZER`.
@@ -1198,12 +1201,7 @@ trait SortTrait
      */
     protected function prepareNear( array $near , ?array &$binds , string $docRef = AQL::DOC , array $init = [] ): ?string
     {
-        $key = $near[ FilterParam::KEY ] ?? null ;
-
-        if( !is_string( $key ) || $key === Char::EMPTY )
-        {
-            return null ;
-        }
+        $key = $near[ FilterParam::KEY ] ;
 
         // Fail-closed whitelist: the geo key must be a declared sortable dimension.
         if( !is_array( $this->sortable ) || !array_key_exists( $key , $this->sortable ) )
@@ -1219,11 +1217,6 @@ trait SortTrait
         }
 
         [ $latitude , $longitude ] = resolveGeoPoint( $near ) ;
-
-        if( $latitude === null || $longitude === null )
-        {
-            return null ;
-        }
 
         $projections = modelProjections( $this ) ;
         $storedLat   = visibleKey( $field . Char::DOT . Schema::LATITUDE  , $docRef , $projections , $init ) ;
@@ -1241,5 +1234,50 @@ trait SortTrait
             $this->bind( $latitude  , $binds ) ,
             $this->bind( $longitude , $binds )
         ) ;
+    }
+
+    /**
+     * Reads the point of a request, the one its list is ordered from.
+     *
+     * Nothing, or an empty array, asks for no point. Anything else that is not a whole point is refused, a JSON text or an object
+     * included : dropped, the list would come back in its usual order as if it were the nearest first. The refusal says nothing of
+     * the key itself : one that is not sortable, or that a permission refuses, is left out like any sort key.
+     *
+     * @param array $init The init of the request : `Arango::NEAR`.
+     *
+     * @return array|null The point, or null when none is asked for.
+     *
+     * @throws RequestValidationException When the point is not an array, has no key, or misses a coordinate.
+     */
+    private function requestedPoint( array $init ) :?array
+    {
+        $near = $init[ Arango::NEAR ] ?? [] ;
+
+        if( $near === [] )
+        {
+            return null ;
+        }
+
+        if( !is_array( $near ) )
+        {
+            throw new RequestValidationException( sprintf( 'The near point is given as {"key":…,"latitude":…,"longitude":…}, %s given.' , get_debug_type( $near ) ) ) ;
+        }
+
+        $key = $near[ FilterParam::KEY ] ?? null ;
+
+        if( !is_string( $key ) || $key === Char::EMPTY )
+        {
+            throw new RequestValidationException( 'The near point needs a "key" : the field the distance is measured from.' ) ;
+        }
+
+        foreach( resolveGeoPoint( $near ) as $coordinate )
+        {
+            if( !is_int( $coordinate ) && !is_float( $coordinate ) )
+            {
+                throw new RequestValidationException( 'The near point needs a "latitude" and a "longitude", two numbers.' ) ;
+            }
+        }
+
+        return $near ;
     }
 }

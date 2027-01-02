@@ -5,6 +5,7 @@ namespace tests\oihana\arango\models\traits\aql;
 use DI\Container;
 use DI\DependencyException;
 use DI\NotFoundException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
@@ -14,6 +15,7 @@ use ReflectionException;
 
 use oihana\arango\db\enums\AQL;
 use oihana\arango\enums\Arango;
+use oihana\arango\exceptions\RequestValidationException;
 use oihana\arango\enums\Field;
 use oihana\arango\models\Documents;
 use oihana\arango\models\enums\filters\FilterParam;
@@ -121,9 +123,7 @@ class NearSortTest extends TestCase
         $points =
         [
             'undeclared key' => [ ...$this->near() , FilterParam::KEY => 'location' ] ,
-            'no key'         => [ 'latitude' => 48.85 , 'longitude' => 2.35 ] ,
-            'no coordinate'  => [ FilterParam::KEY => 'geo' ] ,
-            'one coordinate' => [ FilterParam::KEY => 'geo' , 'latitude' => 48.85 ] ,
+            'empty'          => [] ,
         ] ;
 
         foreach ( $points as $case => $near )
@@ -226,22 +226,67 @@ class NearSortTest extends TestCase
         $this->assertContains( 48.8566 , $this->binds ) ;
     }
 
-    public function testNearMissingCoordinatesYieldsNoSort(): void
+    /**
+     * @return array<string, array{mixed, string}>
+     */
+    public static function unreadablePoints(): array
     {
-        $init = [ Arango::NEAR => [ FilterParam::KEY => 'geo' ] ] ;
+        $point  = [ 'latitude' => 48.8566 , 'longitude' => 2.3522 ] ;
+        $shape  = 'The near point is given as {"key":…,"latitude":…,"longitude":…}, %s given.' ;
+        $key    = 'The near point needs a "key"' ;
+        $number = 'The near point needs a "latitude" and a "longitude", two numbers.' ;
 
-        $result = $this->model->prepareSort( $init , binds: $this->binds ) ;
-
-        $this->assertSame( '' , $result ) ;
+        return
+        [
+            'a JSON text'              => [ '{"key":"geo","latitude":48.8566,"longitude":2.3522}' , sprintf( $shape , 'string'   ) ] ,
+            'an empty text'            => [ ''                                                     , sprintf( $shape , 'string'   ) ] ,
+            'an object'                => [ (object) [ 'key' => 'geo' , ...$point ]                , sprintf( $shape , 'stdClass' ) ] ,
+            'a boolean'                => [ false                                                  , sprintf( $shape , 'bool'     ) ] ,
+            'no key'                   => [ $point                                                 , $key    ] ,
+            'an empty key'             => [ [ 'key' => '' , ...$point ]                            , $key    ] ,
+            'a key that is not a text' => [ [ 'key' => 3 , ...$point ]                             , $key    ] ,
+            'a list'                   => [ [ 48.8566 , 2.3522 ]                                   , $key    ] ,
+            'no coordinate'            => [ [ 'key' => 'geo' ]                                     , $number ] ,
+            'no longitude'             => [ [ 'key' => 'geo' , 'latitude' => 48.8566 ]             , $number ] ,
+            'a null latitude'          => [ [ 'key' => 'geo' , ...$point , 'latitude' => null ]    , $number ] ,
+            'a coordinate as a text'   => [ [ 'key' => 'geo' , ...$point , 'latitude' => '48.85' ] , $number ] ,
+            'an undeclared key too'    => [ [ 'key' => 'location' , 'latitude' => 48.8566 ]        , $number ] ,
+        ] ;
     }
 
-    public function testNearWithoutKeyYieldsNoSort(): void
+    /**
+     * Dropped, the list would come back in its usual order as if it were the nearest first — whatever the sort, and with or without binds.
+     */
+    #[DataProvider( 'unreadablePoints' )]
+    public function testAPointThatIsNotWholeIsRefused( mixed $near , string $message ): void
     {
-        $init = [ Arango::NEAR => [ 'latitude' => 48.8566 , 'longitude' => 2.3522 ] ] ;
+        foreach ( [ null , '' , 'distance' , 'name' ] as $sort )
+        {
+            foreach ( [ true , false ] as $bound )
+            {
+                $init = [ Arango::NEAR => $near , Arango::SORT => $sort ] ;
 
-        $result = $this->model->prepareSort( $init , binds: $this->binds ) ;
+                try
+                {
+                    $bound ? $this->model->prepareSort( $init , binds: $this->binds ) : $this->model->prepareSort( $init ) ;
+                    $this->fail( 'The point should be refused.' ) ;
+                }
+                catch ( RequestValidationException $error )
+                {
+                    $this->assertSame( 400 , $error->getCode() ) ;
+                    $this->assertStringStartsWith( $message , $error->getMessage() ) ;
+                    $this->assertSame( [] , $this->binds ) ;
+                }
+            }
+        }
+    }
 
-        $this->assertSame( '' , $result ) ;
+    public function testAWholeNumberIsACoordinate(): void
+    {
+        $init = [ Arango::NEAR => [ FilterParam::KEY => 'geo' , 'latitude' => 48 , 'longitude' => 0 ] ] ;
+
+        $this->assertStringContainsString( 'DISTANCE(' , $this->model->prepareSort( $init , binds: $this->binds ) ) ;
+        $this->assertSame( [ 48 , 0 ] , array_values( $this->binds ) ) ;
     }
 
     public function testSortIgnoresEmptySegments(): void

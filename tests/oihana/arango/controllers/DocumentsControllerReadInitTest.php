@@ -250,6 +250,15 @@ final class DocumentsControllerReadInitTest extends ControllerTestCase
         $this->assertSame( 400 , $response->getStatusCode() ) ;
         $this->assertStringContainsString( 'The near parameter is not valid JSON.' , (string) $response->getBody() ) ;
         $this->assertSame( '' , $model->lastQuery ) ;
+
+        foreach ( [ '{"key":"geo","latitude":48.85}' => 'two numbers' , '{"latitude":48.85,"longitude":2.35}' => 'needs a' ] as $near => $reason )
+        {
+            $response = $this->makeDocumentsController( $model )->list( $this->makeRequest( [ Arango::NEAR => $near ] ) , $this->makeResponse() ) ;
+
+            $this->assertSame( 400 , $response->getStatusCode() ) ;
+            $this->assertStringContainsString( $reason , (string) $response->getBody() ) ;
+            $this->assertSame( '' , $model->lastQuery ) ;
+        }
     }
 
     /**

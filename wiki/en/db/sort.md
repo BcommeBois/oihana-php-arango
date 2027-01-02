@@ -525,7 +525,7 @@ $users->list
 ]) ; // Zoé first, then Alice and Bob
 ```
 
-- **Give an array, not a JSON string.** A string is ignored without an error.
+- **Give an array, not a JSON string.** A string or an object throws a `RequestValidationException`, of code `400`.
 - **For another order, add `Arango::SORT`**: it is read as in the URL.
 
 ### What is refused, and what is ignored
@@ -533,8 +533,9 @@ $users->list
 | The request | The answer |
 |---|---|
 | a `?near=` that is not a JSON object: `?near={"key"`, `?near="geo"`, `?near=[48.85,2.35]` | `400`, with the reason |
-| a point without a `key`, or missing a coordinate | the point is ignored: the list keeps its default sort |
-| a `key` absent from `AQL::SORTABLE`, or refused by a permission | the same |
+| a point without a `key`, or missing a coordinate | `400`, with the reason, even if `?sort=` asks for another order |
+| a coordinate that is not a number (`"48.85"` is a text) | the same |
+| a `key` absent from `AQL::SORTABLE`, or refused by a permission | the point is ignored: the list keeps its default sort |
 | `?near=` empty, `null` or `{}` | nothing is asked for: the list keeps its default sort |
 
 ### The geo key is a sort dimension — so it is whitelisted

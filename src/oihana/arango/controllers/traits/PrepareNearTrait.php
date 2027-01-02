@@ -15,7 +15,8 @@ use function oihana\controllers\helpers\getQueryParamString;
  * {@see \oihana\arango\models\traits\aql\SortTrait::prepareSort()}).
  *
  * Driven by `?near={"key":"geo","latitude":48.85,"longitude":2.35}` (JSON). The `key`
- * must be declared in `AQL::SORTABLE` ; the model ignores the point otherwise.
+ * must be declared in `AQL::SORTABLE` ; the model ignores the point otherwise. It refuses a
+ * point without a `key` or a coordinate.
  *
  * @package oihana\arango\controllers\traits
  * @since   1.12.0

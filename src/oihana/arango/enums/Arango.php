@@ -268,6 +268,9 @@ class Arango extends AQL
      * Holds a `{ key, latitude, longitude }` object: the document attribute to
      * measure from (`key`) plus the reference point. It exposes the synthetic
      * `distance` sort key consumed by {@see SortTrait::prepareSort()}.
+     *
+     * In PHP, it is an array. A JSON text, and a point without a key or a
+     * coordinate, are refused with a `400`.
      */
     public const string NEAR = 'near' ;
 

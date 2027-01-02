@@ -530,7 +530,7 @@ $users->list
 ]) ; // Zoé d'abord, puis Alice et Bob
 ```
 
-- **Donnez un tableau, pas un texte JSON.** Un texte est ignoré sans erreur.
+- **Donnez un tableau, pas un texte JSON.** Un texte ou un objet lèvent une `RequestValidationException`, de code `400`.
 - **Pour un autre ordre, ajoutez `Arango::SORT`** : il se lit comme dans l'adresse.
 
 ### Ce qui est refusé, et ce qui est ignoré
@@ -538,8 +538,9 @@ $users->list
 | La requête | La réponse |
 |---|---|
 | un `?near=` qui n'est pas un objet JSON : `?near={"key"`, `?near="geo"`, `?near=[48.85,2.35]` | `400`, avec la raison |
-| un point sans `key`, ou auquel il manque une coordonnée | le point est ignoré : la liste garde son tri par défaut |
-| une `key` absente de `AQL::SORTABLE`, ou refusée par une permission | la même chose |
+| un point sans `key`, ou auquel il manque une coordonnée | `400`, avec la raison, même si `?sort=` demande un autre ordre |
+| une coordonnée qui n'est pas un nombre (`"48.85"` est un texte) | la même chose |
+| une `key` absente de `AQL::SORTABLE`, ou refusée par une permission | le point est ignoré : la liste garde son tri par défaut |
 | `?near=` vide, `null` ou `{}` | rien n'est demandé : la liste garde son tri par défaut |
 
 ### La clé géo est une dimension de tri — donc whitelistée
