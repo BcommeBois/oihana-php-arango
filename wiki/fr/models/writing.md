@@ -204,7 +204,7 @@ Un objet est donc complété, mais une liste est remplacée en entier. Pour ajou
 
 `update()` lit aussi `Arango::OMIT_WHEN`, `Arango::REMOVE_KEYS` et `Arango::ENSURE`, expliquées dans [Les réglages communs](#les-réglages-communs).
 
-Pour écrire un lien en même temps que le document, `insert()`, `update()` et `replace()` lisent `Arango::RELATIONS` : voir [Écrire les liens d'un document en même temps que lui](declaration.md#écrire-les-liens-dun-document-en-même-temps-que-lui--arangorelations).
+Pour écrire un lien en même temps que le document, `insert()`, `update()`, `replace()`, `upsert()` et `repsert()` lisent `Arango::RELATIONS` : voir [Écrire les liens d'un document en même temps que lui](declaration.md#écrire-les-liens-dun-document-en-même-temps-que-lui--arangorelations).
 
 **La situation.** Deux personnes modifient la même fiche. On ne veut changer la ville d'Alice que si elle est encore à Lyon.
 
@@ -315,7 +315,7 @@ $users->updateMany
 ### Les pièges
 
 - **Aucun écouteur n'est prévenu**, comme pour [d'autres écritures](../lifecycle-signals-cascade.md#les-écritures-qui-ne-préviennent-personne). Les services déclarés dans [`Arango::INVALIDATES`](../lifecycle-signals-cascade.md) ne le sont pas non plus : appelez leur `invalidate()` après l'écriture.
-- **Les relations ne sont pas écrites.** La méthode change les attributs des documents, rien d'autre.
+- **Les liens sont refusés.** La méthode change les attributs des documents, rien d'autre. Avec un lien dans `Arango::RELATIONS`, elle lève une `InvalidArgumentException` avant toute écriture.
 - **`ignoreErrors: true` annule la promesse.** Avec cette option, un document introuvable est passé, et les autres sont modifiés.
 - **Sur plusieurs serveurs, la promesse a une limite.** Quand une collection est répartie en plusieurs morceaux (*shards*), une partie des documents peut être écrite et pas l'autre.
 
@@ -424,6 +424,7 @@ S'il manque `Arango::INSERT`, `Arango::UPDATE`, ou de quoi chercher, la méthode
 | `Arango::RETURN` | `Clause::NEW` par défaut. `Clause::WITH_STATUS` dit aussi ce qui s'est passé. |
 | `Arango::RAW` | `true` : rend le résultat sans le passer par la classe ni les transformations du modèle. |
 | `Arango::TOUCH` | `false` : n'écrit [aucune date](#les-dates--arangotouch). |
+| `Arango::RELATIONS` | Les liens à écrire avec le document, qu'il soit créé ou modifié : voir [Écrire les liens d'un document en même temps que lui](declaration.md#écrire-les-liens-dun-document-en-même-temps-que-lui--arangorelations). |
 | `Arango::OPTIONS` | Voir [`UpsertOptions`](../options.md#options-par-opération). |
 
 `Arango::REMOVE_KEYS` vaut pour la création et la modification. `Arango::ENSURE` ne vaut que pour la création.
@@ -476,7 +477,7 @@ Les écouteurs d'`insert()` et d'`update()` ne sont pas prévenus. Un service qu
 - **Deux appels au même instant peuvent créer deux documents.** Seul un index unique sur l'attribut cherché l'empêche : voir [Index](../indexes.md#lookup-unique--persistent--unique).
 - **Avec `Clause::WITH_STATUS`, ajoutez `Arango::RAW => true`** si le modèle déclare une classe (`AQL::SCHEMA`). Sans cela, l'objet `{ doc , type }` est lu comme s'il était un document, et son contenu est perdu.
 - **`Arango::CONDITIONS` n'est pas lue.** Mettez vos conditions dans `Arango::FILTER`.
-- **Les relations ne sont pas écrites.** Seules `insert()`, `update()` et `replace()` écrivent [les relations reçues par un contrôleur](../controllers/payloads.md#type-edge--relations-en-sortie-séparée).
+- **Pour écrire un lien, la méthode doit rendre le document.** Avec `Arango::RELATIONS`, gardez `Clause::NEW`, ou `Clause::WITH_STATUS` et `Arango::RAW => true`. Sinon le document est écrit, le lien ne l'est pas, et l'appel lève une `UnexpectedValueException`.
 
 ## `repsert()` — créer ou remplacer
 

@@ -215,7 +215,7 @@ The name of the variable starts with the identifier given, and ends with a rando
 | `DocumentsDeleteTrait` | `delete()` |
 | `DocumentsTruncateTrait` | `truncate()` |
 | `DocumentsMethodsTrait` | Gathers all the previous ones, and prepares the signals. |
-| `OnUpdateRelations` | Writes the links of a document after `insert()`, `update()` and `replace()`: see [`Arango::RELATIONS`](declaration.md#writing-the-links-of-a-document-along-with-it--arangorelations). |
+| `OnUpdateRelations` | Writes the links of a document after `insert()`, `update()`, `replace()`, `upsert()` and `repsert()`: see [`Arango::RELATIONS`](declaration.md#writing-the-links-of-a-document-along-with-it--arangorelations). |
 
 ### `edges/` and `joins/` — the links
 

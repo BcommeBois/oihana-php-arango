@@ -204,7 +204,7 @@ So an object is completed, but a list is replaced as a whole. To add a single it
 
 `update()` also reads `Arango::OMIT_WHEN`, `Arango::REMOVE_KEYS` and `Arango::ENSURE`, explained in [The common settings](#the-common-settings).
 
-To write a link along with the document, `insert()`, `update()` and `replace()` read `Arango::RELATIONS`: see [Writing the links of a document along with it](declaration.md#writing-the-links-of-a-document-along-with-it--arangorelations).
+To write a link along with the document, `insert()`, `update()`, `replace()`, `upsert()` and `repsert()` read `Arango::RELATIONS`: see [Writing the links of a document along with it](declaration.md#writing-the-links-of-a-document-along-with-it--arangorelations).
 
 **The situation.** Two people change the same record. The city of Alice must change only if she is still in Lyon.
 
@@ -315,7 +315,7 @@ $users->updateMany
 ### The pitfalls
 
 - **No listener is told**, as for [other writes](../lifecycle-signals-cascade.md#the-writes-that-tell-nobody). Neither are the services declared in [`Arango::INVALIDATES`](../lifecycle-signals-cascade.md): call their `invalidate()` after the write.
-- **The relations are not written.** The method changes the attributes of the documents, nothing else.
+- **The links are refused.** The method changes the attributes of the documents, nothing else. With a link in `Arango::RELATIONS`, it raises an `InvalidArgumentException` before any write.
 - **`ignoreErrors: true` cancels the promise.** With this option, a document that is not found is skipped, and the others are changed.
 - **On several servers, the promise has a limit.** When a collection is split into several pieces (*shards*), some of the documents may be written and not the others.
 
@@ -424,6 +424,7 @@ If `Arango::INSERT`, `Arango::UPDATE`, or something to look for is missing, the 
 | `Arango::RETURN` | `Clause::NEW` by default. `Clause::WITH_STATUS` also says what happened. |
 | `Arango::RAW` | `true`: returns the result without passing it through the class or the alterations of the model. |
 | `Arango::TOUCH` | `false`: writes [no date](#the-dates--arangotouch). |
+| `Arango::RELATIONS` | The links to write along with the document, created or changed: see [Writing the links of a document along with it](declaration.md#writing-the-links-of-a-document-along-with-it--arangorelations). |
 | `Arango::OPTIONS` | See [`UpsertOptions`](../options.md#options-per-operation). |
 
 `Arango::REMOVE_KEYS` applies to the creation and to the change. `Arango::ENSURE` applies to the creation only.
@@ -476,7 +477,7 @@ The listeners of `insert()` and `update()` are not told. A service that follows 
 - **Two calls at the same moment may create two documents.** Only a unique index on the attribute looked for prevents it: see [Indexes](../indexes.md#unique-lookup--persistent--unique).
 - **With `Clause::WITH_STATUS`, add `Arango::RAW => true`** if the model declares a class (`AQL::SCHEMA`). Without it, the object `{ doc , type }` is read as if it were a document, and its content is lost.
 - **`Arango::CONDITIONS` is not read.** Put your conditions in `Arango::FILTER`.
-- **The relations are not written.** Only `insert()`, `update()` and `replace()` write [the relations received by a controller](../controllers/payloads.md#edge-type--relations-as-separate-output).
+- **To write a link, the method must return the document.** With `Arango::RELATIONS`, keep `Clause::NEW`, or `Clause::WITH_STATUS` and `Arango::RAW => true`. Otherwise the document is written, the link is not, and the call raises an `UnexpectedValueException`.
 
 ## `repsert()` — create or replace
 

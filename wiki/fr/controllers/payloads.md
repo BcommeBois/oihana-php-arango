@@ -293,6 +293,8 @@ La date `modified` du document suit l'écriture, même quand seule la relation c
 
 Côté modèle, le contrôleur donne ces relations à `insert()`, `update()` ou `replace()` sous la clé `Arango::RELATIONS` : voir [Écrire les liens d'un document en même temps que lui](../models/declaration.md#écrire-les-liens-dun-document-en-même-temps-que-lui--arangorelations).
 
+Votre contrôleur peut y ajouter ses propres relations, d'un autre type, et s'en occuper dans `afterModelCall()`. Le modèle ne les écrit pas et ne les refuse pas : voir [Une relation d'un autre type](../models/declaration.md#une-relation-dun-autre-type).
+
 Types apparentés : `JOIN` (référence simple sans collection d'arêtes), `JOINS` (plusieurs références).
 
 ## Récursivité — type `PAYLOAD` imbriqué

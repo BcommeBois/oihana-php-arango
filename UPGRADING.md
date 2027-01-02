@@ -775,6 +775,18 @@ returns the vertices when `AQL::VERTEX_REF` is given too.
 Nothing to do for a call. A class that overrides `injectFilter()` from a parent that uses `InjectFilterTrait` gives its `$alt` the same type, or PHP
 refuses the class : `null|string|array|AltChain $alt = null` in place of `?string $alt = null`.
 
+#### 76. `Arango::RELATIONS` is written, or refused, where it was left out in silence
+
+Look for the calls that give `Arango::RELATIONS` to one of these :
+
+- `upsert()` and `repsert()` now write the edges. By default, the new edge replaces those the document had under the same name : give
+  `Arango::UNIQUE => false` to add one, or take the option out to write none ;
+- `upsert()` and `repsert()` with an `Arango::RETURN` that does not give the document back throw an `UnexpectedValueException`, once the document is
+  written : keep `Clause::NEW`, or `Clause::WITH_STATUS` with `Arango::RAW => true` ;
+- a relation without `Arango::TYPE` is now an edge, whatever the method ;
+- a relation of another type is neither written nor refused, as before : code that carries its own relations has nothing to change ;
+- `updateMany()` throws an `InvalidArgumentException` for an edge, before it writes anything : call `update()` for each document, or write the edges with their model.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

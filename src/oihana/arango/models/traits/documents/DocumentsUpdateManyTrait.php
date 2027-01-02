@@ -29,6 +29,7 @@ use org\schema\constants\Schema;
 use function oihana\arango\db\operations\aqlFor;
 use function oihana\arango\db\operations\aqlReturn;
 use function oihana\arango\db\operations\aqlUpdate;
+use function oihana\arango\models\helpers\relations\edgeRelations;
 use function oihana\core\date\now;
 use function oihana\core\objects\toAssociativeArray;
 use function oihana\core\strings\compile;
@@ -49,7 +50,8 @@ use function oihana\core\strings\compile;
  * only for a collection on one shard.
  *
  * Unlike `update()`, it emits no `beforeUpdate` / `afterUpdate` signal — they carry one document — and so updates no
- * relation (edge) of the documents : it writes their own fields, and nothing else.
+ * relation (edge) of the documents : it writes their own fields, and nothing else. An edge given in
+ * `Arango::RELATIONS` is refused before anything is written.
  *
  * @package oihana\arango\models\traits\documents
  */
@@ -75,7 +77,7 @@ trait DocumentsUpdateManyTrait
      * @throws BindException
      * @throws ContainerExceptionInterface
      * @throws DependencyException
-     * @throws InvalidArgumentException When a key is empty, or a change is neither an array nor an object.
+     * @throws InvalidArgumentException When a key is empty, a change is neither an array nor an object, or an edge is given in `Arango::RELATIONS`.
      * @throws NotFoundException
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
@@ -96,6 +98,11 @@ trait DocumentsUpdateManyTrait
      */
     public function updateMany( array $init = [] ) :array
     {
+        if ( edgeRelations( $init[ Arango::RELATIONS ] ?? null ) !== [] )
+        {
+            throw new InvalidArgumentException( 'updateMany failed, it writes no edge : use update() for each document, or the Edges model.' ) ;
+        }
+
         $documents = $init[ Arango::DOCUMENTS ] ?? [] ;
 
         if ( !is_array( $documents ) || $documents === [] )

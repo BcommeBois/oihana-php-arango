@@ -192,6 +192,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-02** — **The edges given to a write are written, or refused.** `Arango::RELATIONS` was left out in silence in three cases.
+  `upsert()` and `repsert()` now write the edges, for a document created as for a stored one. A relation without `Arango::TYPE` is now taken for an
+  edge, the only type the model writes. `updateMany()`, which writes no edge, now refuses one before it writes anything. An `upsert()` whose answer does
+  not carry the document throws, since its edges cannot be written. A relation of another type is neither written nor refused, as before : it is left to
+  the code that gave it, which the wiki now explains with an example. See `UPGRADING.md`, point 76. Documented in
+  `wiki/{fr,en}/models/declaration.md`, `wiki/{fr,en}/models/writing.md`, `wiki/{fr,en}/models/traits.md` and `wiki/{fr,en}/controllers/payloads.md`.
 - **2027-01-02** — **`AQL::GROUPABLE` accepts a plain list, as `AQL::SORTABLE` does.** `[ 'city' ]` was read by position : it declared nothing, and
   `?groupBy=city` answered `400`, while `?groupBy=0` was accepted and written in the query as a variable no server takes. It now says the same as
   `[ 'city' => 'city' ]`. The three notations of `AQL::SORTABLE` can be mixed, and a path given alone takes the name a request gives it,

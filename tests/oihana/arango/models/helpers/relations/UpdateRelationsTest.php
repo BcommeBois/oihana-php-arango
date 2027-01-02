@@ -45,6 +45,44 @@ final class UpdateRelationsTest extends TestCase
         $this->expectNotToPerformAssertions() ;
     }
 
+    /**
+     * A controller may carry relations of its own along with the edges : they are left to it, and the edges beside them are written.
+     */
+    public function testARelationOfAnotherTypeIsLeftToTheCodeThatGaveIt() :void
+    {
+        $spy = new EdgesSpy() ;
+
+        updateRelations
+        (
+            document  : (object) [ '_key' => 'u1' ] ,
+            relations :
+            [
+                'photo'    => [ Arango::TYPE => 'picture' , Arango::EDGES => $spy , Arango::VALUE => 'p1' ] ,
+                'portrait' => 'picture' ,
+                'nothing'  => null ,
+                'roles'    => [ Arango::TYPE => AQLType::EDGE , Arango::EDGES => $spy , Arango::VALUE => 'roles/9' ] ,
+            ] ,
+        ) ;
+
+        $this->assertSame( [ 'existFrom:u1' , 'insert:u1->roles/9' ] , $spy->calls ) ;
+    }
+
+    public function testARelationWithoutATypeIsAnEdge() :void
+    {
+        foreach ( [ [] , [ Arango::TYPE => null ] ] as $type )
+        {
+            $spy = new EdgesSpy() ;
+
+            updateRelations
+            (
+                document  : (object) [ '_key' => 'u1' ] ,
+                relations : [ 'roles' => [ ...$type , Arango::EDGES => $spy , Arango::VALUE => 'roles/9' ] ] ,
+            ) ;
+
+            $this->assertSame( [ 'existFrom:u1' , 'insert:u1->roles/9' ] , $spy->calls ) ;
+        }
+    }
+
     public function testDispatchesEdgeRelationsToUpdateEdgeRelation() :void
     {
         $spy = new EdgesSpy() ;

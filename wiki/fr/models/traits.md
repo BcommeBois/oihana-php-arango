@@ -215,7 +215,7 @@ Le nom de la variable commence par l'identifiant donné, et finit par un nombre 
 | `DocumentsDeleteTrait` | `delete()` |
 | `DocumentsTruncateTrait` | `truncate()` |
 | `DocumentsMethodsTrait` | Rassemble tous les précédents, et prépare les signaux. |
-| `OnUpdateRelations` | Écrit les liens d'un document après `insert()`, `update()` et `replace()` : voir [`Arango::RELATIONS`](declaration.md#écrire-les-liens-dun-document-en-même-temps-que-lui--arangorelations). |
+| `OnUpdateRelations` | Écrit les liens d'un document après `insert()`, `update()`, `replace()`, `upsert()` et `repsert()` : voir [`Arango::RELATIONS`](declaration.md#écrire-les-liens-dun-document-en-même-temps-que-lui--arangorelations). |
 
 ### `edges/` et `joins/` — les liens
 

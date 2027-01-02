@@ -36,7 +36,7 @@ trait DocumentsMethodsTrait
                     ->initializeTruncateSignals ()
                     ->initializeUpdateSignals   ()
                     ->initializeUpsertSignals   ()
-                    // insert/replace/update -> auto update the edges relations
+                    // insert/replace/update/upsert/repsert -> auto update the edges relations
                     ->registerUpdateRelations   () ;
     }
 }

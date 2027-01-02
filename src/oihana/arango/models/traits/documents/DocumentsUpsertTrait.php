@@ -53,6 +53,7 @@ trait DocumentsUpsertTrait
      * - update : The document to update or replace in the collection.
      * - overwrite : The overwriting mode "REPLACE" or "UPDATE" (default)
      * - options : The optional upsert options definition array or object.
+     * - relations : The edges to write once the document is written, as `insert()` and `update()` do.
      *
      * @return array<string, mixed>|object|null
      *

@@ -6,6 +6,7 @@ use oihana\models\enums\NoticeType;
 use oihana\models\notices\AfterInsert;
 use oihana\models\notices\AfterReplace;
 use oihana\models\notices\AfterUpdate;
+use oihana\models\notices\AfterUpsert;
 use oihana\signals\notices\Payload;
 
 use PHPUnit\Framework\TestCase;
@@ -14,7 +15,7 @@ use tests\oihana\arango\models\traits\documents\mocks\MockDocuments;
 /**
  * Tier-2 coverage for the {@see \oihana\arango\models\traits\documents\callbacks\OnUpdateRelations}
  * trait: onUpdateRelations() (delegation to updateRelations) and the
- * register/unregister wiring onto the afterInsert/Replace/Update signals.
+ * register/unregister wiring onto the afterInsert/Replace/Update/Upsert signals.
  */
 final class OnUpdateRelationsTest extends TestCase
 {
@@ -37,6 +38,7 @@ final class OnUpdateRelationsTest extends TestCase
         $spy->initializeInsertSignals() ;
         $spy->initializeReplaceSignals() ;
         $spy->initializeUpdateSignals() ;
+        $spy->initializeUpsertSignals() ;
 
         return $spy ;
     }
@@ -54,7 +56,7 @@ final class OnUpdateRelationsTest extends TestCase
         $this->expectNotToPerformAssertions() ;
     }
 
-    public function testRegisterConnectsToTheThreeAfterSignals() :void
+    public function testRegisterConnectsToTheFourAfterSignals() :void
     {
         $spy = $this->spy() ;
         $this->assertSame( $spy , $spy->registerUpdateRelations() ) ;
@@ -62,8 +64,9 @@ final class OnUpdateRelationsTest extends TestCase
         $spy->afterInsert->emit ( new AfterInsert ( data: null , target: $spy ) ) ;
         $spy->afterReplace->emit( new AfterReplace( data: null , target: $spy ) ) ;
         $spy->afterUpdate->emit ( new AfterUpdate ( data: null , target: $spy ) ) ;
+        $spy->afterUpsert->emit ( new AfterUpsert ( data: null , target: $spy ) ) ;
 
-        $this->assertSame( 3 , $spy->calls , 'onUpdateRelations must fire on insert, replace and update' ) ;
+        $this->assertSame( 4 , $spy->calls , 'onUpdateRelations must fire on insert, replace, update and upsert' ) ;
     }
 
     public function testUnregisterDisconnectsFromTheSignals() :void
@@ -75,6 +78,7 @@ final class OnUpdateRelationsTest extends TestCase
         $spy->afterInsert->emit ( new AfterInsert ( data: null , target: $spy ) ) ;
         $spy->afterReplace->emit( new AfterReplace( data: null , target: $spy ) ) ;
         $spy->afterUpdate->emit ( new AfterUpdate ( data: null , target: $spy ) ) ;
+        $spy->afterUpsert->emit ( new AfterUpsert ( data: null , target: $spy ) ) ;
 
         $this->assertSame( 0 , $spy->calls ) ;
     }

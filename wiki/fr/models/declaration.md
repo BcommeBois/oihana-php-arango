@@ -412,16 +412,59 @@ Par défaut, un document n'a qu'**un** lien sous ce nom : le nouveau remplace to
 
 | Option | Ce qu'elle fait |
 |---|---|
-| `Arango::TYPE` | Nécessaire : `AQLType::EDGE`. Sans elle, la relation est ignorée, sans erreur. |
+| `Arango::TYPE` | `AQLType::EDGE`, que l'on peut omettre. Un autre type est permis, mais le modèle n'en fait rien : voir [Une relation d'un autre type](#une-relation-dun-autre-type). |
 | `Arango::VALUE` | La clé de l'autre document, ou son `_id` complet. |
 | `Arango::UNIQUE` | `true` par défaut : remplace les liens existants. `false` : en ajoute un. |
 | `Arango::DIRECTION` | `Traversal::OUTBOUND` par défaut : le lien part du document écrit. `Traversal::INBOUND` : il y arrive. |
 | `Arango::EDGES` ou `Arango::MODEL` | Le modèle des liens, quand `AQL::EDGES` ne le donne pas. |
 | `Arango::KEY` | L'attribut du document qui sert de bout au lien, `_key` par défaut. |
 
+### Une relation d'un autre type
+
+**La situation.** On modifie Alice, avec un rôle et une photo. Le rôle est un lien : le modèle l'écrit. La photo est rangée par votre application, à sa façon. On donne les deux dans le même appel :
+
+```php
+use oihana\arango\controllers\enums\AQLType ;
+use oihana\arango\enums\Arango ;
+use oihana\models\notices\AfterUpdate ;
+
+// Votre code s'occupe de la photo, une fois Alice écrite.
+$users->afterUpdate->connect( function( AfterUpdate $notice ) use ( $album )
+{
+    $photo = $notice->context[ Arango::RELATIONS ][ 'photo' ] ?? null ;
+
+    if( $photo !== null )
+    {
+        $album->attach( $notice->data->_key , $photo[ Arango::VALUE ] ) ;
+    }
+}) ;
+
+$users->update
+([
+    Arango::VALUE     => 'alice' ,
+    Arango::DOC       => [ 'name' => 'Alice' ] ,
+    Arango::RELATIONS =>
+    [
+        'roles' => [ Arango::TYPE => AQLType::EDGE , Arango::VALUE => 'editor' ] ,
+        'photo' => [ Arango::TYPE => 'picture'     , Arango::VALUE => '42'     ] ,
+    ] ,
+]) ;
+```
+
+| La relation | Ce que fait le modèle | Qui s'en occupe |
+|---|---|---|
+| `roles`, de type `AQLType::EDGE` | Il écrit le lien `users/alice` → `roles/editor`. | Le modèle |
+| `photo`, de type `'picture'` | **Rien** : ni lien, ni attribut dans le document, ni erreur. | Votre code |
+
+Dans un contrôleur, `afterModelCall()` convient aussi : il reçoit les mêmes options dans `$init`.
+
+- **C'est voulu, et sans danger pour vos données.** Une bibliothèque peut ainsi transporter ses propres relations avec l'écriture, sans que le modèle les connaisse.
+- ⚠ **Si personne ne s'en occupe, la relation est perdue en silence.** C'est aussi ce qui arrive à un type mal écrit, comme `'egde'`. Employez la constante `AQLType::EDGE`, ou ne donnez pas de type.
+- **La règle vaut pour toutes les méthodes**, `updateMany()` comprise : elle ne refuse que les liens. Mais elle ne prévient aucun écouteur.
+
 ### Les pièges
 
-- **Seules `insert()`, `update()` et `replace()` lisent `Arango::RELATIONS`.** `upsert()`, `repsert()` et `updateMany()` ne la lisent pas, et ne disent rien.
+- **`updateMany()` refuse les liens d'`Arango::RELATIONS`.** Elle lève une `InvalidArgumentException` avant d'écrire quoi que ce soit. `insert()`, `update()`, `replace()`, `upsert()` et `repsert()` écrivent les liens.
 - **Le document est écrit avant ses liens.** Si un lien échoue, l'appel lève une erreur, mais le document reste écrit, et ses anciens liens peuvent déjà être retirés. Ce n'est pas une transaction.
 - **Un seul lien par nom et par appel.** Une liste, comme `Arango::VALUE => [ 'admin' , 'editor' ]`, lève une erreur après avoir retiré les liens existants. Pour plusieurs liens, appelez [`insertEdge()`](edges.md#insertedge--créer-un-lien) pour chacun.
 - **Ajouter un lien qui existe déjà lève une erreur 409**, avec `Arango::UNIQUE => false`.

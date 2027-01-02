@@ -293,6 +293,8 @@ The `modified` date of the document follows the write, even when only the relati
 
 On the model side, the controller gives these relations to `insert()`, `update()` or `replace()` under the `Arango::RELATIONS` key: see [Writing the links of a document along with it](../models/declaration.md#writing-the-links-of-a-document-along-with-it--arangorelations).
 
+Your controller may add its own relations to it, of another type, and take care of them in `afterModelCall()`. The model neither writes nor refuses them: see [A relation of another type](../models/declaration.md#a-relation-of-another-type).
+
 Related types: `JOIN` (simple reference without an edge collection), `JOINS` (multiple references).
 
 ## Recursion — nested `PAYLOAD` type

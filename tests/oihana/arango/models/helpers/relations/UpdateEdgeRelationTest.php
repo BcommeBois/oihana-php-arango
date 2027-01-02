@@ -2,14 +2,17 @@
 
 namespace tests\oihana\arango\models\helpers\relations;
 
+use oihana\arango\db\enums\Clause;
 use oihana\arango\db\enums\Traversal;
 use oihana\arango\enums\Arango;
 use oihana\arango\controllers\enums\AQLType;
 use oihana\arango\models\Edges;
 use oihana\models\enums\NoticeType;
+use oihana\models\notices\AfterUpsert;
 use oihana\signals\notices\Payload;
 
 use UnexpectedValueException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use tests\oihana\arango\models\traits\documents\mocks\MockDocuments;
 
@@ -213,5 +216,66 @@ final class UpdateEdgeRelationTest extends TestCase
 
             $this->assertSame( $calls , $spy->calls ) ;
         }
+    }
+
+    #[DataProvider( 'provideUpsertAnswers' )]
+    public function testTheRelationsOfAnUpsertAreWritten( mixed $data , mixed $return ) :void
+    {
+        $spy   = $this->spy() ;
+        $model = new MockDocuments( 'users' ) ;
+
+        $model->onUpdateRelations( new AfterUpsert( data: $data , target: $model , context:
+        [
+            Arango::RETURN    => $return ,
+            Arango::RELATIONS => [ 'roles' => [ Arango::EDGES => $spy , Arango::VALUE => 'roles/9' ] ] ,
+        ])) ;
+
+        $this->assertSame( [ 'existFrom:alice' , 'insert:alice->roles/9' ] , $spy->calls ) ;
+    }
+
+    public static function provideUpsertAnswers() :array
+    {
+        $alice = (object) [ '_key' => 'alice' ] ;
+
+        return
+        [
+            'the document'                => [ $alice                                              , null                ] ,
+            'the document, asked for'     => [ $alice                                              , Clause::NEW         ] ,
+            'the document and its status' => [ (object) [ 'doc' => $alice , 'type' => 'insert' ]   , Clause::WITH_STATUS ] ,
+        ];
+    }
+
+    #[DataProvider( 'provideUpsertAnswersWithoutADocument' )]
+    public function testAnUpsertWhoseAnswerCarriesNoDocumentThrowsWhenRelationsAreGiven( mixed $data , mixed $return ) :void
+    {
+        $spy    = $this->spy() ;
+        $model  = new MockDocuments( 'users' ) ;
+        $notice = static fn( array $relations ) :AfterUpsert => new AfterUpsert
+        (
+            data: $data , target: $model , context: [ Arango::RETURN => $return , Arango::RELATIONS => $relations ]
+        ) ;
+
+        $model->onUpdateRelations( $notice( [] ) ) ; // no edge : nothing to say
+        $model->onUpdateRelations( $notice( [ 'photo' => [ Arango::TYPE => 'picture' , Arango::EDGES => $spy , Arango::VALUE => '42' ] ] ) ) ;
+
+        try
+        {
+            $model->onUpdateRelations( $notice( [ 'roles' => [ Arango::EDGES => $spy , Arango::VALUE => 'roles/9' ] ] ) ) ;
+            $this->fail( 'The relations were left out in silence.' ) ;
+        }
+        catch ( UnexpectedValueException $exception )
+        {
+            $this->assertStringContainsString( 'its answer does not carry the document written' , $exception->getMessage() ) ;
+            $this->assertSame( [] , $spy->calls ) ;
+        }
+    }
+
+    public static function provideUpsertAnswersWithoutADocument() :array
+    {
+        return
+        [
+            'the former document of a new one' => [ null                                     , Clause::OLD         ] ,
+            'a status lost by a schema'        => [ (object) [ '_key' => null ]              , Clause::WITH_STATUS ] ,
+        ];
     }
 }

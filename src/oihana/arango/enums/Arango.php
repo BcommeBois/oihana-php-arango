@@ -388,7 +388,11 @@ class Arango extends AQL
     public const string PROJECTIONS = 'projections' ;
 
     /**
-     * The 'relations' parameter.
+     * The 'relations' parameter : the edges to write along with a document, by name.
+     *
+     * A relation whose {@see Arango::TYPE} is not {@see \oihana\arango\controllers\enums\AQLType::EDGE} is neither written
+     * nor refused : it is left to the code that gave it.
+     * See {@see \oihana\arango\models\helpers\relations\edgeRelations()}.
      */
     public const string RELATIONS = 'relations' ;
 

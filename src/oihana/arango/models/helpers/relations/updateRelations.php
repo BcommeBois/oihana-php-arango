@@ -25,7 +25,8 @@ use Psr\Container\NotFoundExceptionInterface;
 /**
  * Updates one or several relations for a given document.
  *
- * - For the moment the only relations of type {@see AQLType::EDGE} are currently supported.
+ * - A relation is of type {@see AQLType::EDGE}, and is taken for one when it gives no type.
+ * - Another type is neither written nor refused : it is left to the code that gave it ({@see edgeRelations()}).
  * - Each relation can define its model, direction, key, and target value.
  * - If the provided relation does not define a valid `Edges` model,
  *   the method will attempt to resolve it from the parent `Documents` model.
@@ -70,24 +71,20 @@ function updateRelations
     ?ContainerInterface $container = null ,
 ) :void
 {
-    if ( !isset( $document ) || !isset( $relations ) || count( $relations ) === 0 )
+    if ( !isset( $document ) )
     {
         return ;
     }
 
-    foreach ( $relations as $name => $options )
+    foreach ( edgeRelations( $relations ) as $name => $options )
     {
-        $type = $options[ Arango::TYPE ] ?? null ;
-        if ( $type === AQLType::EDGE )
-        {
-            updateEdgeRelation
-            (
-                $name ,
-                $options ,
-                $document ,
-                $container ,
-                $documents
-            ) ;
-        }
+        updateEdgeRelation
+        (
+            $name ,
+            $options ,
+            $document ,
+            $container ,
+            $documents
+        ) ;
     }
 }

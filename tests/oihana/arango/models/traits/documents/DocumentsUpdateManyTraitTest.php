@@ -119,6 +119,29 @@ final class DocumentsUpdateManyTraitTest extends TestCase
         $this->assertSame( 'FOR item IN @items UPDATE item IN @@collection OPTIONS {"waitForSync":true} RETURN NEW' , $model->lastQuery ) ;
     }
 
+    public function testUpdateManyRefusesRelationsBeforeItWritesAnything() :void
+    {
+        $model  = new MockDocuments( 'shelves' ) ;
+        $change = [ Arango::DOCUMENTS => [ 'oak' => [ 'order' => 1 ] ] ] ;
+
+        try
+        {
+            $model->updateMany( [ ...$change , Arango::RELATIONS => [ 'room' => [ Arango::VALUE => 'kitchen' ] ] ] ) ;
+            $this->fail( 'The relations were left out in silence.' ) ;
+        }
+        catch ( InvalidArgumentException $exception )
+        {
+            $this->assertStringContainsString( 'it writes no edge' , $exception->getMessage() ) ;
+            $this->assertSame( '' , $model->lastQuery ) ;
+        }
+
+        foreach ( [ null , [] , [ 'photo' => [ Arango::TYPE => 'picture' , Arango::VALUE => '42' ] ] ] as $none ) // no edge : nothing refused
+        {
+            $model->updateMany( [ ...$change , Arango::RELATIONS => $none ] ) ;
+            $this->assertNotSame( '' , $model->lastQuery ) ;
+        }
+    }
+
     public function testUpdateManyWithNoChangeSendsNoQuery() :void
     {
         $model = new MockDocuments( 'shelves' ) ;
