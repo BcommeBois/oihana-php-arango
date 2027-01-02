@@ -137,13 +137,13 @@ Pour voir comment la base exécute une liste, sans la lancer, voir [`explainList
 ### Les pièges
 
 - **Sans `Arango::LIMIT`, tout est lu.** La liste entière entre en mémoire. Pour une grande collection, utilisez [`stream()`](#stream--lire-les-documents-un-par-un).
-- **`Arango::OFFSET` sans `Arango::LIMIT` est ignoré.** Toute la collection est rendue, depuis le début.
+- **`Arango::OFFSET` sans `Arango::LIMIT` rend toute la suite.** Avec `Arango::OFFSET => 1`, on reçoit Bob et Zoé. Pensez à la limite : sur une grande collection, la suite aussi est grande. Un nombre négatif ne saute rien.
 - **Un tri inconnu ne lève pas d'erreur**, alors qu'un filtre ou une facette inconnus en lèvent une.
 - **Un tableau dans `Arango::SORT` est écrit tel quel dans la requête.** Le modèle ne le vérifie pas : n'y mettez jamais une valeur reçue d'un client. Donnez un texte.
 
 ## `foundRows()` — le total d'une liste en pages
 
-`foundRows()` dit combien de documents la dernière liste aurait rendus sans sa limite.
+`foundRows()` dit combien de documents la dernière liste aurait rendus sans sa limite ni son saut.
 
 **La situation.** On affiche deux utilisateurs par page, et on veut écrire « 3 résultats ».
 
@@ -161,7 +161,8 @@ Aucune requête de plus ne part : la base a compté pendant la lecture de la pag
 |---|---|
 | `list( [ LIMIT => 2 ] )` | `3` |
 | `list( [ LIMIT => 2 , OFFSET => 20 ] )`, une page vide | `3` |
-| `list()`, sans limite | `0` : utilisez `count()` sur le tableau rendu |
+| `list( [ OFFSET => 1 ] )`, sans limite | `3` |
+| `list()`, sans limite ni saut | `0` : utilisez `count()` sur le tableau rendu |
 | `list( [ LIMIT => 2 ] )`, puis `get()` ou `count()` sur le même modèle | `0` |
 
 **Le piège.** Lisez le total **juste après** la liste. Toute autre requête du même modèle, lecture ou écriture, le remet à zéro. Les requêtes d'un autre modèle n'y changent rien.
@@ -666,7 +667,7 @@ Le serveur **ne dit rien** d'une option qu'il ne connaît pas, ni d'une valeur d
 | `fullCount` | c'est la lecture qui le décide : il alimente [`foundRows()`](#foundrows--le-total-dune-liste-en-pages) |
 | `profile` | il passe par [`Arango::PROFILE`](../db/explain-and-profiling.md) |
 | `count` | aucune lecture du modèle ne rend le compte du curseur |
-| `stream: true` avec `Arango::LIMIT` (`list()`, `stream()`) | en mode flux, le serveur ne compte pas au-delà de la limite : `foundRows()` rendrait `0` |
+| `stream: true` avec `Arango::LIMIT` ou `Arango::OFFSET` (`list()`, `stream()`) | en mode flux, le serveur ne compte pas les documents laissés de côté : `foundRows()` rendrait `0` |
 
 ### Les pièges
 

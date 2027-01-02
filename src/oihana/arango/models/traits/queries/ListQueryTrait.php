@@ -117,7 +117,7 @@ trait ListQueryTrait
      *
      * - **`offset`** (`int`, optional)
      *   Number of documents to skip before returning results.
-     *   Useful for pagination when combined with `limit`.
+     *   Without a `limit`, all those that follow are returned. Less than `0` skips none.
      *   Example: `100` (skip first 100 documents)
      *   Default: `0`
      *

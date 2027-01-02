@@ -168,12 +168,12 @@ trait DocumentsListTrait
      * **Pagination:**
      * - **`limit`** (`int`, optional)
      *   Maximum number of documents to return. Set to `0` for no limit.
-     *   When > 0, enables full count calculation for pagination metadata.
+     *   When > 0, as an `offset`, enables full count calculation for pagination metadata.
      *   Default: `0`
      *
      * - **`offset`** (`int`, optional)
      *   Number of documents to skip before returning results.
-     *   Useful for pagination when combined with `limit`.
+     *   Without a `limit`, all those that follow are returned. Less than `0` skips none.
      *   Default: `0`
      *
      * **Filtering:**
@@ -240,7 +240,7 @@ trait DocumentsListTrait
      * **Cursor:**
      * - **`cursorOptions`** (`?array`, optional)
      *   The cursor options sent to the server, see {@see Arango::CURSOR_OPTIONS}. `stream`
-     *   is refused with a `limit` : a streaming cursor does not count the rows beyond it.
+     *   is refused with a `limit` or an `offset` : a streaming cursor does not count the rows left out.
      *   ⚠ `batchSize` bounds no memory here — every batch is gathered before returning.
      * - **`profile`** (`bool|int`, optional)
      *   Runs the query profiled, see {@see Arango::PROFILE}.
@@ -307,12 +307,12 @@ trait DocumentsListTrait
      * @see buildListQuery() For the query construction logic
      * @see getDocuments() For the underlying execution and transformation
      * @see stream() For memory-efficient streaming alternative
-     * @see foundRows() For getting total count without limit (when limit is set)
+     * @see foundRows() For getting total count without limit nor offset (when one is set)
      */
     public function list( array $init = [] ) :array
     {
         $bindVars = $this->prepareBindVars( $init ) ;
-        $limit    = $init[ Arango::LIMIT ] ?? 0 ;
+        $paged    = (bool) ( $init[ Arango::LIMIT ] ?? 0 ) || ( $init[ Arango::OFFSET ] ?? 0 ) > 0 ; // the total is asked for
         $query    = $this->buildListQuery( $init , $bindVars ) ;
 
         // A COLLECT replaces the documents by computed rows: a grouped line is not a
@@ -324,7 +324,7 @@ trait DocumentsListTrait
         // projection already shaped the row, the schema would only decorate it.
         $raw = $this->isRawRead( $init ) ;
 
-        $rows = $this->getDocuments( $query , $bindVars , $this->cursorOptions( $init , [ CursorField::FULL_COUNT => (bool) $limit ] ) , raw: $raw , context: $init ) ;
+        $rows = $this->getDocuments( $query , $bindVars , $this->cursorOptions( $init , [ CursorField::FULL_COUNT => $paged ] ) , raw: $raw , context: $init ) ;
 
         // A SUM the store computed carries the noise of an addition of floats, and
         // nothing downstream reads a grouped row : it is shed here, on the summed

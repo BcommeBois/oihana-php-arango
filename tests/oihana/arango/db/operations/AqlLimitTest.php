@@ -66,4 +66,30 @@ final class AqlLimitTest extends TestCase
         $this->assertSame('LIMIT @limit', $result);
         $this->assertSame(['limit' => 3 ], $binds);
     }
+
+    /**
+     * AQL has no offset alone : a limit no result reaches stands for none.
+     *
+     * @throws BindException
+     */
+    public function testAnOffsetWithoutALimitSkipsAndReturnsTheRest() :void
+    {
+        $this->assertSame( 'LIMIT 5, 9223372036854775807' , aqlLimit( 0  , 5 ) ) ;
+        $this->assertSame( 'LIMIT 5, 9223372036854775807' , aqlLimit( -1 , 5 ) ) ;
+
+        $binds = [] ;
+        $this->assertSame( 'LIMIT @offset, @limit' , aqlLimit( 0 , 5 , $binds ) ) ;
+        $this->assertSame( [ 'limit' => PHP_INT_MAX , 'offset' => 5 ] , $binds ) ;
+    }
+
+    /**
+     * It used to drop the limit with it, and the query returned everything.
+     *
+     * @throws BindException
+     */
+    public function testANegativeOffsetSkipsNothingAndKeepsTheLimit() :void
+    {
+        $this->assertSame( 'LIMIT 10' , aqlLimit( 10 , -1 ) ) ;
+        $this->assertSame( ''         , aqlLimit( 0  , -1 ) ) ;
+    }
 }

@@ -102,7 +102,7 @@ trait DocumentsStreamTrait
      *
      * - **`offset`** (`int`, optional)
      *   Number of documents to skip before returning results.
-     *   Useful for pagination when combined with `limit`.
+     *   Without a `limit`, all those that follow are returned. Less than `0` skips none.
      *   Default: `0`
      *
      * **Filtering:**
@@ -169,7 +169,7 @@ trait DocumentsStreamTrait
      *   The cursor options sent to the server, see {@see Arango::CURSOR_OPTIONS}. A
      *   `batchSize` smaller than the result is what bounds the rows held in memory ; a
      *   `ttl` shorter than the work done between two batches kills the cursor. `stream`
-     *   is refused with a `limit`.
+     *   is refused with a `limit` or an `offset`.
      * - **`profile`** (`bool|int`, optional)
      *   Runs the query profiled, see {@see Arango::PROFILE}. The profile — like
      *   `foundRows()` — is read after the loop ; ⚠ a query run inside the loop takes the
@@ -211,7 +211,7 @@ trait DocumentsStreamTrait
     public function stream( array $init = [] ) :Generator
     {
         $bindVars = $this->prepareBindVars( $init ) ;
-        $limit    = $init[ Arango::LIMIT ] ?? 0 ;
+        $paged    = (bool) ( $init[ Arango::LIMIT ] ?? 0 ) || ( $init[ Arango::OFFSET ] ?? 0 ) > 0 ; // the total is asked for
         $query    = $this->buildListQuery( $init , $bindVars ) ;
 
         // Same query, same reasons as list(): a grouped row is not a document, and a
@@ -224,7 +224,7 @@ trait DocumentsStreamTrait
         (
             $query ,
             $bindVars ,
-            $this->cursorOptions( $init , [ CursorField::FULL_COUNT => (bool) $limit ] ) ,
+            $this->cursorOptions( $init , [ CursorField::FULL_COUNT => $paged ] ) ,
             raw: $raw ,
             context: $init
         ) ;

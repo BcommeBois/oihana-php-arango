@@ -795,6 +795,17 @@ They were left out in silence, and the call answered every document.
 Look for `Arango::FACETS => '…'` and for facets read with `json_decode( $json )` : give an array, `json_decode( $json , true )`. `null` and an
 empty array still choose nothing, and `?facets=` in a URL does not change.
 
+#### 78. `Arango::OFFSET` skips without a limit
+
+`Arango::OFFSET` given without `Arango::LIMIT`, or with a limit of `0`, was left out in silence : the read returned every document. It now returns those
+that follow. This holds for `list()`, `stream()`, `getVertices()` and its shortcuts, `aqlLimit()`, and `?limit=0&offset=20` in a URL.
+
+Look for the calls that give an offset and no limit : take the offset out to keep every document. Beside it :
+
+- a negative offset skips nothing, and keeps the limit. It used to drop the limit, and every document was read ;
+- `foundRows()`, and the `total` of a list served over HTTP, count every document when an offset is given alone ;
+- the cursor option `stream` is refused with an offset alone, as it is with a limit.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

@@ -137,13 +137,13 @@ To see how the database runs a list, without running it, see [`explainList()`](.
 ### The pitfalls
 
 - **Without `Arango::LIMIT`, everything is read.** The whole list goes into memory. For a large collection, use [`stream()`](#stream--read-the-documents-one-by-one).
-- **`Arango::OFFSET` without `Arango::LIMIT` is ignored.** The whole collection is returned, from the start.
+- **`Arango::OFFSET` without `Arango::LIMIT` returns all that follows.** With `Arango::OFFSET => 1`, you receive Bob and Zoé. Think of the limit: on a large collection, what follows is large too. A negative number skips nothing.
 - **An unknown sort throws no error**, while an unknown filter or facet throws one.
 - **An array in `Arango::SORT` is written as it stands in the query.** The model does not check it: never put a value received from a client in it. Give a text.
 
 ## `foundRows()` — the total of a list in pages
 
-`foundRows()` says how many documents the last list would have returned without its limit.
+`foundRows()` says how many documents the last list would have returned without its limit and its offset.
 
 **The situation.** Two users are displayed per page, and we want to write "3 results".
 
@@ -161,7 +161,8 @@ No other query is sent: the database counted while it was reading the page.
 |---|---|
 | `list( [ LIMIT => 2 ] )` | `3` |
 | `list( [ LIMIT => 2 , OFFSET => 20 ] )`, an empty page | `3` |
-| `list()`, without a limit | `0`: use `count()` on the returned array |
+| `list( [ OFFSET => 1 ] )`, without a limit | `3` |
+| `list()`, without a limit nor an offset | `0`: use `count()` on the returned array |
 | `list( [ LIMIT => 2 ] )`, then `get()` or `count()` on the same model | `0` |
 
 **The pitfall.** Read the total **right after** the list. Any other query of the same model, read or write, puts it back to zero. The queries of another model do not change it.
@@ -666,7 +667,7 @@ The server **says nothing** about an option it does not know, nor about a value 
 | `fullCount` | the read decides it: it feeds [`foundRows()`](#foundrows--the-total-of-a-list-in-pages) |
 | `profile` | it goes through [`Arango::PROFILE`](../db/explain-and-profiling.md) |
 | `count` | no read of the model returns the count of the cursor |
-| `stream: true` with `Arango::LIMIT` (`list()`, `stream()`) | in streaming mode, the server does not count beyond the limit: `foundRows()` would return `0` |
+| `stream: true` with `Arango::LIMIT` or `Arango::OFFSET` (`list()`, `stream()`) | in streaming mode, the server does not count the documents left out: `foundRows()` would return `0` |
 
 ### The pitfalls
 

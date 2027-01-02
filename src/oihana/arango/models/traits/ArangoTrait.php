@@ -225,7 +225,7 @@ trait ArangoTrait
     }
 
     /**
-     * For a SELECT with a LIMIT clause, returns the number of rows that would be returned were there no LIMIT clause.
+     * For a read with a limit or an offset, returns the number of rows that would be returned without them.
      *
      * The count belongs to the last read of **this** model, not to the last query of
      * the shared connection : the queries the `alter()` of a list runs through other
@@ -336,12 +336,12 @@ trait ArangoTrait
         }
 
         // A streaming cursor answers fullCount: null, even once drained — the total of
-        // a limited read would come back 0 without a word.
+        // a limited read, or of one that skips rows, would come back 0 without a word.
         if ( ( $options[ CursorField::STREAM ] ?? false ) === true && ( $options[ CursorField::FULL_COUNT ] ?? false ) === true )
         {
             throw new ValidationException
             (
-                'The cursor option "stream" is refused on a limited read: a streaming cursor does not count the rows beyond the LIMIT, so the total would read 0.'
+                'The cursor option "stream" is refused on a limited read, by a LIMIT or an OFFSET: a streaming cursor does not count the rows left out, so the total would read 0.'
             ) ;
         }
 

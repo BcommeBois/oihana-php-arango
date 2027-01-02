@@ -14,7 +14,7 @@ use oihana\exceptions\ValidationException;
  * the server says nothing — an option it does not know and a value of the wrong type both
  * run as if absent (measured on ArangoDB 3.12). A few names are refused with their reason :
  * `query` / `bindVars` would replace the query the model builds, guards included ;
- * `fullCount` is decided by the read from its `LIMIT` ; `profile` goes through
+ * `fullCount` is decided by the read from its `LIMIT` and its `OFFSET` ; `profile` goes through
  * `Arango::PROFILE` ; `count` is handed back by no read.
  *
  * @param int|string $name  The option name.

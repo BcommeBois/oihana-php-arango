@@ -65,6 +65,26 @@ final class ArangoTraitCursorOptionsTest extends TestCase
         $this->assertSame( [ CursorField::FULL_COUNT => true ] , $model->lastOptions ) ;
     }
 
+    /**
+     * A read that skips rows has a total of its own, as a limited one : foundRows() reads it.
+     */
+    public function testAnOffsetAloneAsksForTheTotal() :void
+    {
+        $model = self::model() ;
+
+        $model->list( [ Arango::OFFSET => 5 ] ) ;
+        $this->assertSame( [ CursorField::FULL_COUNT => true ] , $model->lastOptions ) ;
+
+        iterator_to_array( $model->stream( [ Arango::OFFSET => 5 ] ) ) ;
+        $this->assertSame( [ CursorField::FULL_COUNT => true ] , $model->lastOptions ) ;
+
+        foreach ( [ 0 , -1 , null ] as $none )
+        {
+            $model->list( [ Arango::OFFSET => $none ] ) ;
+            $this->assertSame( [ CursorField::FULL_COUNT => false ] , $model->lastOptions ) ;
+        }
+    }
+
     // ---- forwarding -------------------------------------------------------------
 
     public static function reads() :array
@@ -178,6 +198,14 @@ final class ArangoTraitCursorOptionsTest extends TestCase
         $this->expectExceptionMessage( 'The cursor option "stream" is refused on a limited read' ) ;
 
         self::model()->list( [ Arango::LIMIT => 10 , Arango::CURSOR_OPTIONS => [ CursorField::STREAM => true ] ] ) ;
+    }
+
+    public function testAStreamingCursorIsRefusedOnAListThatSkipsRows() :void
+    {
+        $this->expectException( ValidationException::class ) ;
+        $this->expectExceptionMessage( 'The cursor option "stream" is refused on a limited read, by a LIMIT or an OFFSET' ) ;
+
+        self::model()->list( [ Arango::OFFSET => 10 , Arango::CURSOR_OPTIONS => [ CursorField::STREAM => true ] ] ) ;
     }
 
     /**

@@ -197,6 +197,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-02** — **`Arango::OFFSET` skips documents without a limit.** Given alone, or with a limit of `0`, it was left out in silence : `list()`,
+  `stream()`, `getVertices()` and `?limit=0&offset=20` returned everything from the start. They now return what follows, and `foundRows()` and the
+  `total` of a list served over HTTP still count every document. A negative offset given in PHP dropped the limit as well, and the whole collection was
+  read : it now skips nothing. See `UPGRADING.md`, point 78. Documented in `wiki/{fr,en}/models/reading.md` and `wiki/{fr,en}/aql/aql-operations.md`.
 - **2027-01-02** — **Facets that are not an array are refused.** Given as a JSON text, an object, a number or a boolean in a call written in PHP,
   `Arango::FACETS` was left out in silence : `list()`, `stream()`, `count()`, `last()`, `bounds()` and `facetCounts()` answered for every document. They
   now throw a `RequestValidationException`, of code `400`, as they do for `Arango::FILTER`. `null` and an empty array still choose nothing, and

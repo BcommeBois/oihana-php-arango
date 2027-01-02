@@ -150,6 +150,21 @@ class DocumentsControllerReadTest extends ControllerTestCase
         $this->assertStringContainsString( 'LIMIT 10' , $model->lastQuery ) ;
     }
 
+    public function testListWithAnOffsetAloneUsesFoundRows() :void
+    {
+        $model = new MockDocuments( 'users' ) ;
+        $model->documentsResult = [ (object) [ '_key' => '1' ] ] ;
+        $model->foundRowsResult = 99 ;
+
+        $request = $this->makeRequest( [ 'limit' => '0' , 'offset' => '98' ] ) ;
+        $result  = $this->makeDocumentsController( $model )->list( $request , $this->makeResponse() , [] ) ;
+        $payload = json_decode( (string) $result->getBody() , true ) ;
+
+        $this->assertCount( 1 , $payload[ Output::RESULT ] ) ;
+        $this->assertSame( 99 , $payload[ Output::TOTAL ] ) ; // the full count, not what follows the offset
+        $this->assertStringContainsString( 'LIMIT 98, ' , $model->lastQuery ) ;
+    }
+
     public function testListTotalSurvivesAHookThatQueriesTheModel() :void
     {
         // The full count belongs to the cursor of the LAST query the connection ran:

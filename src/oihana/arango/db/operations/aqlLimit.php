@@ -39,6 +39,10 @@ use function oihana\arango\db\binds\aqlBind;
  * echo aqlLimit(10, 5);
  * // LIMIT 5, 10
  *
+ * // Offset without a limit : the rest of the results
+ * echo aqlLimit(0, 5);
+ * // LIMIT 5, 9223372036854775807
+ *
  * // Limit with bound parameters
  * $binds = [];
  * echo aqlLimit(10, 5, $binds);
@@ -46,11 +50,11 @@ use function oihana\arango\db\binds\aqlBind;
  * // $binds = [ 'limit' => 10 , 'offset' => 5 ]
  * ```
  *
- * @param int $limit  Maximum number of results to return. Must be > 0 to generate a clause.
- * @param int $offset Number of results to skip before starting to return results (default 0).
+ * @param int $limit  Maximum number of results to return. `0`, or less, sets no limit.
+ * @param int $offset Number of results to skip before starting to return results (default 0). Less than `0` skips none.
  * @param array|null $binds Optional reference to a binds array for parameterized queries.
  *
- * @return string AQL LIMIT clause string, or empty string if $limit <= 0.
+ * @return string AQL LIMIT clause string, or empty string when there is neither a limit nor an offset.
  *
  * @throws BindException If parameter binding fails.
  *
@@ -66,9 +70,16 @@ function aqlLimit
 )
 :string
 {
-    if ( $limit <= 0 || $offset < 0 )
+    $offset = max( 0 , $offset ) ;
+
+    if ( $limit <= 0 )
     {
-        return Char::EMPTY ;
+        if ( $offset === 0 )
+        {
+            return Char::EMPTY ;
+        }
+
+        $limit = PHP_INT_MAX ; // AQL has no offset alone : a limit no result reaches stands for none.
     }
 
     if( is_array( $binds ) )

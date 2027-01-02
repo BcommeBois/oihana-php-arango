@@ -330,11 +330,12 @@ aqlDesc( 'created', 'doc' ) ;  // "doc.created DESC"
 function aqlLimit( int $limit , int $offset = 0 , ?array &$binds = null ) : string
 ```
 
-Builds the `LIMIT <count>` clause (from the start) or `LIMIT <offset>, <count>` (with offset). The limit comes first, the offset second. A limit of `0` writes no clause: the query returns everything.
+Builds the `LIMIT <count>` clause (from the start) or `LIMIT <offset>, <count>` (with offset). The limit comes first, the offset second. A limit of `0` writes no clause: the query returns everything. With an offset, it returns all that follows; AQL then asks for a limit, and the largest possible one is written. A negative offset counts as `0`.
 
 ```php
 aqlLimit( 50       ) ;  // "LIMIT 50"
 aqlLimit( 50 , 100 ) ;  // "LIMIT 100, 50"
+aqlLimit( 0  , 100 ) ;  // "LIMIT 100, 9223372036854775807"
 ```
 
 Official docs: [`LIMIT`](https://docs.arangodb.com/stable/aql/high-level-operations/limit/).

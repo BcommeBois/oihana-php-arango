@@ -134,7 +134,8 @@ trait DocumentsControllerListTrait
                 // here, before the hook, so a hook that queries the same model again
                 // cannot overwrite it. The unpaginated total stays
                 // after the hook, which may still remove documents from the page.
-                $foundRows = $limit > 0 && $isDocuments ? $this->model->foundRows() : null ;
+                $paged     = $limit > 0 || ( $modelInit[ Arango::OFFSET ] ?? 0 ) > 0 ;
+                $foundRows = $paged && $isDocuments ? $this->model->foundRows() : null ;
 
                 $this->afterModelCall( $request , $modelInit , $documents ) ;
 
