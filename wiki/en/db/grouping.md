@@ -175,7 +175,7 @@ $model->list([ Arango::GROUP => [ Group::BY => 'year' , Group::AGG => [ 'total' 
 
 ## Dotted fields and naming
 
-A nested field becomes an underscore variable (a valid AQL identifier). That is the name `Arango::GROUPABLE` declares, here `[ 'address_city' => 'address.city' ]`:
+A nested field becomes an underscore variable (a valid AQL identifier). That is the name `Arango::GROUPABLE` declares, here `[ 'address_city' => 'address.city' ]`, or simply `[ 'address.city' ]`:
 
 ```php
 $model->list([ Arango::GROUP => [ Group::BY => 'address.city' ] ]) ;
@@ -228,19 +228,34 @@ A grouping field becomes `doc.<field>` *literally*. Every field of the `Group` l
 
 ### Restricting groupable fields
 
-Optionally define a `groupable` whitelist/mapping on the model (like `sortable`): `url-key → real field`. Only whitelisted keys are groupable, and the public key is decoupled from the internal field. It is declared in the model `$init`, like every other option:
+**The situation.** A client may group the articles by category, by city and by author, and by nothing else. The model declares these fields:
 
 ```php
 $articles = new Documents( $container ,
 [
     Arango::COLLECTION => 'articles' ,
-    Arango::GROUPABLE  => [ 'cat' => 'category' , 'year' => 'created' ] ,
+    Arango::GROUPABLE  => [ 'category' , 'address.city' , 'author' => 'createdBy' ] ,
 ]) ;
-// ?groupBy=cat       → COLLECT cat = doc.category ...
-// ?groupBy=secret    → refused, error 400
+// ?groupBy=category      → COLLECT category = doc.category ...
+// ?groupBy=address.city  → COLLECT address_city = doc.address.city ...
+// ?groupBy=author        → COLLECT author = doc.createdBy ...
+// ?groupBy=secret        → refused, error 400
 ```
 
-When `groupable` is `null` (default), grouping is **fail-closed**: nothing is groupable, and every request to group by a field is refused (see *Permission* below).
+An entry is written in three ways, which can be mixed:
+
+| What is written | The name in the request | The field read |
+|---|---|---|
+| `'category'` | `category` | `category` |
+| `'address.city'` | `address.city` or `address_city` | `address.city` |
+| `'author' => 'createdBy'`, or `[ 'author' => 'createdBy' ]` in a list | `author` | `createdBy` |
+
+- **A field alone keeps its name.** `[ 'category' ]` and `[ 'category' => 'category' ]` say the same thing.
+- **A path alone trades its dots for `_`.** The result therefore carries the key `address_city`.
+- **The name hides the field.** With `'author' => 'createdBy'`, the client asks for `author` and never sees `createdBy`.
+- **A [field of a related document](#grouping-through-a-relation) needs a name**: it is not written alone in a list.
+
+Without `Arango::GROUPABLE`, nothing is groupable, and every request to group by a field is refused (see *Permission* below).
 
 #### An undeclared field is refused
 

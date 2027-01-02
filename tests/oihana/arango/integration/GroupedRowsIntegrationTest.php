@@ -120,6 +120,33 @@ class GroupedRowsIntegrationTest extends IntegrationTestCase
     }
 
     /**
+     * A plain list names each field after itself, and a path after the variable it gives.
+     */
+    public function testAPlainListOfDimensionsGroupsLikeAMap() :void
+    {
+        $rows = static fn( Documents $model , string $by ) :array => array_map
+        (
+            static fn( object $row ) :array => (array) $row ,
+            $model->list( [ Arango::GROUP => [ Group::BY => $by , Group::COUNT => true , Group::SORT => '-count' ] ] )
+        ) ;
+
+        $list = $this->model( [ Arango::GROUPABLE => [ 'year' , 'speed.value' ] ] ) ;
+        $map  = $this->model( [ Arango::GROUPABLE => [ 'year' => 'year' , 'speed_value' => 'speed.value' ] ] ) ;
+
+        $this->assertSame( [ [ 'year' => 2023 , 'count' => 2 ] , [ 'year' => 2024 , 'count' => 1 ] ] , $rows( $list , 'year' ) ) ;
+        $this->assertEqualsCanonicalizing( [ 20.5 , 50 , 100.5 ] , array_column( $rows( $list , 'speed.value' ) , 'speed_value' ) ) ;
+
+        foreach ( [ 'year' , 'speed.value' , 'year,speed.value' ] as $by )
+        {
+            $this->assertEqualsCanonicalizing( $rows( $map , $by ) , $rows( $list , $by ) ) ;
+        }
+
+        // The position of a field in the list is not a name.
+        $this->expectException( RequestValidationException::class ) ;
+        $list->list( [ Arango::GROUP => [ Group::BY => '0' ] ] ) ;
+    }
+
+    /**
      * 🚨 The half nobody had seen. When an aggregate is named after a **typed**
      * property of the schema, it was not dropped — it was **coerced**: a sum of
      * `10` reaching `Thing::$active` (`?bool`) came back as `true`, and a sum of

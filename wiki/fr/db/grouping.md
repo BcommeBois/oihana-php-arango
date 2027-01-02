@@ -175,7 +175,7 @@ $model->list([ Arango::GROUP => [ Group::BY => 'year' , Group::AGG => [ 'total' 
 
 ## Champs à points et nommage
 
-Un champ imbriqué devient une variable à underscore (identifiant AQL valide). C'est ce nom que `Arango::GROUPABLE` déclare, ici `[ 'address_city' => 'address.city' ]` :
+Un champ imbriqué devient une variable à underscore (identifiant AQL valide). C'est ce nom que `Arango::GROUPABLE` déclare, ici `[ 'address_city' => 'address.city' ]`, ou simplement `[ 'address.city' ]` :
 
 ```php
 $model->list([ Arango::GROUP => [ Group::BY => 'address.city' ] ]) ;
@@ -228,19 +228,34 @@ Un champ de regroupement devient `doc.<champ>` *littéralement*. Tous les champs
 
 ### Restreindre les champs groupables
 
-En option, définir une whitelist/mapping `groupable` sur le modèle (comme `sortable`) : `clé-URL → champ réel`. Seules les clés whitelistées sont groupables, et la clé publique est découplée du champ interne. Elle se déclare dans le `$init` du modèle, comme tous les autres réglages :
+**La situation.** Un client peut regrouper les articles par catégorie, par ville et par auteur, et par rien d'autre. Le modèle déclare ces champs :
 
 ```php
 $articles = new Documents( $container ,
 [
     Arango::COLLECTION => 'articles' ,
-    Arango::GROUPABLE  => [ 'cat' => 'category' , 'year' => 'created' ] ,
+    Arango::GROUPABLE  => [ 'category' , 'address.city' , 'author' => 'createdBy' ] ,
 ]) ;
-// ?groupBy=cat       → COLLECT cat = doc.category ...
-// ?groupBy=secret    → refusé, erreur 400
+// ?groupBy=category      → COLLECT category = doc.category ...
+// ?groupBy=address.city  → COLLECT address_city = doc.address.city ...
+// ?groupBy=author        → COLLECT author = doc.createdBy ...
+// ?groupBy=secret        → refusé, erreur 400
 ```
 
-Quand `groupable` est `null` (défaut), le regroupement est **fail-closed** : rien n'est groupable, et toute demande de regroupement par un champ est refusée (voir *Permission* ci-dessous).
+Une entrée s'écrit de trois façons, que l'on peut mélanger :
+
+| Ce qu'on écrit | Le nom dans la requête | Le champ lu |
+|---|---|---|
+| `'category'` | `category` | `category` |
+| `'address.city'` | `address.city` ou `address_city` | `address.city` |
+| `'author' => 'createdBy'`, ou `[ 'author' => 'createdBy' ]` dans une liste | `author` | `createdBy` |
+
+- **Un champ seul garde son nom.** `[ 'category' ]` et `[ 'category' => 'category' ]` disent la même chose.
+- **Un chemin seul échange ses points contre des `_`.** Le résultat porte donc la clé `address_city`.
+- **Le nom cache le champ.** Avec `'author' => 'createdBy'`, le client demande `author` et ne voit jamais `createdBy`.
+- **Un [champ d'un document relié](#grouper-à-travers-une-relation) demande un nom** : il ne s'écrit pas seul dans une liste.
+
+Sans `Arango::GROUPABLE`, rien n'est groupable, et toute demande de regroupement par un champ est refusée (voir *Permission* ci-dessous).
 
 #### Un champ non déclaré est refusé
 

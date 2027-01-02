@@ -123,6 +123,7 @@ trait GroupTrait
 
     /**
      * Optional whitelist/mapping of groupable dimensions: `urlKey => fieldPath`.
+     * A plain list of fields is accepted too, see {@see GroupTrait::initializeGroupable()}.
      *
      * When set, only whitelisted {@see Group::BY} keys are allowed and each
      * resolves to its real field path (decoupling the public group key from the
@@ -140,13 +141,34 @@ trait GroupTrait
     /**
      * Initializes the {@see GroupTrait::$groupable} whitelist from the model options.
      *
+     * The whitelist is normalised through {@see normalizeSortable()}, so the three
+     * `sortable` notations are accepted and may be mixed. One name differs : a path
+     * given alone takes the name {@see GroupTrait::normalizeGroupFields()} gives it in
+     * a request, `address.city` → `address_city`, since a dimension is an AQL variable.
+     *
      * @param array $init The model options (`Arango::GROUPABLE`).
      *
      * @return static
+     *
+     * @example
+     * ```php
+     * $this->initializeGroupable( [ Arango::GROUPABLE => [ 'category' , 'address.city' , [ 'year' => 'created' ] ] ] ) ;
+     * // [ 'category' => 'category' , 'address_city' => 'address.city' , 'year' => 'created' ]
+     * ```
      */
     public function initializeGroupable( array $init = [] ) :static
     {
-        $this->groupable = $init[ Arango::GROUPABLE ] ?? $this->groupable ;
+        $groupable = $init[ Arango::GROUPABLE ] ?? $this->groupable ;
+
+        foreach ( $groupable ?? [] as $key => $field )
+        {
+            if ( is_int( $key ) && is_string( $field ) )
+            {
+                $groupable[ $key ] = [ $this->groupVariable( $field ) => $field ] ;
+            }
+        }
+
+        $this->groupable = normalizeSortable( $groupable ) ;
         return $this ;
     }
 
@@ -737,6 +759,14 @@ trait GroupTrait
     }
 
     /**
+     * Names the variable of a dimension given by its field alone : `address.city` → `address_city`.
+     */
+    private function groupVariable( string $field ) :string
+    {
+        return str_replace( Char::DOT , Char::UNDERLINE , $field ) ;
+    }
+
+    /**
      * Normalizes an aggregate definition into a `[ code, field ]` pair.
      *
      * Accepts `'sum:amount'` (string), `['sum','amount']` (list) or
@@ -797,7 +827,7 @@ trait GroupTrait
 
             // List/CSV entries are keyed by position → derive the variable name
             // from the field (dots become underscores for a valid identifier).
-            $name = is_int( $var ) ? str_replace( Char::DOT , Char::UNDERLINE , $field ) : $var ;
+            $name = is_int( $var ) ? $this->groupVariable( $field ) : $var ;
 
             $fields[ $name ] = $field ;
         }

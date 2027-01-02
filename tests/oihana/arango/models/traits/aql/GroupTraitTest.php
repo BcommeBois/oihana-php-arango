@@ -119,6 +119,81 @@ class GroupTraitTest extends TestCase
         $this->assertSame( [ 'cat' => 'category' ] , $stub->groupable ) ;
     }
 
+    #[DataProvider( 'provideGroupableNotations' )]
+    public function testInitializeGroupableNormalisesTheThreeNotations( array $declared , array $expected ) :void
+    {
+        $this->assertSame( $expected , $this->stub()->initializeGroupable( [ Arango::GROUPABLE => $declared ] )->groupable ) ;
+
+        // The default of a class is read the same way, and a second reading changes nothing.
+        $stub = $this->stub( $declared )->initializeGroupable() ;
+
+        $this->assertSame( $expected , $stub->groupable ) ;
+        $this->assertSame( $expected , $stub->initializeGroupable()->groupable ) ;
+    }
+
+    public static function provideGroupableNotations() :array
+    {
+        $author = [ AQL::EDGE => 'author' , Field::PATH => 'name' ] ;
+
+        return
+        [
+            'nothing'                 => [ []                                         , []                                                         ] ,
+            'a list'                  => [ [ 'category' , 'year' ]                    , [ 'category' => 'category' , 'year' => 'year' ]            ] ,
+            'a path in a list'        => [ [ 'address.city' ]                         , [ 'address_city' => 'address.city' ]                       ] ,
+            'an alias in a list'      => [ [ 'category' , [ 'year' => 'created' ] ]   , [ 'category' => 'category' , 'year' => 'created' ]         ] ,
+            'a list and a map'        => [ [ 'category' , 'year' => 'created' ]       , [ 'category' => 'category' , 'year' => 'created' ]         ] ,
+            'a relation beside it'    => [ [ 'category' , 'author' => $author ]       , [ 'category' => 'category' , 'author' => $author ]         ] ,
+            'a map is left as it is'  => [ [ 'cat' => 'category' , 'a_b' => 'a.b' ]   , [ 'cat' => 'category' , 'a_b' => 'a.b' ]                   ] ,
+        ];
+    }
+
+    /**
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    public function testAPlainListDeclaresTheFieldsAndNothingElse() :void
+    {
+        $stub = $this->stub()->initializeGroupable( [ Arango::GROUPABLE => [ 'category' , 'address.city' ] ] ) ;
+
+        $this->assertSame
+        (
+            'COLLECT category = doc.category, address_city = doc.address.city' ,
+            aqlCollect( $stub->prepareCollect( [ Arango::GROUP => [ Group::BY => 'category,address.city' ] ] ) )
+        ) ;
+
+        foreach ( [ '0' , 'address' , 'color' ] as $key ) // the position of a field is not a name
+        {
+            try
+            {
+                $stub->prepareCollect( [ Arango::GROUP => [ Group::BY => $key ] ] ) ;
+                $this->fail( sprintf( 'The key "%s" was accepted.' , $key ) ) ;
+            }
+            catch ( RequestValidationException $exception )
+            {
+                $this->assertSame( sprintf( 'The group key "%s" is not groupable.' , $key ) , $exception->getMessage() ) ;
+            }
+        }
+    }
+
+    /**
+     * @throws UnsupportedOperationException
+     * @throws ValidationException
+     */
+    public function testAFieldOfAPlainListStaysClosedByItsPermission() :void
+    {
+        $stub         = $this->stub()->initializeGroupable( [ Arango::GROUPABLE => [ 'category' , 'salary' ] ] ) ;
+        $stub->fields = [ 'category' => true , 'salary' => [ Field::REQUIRES => 'hr:read' ] ] ;
+        $group        = [ Group::BY => 'category,salary' ] ;
+
+        $collect = static fn( bool $allowed ) :string => aqlCollect( $stub->prepareCollect
+        (
+            [ Arango::GROUP => $group , Arango::AUTHORIZER => static fn() :bool => $allowed ]
+        )) ;
+
+        $this->assertSame( 'COLLECT category = doc.category' , $collect( false ) ) ;
+        $this->assertSame( 'COLLECT category = doc.category, salary = doc.salary' , $collect( true ) ) ;
+    }
+
     public function testNoGroupNorCollectReturnsEmptySpec() :void
     {
         $this->assertSame( [] , $this->stub()->prepareCollect( [] ) ) ;

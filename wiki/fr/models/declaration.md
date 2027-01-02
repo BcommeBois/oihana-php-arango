@@ -224,7 +224,7 @@ Seules `AQL::COLLECTION` et `AQL::DATABASE` sont nécessaires. Toutes les clés 
 | `Search::ACROSS`, `Search::ACCENT` | `true` ou `false` | Chercher chaque mot dans n'importe quel champ, et ne pas tenir compte des accents : voir [Chercher sans les accents](../db/search/README.md#chercher-un-mot-dans-chaque-champ-sans-les-accents-searchacross-searchaccent). |
 | `AQL::VIEW` | un tableau | Une View ArangoSearch, pour classer les résultats par pertinence : voir [Recherche View](../db/search/overview.md#déclaration-du-modèle). |
 | `AQL::BOUNDS` | une liste, ou nom => définition | Les champs dont `bounds()` donne la plus petite et la plus grande valeur : voir [Bornes](../db/bounds.md#déclaration-côté-modèle). |
-| `AQL::GROUPABLE` | nom => attribut | Les champs de `?groupBy=` : voir [Regroupement](../db/grouping.md#restreindre-les-champs-groupables). |
+| `AQL::GROUPABLE` | une liste, ou nom => attribut | Les champs de `?groupBy=` : voir [Regroupement](../db/grouping.md#restreindre-les-champs-groupables). |
 | `AQL::AGGREGATABLE` | une liste, ou nom => attribut | Les champs qu'un groupe peut additionner ou comparer : voir [Les champs agrégeables](../db/grouping.md#restreindre-les-champs-agrégeables). |
 | `AQL::AGGREGATABLE_POLICY` | une valeur d'`AggregatablePolicy` | Ce qui arrive à un champ non déclaré : accepté, écarté (par défaut) ou refusé. Même section. |
 | `Arango::ACTIVABLE` | `true` ou `false` | Autorise l'option `Arango::ACTIVE`, qui ne garde que les documents actifs, ou que les inactifs : voir [Les documents actifs](reading.md#les-documents-actifs--arangoactive). |
@@ -525,11 +525,10 @@ note the model has the key "filter", which it does not read
 | `AQL::FIELDS => [ 'name' ]` | Requête fausse, refusée par le serveur : il faut « nom => traitement ». |
 | `AQL::FILTERS => [ 'city' ]` | `city` n'est pas reconnu, le filtre est refusé, erreur 400 : il faut « nom => type ». |
 | `AQL::FACETS => [ 'city' ]` | La facette n'est pas reconnue, erreur 400 : il faut « nom => définition ». |
-| `AQL::GROUPABLE => [ 'city' ]` | `city` n'est pas reconnu, le regroupement est refusé, erreur 400 : il faut `[ 'city' => 'city' ]`. |
 | `AQL::FILTERS => 'city'`, une chaîne au lieu d'un tableau | Erreur PHP dès la construction. De même pour `AQL::SORTABLE` et `AQL::CONDITIONS`. |
 | `AQL::SCHEMA` avec une classe qui n'existe pas | Chaque document est un `stdClass`. `doctor` le signale, et échoue. |
 
-`AQL::SORTABLE`, `AQL::SEARCHABLE`, `AQL::BOUNDS` et `AQL::AGGREGATABLE` acceptent, elles, une simple liste de noms.
+`AQL::SORTABLE`, `AQL::GROUPABLE`, `AQL::SEARCHABLE`, `AQL::BOUNDS` et `AQL::AGGREGATABLE` acceptent, elles, une simple liste de noms.
 
 ## Voir aussi
 

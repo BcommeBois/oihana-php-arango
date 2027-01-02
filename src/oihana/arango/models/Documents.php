@@ -101,7 +101,7 @@ class Documents implements ArangoDocumentsModel
      *   <li>'facets'     - The facet definitions to register</li>
      *   <li>'fields'     - The optional fields definitions to returns in the get/list methods.</li>
      *   <li>'filters'    - The filter definitions to register</li>
-     *   <li>'groupable'  - The optional whitelist/mapping (`urlKey => fieldPath`) of groupable dimensions for `?groupBy=` / `?group=`.</li>
+     *   <li>'groupable'  - The optional whitelist/mapping (`urlKey => fieldPath`, or a plain list of fields) of groupable dimensions for `?groupBy=` / `?group=`.</li>
      *   <li>'indexes'    - The definition of the indexes to auto-register when the collection is created (if not exist)</li>
      *   <li>'invalidates'- The container ids of the {@see \oihana\interfaces\Invalidable} services this collection feeds, invalidated on every write.</li>
      *   <li>'joins'      - The joins definitions to register</li>

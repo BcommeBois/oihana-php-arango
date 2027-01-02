@@ -97,7 +97,7 @@ class AQL
 
     /**
      * The 'groupable' parameter — the optional whitelist/mapping of groupable
-     * dimensions (`urlKey => fieldPath`) consumed by {@see GroupTrait::$groupable}.
+     * dimensions (`urlKey => fieldPath`, or a plain list of fields) consumed by {@see GroupTrait::$groupable}.
      */
     public const string GROUPABLE = 'groupable' ;
 

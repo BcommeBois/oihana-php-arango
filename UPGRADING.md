@@ -66,7 +66,9 @@ AQL::GROUPABLE => [ 'category' => 'category' , 'year' => 'created' ] , // name i
 ```
 
 - one undeclared field refuses the whole request, even beside a declared one ;
-- a plain list, `[ 'category' ]`, declares nothing : write `[ 'category' => 'category' ]` ;
+- a plain list is accepted : `[ 'category' ]` says the same as `[ 'category' => 'category' ]`, and `[ 'address.city' ]` the same as
+  `[ 'address_city' => 'address.city' ]` ;
+- a list written before this version opened nothing, and now opens its fields : read those you have ;
 - a declared field closed by `Field::REQUIRES` is still dropped without an error ;
 - a count or an aggregate without `by` does not change.
 

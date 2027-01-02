@@ -192,6 +192,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-02** — **`AQL::GROUPABLE` accepts a plain list, as `AQL::SORTABLE` does.** `[ 'city' ]` was read by position : it declared nothing, and
+  `?groupBy=city` answered `400`, while `?groupBy=0` was accepted and written in the query as a variable no server takes. It now says the same as
+  `[ 'city' => 'city' ]`. The three notations of `AQL::SORTABLE` can be mixed, and a path given alone takes the name a request gives it,
+  `address.city` → `address_city`. A map is read as before, and a field closed by `Field::REQUIRES` stays closed. See `UPGRADING.md`, point 5.
+  Documented in `wiki/{fr,en}/db/grouping.md` and `wiki/{fr,en}/models/declaration.md`.
 - **2027-01-01** — **`doctor` no longer takes the option `config` of a model for an unknown key.** The model reads it, and the note said that nothing
   does.
 - **2027-01-01** — **A model without a database says so.** Its first query stopped on `Call to a member function prepare() on null`. The message now

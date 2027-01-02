@@ -224,7 +224,7 @@ Only `AQL::COLLECTION` and `AQL::DATABASE` are needed. Every `AQL::*` key also e
 | `Search::ACROSS`, `Search::ACCENT` | `true` or `false` | Searches each word in any field, and ignores the accents: see [Searching without the accents](../db/search/README.md#finding-a-word-in-any-field-without-the-accents-searchacross-searchaccent). |
 | `AQL::VIEW` | an array | An ArangoSearch View, to rank the results by relevance: see [View search](../db/search/overview.md#model-declaration). |
 | `AQL::BOUNDS` | a list, or name => definition | The fields whose smallest and largest values `bounds()` gives: see [Bounds](../db/bounds.md#model-declaration). |
-| `AQL::GROUPABLE` | name => attribute | The fields of `?groupBy=`: see [Grouping](../db/grouping.md#restricting-groupable-fields). |
+| `AQL::GROUPABLE` | a list, or name => attribute | The fields of `?groupBy=`: see [Grouping](../db/grouping.md#restricting-groupable-fields). |
 | `AQL::AGGREGATABLE` | a list, or name => attribute | The fields a group may add up or compare: see [Aggregatable fields](../db/grouping.md#restricting-aggregatable-fields). |
 | `AQL::AGGREGATABLE_POLICY` | a value of `AggregatablePolicy` | What happens to an undeclared field: accepted, left out (by default) or refused. Same section. |
 | `Arango::ACTIVABLE` | `true` or `false` | Allows the `Arango::ACTIVE` option, which only keeps the active documents, or the inactive ones: see [The active documents](reading.md#the-active-documents--arangoactive). |
@@ -525,11 +525,10 @@ note the model has the key "filter", which it does not read
 | `AQL::FIELDS => [ 'name' ]` | Wrong query, refused by the server: it takes “name => treatment”. |
 | `AQL::FILTERS => [ 'city' ]` | `city` is not recognised, the filter is refused, error 400: it takes “name => type”. |
 | `AQL::FACETS => [ 'city' ]` | The facet is not recognised, error 400: it takes “name => definition”. |
-| `AQL::GROUPABLE => [ 'city' ]` | `city` is not recognised, the grouping is refused, error 400: it takes `[ 'city' => 'city' ]`. |
 | `AQL::FILTERS => 'city'`, a string instead of an array | PHP error as soon as the model is built. The same goes for `AQL::SORTABLE` and `AQL::CONDITIONS`. |
 | `AQL::SCHEMA` with a class that does not exist | Each document is a `stdClass`. `doctor` reports it, and fails. |
 
-`AQL::SORTABLE`, `AQL::SEARCHABLE`, `AQL::BOUNDS` and `AQL::AGGREGATABLE`, on the other hand, accept a plain list of names.
+`AQL::SORTABLE`, `AQL::GROUPABLE`, `AQL::SEARCHABLE`, `AQL::BOUNDS` and `AQL::AGGREGATABLE`, on the other hand, accept a plain list of names.
 
 ## See also
 
