@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **2027-01-02** — **`doctor` tells a `Field::ALTERS` that is not read.** It transforms a plain field inside the query. Beside a treatment, a relation,
+  a sub-document or a date for example, it did nothing and nothing told it, even for an `Alter::MAP`, whose function was never called. `diagnose()` and
+  the command now have a note for it, which does not fail the command, and no answer changes. The comments of `Field::ALTERS` and of `buildTreeAlter()`
+  advised this writing : they now name `AQL::ALTERS`, at the root of the model. Documented in `wiki/{fr,en}/commands/arangodb.md`,
+  `wiki/{fr,en}/projection.md`, `wiki/{fr,en}/edges-joins-projection.md` and `wiki/{fr,en}/models/declaration.md`.
 - **2027-01-01** — **`doctor` tells a real key given to a model that does not read it.** `AQL::FILTER`, the option of a call, in place of
   `AQL::FILTERS`, was told nowhere : the key exists, so nothing found it unknown. `diagnose()` and the command now have a note for it, as for
   `AQL::SORT`, or `AQL::REQUIRES`, which protects nothing on a model. The options of `Documents` and `Edges` are checked, not those of a class that

@@ -18,6 +18,7 @@ use oihana\arango\db\options\indexes\IndexOptions;
 use oihana\arango\db\options\indexes\PersistentIndexOptions;
 use oihana\arango\db\results\DiffReport;
 use oihana\arango\enums\Arango;
+use oihana\arango\enums\Field;
 use oihana\arango\enums\Filter;
 use oihana\arango\models\Documents;
 use oihana\arango\models\Edges;
@@ -204,7 +205,7 @@ class DoctorTraitTest extends TestCase
             'sortabel'   => [ 'name' => 'name' ] ,
             AQL::FILTER  => [] ,
             AQL::SORT    => 'name' ,
-            AQL::FIELDS  => [ 'cost' => [ 'requirs' => 'places:cost' , 'nam' => 'price' ] , 'owner' => Filter::EDGE ] ,
+            AQL::FIELDS  => [ 'cost' => [ 'requirs' => 'places:cost' , 'nam' => 'price' ] , 'owner' => [ Field::FILTER => Filter::EDGE , Field::ALTERS => 'upper' ] ] ,
             AQL::FILTERS => [ 'size' => 'nombre' , 'row' => [ AQL::FILTERS => [] ] ] ,
             AQL::FACETS  => [ 'kind' => [ Facet::TYPE => 'champ' ] ] ,
             AQL::JOINS   => [ 'city' => [ AQL::MODEL => 'cities' ] , 'area' => [ AQL::KEY => 'id' ] ] ,
@@ -216,6 +217,7 @@ class DoctorTraitTest extends TestCase
             $this->assertSame
             (
                 [
+                    'fields.owner has the key "alters", which the treatment "edge" does not read' ,
                     'the model has the key "sortabel", which nothing reads' ,
                     'fields.cost has the keys "requirs", "nam", which nothing reads' ,
                     'the model has the keys "filter", "sort", which it does not read' ,

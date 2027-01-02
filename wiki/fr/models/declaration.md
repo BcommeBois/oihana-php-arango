@@ -558,7 +558,7 @@ note the model has the key "filter", which it does not read
 | `AQL::REQUIRES` | `Field::REQUIRES` sur chaque champ à protéger, `AQL::REQUIRES` dans la définition d'une relation |
 
 - ⚠ **`AQL::REQUIRES` posé sur le modèle ne protège rien.** Tous les champs sont servis à tout le monde.
-- **Seules les options du modèle sont contrôlées ainsi.** Une vraie clé mal placée dans un champ, une relation ou une facette n'est pas signalée.
+- **Seules les options du modèle sont contrôlées ainsi.** Une vraie clé mal placée dans un champ, une relation ou une facette n'est pas signalée, sauf [`Field::ALTERS` à côté d'un traitement](../commands/arangodb.md#les-notes).
 - **Une classe à vous n'est pas contrôlée.** Une classe qui étend `Documents` ou `Edges` peut lire ses propres options.
 
 ### La bonne clé, avec une valeur de la mauvaise forme

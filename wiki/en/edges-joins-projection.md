@@ -300,7 +300,7 @@ AQL::EDGES =>
 
 The consumer then receives, on each document, a `descendants` field already nested as `children[]` — a single traversal plus an in-memory reshape, at any depth.
 
-> **Not in `Field::ALTERS`.** [`Field::ALTERS`](projection.md) transforms a plain field inside the query itself. On a relation, it is ignored: the list would stay flat.
+> **Not in `Field::ALTERS`.** [`Field::ALTERS`](projection.md) transforms a plain field inside the query itself. On a relation, it is ignored: the list would stay flat. [`doctor`](commands/arangodb.md#the-notes) reports it.
 
 > **Single parent per node.** `buildTree()` expects each node to reference **one** parent. With `AQL::WITH_PATH` this is guaranteed by the traversal's global vertex uniqueness. A polyhierarchy where a concept has several parents (an array-valued `broader`) is out of scope for the tree reshape — the flat list (with `?filter=` / `quant`) remains the correct surface for that.
 

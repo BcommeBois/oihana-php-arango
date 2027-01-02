@@ -558,7 +558,7 @@ note the model has the key "filter", which it does not read
 | `AQL::REQUIRES` | `Field::REQUIRES` on each field to protect, `AQL::REQUIRES` in the definition of a relation |
 
 - ⚠ **`AQL::REQUIRES` given to the model protects nothing.** Every field is served to everyone.
-- **Only the options of the model are checked this way.** A real key misplaced in a field, a relation or a facet is not reported.
+- **Only the options of the model are checked this way.** A real key misplaced in a field, a relation or a facet is not reported, except [`Field::ALTERS` beside a treatment](../commands/arangodb.md#the-notes).
 - **A class of yours is not checked.** A class that extends `Documents` or `Edges` may read its own options.
 
 ### The right key, with a value of the wrong shape

@@ -16,7 +16,11 @@ class Field
     use ConstantsTrait ;
 
     /**
-     * Post-projection transformation pipeline applied to the field's value (see the `Alter` enum).
+     * The AQL functions applied to the value of a plain field inside the query : `[ 'trim' , 'lower' ]`, the `alt` grammar of
+     * the filters.
+     *
+     * It takes no `Alter` : a PHP transformation goes in `AQL::ALTERS`, at the root of the model. Beside a treatment
+     * (`Field::FILTER` : a relation, a sub-document, a date, …), it is not read.
      */
     public const string ALTERS = 'alters' ;
 

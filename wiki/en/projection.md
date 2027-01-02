@@ -681,7 +681,7 @@ On the data `{ name: "  Jean DUPONT  ", title: "Hello World" }`, the projection 
 ### Scope and rules
 
 - **Opt-in per field**: a field without `Field::ALTERS` is projected unchanged (no change to existing behaviour).
-- **Default scalar projection only** (`key: doc.key`). On a field carrying a **typed `Field::FILTER`** (`BOOL`, `DATETIME`, `NUMBER`…) or a **structural** one (`EDGE`, `JOIN`, `MAP`, `DOCUMENT`…), `Field::ALTERS` is **ignored**: a scalar chain (`LOWER`, `TRIM`…) makes no sense on a sub-object or a type conversion. Use one **or** the other.
+- **Default scalar projection only** (`key: doc.key`). On a field carrying a **typed `Field::FILTER`** (`BOOL`, `DATETIME`, `NUMBER`…) or a **structural** one (`EDGE`, `JOIN`, `MAP`, `DOCUMENT`…), `Field::ALTERS` is **ignored**: a scalar chain (`LOWER`, `TRIM`…) makes no sense on a sub-object or a type conversion. Use one **or** the other. No error is seen, but [`doctor`](commands/arangodb.md#the-notes) reports it. To transform such a value in PHP, see [`AQL::ALTERS`](models/declaration.md#transforming-a-value-in-php--aqlalters).
 - **`Field::NAME`** selects the source attribute; the output key stays the one from the definition (handy to expose a transformed field under another name, e.g. `slug`).
 - No injection risk: function names are **whitelisted** (`FilterFunction`) — an unknown function throws an `UnsupportedOperationException`.
 

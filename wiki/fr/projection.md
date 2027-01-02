@@ -681,7 +681,7 @@ Sur la donnée `{ name: "  Jean DUPONT  ", title: "Hello World" }`, la projectio
 ### Portée et règles
 
 - **Opt-in par champ** : un champ sans `Field::ALTERS` est projeté à l'identique (aucun changement de comportement existant).
-- **Projection scalaire par défaut uniquement** (`clé: doc.clé`). Sur un champ portant un **`Field::FILTER` typé** (`BOOL`, `DATETIME`, `NUMBER`…) ou **structurel** (`EDGE`, `JOIN`, `MAP`, `DOCUMENT`…), `Field::ALTERS` est **ignoré** : une chaîne scalaire (`LOWER`, `TRIM`…) n'a pas de sens sur un sous-objet ou une conversion de type. Utilisez l'un **ou** l'autre.
+- **Projection scalaire par défaut uniquement** (`clé: doc.clé`). Sur un champ portant un **`Field::FILTER` typé** (`BOOL`, `DATETIME`, `NUMBER`…) ou **structurel** (`EDGE`, `JOIN`, `MAP`, `DOCUMENT`…), `Field::ALTERS` est **ignoré** : une chaîne scalaire (`LOWER`, `TRIM`…) n'a pas de sens sur un sous-objet ou une conversion de type. Utilisez l'un **ou** l'autre. Aucune erreur ne se voit, mais [`doctor`](commands/arangodb.md#les-notes) le signale. Pour transformer une telle valeur en PHP, voir [`AQL::ALTERS`](models/declaration.md#transformer-une-valeur-en-php--aqlalters).
 - **`Field::NAME`** choisit l'attribut source ; la clé de sortie reste celle de la définition (utile pour exposer un champ transformé sous un autre nom, type `slug`).
 - Aucun risque d'injection : les noms de fonctions sont sur **liste blanche** (`FilterFunction`) — une fonction inconnue lève une `UnsupportedOperationException`.
 

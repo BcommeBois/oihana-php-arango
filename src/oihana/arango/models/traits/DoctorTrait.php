@@ -9,10 +9,12 @@ use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\DiffKind;
 use oihana\arango\db\enums\DiffStatus;
 use oihana\arango\db\results\DiffReport;
+use oihana\arango\enums\Field;
 use oihana\arango\models\Edges;
 use oihana\enums\Char;
 
 use function oihana\arango\models\helpers\declarations\hydratedKeys;
+use function oihana\arango\models\helpers\declarations\ignoredAlters;
 use function oihana\arango\models\helpers\declarations\misplacedKeys;
 use function oihana\arango\models\helpers\declarations\schemaClasses;
 use function oihana\arango\models\helpers\declarations\servedKeys;
@@ -222,6 +224,11 @@ trait DoctorTrait
         foreach ( unknownTreatments( $this ) as $path => $filter )
         {
             $notes[] = sprintf( '%s asks for the treatment "%s", which does not exist : the value is served as it is stored' , $path , $filter ) ;
+        }
+
+        foreach ( ignoredAlters( $this ) as $path => $filter )
+        {
+            $notes[] = sprintf( '%s has the key "%s", which the treatment "%s" does not read' , $path , Field::ALTERS , $filter ) ;
         }
 
         foreach ( unknownKeys( $this ) as $path => $keys )

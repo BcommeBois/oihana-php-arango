@@ -11,19 +11,20 @@ use org\schema\constants\Schema;
  * Builds an {@see \oihana\models\enums\Alter::MAP} callback that reshapes a flat
  * hierarchy projection into a nested `children[]` tree via {@see buildTree()}.
  *
- * Declare it on the field that carries the depth-ranged projection:
+ * Declare it in `AQL::ALTERS`, at the root of the model, under the name of the field that carries the depth-ranged
+ * projection. `Field::ALTERS`, on the field itself, is not read beside a relation :
  *
  * ```php
- * use oihana\arango\models\enums\Alter ;
+ * use oihana\models\enums\Alter ;
  * use function oihana\arango\models\helpers\buildTreeAlter ;
  *
  * AQL::FIELDS =>
  * [
- *     Prop::DESCENDANTS =>
- *     [
- *         Field::FILTER => Filter::EDGES ,
- *         Field::ALTERS => [ [ Alter::MAP , buildTreeAlter() ] ] ,
- *     ],
+ *     Prop::DESCENDANTS => Filter::EDGES ,
+ * ],
+ * AQL::ALTERS =>
+ * [
+ *     Prop::DESCENDANTS => [ Alter::MAP , buildTreeAlter() ] ,
  * ],
  * AQL::EDGES =>
  * [

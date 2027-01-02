@@ -300,7 +300,7 @@ AQL::EDGES =>
 
 Le consommateur reçoit alors, sur chaque document, un champ `descendants` déjà imbriqué en `children[]` — une seule traversée plus un remodelage en mémoire, à n'importe quelle profondeur.
 
-> **Pas dans `Field::ALTERS`.** [`Field::ALTERS`](projection.md) transforme un champ simple dans la requête elle-même. Sur une relation, il est ignoré : la liste resterait à plat.
+> **Pas dans `Field::ALTERS`.** [`Field::ALTERS`](projection.md) transforme un champ simple dans la requête elle-même. Sur une relation, il est ignoré : la liste resterait à plat. [`doctor`](commands/arangodb.md#les-notes) le signale.
 
 > **Un seul parent par nœud.** `buildTree()` attend que chaque nœud référence **un** parent. Avec `AQL::WITH_PATH`, c'est garanti par l'unicité globale des sommets de la traversée. Une polyhiérarchie où un concept a plusieurs parents (un `broader` sous forme de tableau) est hors du périmètre du remodelage en arbre — la liste à plat (avec `?filter=` / `quant`) reste la bonne surface pour ce cas.
 
