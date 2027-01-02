@@ -15,6 +15,7 @@ use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\traits\ArangoTrait;
 use oihana\arango\models\traits\queries\BoundsQueryTrait;
+use oihana\enums\Char;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
@@ -42,6 +43,9 @@ trait DocumentsBoundsTrait
      * @param array $init The list options. `Arango::BOUNDS` holds the field keys
      *                    to bound; the other keys (`active`, `facets`, `filter`,
      *                    `search`, `conditions`) define the filtered set.
+     *                    `cursorOptions`, `debug` and `profile` work as in
+     *                    `list()`, see {@see Arango::CURSOR_OPTIONS} and
+     *                    {@see Arango::PROFILE}.
      *
      * @return array<string,array{min:mixed,max:mixed}> A `field => { min, max }` map (empty when nothing boundable).
      *
@@ -64,6 +68,11 @@ trait DocumentsBoundsTrait
         // reference, so the query must be built before the binds are read.
         $query = $this->buildBoundsQuery( $init , $bindVars ) ;
 
-        return $this->firstRowAsArray( $query , $bindVars ) ;
+        if ( $query !== Char::EMPTY && ( $init[ Arango::DEBUG ] ?? $this->debug ) === true )
+        {
+            $this->debugQuery( __METHOD__ , $query , $bindVars ) ;
+        }
+
+        return $this->firstRowAsArray( $query , $bindVars , $this->cursorOptions( $init ) ) ;
     }
 }

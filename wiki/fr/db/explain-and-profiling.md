@@ -143,7 +143,7 @@ echo implode( ', ' , $plan->rules() ) ;          // "… use-indexes, remove-fil
 
 ### Depuis un modèle — `Arango::PROFILE`
 
-Passez `Arango::PROFILE` (`'profile'`) dans l'entrée de `list()`, `get()`, `count()` ou `stream()`. C'est une clé de modèle : aucun contrôleur ne la lit dans l'URL. La requête tourne normalement (vous récupérez vos documents), et les mesures sont capturées pour le prochain `getProfile()` / `getStats()` :
+Passez `Arango::PROFILE` (`'profile'`) dans l'entrée d'une lecture : `list()`, `stream()`, `get()`, `last()`, `count()`, `exist()`, `bounds()` ou `facetCounts()`. C'est une clé de modèle : aucun contrôleur ne la lit dans l'URL. La requête tourne normalement (vous récupérez vos documents), et les mesures sont capturées pour le prochain `getProfile()` / `getStats()` :
 
 ```php
 use oihana\arango\enums\Arango ;

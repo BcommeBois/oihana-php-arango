@@ -16,6 +16,7 @@ use oihana\arango\enums\Arango;
 use oihana\arango\models\enums\Group;
 use oihana\arango\models\traits\ArangoTrait;
 use oihana\arango\models\traits\queries\FacetCountsQueryTrait;
+use oihana\enums\Char;
 use oihana\exceptions\BindException;
 use oihana\exceptions\UnsupportedOperationException;
 use oihana\exceptions\ValidationException;
@@ -98,6 +99,9 @@ trait DocumentsFacetCountsTrait
      * @param array $init The list options. `Arango::FACET_COUNTS` holds the facet
      *                    keys to count; the other keys (`active`, `facets`,
      *                    `filter`, `search`, `conditions`) define the filtered set.
+     *                    `cursorOptions`, `debug` and `profile` work as in
+     *                    `list()`, see {@see Arango::CURSOR_OPTIONS} and
+     *                    {@see Arango::PROFILE}.
      *
      * @return array<string,array<int,object|array>> A `dimension => [ { value, count }, ... ]` map (empty when nothing countable).
      *
@@ -120,6 +124,11 @@ trait DocumentsFacetCountsTrait
         // reference, so the query must be built before the binds are read.
         $query = $this->buildFacetCountsQuery( $init , $bindVars ) ;
 
-        return $this->firstRowAsArray( $query , $bindVars ) ;
+        if ( $query !== Char::EMPTY && ( $init[ Arango::DEBUG ] ?? $this->debug ) === true )
+        {
+            $this->debugQuery( __METHOD__ , $query , $bindVars ) ;
+        }
+
+        return $this->firstRowAsArray( $query , $bindVars , $this->cursorOptions( $init ) ) ;
     }
 }

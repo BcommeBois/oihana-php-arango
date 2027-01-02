@@ -497,8 +497,8 @@ The results pass through the class and the alterations of the model. Add `raw: t
 | `Arango::ACTIVE` | yes | yes | yes | yes | yes | no |
 | `Arango::SORT`, `LIMIT`, `OFFSET` | yes | no | no | no | no | no |
 | `Arango::SKIN` | yes | yes | — | — | yes | — |
-| `Arango::CURSOR_OPTIONS` | yes | yes | yes | no | yes | yes |
-| `Arango::DEBUG` | yes | yes | yes | no | yes | yes |
+| `Arango::CURSOR_OPTIONS` | yes | yes | yes | yes | yes | yes |
+| `Arango::DEBUG` | yes | yes | yes | yes | yes | yes |
 
 An option that a method does not read is **ignored without an error**.
 
@@ -580,7 +580,7 @@ The option only works if the model declares `Arango::ACTIVABLE => true`. Without
 
 When a model reads, it opens a **cursor** on the server: ArangoDB computes the result and sends it back in batches. `Arango::CURSOR_OPTIONS` sets that cursor: the batch size, how long it lives between two batches, a memory or time ceiling, the streaming mode. It is an array, whose keys are the constants of `CursorField`.
 
-`list()`, `stream()`, `get()`, `last()`, `count()` and `exist()` read this option.
+`list()`, `stream()`, `get()`, `last()`, `count()`, `exist()`, `bounds()` and `facetCounts()` read this option.
 
 | Option | Constant | Type | What it sets |
 |---|---|---|---|
@@ -647,7 +647,9 @@ $events->list
 ]) ;
 ```
 
-Beyond them, the read throws an `HttpException`:
+`bounds()` and `facetCounts()` go through all the documents kept: a ceiling is useful to them too.
+
+Beyond a ceiling, the read throws an `HttpException`:
 
 | What is exceeded | Code |
 |---|---|

@@ -814,6 +814,15 @@ added when it was missing. No date is written now, and the document keeps the on
 Look for the calls of `insert()` and `insertEdge()` that give `Arango::TOUCH => false` : take it out to keep the dates of the write, or give both dates
 in the document. Without the key, nothing changes. See `wiki/en/models/writing.md`.
 
+#### 80. `bounds()` and `facetCounts()` read the cursor options
+
+`Arango::CURSOR_OPTIONS`, `Arango::PROFILE` and `Arango::DEBUG` were left out in silence by `bounds()`, `facetCounts()` and `facetCount()`. They now work
+as in `list()`. A ceiling stops the query when it is reached, and an option that is unknown, or of the wrong type, throws a `ValidationException`. A model
+declared with `Arango::DEBUG` also writes these queries in its log.
+
+`DocumentsController` gives these methods the options of its list : a ceiling a hook adds there now applies to the counts and to the bounds too. Without
+these keys, nothing changes. See `wiki/en/models/reading.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

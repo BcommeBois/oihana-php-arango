@@ -497,8 +497,8 @@ Les résultats passent par la classe et les transformations du modèle. Ajoutez 
 | `Arango::ACTIVE` | oui | oui | oui | oui | oui | non |
 | `Arango::SORT`, `LIMIT`, `OFFSET` | oui | non | non | non | non | non |
 | `Arango::SKIN` | oui | oui | — | — | oui | — |
-| `Arango::CURSOR_OPTIONS` | oui | oui | oui | non | oui | oui |
-| `Arango::DEBUG` | oui | oui | oui | non | oui | oui |
+| `Arango::CURSOR_OPTIONS` | oui | oui | oui | oui | oui | oui |
+| `Arango::DEBUG` | oui | oui | oui | oui | oui | oui |
 
 Une option qu'une méthode ne lit pas est **ignorée sans erreur**.
 
@@ -580,7 +580,7 @@ L'option n'agit que si le modèle déclare `Arango::ACTIVABLE => true`. Sans cel
 
 Quand un modèle lit, il ouvre un **curseur** sur le serveur : ArangoDB calcule le résultat et le renvoie par lots. `Arango::CURSOR_OPTIONS` règle ce curseur : la taille des lots, sa durée de vie entre deux lots, un plafond de mémoire ou de durée, le mode flux. C'est un tableau, dont les clés sont les constantes de `CursorField`.
 
-`list()`, `stream()`, `get()`, `last()`, `count()` et `exist()` lisent cette option.
+`list()`, `stream()`, `get()`, `last()`, `count()`, `exist()`, `bounds()` et `facetCounts()` lisent cette option.
 
 | Option | Constante | Type | Ce qu'elle règle |
 |---|---|---|---|
@@ -647,7 +647,9 @@ $events->list
 ]) ;
 ```
 
-Au-delà, la lecture lève une `HttpException` :
+`bounds()` et `facetCounts()` parcourent tous les documents retenus : un plafond leur est utile aussi.
+
+Au-delà du plafond, la lecture lève une `HttpException` :
 
 | Ce qui est dépassé | Code |
 |---|---|

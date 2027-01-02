@@ -101,7 +101,7 @@ class Arango extends AQL
      * The 'cursorOptions' parameter — the cursor options a read sends to the server,
      * keyed by {@see CursorField} : `batchSize`, `ttl`, `memoryLimit`, `maxRuntime`
      * and `stream`, honoured the same way by `list()`, `get()`, `last()`, `count()`,
-     * `exist()` and `stream()`. Anything else is refused, and so is a value of the wrong type —
+     * `exist()`, `stream()`, `bounds()` and `facetCounts()`. Anything else is refused, and so is a value of the wrong type —
      * the server would ignore either without a word.
      *
      * ⚠️ Not to be confused with {@see Arango::OPTIONS} — the server options of a
@@ -374,9 +374,9 @@ class Arango extends AQL
     public const string POSITION_KEY = 'positionKey' ;
 
     /**
-     * The 'profile' parameter — when truthy, `list()` / `get()` / `count()` / `stream()`
-     * run the query in profiled mode (`true` → profile level 2) and the measurements are exposed
-     * through {@see ArangoTrait::getProfile()}.
+     * The 'profile' parameter — when truthy, `list()` / `get()` / `last()` / `count()` /
+     * `exist()` / `stream()` / `bounds()` / `facetCounts()` run the query in profiled mode
+     * (`true` → profile level 2) and the measurements are exposed through {@see ArangoTrait::getProfile()}.
      */
     public const string PROFILE = 'profile' ;
 

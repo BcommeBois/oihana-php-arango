@@ -17,6 +17,7 @@ use oihana\arango\db\enums\AQL;
 use oihana\arango\db\enums\ArangoConfig;
 use oihana\arango\enums\Arango;
 use oihana\arango\models\Documents;
+use oihana\arango\models\enums\Facet;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -64,6 +65,8 @@ final class CursorOptionsIntegrationTest extends IntegrationTestCase
             AQL::COLLECTION  => self::COLLECTION ,
             AQL::LAZY        => false ,
             AQL::SORTABLE    => [ 'n' ] ,
+            AQL::BOUNDS      => [ 'n' ] ,
+            AQL::FACETS      => [ 'n' => [ Facet::TYPE => Facet::FIELD ] ] ,
         ]);
     }
 
@@ -100,6 +103,41 @@ final class CursorOptionsIntegrationTest extends IntegrationTestCase
         $this->expectExceptionMessage( 'more memory than allowed' ) ;
 
         $this->read( $read , [ Arango::SORT => 'n' , Arango::CURSOR_OPTIONS => [ CursorField::MEMORY_LIMIT => 1 ] ] ) ;
+    }
+
+    public static function aggregates() :array
+    {
+        return
+        [
+            'bounds'      => [ 'bounds'      , [ Arango::BOUNDS       => [ 'n' ] ] ] ,
+            'facetCounts' => [ 'facetCounts' , [ Arango::FACET_COUNTS => [ 'n' ] ] ] ,
+        ] ;
+    }
+
+    /**
+     * A ceiling no query can meet kills an aggregate — so one that still answers has lost the option on its way.
+     */
+    #[DataProvider( 'aggregates' )]
+    public function testAnAggregateHandsItsMaxRuntimeToTheServer( string $read , array $init ) :void
+    {
+        $this->assertArrayHasKey( 'n' , $this->read( $read , $init ) ) ; // the counter-proof : the same read, without it
+
+        $this->expectException( HttpException::class ) ;
+        $this->expectExceptionMessage( 'query killed' ) ;
+
+        $this->read( $read , [ ...$init , Arango::CURSOR_OPTIONS => [ CursorField::MAX_RUNTIME => 0.0000001 ] ] ) ;
+    }
+
+    #[DataProvider( 'aggregates' )]
+    public function testAnAggregateIsProfiledWhenAsked( string $read , array $init ) :void
+    {
+        $model = $this->model() ;
+
+        $model->$read( $init ) ;
+        $this->assertSame( [] , $model->getProfile()->timings() ) ;
+
+        $model->$read( [ ...$init , Arango::PROFILE => true ] ) ;
+        $this->assertArrayHasKey( 'executing' , $model->getProfile()->timings() ) ;
     }
 
     /**

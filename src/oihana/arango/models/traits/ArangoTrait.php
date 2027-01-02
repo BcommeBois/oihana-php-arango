@@ -401,6 +401,7 @@ trait ArangoTrait
      *
      * @param string $query    The compiled aggregate query, or an empty string when there is nothing to compute.
      * @param array  $bindVars The bind variables of that query.
+     * @param array  $options  The cursor options of the query, see {@see cursorOptions()}.
      *
      * @return array The single row as an associative array; an empty array when the
      *               query is empty or the row is neither an object nor an array.
@@ -412,14 +413,14 @@ trait ArangoTrait
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
      */
-    protected function firstRowAsArray( string $query , array $bindVars = [] ) :array
+    protected function firstRowAsArray( string $query , array $bindVars = [] , array $options = [] ) :array
     {
         if ( $query === Char::EMPTY )
         {
             return [] ;
         }
 
-        $result = $this->getFirstResult( $query , $bindVars , raw: true ) ;
+        $result = $this->getFirstResult( $query , $bindVars , $options , raw: true ) ;
 
         return match ( true )
         {

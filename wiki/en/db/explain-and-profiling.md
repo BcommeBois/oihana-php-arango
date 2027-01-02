@@ -143,7 +143,7 @@ echo implode( ', ' , $plan->rules() ) ;          // "… use-indexes, remove-fil
 
 ### From a model — `Arango::PROFILE`
 
-Pass `Arango::PROFILE` (`'profile'`) in the `list()`, `get()`, `count()` or `stream()` input. It is a model key: no controller reads it from the URL. The query runs normally (you still get your documents), and the measurements are captured for the next `getProfile()` / `getStats()` call:
+Pass `Arango::PROFILE` (`'profile'`) in the input of a read: `list()`, `stream()`, `get()`, `last()`, `count()`, `exist()`, `bounds()` or `facetCounts()`. It is a model key: no controller reads it from the URL. The query runs normally (you still get your documents), and the measurements are captured for the next `getProfile()` / `getStats()` call:
 
 ```php
 use oihana\arango\enums\Arango ;

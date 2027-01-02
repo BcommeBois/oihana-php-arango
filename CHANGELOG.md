@@ -197,6 +197,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-02** — **`bounds()` and `facetCounts()` read the cursor options.** `Arango::CURSOR_OPTIONS`, `Arango::PROFILE` and `Arango::DEBUG` were left
+  out in silence : a ceiling of time or memory stopped nothing, and the query was never in the log. They now work as in `list()`, for `facetCount()` too,
+  and a wrong cursor option is refused. Without these keys, nothing changes. See `UPGRADING.md`, point 80. Documented in
+  `wiki/{fr,en}/models/reading.md` and `wiki/{fr,en}/db/explain-and-profiling.md`.
 - **2027-01-02** — **`insert()` reads `Arango::TOUCH`.** Given as `false`, it was left out in silence : a document copied from another system lost its
   `modified`, and a missing `created` was added. `insert()` and `insertEdge()` now write no date, and the document keeps its own, as with `upsert()`,
   `repsert()`, `update()` and `replace()`. Without the key, nothing changes. See `UPGRADING.md`, point 79. Documented in
