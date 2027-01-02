@@ -4,6 +4,7 @@ namespace oihana\arango\models\traits\queries;
 
 use DateInvalidTimeZoneException;
 use DateMalformedStringException;
+use InvalidArgumentException;
 use oihana\arango\db\enums\Operation;
 use oihana\arango\models\traits\aql\PrepareDocumentTrait;
 use oihana\arango\models\traits\ArangoTrait;
@@ -16,6 +17,7 @@ use oihana\arango\db\enums\Clause;
 use oihana\arango\db\options\UpsertOptions;
 use oihana\arango\enums\Arango;
 
+use function oihana\arango\db\helpers\aqlUpsertExpression;
 use function oihana\arango\db\operations\aqlRepsert;
 use function oihana\arango\db\operations\aqlUpsert;
 
@@ -148,5 +150,36 @@ trait UpsertQueryTrait
         }
 
         return $query ;
+    }
+
+    /**
+     * Refuses an upsert that misses a part, before its listeners are told of it : what to look for, the document to create, or the
+     * change to write.
+     *
+     * @param 'update'|'replace' $mode Operation mode: 'update' for upsert, 'replace' for repsert.
+     * @param array              $init The options of the call.
+     *
+     * @return void
+     *
+     * @throws InvalidArgumentException When a part is missing, or when both `Arango::SEARCH` and `Arango::FILTER` are given.
+     * @throws UnsupportedOperationException
+     */
+    protected function assertUpsert( string $mode , array $init ) :void
+    {
+        $search = $init[ Arango::SEARCH ] ?? null ;
+
+        if( $search !== null )
+        {
+            $this->assertWritableDocument( $search , Operation::SEARCH ) ;
+        }
+
+        $this->assertWritableDocument( $init[ Arango::INSERT ] ?? null , Operation::INSERT ) ;
+        $this->assertWritableDocument( $init[ $mode ] ?? null , $mode === AQL::REPLACE ? Operation::REPLACE : Operation::UPDATE ) ;
+
+        aqlUpsertExpression
+        ([
+            AQL::FILTER => $init[ Arango::FILTER ] ?? null ,
+            AQL::SEARCH => $search !== null ? Operation::SEARCH : null , // given or not : its content is read later
+        ]) ;
     }
 }

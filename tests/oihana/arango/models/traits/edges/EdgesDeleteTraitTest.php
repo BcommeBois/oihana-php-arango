@@ -190,11 +190,24 @@ final class EdgesDeleteTraitTest extends TestCase
 
     public function testDeleteEdgesThrowsWhenNoValidVertexId() :void
     {
-        $edges = $this->createEdges( returnDocuments: [] ) ;
+        $edges  = $this->createEdges( returnDocuments: [] ) ;
+        $events = $this->captureSignals( $edges ) ;
 
-        $this->expectException( InvalidArgumentException::class ) ;
-        $this->expectExceptionMessageIsOrContains( 'No valid vertex IDs provided.' ) ;
-        $edges->deleteEdges( [] ) ;
+        foreach ( [ [] , '' , [ '' ] ] as $vertex )
+        {
+            try
+            {
+                $edges->deleteEdges( $vertex ) ;
+                $this->fail( 'The call should be refused.' ) ;
+            }
+            catch ( InvalidArgumentException $exception )
+            {
+                $this->assertStringContainsString( 'No valid vertex IDs provided.' , $exception->getMessage() ) ;
+            }
+        }
+
+        $this->assertSame( '' , $edges->lastQuery ) ;
+        $this->assertSame( [] , $events[ 'before' ] , 'nothing is announced' ) ;
     }
 
     /**

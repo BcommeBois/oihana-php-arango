@@ -4,6 +4,7 @@ namespace oihana\arango\models\traits\documents;
 
 use DateInvalidTimeZoneException;
 use DateMalformedStringException;
+use InvalidArgumentException;
 use ReflectionException;
 use Throwable;
 
@@ -63,6 +64,7 @@ trait DocumentsRepsertTrait
      * @throws DateInvalidTimeZoneException
      * @throws DateMalformedStringException
      * @throws DependencyException
+     * @throws InvalidArgumentException If a part is missing : what to look for, `Arango::INSERT` or `Arango::REPLACE`.
      * @throws NotFoundException
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
@@ -71,6 +73,8 @@ trait DocumentsRepsertTrait
      */
     public function repsert( array $init = [] ) : mixed
     {
+        $this->assertUpsert( AQL::REPLACE , $init ) ;
+
         $this->beforeUpsert?->emit( new BeforeUpsert
         (
             target  : $this ,

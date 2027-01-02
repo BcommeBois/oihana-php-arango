@@ -49,6 +49,30 @@ trait PrepareDocumentTrait
     public const string OMIT_WHEN_DEPRECATION = 'Arango::CONDITIONS carrying callables on a write is deprecated, use Arango::OMIT_WHEN — the key means AQL predicates everywhere else.' ;
 
     /**
+     * Refuses a write that gives no document. The public methods call it before they tell their listeners : a `before…` signal
+     * announces a write, and there is none to announce here.
+     *
+     * @param mixed  $doc       The document to write, as the call gives it.
+     * @param string $operation The operation, for the message (e.g., `Operation::INSERT`).
+     *
+     * @return void
+     *
+     * @throws InvalidArgumentException When the document is not a non-empty string, an object, or an array.
+     */
+    protected function assertWritableDocument( mixed $doc , string $operation ) :void
+    {
+        if( is_array( $doc ) || is_object( $doc ) || ( is_string( $doc ) && $doc !== Char::EMPTY ) )
+        {
+            return ;
+        }
+
+        throw new InvalidArgumentException
+        (
+            $operation . ' failed, the `doc` option must be a non-empty string, an object, or an associative array.'
+        ) ;
+    }
+
+    /**
      * Prepares the document clause for a write operation (INSERT, UPDATE, REPLACE, UPSERT).
      *
      * This method processes a document (array, object, or AQL string) to transform it into a usable AQL string.
@@ -95,7 +119,9 @@ trait PrepareDocumentTrait
     )
     : string
     {
-        if( is_string( $doc ) && $doc !== Char::EMPTY )
+        $this->assertWritableDocument( $doc , $operation ) ;
+
+        if( is_string( $doc ) )
         {
             $expressions = [ $doc ] ;
 
@@ -118,7 +144,7 @@ trait PrepareDocumentTrait
 
             return merge( $expressions ) ;
         }
-        else if( is_array( $doc ) || is_object( $doc ) )
+        else
         {
             $doc = compress( toAssociativeArray( $doc ) ,
             [
@@ -184,13 +210,6 @@ trait PrepareDocumentTrait
             }
 
             return $keepsCreated ? merge( [ keep( $former , Schema::CREATED ) , $clause ] ) : $clause ;
-        }
-        else
-        {
-            throw new InvalidArgumentException
-            (
-                $operation . ' failed, the `doc` option must be a non-empty string, an object, or an associative array.'
-            ) ;
         }
     }
 

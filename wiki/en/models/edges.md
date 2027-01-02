@@ -320,7 +320,7 @@ This is the method the library itself calls when a linked document is deleted: s
 
 It always returns a list. It also reads `AQL::FILTER`, `AQL::BINDS` and `AQL::DOC_REF`, like `deleteEdge()`.
 
-**What the listeners receive.** `beforeDelete` carries `null`, and `afterDelete` the list of the deleted links, as for `deleteEdge()`.
+**What the listeners receive.** `beforeDelete` carries `null`, and `afterDelete` the list of the deleted links, as for `deleteEdge()`. With an empty list, the exception comes before the signals: no listener is told.
 
 **The pitfall.** A key on its own is completed with the **start** collection. `deleteEdges( 'admin' )` therefore looks for `users/admin`, finds nothing, and returns `[]` without any error. For an end document, give `AQL::CONTEXT => AQL::TO` or the complete identifier.
 

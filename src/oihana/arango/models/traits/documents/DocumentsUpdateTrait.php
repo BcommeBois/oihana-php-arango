@@ -214,7 +214,7 @@ trait DocumentsUpdateTrait
      * @throws DependencyException If a DI dependency cannot be resolved.
      * @throws Error409
      * @throws NotFoundException If a DI dependency is missing.
-     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::VALUE`.
+     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::VALUE`, or if `Arango::DOC` is missing.
      * @throws NotFoundExceptionInterface If the DI container cannot locate a dependency.
      * @throws ReflectionException If reflection fails when preparing the document.
      * @throws UnsupportedOperationException
@@ -223,6 +223,7 @@ trait DocumentsUpdateTrait
     public function update( array $init = [] ) : null|array|object
     {
         assertMatchValue( $init , __FUNCTION__ ) ;
+        $this->assertWritableDocument( $init[ Arango::DOC ] ?? null , Operation::UPDATE ) ;
 
         $this->beforeUpdate?->emit( new BeforeUpdate
         (

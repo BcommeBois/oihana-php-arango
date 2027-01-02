@@ -320,7 +320,7 @@ C'est la méthode que la bibliothèque appelle elle-même quand un document reli
 
 Elle rend toujours une liste. Elle lit aussi `AQL::FILTER`, `AQL::BINDS` et `AQL::DOC_REF`, comme `deleteEdge()`.
 
-**Ce que reçoivent les écouteurs.** `beforeDelete` porte `null`, et `afterDelete` la liste des liens supprimés, comme pour `deleteEdge()`.
+**Ce que reçoivent les écouteurs.** `beforeDelete` porte `null`, et `afterDelete` la liste des liens supprimés, comme pour `deleteEdge()`. Avec une liste vide, l'exception part avant les signaux : aucun écouteur n'est prévenu.
 
 **Le piège.** Une clé seule est complétée avec la collection de **départ**. `deleteEdges( 'admin' )` cherche donc `users/admin`, ne trouve rien, et rend `[]` sans erreur. Pour un document d'arrivée, donnez `AQL::CONTEXT => AQL::TO` ou l'identifiant complet.
 

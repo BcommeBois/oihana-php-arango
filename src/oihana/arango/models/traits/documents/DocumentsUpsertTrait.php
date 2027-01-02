@@ -4,6 +4,7 @@ namespace oihana\arango\models\traits\documents;
 
 use DateInvalidTimeZoneException;
 use DateMalformedStringException;
+use InvalidArgumentException;
 use ReflectionException;
 use Throwable;
 
@@ -63,6 +64,7 @@ trait DocumentsUpsertTrait
      * @throws DateInvalidTimeZoneException
      * @throws DateMalformedStringException
      * @throws DependencyException
+     * @throws InvalidArgumentException If a part is missing : what to look for, `Arango::INSERT` or `Arango::UPDATE`.
      * @throws NotFoundException
      * @throws NotFoundExceptionInterface
      * @throws ReflectionException
@@ -71,6 +73,8 @@ trait DocumentsUpsertTrait
      */
     public function upsert( array $init = [] ) : mixed
     {
+        $this->assertUpsert( AQL::UPDATE , $init ) ;
+
         $this->beforeUpsert?->emit( new BeforeUpsert
         (
             target  : $this ,

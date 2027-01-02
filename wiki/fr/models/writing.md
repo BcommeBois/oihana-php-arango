@@ -132,7 +132,7 @@ Alice garde sa date de création, avec `update` comme avec `replace`. Seul un `c
 | `beforeInsert` | `null` : rien n'est encore écrit. |
 | `afterInsert` | Le document créé. `null` si `overwriteMode: "ignore"` a gardé celui qui existait. |
 
-Quand la base refuse l'écriture, seuls les écouteurs de `beforeInsert` ont été prévenus.
+Quand la base refuse l'écriture, seuls les écouteurs de `beforeInsert` ont été prévenus. Quand `Arango::DOC` est absent, l'exception part avant les signaux : aucun écouteur n'est prévenu.
 
 ### Les pièges
 
@@ -244,6 +244,8 @@ $users->update
 | `afterUpdate` | Ce que la méthode rend : le document modifié, la liste des documents si la valeur est partagée, ou `null` si aucun n'a été trouvé. |
 
 Un écouteur de `afterUpdate` doit donc vérifier `data` avant de s'en servir : voir [Ce que reçoit un écouteur](../lifecycle-signals-cascade.md#ce-que-reçoit-un-écouteur).
+
+Quand `Arango::DOC` est absent, aucun écouteur n'est prévenu, comme pour `insert()`.
 
 ### Les pièges de `update()` et de `replace()`
 
@@ -361,7 +363,7 @@ FOR doc IN @@collection
 
 `replace()` lit les mêmes options qu'[`update()`](#les-options-1), sauf `keepNull` et `mergeObjects`, qui n'ont pas de sens ici.
 
-**Ce que reçoivent les écouteurs.** `beforeReplace` porte `null`. `afterReplace` porte ce que la méthode rend : le document remplacé, la liste des documents si la valeur est partagée, ou `null`.
+**Ce que reçoivent les écouteurs.** `beforeReplace` porte `null`. `afterReplace` porte ce que la méthode rend : le document remplacé, la liste des documents si la valeur est partagée, ou `null`. Sans `Arango::DOC`, aucun écouteur n'est prévenu.
 
 **Les pièges.** Ce sont [ceux d'`update()`](#les-pièges-de-update-et-de-replace), et ils coûtent plus cher : avec une valeur partagée, tous les documents qui la portent reçoivent le même contenu. Il y en a un de plus : avec `Arango::TOUCH => false`, la date de création n'est plus reprise. Donnez-la dans le document.
 
@@ -471,6 +473,8 @@ $users->upsert
 | `afterUpsert` | Ce que la méthode rend : le document, ou l'objet `{ doc , type }` avec `Clause::WITH_STATUS`. |
 
 Les écouteurs d'`insert()` et d'`update()` ne sont pas prévenus. Un service qui suit toutes les écritures doit donc écouter aussi `afterUpsert`.
+
+Quand il manque ce qu'on cherche, le document à créer ou le changement à écrire, l'exception part avant les signaux : aucun écouteur n'est prévenu.
 
 ### Les pièges
 

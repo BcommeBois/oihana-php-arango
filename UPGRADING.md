@@ -832,6 +832,14 @@ usual order. It now answers `400`, as the `distance` filter does. In code, `Aran
 Check the clients that send `?near=` : the coordinates are numbers, `48.85` and not `"48.85"`, and nothing is sent when the position is not known. An
 empty `?near=`, and a `key` that is not sortable, do not change. See `wiki/en/db/sort.md`.
 
+#### 82. A call that gives nothing to write no longer tells its listeners
+
+`insert()`, `update()` and `replace()` without a document, `upsert()` and `repsert()` without one of their parts, and `deleteEdges()` with an empty list
+told the listeners of `before…` of a write, then threw an `InvalidArgumentException`. They now throw it first, with the same message.
+
+Check two cases : a listener of `before…` that also counted these failed calls no longer sees them, and a listener that refuses a write with its own
+exception is no longer asked when there is nothing to write. A complete call does not change. See `wiki/en/lifecycle-signals-cascade.md`.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

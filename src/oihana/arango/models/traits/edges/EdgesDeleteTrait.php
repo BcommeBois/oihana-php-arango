@@ -195,12 +195,6 @@ trait EdgesDeleteTrait
         $docRef   = $init[ AQL::DOC_REF ] ?? AQL::DOC ;
         $filter   = $init[ AQL::FILTER  ] ?? [] ;
 
-        $this->beforeDelete?->emit( new BeforeDelete
-        (
-            target  : $this ,
-            context : $init
-        )) ;
-
         $context = match ( true )
         {
             $context instanceof Documents ,
@@ -217,6 +211,12 @@ trait EdgesDeleteTrait
         {
             throw new InvalidArgumentException('No valid vertex IDs provided. Must be full _id(s) like "collection/key".');
         }
+
+        $this->beforeDelete?->emit( new BeforeDelete
+        (
+            target  : $this ,
+            context : $init
+        )) ;
 
         $in = [] ;
         foreach ( $vertices as $value )

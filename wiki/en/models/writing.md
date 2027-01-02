@@ -132,7 +132,7 @@ Alice keeps her creation date, with `update` as with `replace`. Only a `created`
 | `beforeInsert` | `null`: nothing is written yet. |
 | `afterInsert` | The created document. `null` when `overwriteMode: "ignore"` kept the one that existed. |
 
-When the database refuses the write, only the listeners of `beforeInsert` have been told.
+When the database refuses the write, only the listeners of `beforeInsert` have been told. When `Arango::DOC` is missing, the exception comes before the signals: no listener is told.
 
 ### The pitfalls
 
@@ -244,6 +244,8 @@ $users->update
 | `afterUpdate` | What the method returns: the changed document, the list of the documents when the value is shared, or `null` when none was found. |
 
 A listener of `afterUpdate` must therefore check `data` before using it: see [What a listener receives](../lifecycle-signals-cascade.md#what-a-listener-receives).
+
+When `Arango::DOC` is missing, no listener is told, as for `insert()`.
 
 ### The pitfalls of `update()` and `replace()`
 
@@ -361,7 +363,7 @@ FOR doc IN @@collection
 
 `replace()` reads the same options as [`update()`](#the-options-1), except `keepNull` and `mergeObjects`, which make no sense here.
 
-**What the listeners receive.** `beforeReplace` holds `null`. `afterReplace` holds what the method returns: the replaced document, the list of the documents when the value is shared, or `null`.
+**What the listeners receive.** `beforeReplace` holds `null`. `afterReplace` holds what the method returns: the replaced document, the list of the documents when the value is shared, or `null`. Without `Arango::DOC`, no listener is told.
 
 **The pitfalls.** They are [the ones of `update()`](#the-pitfalls-of-update-and-replace), and they cost more: with a shared value, all the documents that hold it receive the same content. There is one more: with `Arango::TOUCH => false`, the creation date is no longer taken again. Give it in the document.
 
@@ -471,6 +473,8 @@ Write the condition between single quotes: between double quotes, PHP would take
 | `afterUpsert` | What the method returns: the document, or the object `{ doc , type }` with `Clause::WITH_STATUS`. |
 
 The listeners of `insert()` and `update()` are not told. A service that follows every write must therefore listen to `afterUpsert` too.
+
+When what to look for, the document to create or the change to write is missing, the exception comes before the signals: no listener is told.
 
 ### The pitfalls
 

@@ -92,17 +92,17 @@ Les deux signaux partent aussi quand l'écriture n'a rien changé, par exemple a
 
 ### Quand un signal ne part pas
 
-Une écriture qui échoue n'émet pas de signal `after…`. Le signal `before…`, lui, est souvent déjà parti :
+Une écriture qui échoue n'émet pas de signal `after…`. Le signal `before…`, lui, est parfois déjà parti :
 
 | Ce qui arrive | `before…` | `after…` |
 |---|---|---|
 | L'écriture passe, même sans rien changer | émis | émis |
 | La base refuse l'écriture : une clé déjà prise, par exemple | émis | non |
-| `insert()` ou `update()` est appelée sans document | émis | non |
-| `deleteEdges()` est appelée avec une liste vide | émis | non |
 | `truncate()` rend `false` : la collection n'a pas été vidée | émis | non |
+| `insert()`, `update()` ou `replace()` est appelée sans document | non | non |
+| `upsert()` ou `repsert()` est appelée sans ce qu'on cherche, sans le document à créer ou sans le changement à écrire | non | non |
 | `insertEdge()` trouve un lien qui existe déjà | non | non |
-| `deleteEdge()` est appelée sans document ni condition | non | non |
+| `deleteEdge()` est appelée sans document ni condition, ou `deleteEdges()` avec une liste vide | non | non |
 
 Ne comptez donc pas sur `before…` pour savoir qu'une écriture a eu lieu : seul `after…` le dit.
 

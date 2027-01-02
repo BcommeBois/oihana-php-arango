@@ -92,17 +92,17 @@ Both signals also leave when the write changed nothing, for example with an unkn
 
 ### When a signal does not leave
 
-A write that fails emits no `after…` signal. The `before…` signal, however, has often left already:
+A write that fails emits no `after…` signal. The `before…` signal, however, has sometimes left already:
 
 | What happens | `before…` | `after…` |
 |---|---|---|
 | The write goes through, even without changing anything | emitted | emitted |
 | The database refuses the write: a key already taken, for example | emitted | no |
-| `insert()` or `update()` is called without a document | emitted | no |
-| `deleteEdges()` is called with an empty list | emitted | no |
 | `truncate()` returns `false`: the collection was not emptied | emitted | no |
+| `insert()`, `update()` or `replace()` is called without a document | no | no |
+| `upsert()` or `repsert()` is called without what to look for, without the document to create or without the change to write | no | no |
 | `insertEdge()` finds a link that already exists | no | no |
-| `deleteEdge()` is called without a document or a condition | no | no |
+| `deleteEdge()` is called without a document or a condition, or `deleteEdges()` with an empty list | no | no |
 
 So do not rely on `before…` to know that a write took place: only `after…` says so.
 

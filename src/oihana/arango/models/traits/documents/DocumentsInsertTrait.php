@@ -4,6 +4,7 @@ namespace oihana\arango\models\traits\documents;
 
 use DateInvalidTimeZoneException;
 use DateMalformedStringException;
+use InvalidArgumentException;
 use ReflectionException;
 use Throwable;
 
@@ -79,6 +80,7 @@ trait DocumentsInsertTrait
      * @throws DateInvalidTimeZoneException
      * @throws DateMalformedStringException
      * @throws DependencyException
+     * @throws InvalidArgumentException If `Arango::DOC` is missing.
      * @throws Error409
      * @throws NotFoundException
      * @throws NotFoundExceptionInterface
@@ -88,6 +90,8 @@ trait DocumentsInsertTrait
      */
     public function insert( array $init = [] ) :?object
     {
+        $this->assertWritableDocument( $init[ Arango::DOC ] ?? null , Operation::INSERT ) ;
+
         $this->beforeInsert?->emit( new BeforeInsert
         (
             target  : $this ,

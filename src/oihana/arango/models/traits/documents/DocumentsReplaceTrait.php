@@ -17,6 +17,7 @@ use Psr\Container\NotFoundExceptionInterface;
 use oihana\arango\clients\exceptions\ArangoException;
 use oihana\arango\db\enums\Clause;
 use oihana\arango\db\enums\Operation;
+use oihana\arango\enums\Arango;
 use oihana\arango\models\traits\aql\BindTrait;
 use oihana\arango\models\traits\aql\PrepareDocumentTrait;
 use oihana\arango\models\traits\ArangoTrait;
@@ -173,7 +174,7 @@ trait DocumentsReplaceTrait
      * @throws DependencyException If a dependency cannot be resolved via DI.
      * @throws Error409
      * @throws NotFoundException If a dependency is missing in the container.
-     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::VALUE`.
+     * @throws InvalidArgumentException If `Arango::KEY` names an attribute without its `Arango::VALUE`, or if `Arango::DOC` is missing.
      * @throws NotFoundExceptionInterface If the DI container cannot locate a dependency.
      * @throws ReflectionException If reflection fails when preparing the document.
      * @throws UnsupportedOperationException
@@ -182,6 +183,7 @@ trait DocumentsReplaceTrait
     public function replace( array $init = [] ) : null|array|object
     {
         assertMatchValue( $init , __FUNCTION__ ) ;
+        $this->assertWritableDocument( $init[ Arango::DOC ] ?? null , Operation::REPLACE ) ;
 
         $this->beforeReplace?->emit( new BeforeReplace
         (

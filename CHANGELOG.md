@@ -197,6 +197,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-02** — **A call that gives nothing to write no longer tells its listeners.** `insert()`, `update()` and `replace()` without a document,
+  `upsert()` and `repsert()` without one of their parts, and `deleteEdges()` with an empty list told the listeners of `before…` of a write, then threw.
+  They now throw first, the same exception. A complete call does not change. See `UPGRADING.md`, point 82. Documented in
+  `wiki/{fr,en}/lifecycle-signals-cascade.md`, `models/writing.md` and `models/edges.md`.
 - **2027-01-02** — **A `?near=` that is not a whole point is refused.** Without its `key`, without a coordinate, or with a coordinate that is not a
   number, the point was left out in silence : the list came back in its usual order, as if it were the nearest first. It now answers `400`, with the
   reason, as the `distance` filter does. In code, `Arango::NEAR` given as a JSON text or as an object is refused too. An empty `?near=`, and a `key`
