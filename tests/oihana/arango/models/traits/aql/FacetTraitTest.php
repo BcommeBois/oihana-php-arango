@@ -59,9 +59,58 @@ class FacetTraitTest extends TestCase
         $this->assertSame( '' , $this->stub()->callPrepareFacets( [] ) ) ;
     }
 
-    public function testPrepareFacetsReturnsEmptyWhenFacetsNotArray() :void
+    public function testPrepareFacetsReturnsEmptyWhenNothingIsChosen() :void
     {
-        $this->assertSame( '' , $this->stub()->callPrepareFacets( [ Arango::FACETS => 'nope' ] ) ) ;
+        $this->assertSame( '' , $this->stub()->callPrepareFacets( null ) ) ;
+        $this->assertSame( '' , $this->stub()->callPrepareFacets( [ Arango::FACETS => null ] ) ) ;
+        $this->assertSame( '' , $this->stub()->callPrepareFacets( [ Arango::FACETS => []   ] ) ) ;
+    }
+
+    /**
+     * @return array<string, array{mixed, string}>
+     */
+    public static function unreadableFacets() :array
+    {
+        return
+        [
+            'a JSON text'     => [ '{"city":"Lyon"}'             , 'string given'     ] ,
+            'another text'    => [ 'Lyon'                        , 'string given'     ] ,
+            'an empty text'   => [ ''                            , 'string given'     ] ,
+            'an integer'      => [ 12                            , 'int given'        ] ,
+            'false'           => [ false                         , 'bool given'       ] ,
+            'true'            => [ true                          , 'bool given'       ] ,
+            'an object'       => [ (object) [ 'city' => 'Lyon' ] , 'stdClass given'   ] ,
+            'an empty object' => [ (object) []                   , 'stdClass given'   ] ,
+            'a list'          => [ [ 'Lyon' ]                    , 'a list was given' ] ,
+        ] ;
+    }
+
+    /**
+     * Left out, they would answer the whole list. The order a facet asks for reads them too, and says the same.
+     */
+    #[DataProvider( 'unreadableFacets' )]
+    public function testFacetsThatAreNotGivenByNameAreRefused( mixed $facets , string $given ) :void
+    {
+        $stub  = $this->stub() ;
+        $calls =
+        [
+            static fn() => $stub->callPrepareFacets( [ Arango::FACETS => $facets ] ) ,
+            static fn() => $stub->hasFacetRank     ( [ Arango::FACETS => $facets ] ) ,
+        ] ;
+
+        foreach( $calls as $call )
+        {
+            try
+            {
+                $call() ;
+                $this->fail( 'The facets were not refused.' ) ;
+            }
+            catch( RequestValidationException $error )
+            {
+                $this->assertSame( 400 , $error->getCode() ) ;
+                $this->assertSame( 'Facets are given by name — {"name":…} —, ' . $given . '.' , $error->getMessage() ) ;
+            }
+        }
     }
 
     // ---------------------------------------------------------------- prepareFacets : dispatch / joining

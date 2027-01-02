@@ -192,6 +192,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **2027-01-02** — **Facets that are not an array are refused.** Given as a JSON text, an object, a number or a boolean in a call written in PHP,
+  `Arango::FACETS` was left out in silence : `list()`, `stream()`, `count()`, `last()`, `bounds()` and `facetCounts()` answered for every document. They
+  now throw a `RequestValidationException`, of code `400`, as they do for `Arango::FILTER`. `null` and an empty array still choose nothing, and
+  `?facets=` in a URL does not change. See `UPGRADING.md`, point 77. Documented in `wiki/{fr,en}/db/facets.md`.
 - **2027-01-02** — **The edges given to a write are written, or refused.** `Arango::RELATIONS` was left out in silence in three cases.
   `upsert()` and `repsert()` now write the edges, for a document created as for a stored one. A relation without `Arango::TYPE` is now taken for an
   edge, the only type the model writes. `updateMany()`, which writes no edge, now refuses one before it writes anything. An `upsert()` whose answer does

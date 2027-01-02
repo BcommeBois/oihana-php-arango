@@ -95,7 +95,7 @@ trait FacetTrait
      * @throws ContainerExceptionInterface
      * @throws NotFoundExceptionInterface
      * @throws UnsupportedOperationException
-     * @throws ValidationException When the value of a facet cannot be read.
+     * @throws ValidationException When the facets are not given by name, or the value of one cannot be read.
      */
     public function hasFacetRank( array $init = [] ) :bool
     {
@@ -119,7 +119,7 @@ trait FacetTrait
      * @throws ContainerExceptionInterface
      * @throws NotFoundExceptionInterface
      * @throws UnsupportedOperationException
-     * @throws ValidationException When the value of a facet cannot be read.
+     * @throws ValidationException When the facets are not given by name, or the value of one cannot be read.
      */
     protected function prepareFacetRank( array $init , ?array &$binds = null , string $docRef = AQL::DOC ) :array
     {
@@ -145,7 +145,8 @@ trait FacetTrait
      *
      * @return ?string The combined condition, or an empty value when nothing is chosen.
      *
-     * @throws RequestValidationException    When the request names an unknown facet, or one whose value cannot be read.
+     * @throws RequestValidationException    When the facets are not given by name, or the request names an unknown facet, or one
+     *                                       whose value cannot be read.
      * @throws BindException                 When the declared name of a facet cannot be bound.
      * @throws ConstantException             When a declared traversal direction is unknown.
      * @throws ContainerExceptionInterface
@@ -163,15 +164,10 @@ trait FacetTrait
     )
     :?string
     {
-        $facets = formatDates( $init[ Arango::FACETS ] ?? null ) ;
-        if( !is_array( $facets ) || $facets === [] )
+        $facets = $this->requestedFacets( $init ) ;
+        if( $facets === [] )
         {
             return Char::EMPTY ;
-        }
-
-        if( array_is_list( $facets ) )
-        {
-            throw new RequestValidationException( 'Facets are given by name — {"name":…} —, a list was given.' ) ;
         }
 
         $binds    ??= [] ;
@@ -293,10 +289,9 @@ trait FacetTrait
      */
     private function rankedFacets( array $init ) :array
     {
-        $facets = formatDates( $init[ Arango::FACETS ] ?? null ) ;
         $ranked = [] ;
 
-        foreach( is_array( $facets ) ? $facets : [] as $key => $value )
+        foreach( $this->requestedFacets( $init ) as $key => $value )
         {
             $facet = $this->facets[ $key ] ?? null ;
             if( !is_array( $facet ) || ( $facet[ Facet::TYPE ] ?? null ) !== Facet::LIST_FIELD_SORTED )
@@ -313,6 +308,35 @@ trait FacetTrait
         }
 
         return $ranked ;
+    }
+
+    /**
+     * Reads the facets of a request, each one by its name.
+     *
+     * Nothing, or an empty array, chooses nothing. Anything else is refused, a JSON text or an object included : dropped, it
+     * would answer the whole list as if it were the restricted one.
+     *
+     * @param array|null $init The init of the request : `Arango::FACETS`.
+     *
+     * @return array<array-key,mixed> The facets asked for, empty when nothing is chosen.
+     *
+     * @throws RequestValidationException When the facets are not an array, or are a list.
+     */
+    private function requestedFacets( ?array $init ) :array
+    {
+        $facets = formatDates( $init[ Arango::FACETS ] ?? null ) ?? [] ;
+
+        if( !is_array( $facets ) )
+        {
+            throw new RequestValidationException( sprintf( 'Facets are given by name — {"name":…} —, %s given.' , get_debug_type( $facets ) ) ) ;
+        }
+
+        if( $facets !== [] && array_is_list( $facets ) )
+        {
+            throw new RequestValidationException( 'Facets are given by name — {"name":…} —, a list was given.' ) ;
+        }
+
+        return $facets ;
     }
 
     /**

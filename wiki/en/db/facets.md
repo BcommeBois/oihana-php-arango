@@ -78,7 +78,8 @@ Each facet is given by its name:
 | `[ 'tags' => [ 'op' => 'all.in' , 'val' => [ 'sport' , 'cooking' ] ] ]` | Alice: **both** tags are there |
 
 - **Prefer a list to a string with commas.** Both are accepted, but a string is cut at every comma. A city that contains one, such as `'Saint-Denis, Réunion'`, can therefore only be given in a list.
-- ⚠ **Give an array, not a JSON string.** A string is ignored without an error: the whole list is returned.
+- **Give an array, not a JSON string.** A string, an object, a number or a boolean throws a `RequestValidationException`, with the code `400`. This holds for `list()`, `stream()`, `count()`, `last()`, `bounds()` and `facetCounts()`.
+- **`null` and an empty array choose nothing.** Every document is returned, without an error.
 - **A date is given as a string or as a `DateTime` object**, as in a filter: see [A date in PHP](filter.md#a-date-in-php).
 - **An undeclared facet is refused**, as in the URL: a `RequestValidationException`, with the code `400`.
 

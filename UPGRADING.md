@@ -787,6 +787,14 @@ Look for the calls that give `Arango::RELATIONS` to one of these :
 - a relation of another type is neither written nor refused, as before : code that carries its own relations has nothing to change ;
 - `updateMany()` throws an `InvalidArgumentException` for an edge, before it writes anything : call `update()` for each document, or write the edges with their model.
 
+#### 77. `Arango::FACETS` is refused when it is not an array
+
+A call written in PHP that gives facets as a JSON text, an object, a number or a boolean now throws a `RequestValidationException`, of code `400`.
+They were left out in silence, and the call answered every document.
+
+Look for `Arango::FACETS => '…'` and for facets read with `json_decode( $json )` : give an array, `json_decode( $json , true )`. `null` and an
+empty array still choose nothing, and `?facets=` in a URL does not change.
+
 ## 1.9.0 → 1.10.0 - 2026-10-17
 
 ### 🚨 Breaking

@@ -71,7 +71,8 @@ Chaque facette se donne par son nom :
 | `[ 'tags' => [ 'op' => 'all.in' , 'val' => [ 'sport' , 'cuisine' ] ] ]` | Alice : elle porte les **deux** mots-clés |
 
 - **Préférez une liste à un texte avec des virgules.** Les deux sont acceptés, mais un texte est coupé à chaque virgule. Une ville qui en contient une, comme `'Saint-Denis, Réunion'`, ne se donne donc que dans une liste.
-- ⚠ **Donnez un tableau, pas un texte JSON.** Un texte est ignoré sans erreur : la liste entière est rendue.
+- **Donnez un tableau, pas un texte JSON.** Un texte, un objet, un nombre ou un booléen lèvent une `RequestValidationException`, de code `400`. C'est vrai pour `list()`, `stream()`, `count()`, `last()`, `bounds()` et `facetCounts()`.
+- **`null` et un tableau vide ne choisissent rien.** Tous les documents sont rendus, sans erreur.
 - **Une date se donne en texte ou avec un objet `DateTime`**, comme dans un filtre : voir [Une date en PHP](filter.md#une-date-en-php).
 - **Une facette non déclarée est refusée**, comme dans l'adresse : une `RequestValidationException`, de code `400`.
 
